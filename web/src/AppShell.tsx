@@ -27,8 +27,15 @@ import {
   groupNavigationBySection,
   groupNavigationForMenu,
   resolveHomePath,
+  selectMobileBottomItems,
+  type BottomNavItem,
   type NavGroup,
 } from './shell/navigation-model';
+import {
+  ENLARGED_TEXT_ROOT_THRESHOLD_PX,
+  evaluateMobileShellLayout,
+  type BottomNavSlotCap,
+} from './shell/mobile-nav-layout';
 import { matchRouteIdentity } from './shell/route-identity';
 import { ResolvedIdentityProvider, useResolvedIdentity } from './shell/resolved-identity';
 import { RouteNavigationProvider } from './shell/route-navigation-provider';
@@ -109,6 +116,49 @@ function focusableElements(container: HTMLElement) {
   return Array.from(container.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'));
 }
 
+function hasOpenModalDialog(): boolean {
+  return Boolean(document.querySelector('[role="dialog"][aria-modal="true"], [aria-modal="true"], dialog[open]'));
+}
+
+function measureBottomNavItemWidths(
+  bottomNav: HTMLElement,
+  labels: string[],
+  rootFontPx: number,
+): Map<string, number> {
+  const widths = new Map<string, number>();
+  if (labels.length === 0) return widths;
+  const navStyle = getComputedStyle(bottomNav);
+  const probe = document.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = [
+    'position:fixed',
+    'left:-9999px',
+    'top:0',
+    'visibility:hidden',
+    'pointer-events:none',
+    'white-space:nowrap',
+    'width:max-content',
+    'box-sizing:border-box',
+    `font-family:${navStyle.fontFamily}`,
+    `font-size:${0.75 * rootFontPx}px`,
+    'font-weight:760',
+    `letter-spacing:${navStyle.letterSpacing}`,
+    `padding:0 ${0.15 * rootFontPx}px`,
+  ].join(';');
+  bottomNav.ownerDocument.body.appendChild(probe);
+  try {
+    const iconFloorPx = (1.125 + 0.3) * rootFontPx;
+    for (const label of labels) {
+      probe.textContent = label;
+      const measuredPx = probe.getBoundingClientRect().width;
+      widths.set(label, measuredPx > 0 ? Math.max(measuredPx, iconFloorPx) : 0);
+    }
+  } finally {
+    probe.remove();
+  }
+  return widths;
+}
+
 /** Stable remount key so navigation resets any page-supplied runtime label (stale-label safety). */
 function identityScopeKey(pathname: string): string {
   const match = matchRouteIdentity(pathname);
@@ -150,8 +200,28 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
   const homePath = resolveHomePath(user);
   const install = useInstallOpportunity();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerOpenRef = useRef(false);
+  drawerOpenRef.current = drawerOpen;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileLayout, setMobileLayout] = useState<{
+    slotCap: BottomNavSlotCap;
+    barsInFlow: boolean;
+    textScaled: boolean;
+  }>({ slotCap: 5, barsInFlow: false, textScaled: false });
+  const mobileLayoutRef = useRef<{
+    slotCap: BottomNavSlotCap;
+    barsInFlow: boolean;
+    textScaled: boolean;
+  }>({
+    slotCap: 5,
+    barsInFlow: false,
+    textScaled: false,
+  });
+  const pendingMenuFocusRef = useRef(false);
+  const pendingDisplacedFocusRef = useRef<HTMLElement | null>(null);
+  const syncLayoutRef = useRef<(() => void) | null>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const topMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const paletteOpenerRef = useRef<HTMLElement | null>(null);
@@ -182,10 +252,11 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
     setDrawerOpen(false);
   }, []);
 
-  function openDrawer(opener: HTMLElement) {
+  const openDrawer = useCallback((opener: HTMLElement) => {
+    if (drawerOpenRef.current) return;
     drawerOpenerRef.current = opener;
     setDrawerOpen(true);
-  }
+  }, []);
 
   const closePalette = useCallback((restoreFocus = true) => {
     restorePaletteFocusRef.current = restoreFocus;
@@ -244,7 +315,18 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
 
   useEffect(() => {
     if (!drawerOpen) {
-      if (restoreFocusRef.current) drawerOpenerRef.current?.focus();
+      if (restoreFocusRef.current) {
+        const preferred = drawerOpenerRef.current;
+        const activeFallback = mobileLayoutRef.current.barsInFlow
+          ? topMenuTriggerRef.current
+          : menuTriggerRef.current;
+        const target = preferred?.isConnected
+          ? preferred
+          : (activeFallback?.isConnected
+            ? activeFallback
+            : (menuTriggerRef.current ?? topMenuTriggerRef.current));
+        target?.focus();
+      }
       restoreFocusRef.current = false;
       return;
     }
@@ -301,13 +383,127 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
     const bottomNav = shell.querySelector<HTMLElement>('.mobile-bottom-nav');
     let lastTop = '';
     let lastBottom = '';
+    let active = true;
     const sync = () => {
+      if (!active) return;
       const topHeight = topBar ? Math.ceil(topBar.getBoundingClientRect().height) : 0;
       const bottomHeight = bottomNav ? Math.ceil(bottomNav.getBoundingClientRect().height) : 0;
-      const tall = !desktop && wrapTitle && topHeight > (window.innerHeight - bottomHeight) / 2;
+
+      let nextBarsInFlow = false;
+      let tall = false;
+      if (desktop) {
+        if (
+          mobileLayoutRef.current.slotCap !== 5
+          || mobileLayoutRef.current.barsInFlow
+          || mobileLayoutRef.current.textScaled
+        ) {
+          mobileLayoutRef.current = {
+            slotCap: 5,
+            barsInFlow: false,
+            textScaled: false,
+          };
+          setMobileLayout({ slotCap: 5, barsInFlow: false, textScaled: false });
+        }
+      } else {
+        const rootFontParsed = Number.parseFloat(getComputedStyle(root).fontSize);
+        const rootFontPx = Number.isFinite(rootFontParsed) && rootFontParsed > 0 ? rootFontParsed : 16;
+        let availableNavWidthPx = 0;
+        let navGapPx = 0;
+        let slot4MaxItemWidthPx = 0;
+        let slot5MaxItemWidthPx = 0;
+
+        if (bottomNav) {
+          const navRectWidth = bottomNav.getBoundingClientRect().width || bottomNav.clientWidth;
+          if (navRectWidth > 0) {
+            const navStyle = getComputedStyle(bottomNav);
+            const padLeft = Number.parseFloat(navStyle.paddingLeft) || 0;
+            const padRight = Number.parseFloat(navStyle.paddingRight) || 0;
+            navGapPx = Number.parseFloat(navStyle.columnGap || navStyle.gap) || 0;
+            availableNavWidthPx = Math.max(0, navRectWidth - padLeft - padRight);
+            if (rootFontPx > ENLARGED_TEXT_ROOT_THRESHOLD_PX) {
+              const labelOf = (item: BottomNavItem) => (item.kind === 'link' ? (item.shortLabel ?? item.label) : item.label);
+              const labels4 = selectMobileBottomItems(model, { maxSlots: 4, includeMenu: true }).map(labelOf);
+              const labels5 = selectMobileBottomItems(model, { maxSlots: 5, includeMenu: true }).map(labelOf);
+              const widthsByLabel = measureBottomNavItemWidths(
+                bottomNav,
+                [...new Set([...labels4, ...labels5])],
+                rootFontPx,
+              );
+              slot4MaxItemWidthPx = Math.max(0, ...labels4.map((label) => widthsByLabel.get(label) ?? 0));
+              slot5MaxItemWidthPx = Math.max(0, ...labels5.map((label) => widthsByLabel.get(label) ?? 0));
+            }
+          }
+        }
+
+        const prev = mobileLayoutRef.current;
+        const decision = evaluateMobileShellLayout({
+          inMobileShell: true,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          rootFontPx,
+          topBarHeight: topHeight,
+          bottomNavHeight: bottomHeight,
+          availableNavWidthPx,
+          navGapPx,
+          slot4MaxItemWidthPx,
+          slot5MaxItemWidthPx,
+          previousSlotCap: prev.slotCap,
+          previousBarsInFlow: prev.barsInFlow,
+          wrapTitle,
+        });
+        nextBarsInFlow = decision.barsInFlow;
+        tall = decision.tallHeader;
+        mobileLayoutRef.current = {
+          slotCap: decision.slotCap,
+          barsInFlow: decision.barsInFlow,
+          textScaled: decision.textScaled,
+        };
+        if (
+          decision.slotCap !== prev.slotCap
+          || decision.barsInFlow !== prev.barsInFlow
+          || decision.textScaled !== prev.textScaled
+        ) {
+          const activeElement = document.activeElement;
+          const nextItems = selectMobileBottomItems(model, {
+            maxSlots: decision.slotCap,
+            includeMenu: !decision.barsInFlow,
+          });
+          const isDisplacedMenuTrigger = decision.barsInFlow
+            ? activeElement === menuTriggerRef.current
+            : activeElement === topMenuTriggerRef.current;
+          const activeNavId = activeElement instanceof HTMLElement && bottomNav?.contains(activeElement)
+            ? activeElement.getAttribute('data-nav-id')
+            : null;
+          const isRemovedBottomLink = activeNavId !== null
+            && !nextItems.some((item) => item.kind === 'link' && item.id === activeNavId);
+
+          if (
+            activeElement instanceof HTMLElement
+            && !drawerOpenRef.current
+            && !hasOpenModalDialog()
+            && (isDisplacedMenuTrigger || isRemovedBottomLink)
+          ) {
+            pendingMenuFocusRef.current = true;
+            pendingDisplacedFocusRef.current = activeElement;
+          } else if (decision.slotCap !== prev.slotCap || decision.barsInFlow !== prev.barsInFlow) {
+            pendingMenuFocusRef.current = false;
+            pendingDisplacedFocusRef.current = null;
+          }
+          setMobileLayout({
+            slotCap: decision.slotCap,
+            barsInFlow: decision.barsInFlow,
+            textScaled: decision.textScaled,
+          });
+        }
+      }
+
       topBar?.toggleAttribute('data-tall', tall);
-      const nextTop = topHeight > 0 ? `${tall ? 0 : topHeight}px` : '';
-      const nextBottom = bottomHeight > 0 ? `${bottomHeight}px` : '';
+      const nextTop = !desktop && nextBarsInFlow
+        ? '0px'
+        : (topHeight > 0 ? `${tall ? 0 : topHeight}px` : '');
+      const nextBottom = !desktop && nextBarsInFlow
+        ? '0px'
+        : (bottomHeight > 0 ? `${bottomHeight}px` : '');
       if (nextTop !== lastTop) {
         lastTop = nextTop;
         if (nextTop) root.style.setProperty(topProperty, nextTop);
@@ -319,12 +515,17 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
         else root.style.removeProperty('--shell-mobile-bottom-height');
       }
     };
+    syncLayoutRef.current = sync;
     sync();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
     if (observer) {
       if (topBar) observer.observe(topBar, { box: 'border-box' });
       if (bottomNav) observer.observe(bottomNav, { box: 'border-box' });
     }
+    const rootStyleObserver = !desktop && typeof MutationObserver === 'function'
+      ? new MutationObserver(sync)
+      : null;
+    rootStyleObserver?.observe(root, { attributes: true, attributeFilter: ['style', 'class'] });
     // Some engines skip focus scrolling when the link is inside the viewport
     // but behind the sticky header. Check after native keyboard scrolling.
     const revealHeaderLink = (event: FocusEvent) => {
@@ -336,20 +537,97 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
         if (gap < 0) window.scrollBy({ top: Math.floor(gap) - 8, behavior: 'instant' });
       });
     };
+    const handleFocusIn = (event: FocusEvent) => {
+      if (pendingMenuFocusRef.current && event.target !== pendingDisplacedFocusRef.current) {
+        pendingMenuFocusRef.current = false;
+        pendingDisplacedFocusRef.current = null;
+      }
+    };
     if (desktop) shell.addEventListener('focusin', revealHeaderLink);
+    else document.addEventListener('focusin', handleFocusIn);
     window.addEventListener('resize', sync);
     window.addEventListener('orientationchange', sync);
+    window.visualViewport?.addEventListener('resize', sync);
+    document.fonts?.ready?.then(() => {
+      if (active) sync();
+    });
+    document.fonts?.addEventListener?.('loadingdone', sync);
     return () => {
+      active = false;
+      if (syncLayoutRef.current === sync) syncLayoutRef.current = null;
       observer?.disconnect();
+      rootStyleObserver?.disconnect();
       shell.removeEventListener('focusin', revealHeaderLink);
+      document.removeEventListener('focusin', handleFocusIn);
       window.removeEventListener('resize', sync);
       window.removeEventListener('orientationchange', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+      document.fonts?.removeEventListener?.('loadingdone', sync);
       clearGeometry();
     };
-  }, [desktop, user.id, user.organizationId, user.role, wrapTitle]);
+  }, [desktop, user.id, user.organizationId, user.role, user.capabilities?.overviewDashboard, user.capabilities?.calendar, wrapTitle]);
+
+  useLayoutEffect(() => {
+    if (pendingMenuFocusRef.current) {
+      const displaced = pendingDisplacedFocusRef.current;
+      pendingMenuFocusRef.current = false;
+      pendingDisplacedFocusRef.current = null;
+      const active = document.activeElement;
+      const focusDropped = !active || active === document.body || active === document.documentElement;
+      if (
+        !desktop
+        && !drawerOpenRef.current
+        && !hasOpenModalDialog()
+        && displaced
+        && !displaced.isConnected
+        && focusDropped
+      ) {
+        const nextTrigger = mobileLayout.barsInFlow
+          ? topMenuTriggerRef.current
+          : menuTriggerRef.current;
+        if (nextTrigger && nextTrigger.isConnected && document.activeElement !== nextTrigger) {
+          nextTrigger.focus();
+        }
+      }
+    }
+    syncLayoutRef.current?.();
+  }, [desktop, mobileLayout.slotCap, mobileLayout.barsInFlow, mobileLayout.textScaled]);
+
+  if (
+    pendingMenuFocusRef.current
+    && (
+      drawerOpen
+      || (pendingDisplacedFocusRef.current?.isConnected && document.activeElement !== pendingDisplacedFocusRef.current)
+    )
+  ) {
+    pendingMenuFocusRef.current = false;
+    pendingDisplacedFocusRef.current = null;
+  }
+
+  const mobileBottomItems = selectMobileBottomItems(model, {
+    maxSlots: mobileLayout.slotCap,
+    includeMenu: !mobileLayout.barsInFlow,
+  });
+  const topMenuTrigger = !desktop && mobileLayout.barsInFlow ? (
+    <button
+      ref={topMenuTriggerRef}
+      type="button"
+      className="mobile-top-bar-menu-trigger"
+      aria-haspopup="dialog"
+      aria-expanded={drawerOpen}
+      aria-controls={drawerId}
+      onClick={(event) => openDrawer(event.currentTarget)}
+    >
+      <NavigationIcon id="menu" />
+      <span className="mobile-top-bar-menu-label">Menü</span>
+    </button>
+  ) : undefined;
 
   return (
-    <div ref={shellRef} className={`authenticated-shell${desktop ? ' authenticated-shell--desktop' : ' authenticated-shell--mobile'}`}>
+    <div
+      ref={shellRef}
+      className={`authenticated-shell${desktop ? ' authenticated-shell--desktop' : ' authenticated-shell--mobile'}${!desktop && mobileLayout.barsInFlow ? ' authenticated-shell--mobile-in-flow' : ''}`}
+    >
       {desktop ? (
         <>
           <aside className="shell-sidebar">
@@ -414,6 +692,7 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
           wrapTitle={wrapTitle}
           title={title}
           notifications={<NotificationCenter identityKey={`${user.organizationId}:${user.id}`} visibilityKey={`messaging:${user.capabilities?.messaging === true}`} mobile onRevalidate={onIdentityChanged} />}
+          drawerAction={topMenuTrigger}
         />
       )}
 
@@ -426,10 +705,12 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
 
       {!desktop && (
         <MobileBottomNav
-          items={model.bottom}
+          items={mobileBottomItems}
           menuExpanded={drawerOpen}
           menuControlsId={drawerId}
           menuTriggerRef={menuTriggerRef}
+          textScaled={mobileLayout.textScaled}
+          inFlow={mobileLayout.barsInFlow}
           onOpenMenu={openDrawer}
           onCreateMeeting={() => navigate(paths.newMeeting)}
           onCreateTask={() => navigate(paths.newTask)}

@@ -8,10 +8,12 @@ export function MobileTopBar({
   title,
   wrapTitle,
   notifications,
+  drawerAction,
 }: {
   title: string;
   wrapTitle?: boolean;
   notifications?: ReactNode;
+  drawerAction?: ReactNode;
 }) {
   return (
     <header className="compact-shell-header mobile-top-bar" data-wrap-title={wrapTitle || undefined}>
@@ -20,6 +22,7 @@ export function MobileTopBar({
       </div>
       <div className="mobile-top-bar-actions">
         {notifications}
+        {drawerAction}
       </div>
     </header>
   );
