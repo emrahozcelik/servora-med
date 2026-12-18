@@ -13,7 +13,11 @@ import { SignalGlyph } from '../ui/signal-icons';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { formatWheelDisplay, parseWheelValue } from '../ui/wheel-datetime';
 import { apiFieldError } from './api-field-error';
-import { assignmentWindowErrorMessage, meetingResetConflictReason } from './assignment-window-errors';
+import {
+  assignmentWindowErrorMessage,
+  meetingResetConflictReason,
+  versionConflictMessage,
+} from './assignment-window-errors';
 import {
   buildPatchCommitReceipt,
   filterEligibleTransferStaff,
@@ -1646,7 +1650,7 @@ export function ManagerRecoveryDrawer({
       } else if (caught.code === 'ASSIGNMENT_PROPOSAL_EXPIRED' || caught.code === 'ASSIGNMENT_PROPOSAL_NOT_AVAILABLE') {
         setSubmitError(proposalAcceptErrorMessage(caught));
       } else {
-        setSubmitError(STALE_MESSAGE);
+        setSubmitError(versionConflictMessage(caught, STALE_MESSAGE));
       }
       setPanel('recovery');
       opts?.onConflict?.();

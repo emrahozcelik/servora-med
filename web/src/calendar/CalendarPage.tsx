@@ -13,7 +13,7 @@ import {
   PastStartAcknowledgementDrawer,
   isPastStartAcknowledgementRequired,
 } from '../jobs/PastStartAcknowledgementDrawer';
-import { assignmentWindowErrorMessage } from '../jobs/assignment-window-errors';
+import { assignmentWindowErrorMessage, versionConflictMessage } from '../jobs/assignment-window-errors';
 import { isDefinitiveMutationError } from '../jobs/mutation-attempt-error';
 import { defaultScheduledLocalValue, shiftInterval } from '../jobs/scheduling';
 import { useAvailableSlotSearch } from '../jobs/useAvailableSlotSearch';
@@ -169,7 +169,10 @@ function describeManualMutationError(caught: unknown): {
   }
   if (api.code === 'VERSION_CONFLICT') {
     return {
-      message: 'Bu kayıt başka bir kullanıcı tarafından değiştirildi. Taslağınız korundu; güncel değerleri yükleyin.',
+      message: versionConflictMessage(
+        api,
+        'Bu kayıt başka bir kullanıcı tarafından değiştirildi. Taslağınız korundu; güncel değerleri yükleyin.',
+      ),
       conflicts: [],
     };
   }

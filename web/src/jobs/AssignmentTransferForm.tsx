@@ -13,7 +13,7 @@ import {
   filterEligibleTransferStaff,
   plannedIntervalDurationMinutes,
 } from './assignment-transfer-helpers';
-import { assignmentWindowErrorMessage, meetingResetConflictReason } from './assignment-window-errors';
+import { assignmentWindowErrorMessage, versionConflictMessage } from './assignment-window-errors';
 import { AvailableSlotsNotice } from './AvailableSlotsNotice';
 import {
   PastStartAcknowledgementDrawer,
@@ -215,7 +215,7 @@ export function AssignmentTransferAction({
         setPanel('reason');
       } else if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
         setRefreshRequired(true);
-        setSubmitError(meetingResetConflictReason(caught) ? caught.message : STALE);
+        setSubmitError(versionConflictMessage(caught, STALE));
         setPanel('transfer');
       } else {
         setSubmitError(assignmentWindowErrorMessage(caught, TRANSFER_ERROR));

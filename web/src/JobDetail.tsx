@@ -161,7 +161,8 @@ import { PastStartAcknowledgementDrawer, isPastStartAcknowledgementRequired } fr
 import {
   assignmentWindowErrorMessage,
   isAssignmentWindowStaleError,
-  meetingResetConflictReason,
+  structuredVersionConflictReason,
+  versionConflictMessage,
 } from './jobs/assignment-window-errors';
 import { WeeklyReportDetail } from './jobs/WeeklyReportDetail';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
@@ -2002,10 +2003,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [messagingActionVisible, setMessagingActionVisible] = useState(false);
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
   const [heldVersion,setHeldVersion] = useState<number|null>(null);
+  const heldVersionRef = useRef<number|null>(null);
   const [releaseHeldSlot,setReleaseHeldSlot] = useState(false);
   const updateHeldVersion = useCallback((version: number | null) => {
-    setHeldVersion(version);
-    setReleaseHeldSlot(false);
+    if (heldVersionRef.current !== version) {
+      heldVersionRef.current = version;
+      setHeldVersion(version);
+      setReleaseHeldSlot(false);
+    }
   }, []);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [invalidationMutation, setInvalidationMutation] = useState<JobInvalidationMutationState>({ kind: 'idle' });
@@ -2014,6 +2019,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     && (state.detail.job.outcomeReader || state.detail.job.retrospectiveRecordedAt !== null)
     ? state.detail.job : null;
   const fieldVerification = useFieldVerification(fieldVerificationJob, user.id);
+  const fieldVerificationHeldPlan = fieldVerification.current?.status === 'historical'
+    && fieldVerification.current.summary.plan?.kind === 'FOLLOW_UP_HOLD'
+    && (fieldVerification.current.summary.plan.state === 'HELD'
+      || fieldVerification.current.summary.plan.state === 'EXPIRED')
+    ? fieldVerification.current.summary.plan
+    : null;
+  const hasHeldSlot = state.kind === 'ready'
+    && state.detail.job.status === 'WAITING_APPROVAL'
+    && (heldVersion === state.detail.job.version || fieldVerificationHeldPlan !== null);
+  const heldSlotExpired = fieldVerificationHeldPlan?.state === 'EXPIRED';
   /**
    * SALE-002 §4.2/§8.1: pair commands answered with a coded redirect or a
    * non-coordinated pair state. Rendered as the server-named next action so a
@@ -2548,6 +2563,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     // Focus restoration is owned by ConfirmationAction / ReasonDialog.
     dialogFocusRestoreEnabledRef.current = true;
     setDialog(null);
+    setReleaseHeldSlot(false);
     resetFollowUpState();
     setCancelContinuity(null);
     setAssignmentReason(null);
@@ -3281,7 +3297,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (extra?.followUp) commandInput = { ...commandInput, followUp: extra.followUp };
         // §5.4: the delivery is frozen with the attempt (body, key and all), so
         // an uncertain retry replays it byte-identically.
-        if (command==='APPROVE' && releaseHeldSlot && heldVersion===state.detail.job.version) {
+        if (command === 'APPROVE' && releaseHeldSlot && hasHeldSlot) {
           commandInput = { ...commandInput, releaseHeldSlot: true };
         }
         if (extra?.delivery) commandInput = { ...commandInput, delivery: extra.delivery };
@@ -3489,7 +3505,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           lifecycleAttempt.current = null;
           setUncertain(false);
           await refreshAfterPastMeetingRejection(
-            'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
+            versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.'),
           );
           return;
         }
@@ -3545,7 +3561,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         try {
           if ((await refreshTruth()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
-          setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
+          const structured = structuredVersionConflictReason(caught);
+          setMessage(versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.'));
+          if (structured) setMessageIsError(true);
         } catch {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
           markRealtimeStale('failed');
@@ -3786,8 +3804,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
         const notice = {
           kind: 'conflict',
-          message: withoutEditor ? 'İş başka bir işlemle güncellendi.'
-            : 'İş başka bir işlemle güncellendi. Görüşme taslağınız korundu.',
+          message: versionConflictMessage(
+            caught,
+            withoutEditor ? 'İş başka bir işlemle güncellendi.'
+              : 'İş başka bir işlemle güncellendi. Görüşme taslağınız korundu.',
+          ),
         } satisfies CommittedStaleNoticeState;
         const read = await refreshAfterMutation(notice);
         if (read === 'inactive' || read === 'access-lost') throw caught;
@@ -3795,7 +3816,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           const generation = realtimeInvalidationGeneration.current;
           if (!(await requestRealtimeDrain()) || accessLostRef.current) throw caught;
           if (reconciledRealtimeGeneration.current >= generation) {
-            throw new ApiError(409, 'VERSION_CONFLICT', 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
+            throw new ApiError(
+              409,
+              'VERSION_CONFLICT',
+              versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.'),
+              false,
+              caught.details,
+            );
           }
           updateCommittedStale(notice);
         }
@@ -3896,7 +3923,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         try {
           if ((await refreshTruth()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
-          setMessage('İş güncellendi. En güncel durum gösteriliyor.');
+          setMessage(versionConflictMessage(caught, 'İş güncellendi. En güncel durum gösteriliyor.'));
         } catch {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
           markRealtimeStale('failed'); setMessage('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
@@ -4065,8 +4092,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if ((await refreshTruth()) !== 'fresh') return false;
         setEditing(false);
         if (!(await requestRealtimeDrain())) return false;
-        resolvedError = meetingResetConflictReason(caught)
-          ? caught.message : 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.';
+        resolvedError = versionConflictMessage(
+          caught,
+          'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
+        );
         setMessage(resolvedError);
       } else {
         if (hasPendingRealtimeInvalidation()) {
@@ -4207,8 +4236,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         );
       }
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        const conflictMessage = meetingResetConflictReason(caught)
-          ? caught.message : 'İş başka bir işlemle güncellendi. Planı inceleyip yeniden kaydedin.';
+        const conflictMessage = versionConflictMessage(
+          caught,
+          'İş başka bir işlemle güncellendi. Planı inceleyip yeniden kaydedin.',
+        );
         const read = await refreshAfterMutation({ kind: 'conflict', message: conflictMessage });
         if (read !== 'fresh' || !(await requestRealtimeDrain()) || accessLostRef.current) throw caught;
         setMessage(conflictMessage);
@@ -4267,15 +4298,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
+        const conflictMessage = versionConflictMessage(
+          caught,
+          'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
+        );
         if ((await refreshTruth()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
-        setMessage('İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.');
+        setMessage(conflictMessage);
         setMessageIsError(true);
         setFeedbackFocusRequest((value) => value + 1);
         throw new ApiError(
           409,
           'VERSION_CONFLICT',
-          'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
+          conflictMessage,
+          false,
+          caught.details,
         );
       }
       if (hasPendingRealtimeInvalidation()) {
@@ -4346,7 +4383,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         onChanged();
       }
       const errorText = caught instanceof ApiError && caught.code === 'VERSION_CONFLICT'
-        ? 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.'
+        ? versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.')
         : caught instanceof ApiError
           ? caught.message
           : 'Gerçekleşen teslim zamanı kaydedilemedi.';
@@ -5394,8 +5431,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     </div>}
     {detail.kind !== 'SALE' && isManagementUser(user) && <FollowUpChildrenPanel sourceId={jobId} onCountChange={setFollowUpChildrenCount} />}
     {dialog && <JobWorkflowDialog
-      heldSlot={detail.job.version===heldVersion && detail.job.status==='WAITING_APPROVAL'
-        ? {release:releaseHeldSlot,change:setReleaseHeldSlot} : undefined}
+      heldSlot={hasHeldSlot
+        ? { release: releaseHeldSlot, expired: heldSlotExpired, change: setReleaseHeldSlot }
+        : undefined}
       dialog={dialog}
       pending={pending}
       pendingLabel={activePendingLabel}
