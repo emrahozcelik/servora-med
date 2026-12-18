@@ -1,3 +1,7 @@
+import { installedRelease } from './db/eng-host.js';
+import { verifyStartup, assertBackupFormat } from './db/eng-gates.js';
+import { loadMigrationCatalog } from './db/migration-catalog.js';
+import { getMigrationsDirectory } from './db/schema-compatibility.js';
 import { createBackupPipelineExecutor } from './modules/backup/pipeline.js';
 import { CloudflareR2Storage } from './modules/backup/r2.js';
 import { PostgresBackupRepository } from './modules/backup/repository.js';
@@ -18,6 +22,7 @@ export async function main(): Promise<void> {
     console.info('Servora-Med backup worker disabled; no work claimed.');
     return;
   }
+  const release = installedRelease();
   const config = loadConfig();
   if (!config.backupWorker?.enabled) {
     console.info('Servora-Med backup worker disabled; no work claimed.');
@@ -42,6 +47,16 @@ export async function main(): Promise<void> {
     applicationName: 'servora-med-backup-worker',
     max: 4,
   });
+  if (release.kind !== 'legacy') {
+    try {
+      const catalog = await loadMigrationCatalog(getMigrationsDirectory());
+      await verifyStartup(release, database.pool, process.env, catalog.entries.map(entry => entry.version));
+      assertBackupFormat(release);
+    } catch (error) {
+      await closeDatabase(database);
+      throw error;
+    }
+  }
   const shutdownController = new AbortController();
   const storage = new CloudflareR2Storage({
     config: {

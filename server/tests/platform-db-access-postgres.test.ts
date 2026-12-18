@@ -1,3 +1,4 @@
+import { hostProfileDigest, migrationIdentity, sha256, verifyStartup, type HostRecord } from '../src/db/eng-gates.js';
 import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -1216,6 +1217,25 @@ esac
     });
   }, 180_000);
 
+  it('PG14b checks V5a runtime and the isolated migrator before guard transfer', async () => {
+    const runtime = new Pool({ connectionString: url(engUpgrade, roles.runtime) });
+    const migrator = new Pool({ connectionString: url(engUpgrade, roles.migrator) });
+    try {
+      await verifyStartup({ kind: 'v5a' }, runtime, {
+        PLATFORM_DB_NAME: engUpgrade, DB_SCHEMA_OWNER_ROLE: roles.owner,
+        DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime,
+      }, expectedVersions);
+      const credentials = migrationIdentity({ kind: 'v5a' }, {
+        SERVORA_CONTROLLED_MIGRATION: '1', MIGRATION_DATABASE_URL: url(engUpgrade, roles.migrator),
+        MIGRATION_EXPECTED_DATABASE: engUpgrade, MIGRATION_EXPECTED_LOGIN: roles.migrator,
+        MIGRATION_OWNER_ROLE: roles.owner, MIGRATION_EXPECTED_IDENTITY: await platformDatabaseIdentity(runtime),
+      }, 'servora-med-migrate');
+      const store = new PostgresMigrationStore(migrator, credentials);
+      await expect(runMigrations({ migrationsDirectory: migrations, store, requireOrderedPrefix: true }))
+        .resolves.toEqual({ appliedVersions: [] });
+    } finally { await Promise.all([runtime.end(), migrator.end()]); }
+  });
+
   it('PG11a and PG14b enforce V5b column grants and guard ownership in both modes', async () => {
     const profile = { kind: 'v5b', guard: guardRole } as const;
     const input = { previousOwner: roles.owner, roles, expectedVersions, profile };
@@ -1357,6 +1377,40 @@ esac
         .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
     });
   }, 60_000);
+
+  it('PG14b binds V5b active runtime and pending migration to the same physical target', async () => {
+    const runtime = new Pool({ connectionString: url(engUpgrade, roles.runtime) });
+    const migrator = new Pool({ connectionString: url(engUpgrade, roles.migrator) });
+    const env = { PLATFORM_DB_NAME: engUpgrade, DB_SCHEMA_OWNER_ROLE: roles.owner,
+      DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime, DB_GUARD_ROLE: guardRole };
+    try {
+      const record: HostRecord = {
+        profileName: engProfileV1.profileName, profileVersion: 1, activeAclDigest: engProfileV1.activeAclDigest,
+        status: 'active', databaseIdentity: await platformDatabaseIdentity(runtime), releaseSha: 'a'.repeat(40),
+        invocationId: randomUUID(), artifactSha256: 'b'.repeat(64), hostProfileDigest: hostProfileDigest(env),
+        ledgerHead: PLATFORM_ACCESS_V10_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+      await verifyStartup({ kind: 'v5b', record }, runtime, env, expectedVersions);
+      for (const changes of [{ databaseIdentity: identity }, { ledgerDigest: '0'.repeat(64) },
+        { hostProfileDigest: '0'.repeat(64) }, { ledgerHead: '086_wrong' }]) {
+        await expect(verifyStartup({ kind: 'v5b', record: { ...record, ...changes } }, runtime, env, expectedVersions))
+          .rejects.toThrow('MISMATCH');
+      }
+      const credentials = migrationIdentity({ kind: 'v5b', record: { ...record, status: 'pending' } }, {
+        SERVORA_CONTROLLED_MIGRATION: '1', MIGRATION_DATABASE_URL: url(engUpgrade, roles.migrator),
+        MIGRATION_EXPECTED_DATABASE: engUpgrade, MIGRATION_EXPECTED_LOGIN: roles.migrator,
+        MIGRATION_OWNER_ROLE: roles.owner, MIGRATION_EXPECTED_IDENTITY: record.databaseIdentity,
+        MIGRATION_EXPECTED_INVOCATION_ID: record.invocationId,
+      }, 'servora-med-migrate');
+      const store = new PostgresMigrationStore(migrator, credentials);
+      await expect(runMigrations({ migrationsDirectory: migrations, store, requireOrderedPrefix: true }))
+        .resolves.toEqual({ appliedVersions: [] });
+      const stale = new PostgresMigrationStore(migrator, credentials, () => { throw new Error('PROFILE_CHANGED'); });
+      await expect(runMigrations({ migrationsDirectory: migrations, store: stale, requireOrderedPrefix: true }))
+        .rejects.toThrow('PROFILE_CHANGED');
+    } finally { await Promise.all([runtime.end(), migrator.end()]); }
+  });
 
   it('PG14b canonical V5b grants match fresh migration after pg_restore and REASSIGN OWNED', async () => {
     const dump = path.join(root, 'v5b.dump');

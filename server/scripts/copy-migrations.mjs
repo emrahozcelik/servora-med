@@ -42,6 +42,8 @@ export async function copyMigrations(sourceDirectory, destinationDirectory) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { PLATFORM_ACCESS_MARKER } = await import('../dist/db/platform-access.js');
+  const { PROFILE_FILE } = await import('../dist/db/eng-gates.js');
+  await rm(new URL(`../dist/db/${PROFILE_FILE}`, import.meta.url), { force: true });
   // A preparation release never carries an activation marker, including in a reused dist.
   await rm(new URL(`../dist/db/${PLATFORM_ACCESS_MARKER}`, import.meta.url), { force: true });
   await copyMigrations(

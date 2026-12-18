@@ -1,3 +1,5 @@
+import { userInfo } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
@@ -5,25 +7,15 @@ import { readDatabaseUrl } from '../config.js';
 import { PostgresMigrationStore } from './index.js';
 import { runMigrations } from './migrate-runner.js';
 import { provisionFreshInstallation } from './fresh-install.js';
-import { assertPreparationRelease } from './platform-access.js';
+import { installedRelease } from './eng-host.js';
+import { migrationIdentity } from './eng-gates.js';
 
-assertPreparationRelease();
-
-const {
-  DATABASE_URL, MIGRATION_DATABASE_URL, MIGRATION_EXPECTED_DATABASE,
-  MIGRATION_EXPECTED_LOGIN, MIGRATION_OWNER_ROLE, MIGRATION_EXPECTED_IDENTITY,
-} = process.env;
-const identityFields = [MIGRATION_DATABASE_URL, MIGRATION_EXPECTED_DATABASE, MIGRATION_EXPECTED_LOGIN, MIGRATION_OWNER_ROLE, MIGRATION_EXPECTED_IDENTITY];
-const controlled = process.env.SERVORA_CONTROLLED_MIGRATION === '1'
-  || identityFields.some((value) => value !== undefined);
-if (controlled && identityFields.some((value) => !value)) throw new Error('MIGRATION_IDENTITY_CONFIGURATION_INCOMPLETE');
-
-const identity = controlled ? {
-  database: MIGRATION_EXPECTED_DATABASE!,
-  login: MIGRATION_EXPECTED_LOGIN!,
-  owner: MIGRATION_OWNER_ROLE!,
-  target: MIGRATION_EXPECTED_IDENTITY!,
-} : undefined;
+const release = installedRelease('migration');
+const account = release.kind === 'legacy' ? undefined : userInfo();
+if (account && (account.uid === 0 || account.uid !== process.getuid?.())) throw new Error('MIGRATION_OS_USER_INVALID');
+const identity = migrationIdentity(release, process.env, account?.username ?? '');
+const controlled = Boolean(identity);
+const { DATABASE_URL, MIGRATION_DATABASE_URL } = process.env;
 const pool = new Pool({
   connectionString: readDatabaseUrl(controlled ? MIGRATION_DATABASE_URL : DATABASE_URL),
   max: 1,
@@ -33,7 +25,9 @@ const pool = new Pool({
 
 try {
   const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url));
-  const store = new PostgresMigrationStore(pool, identity);
+  const store = new PostgresMigrationStore(pool, identity, () => {
+    if (!isDeepStrictEqual(release, installedRelease('migration'))) throw new Error('ENG_MIGRATION_PROFILE_CHANGED');
+  });
   if (process.argv.includes('--fresh-install')) {
     if (process.argv.length !== 3) throw new Error('FRESH_INSTALL_INVALID_ARGUMENTS');
     await provisionFreshInstallation(store, migrationsDirectory, process.env);
