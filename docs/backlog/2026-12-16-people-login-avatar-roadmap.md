@@ -174,9 +174,13 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 18 Aralık 2026 — [#755](https://github.com/emrahozcelik/servora-med/pull/755) ile §4’teki PL-D5.6 yetki ve sabit kod testleri ana dala girdi. Bağımsız inceleme `602e8fa2` için GO verdi ve [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/50146513258) geçti. Birleşim commit’i `c6427537`.
 
+**PL-05 · AppShell karşılaştırması · 18 Aralık 2026**
+
+- #731 öncesi `d31c2a86` ve birleşim `1b27a2b2` için `vite build` ile derlenen uygulamada `/staff` rotası aynı sentetik verilerle sınandı. Chrome 159 ve WebKit 26.0 üzerinde ADMIN için 320×800, 390×844, 768×1024, 1440×900, %200 metin, 320×225 yeniden akış eşdeğeri ve azaltılmış hareket ayarı kullanıldı.
+- Her iki sürümde yatay taşma, hedef alanı, klavyeyle sayfalama ve pasif personel filtresi kontrolleri geçti. ADMIN ve MANAGER ayrıntıdan listeye dönebildi. Tarayıcı başına yedi temel görünüm ve üç ek durum için alınan 20 önce/sonra PNG çiftinin SHA-256 özetleri eşleşti. Kanıt tek rotayla sınırlı. Fiziksel cihaz ve ekran okuyucu kabulü bu karşılaştırmaya dahil değil.
+
 **Açık işler**
 
-- PL-05 giriş ekranlarının doğrulaması tamamlandı. Yedi AppShell görünümünün değişiklik öncesi ve sonrası karşılaştırması açık.
 - Kurumdan doğrulanmamış saklama süreleri, varsa istisnaların gerekçeleri ve bitiş tarihleri ile sorumlu atamaları bekleniyor. Gerçek ad eşleştirmesi kapalı kalıyor.
 - Eski pasif hesaplar için yalnızca sentetik deneme yapıldı. Üretim sorgusu, tek seferlik temizlik ve dağıtım ayrı onay gerektiriyor.
 
