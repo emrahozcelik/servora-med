@@ -160,12 +160,39 @@ async function captureReview(page, region, target, name) {
   }
 }
 
+async function assertOutcomeReflow(page, control) {
+  const viewport = page.viewportSize();
+  const original = await page.evaluate(() => document.documentElement.style.fontSize);
+  try {
+    await page.keyboard.press('Shift');
+    await control.focus();
+    // Keep the same control focused across reflow. Do not scroll it into view in the test.
+    for (const [width, height, size] of [[1280, 900, '200%'], [320, 225, original]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+      await page.waitForFunction(el => {
+        if (document.activeElement !== el || !el.matches(':focus-visible')) return false;
+        const label = el.closest('.manager-recovery-decision-row') ?? el;
+        return [el, label].every(target => {
+          const box = target.getBoundingClientRect();
+          return target.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        });
+      }, await control.elementHandle());
+    }
+  } finally {
+    await page.evaluate(value => { document.documentElement.style.fontSize = value; }, original);
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function action(page, sample, op, simulateLoss = false) {
   const { id, k } = sample;
   if (op === 'CONFIRM' || op === 'DECLARE' || op === 'APPLY') {
     await page.goto(url + (op === 'CONFIRM' ? '/jobs/interventions' : '/jobs'));
     const q = page.getByRole('region', { name: 'Bekleyen sonuçlandırma incelemeleri' });
-    await q.locator('a[href="/jobs/' + id + '"]').click();
+    const link = q.locator('a[href="/jobs/' + id + '"]');
+    if (k === 'T1' && op === 'APPLY') await assertOutcomeReflow(page, link);
+    await link.click();
   } else await page.goto(url + '/jobs/' + id);
   const box = page.locator('[data-outcome-review]');
   if (op === 'DIRECT_REPORT') {
@@ -196,6 +223,7 @@ async function action(page, sample, op, simulateLoss = false) {
     await choice.focus();
     await choice.press('Space');
     assert(await choice.isChecked());
+    if (k === 'T1' && op === 'APPLY') await assertOutcomeReflow(page, choice);
     if (inDrawer) {
       assert.equal(await box.locator('input[name=manager-recovery-decision]:checked').count(), 1);
       await page.getByRole('button', { name: 'Seçimi incele', exact: true }).click();

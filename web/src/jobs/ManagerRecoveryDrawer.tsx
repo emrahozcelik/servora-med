@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { keepOutcomeFocusVisible } from './outcome-focus';
 import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 import { ApiError, type CurrentUser } from '../services/api';
@@ -2525,7 +2526,7 @@ export function ManagerRecoveryDrawer({
 
             </aside>
 
-            <div className="manager-recovery-main" data-outcome-review={hasOutcome ? '' : undefined}>
+            <div ref={hasOutcome ? keepOutcomeFocusVisible : undefined} className="manager-recovery-main" data-outcome-review={hasOutcome ? '' : undefined}>
               {reviewPending && <p role="status">Sonuç incelemesi yükleniyor…</p>}
               {reviewOpen && <p className="form-help">İşi iptal etmek, devretmek veya yeniden planlamak için önce sonuç incelemesini sonlandırın. İş açık kalır.</p>}
               {reviewUnavailable && <button type="button" className="secondary-button" disabled={formLocked}

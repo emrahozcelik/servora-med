@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { keepOutcomeFocusVisible } from './outcome-focus';
 import { Link } from 'react-router-dom';
 import { paths } from '../paths';
 import { boolean, items, object, request, string } from '../services/api';
@@ -43,10 +44,10 @@ export function OutcomeQueue() {
   // re-reads on the accepted outcome resource key instead of a page reload.
   useRealtimeInvalidation(['outcome-reviews'], () => setRetry(n => n + 1));
   if (!page) return null;
-  if (page === 'failed') return <button type="button" className="secondary-button"
+  if (page === 'failed') return <button ref={keepOutcomeFocusVisible} type="button" className="secondary-button"
     onClick={() => setRetry(n => n + 1)}>Bekleyen incelemeleri yeniden yükle</button>;
   if (!page.rows.length) return null;
-  return <section className="intervention-summary" aria-label="Bekleyen sonuçlandırma incelemeleri">
+  return <section ref={keepOutcomeFocusVisible} className="intervention-summary" aria-label="Bekleyen sonuçlandırma incelemeleri">
     <h2>Bekleyen sonuçlandırma incelemeleri</h2>
     {Object.entries(phases).map(([phase,label])=>{
       const rows=page.rows.filter(row=>row.phase===phase);

@@ -60,6 +60,32 @@ describe('Sonuçlandırma incelemesi',()=>{
     await click('Önceki incelemeler');
     expect(host.querySelector('a')?.getAttribute('href')).toBe('/jobs/source');
   });
+  it('keeps a focused decision above mobile navigation on reflow and stops after focus leaves',async()=>{
+    host.className='authenticated-shell';
+    await render(base);
+    const nav=document.createElement('nav');
+    nav.className='mobile-bottom-nav';
+    host.appendChild(nav);
+    const radio=host.querySelector<HTMLInputElement>('[data-outcome-choice]')!;
+    const label=radio.closest('label')!;
+    nav.getBoundingClientRect=()=>new DOMRect(0,160,320,65);
+    label.getBoundingClientRect=()=>new DOMRect(0,100,280,88);
+    const scroll=vi.fn();
+    vi.stubGlobal('scrollBy',scroll);
+    let frame:FrameRequestCallback;
+    vi.stubGlobal('requestAnimationFrame',(callback:FrameRequestCallback)=>{ frame=callback; return 1; });
+    vi.stubGlobal('cancelAnimationFrame',vi.fn());
+    radio.focus();
+    window.dispatchEvent(new Event('resize'));
+    frame!(0);
+    expect(scroll).toHaveBeenCalledWith({top:32,behavior:'instant'});
+    expect(document.activeElement).toBe(radio);
+    scroll.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    radio.blur();
+    frame!(0);
+    expect(scroll).not.toHaveBeenCalled();
+  });
   it('does not probe an old server or offer a stale decision',async()=>{
     const {fetch}=await render(base,{...job,outcomeReader:undefined});
     expect(fetch).not.toHaveBeenCalled();
