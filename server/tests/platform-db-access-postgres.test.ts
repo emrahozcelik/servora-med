@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, platformContractHead, platformContractMarker, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { transferEngGuardOwnership, assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, platformContractHead, platformContractMarker, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { checkDatabaseSchemaCompatibility } from '../src/db/schema-compatibility.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
@@ -44,6 +44,7 @@ const migrations = fileURLToPath(new URL('../src/db/migrations/', import.meta.ur
 const dist = fileURLToPath(new URL('../dist/db/', import.meta.url));
 const suffix = randomUUID().replaceAll('-', '').slice(0, 9);
 const roles = { owner: `plat_owner_${suffix}`, migrator: `plat_migrator_${suffix}`, runtime: `plat_runtime_${suffix}` };
+const guardRole = `plat_guard_${suffix}`;
 const outsider = `plat_outsider_${suffix}`;
 const intermediate = `plat_intermediate_${suffix}`;
 const restoreRole = `plat_restore_${suffix}`;
@@ -74,6 +75,7 @@ const incompleteProducerTarget = `plat_producer_failure_${suffix}`;
 const failedConsumerTarget = `plat_consumer_failure_${suffix}`;
 const abortedStreamTarget = `plat_stream_abort_${suffix}`;
 const killedStreamTarget = `plat_stream_kill_${suffix}`;
+const engFenced = `plat_eng_fenced_${suffix}`;
 const engUpgrade = `plat_eng_upgrade_${suffix}`;
 const engMarked = `plat_eng_marked_${suffix}`;
 const engUnmarked = `plat_eng_unmarked_${suffix}`;
@@ -199,11 +201,11 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
           v2Restored, unmarked079, unmarked080, v3Restored, v4Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget,
-          engUpgrade, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
+          engUpgrade, engFenced, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
           engChangedConstraint, engSlotMismatch, engChangedColumn, engHistorySemantics, engSuperuserLoader]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
-        await cluster.query(`DROP ROLE IF EXISTS ${outsider}, ${intermediate}, ${restoreRole}, ${streamRestoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
+        await cluster.query(`DROP ROLE IF EXISTS ${guardRole}, ${outsider}, ${intermediate}, ${restoreRole}, ${streamRestoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
       } finally {
         await cluster.end();
       }
@@ -247,6 +249,28 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     await expect(exec(process.execPath, [cli, 'provision'], { env })).rejects.toThrow('PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID');
     await cluster.query(`ALTER ROLE ${roles.runtime} NOINHERIT`);
     await expect(exec(process.execPath, [cli, 'provision'], { env })).resolves.toMatchObject({ stdout: 'PLATFORM_DB_ACCESS=PROVISION_PASS\n' });
+  });
+
+  it('verifies a distinct non-login V5b guard without memberships in either direction', async () => {
+    const check = (guard = guardRole, scope = [clean, roles.owner, roles.migrator, roles.runtime, guard]) =>
+      exec(process.execPath, [path.join(dist, 'platform-access-cli.js'), 'verify-v5b-roles'], { env: {
+        ...process.env, ...roleEnv, PLATFORM_DB_ADMIN_URL: adminUrl, PLATFORM_DB_NAME: clean,
+        PLATFORM_EXPECTED_DB_IDENTITY: identity, DB_GUARD_ROLE: guard, PLATFORM_APPROVED_ROLE_SCOPE: scope.join(':'),
+      } });
+    await expect(check('')).rejects.toThrow('PLATFORM_ACCESS_IDENTIFIER_INVALID');
+    await expect(check(roles.runtime)).rejects.toThrow('PLATFORM_ACCESS_ROLE_COLLISION');
+    await expect(check(guardRole, [clean, roles.owner, roles.migrator, roles.runtime]))
+      .rejects.toThrow('PLATFORM_ACCESS_ROLE_SCOPE_MISMATCH');
+    await expect(check()).rejects.toThrow('PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID');
+    await cluster.query(`CREATE ROLE ${guardRole} LOGIN NOINHERIT`);
+    await expect(check()).rejects.toThrow('PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID');
+    await cluster.query(`ALTER ROLE ${guardRole} NOLOGIN`);
+    for (const [parent, member] of [[guardRole, roles.runtime], [roles.owner, guardRole]]) {
+      await cluster.query(`GRANT ${parent} TO ${member}`);
+      await expect(check()).rejects.toThrow('PLATFORM_ACCESS_ROLE_MEMBERSHIP_INVALID');
+      await cluster.query(`REVOKE ${parent} FROM ${member}`);
+    }
+    await expect(check()).resolves.toMatchObject({ stdout: 'PLATFORM_DB_ACCESS=VERIFY-V5B-ROLES_PASS\n' });
   });
 
   it('bootstraps and serializes controlled migration sessions, preserving runtime DML without ownership', async () => {
@@ -1133,7 +1157,7 @@ esac
       declaration_customer_id: customer, declaration_engagement_kind: 'CUSTOMER_VISIT',
       declaration_at: '2026-12-01T09:20:00.000Z',
     });
-    return { card, submission, activity };
+    return { card, submission, activity, intent, receipt };
   }
 
   it('publishes V10/087 and upgrades an applied 086 split-role database in place', async () => {
@@ -1188,6 +1212,127 @@ esac
       }]);
     });
   }, 180_000);
+
+  it('PG11a and PG14b enforce V5b column grants and guard ownership in both modes', async () => {
+    const profile = { kind: 'v5b', guard: guardRole } as const;
+    const input = { previousOwner: roles.owner, roles, expectedVersions, profile };
+    await cluster.query(`CREATE DATABASE ${engFenced} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    await onDatabase(engUpgrade, undefined, async (c) => {
+      const active = { ...input, database: engUpgrade, expectedIdentity: await platformDatabaseIdentity(c) };
+      await expect(configurePlatformAccess(c, { ...active, expectedIdentity: undefined }))
+        .rejects.toThrow('PLATFORM_ACCESS_TARGET_IDENTITY_MISMATCH');
+      await expect(configurePlatformAccess(c, { ...active, expectedIdentity: identity }))
+        .rejects.toThrow('PLATFORM_ACCESS_TARGET_IDENTITY_MISMATCH');
+      // A late ACL failure must roll back both the function transfer and the runtime grants.
+      await c.query(`GRANT DELETE ON job_card_activity_logs TO ${guardRole}`);
+      await expect(configurePlatformAccess(c, active))
+        .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+      await c.query(`REVOKE DELETE ON job_card_activity_logs FROM ${guardRole}`);
+      await verifyPlatformAccess(c, engUpgrade, roles);
+      await configurePlatformAccess(c, active);
+    });
+    await onDatabase(engUpgrade, roles.runtime, async (c) => {
+      const table = 'public.job_card_meeting_details';
+      const denied = (sql: string) => expect(c.query(sql)).rejects.toMatchObject({ code: '42501' });
+      await denied(`DELETE FROM ${table} WHERE false`);
+      await verifyPlatformAccess(c, engUpgrade, roles, 'active', profile);
+      await c.query(`
+        INSERT INTO organizations(name,timezone) VALUES ('ENG fixture','UTC');
+        INSERT INTO users(organization_id,name,email,password_hash,role)
+          SELECT id,'Staff',id::text || '@eng.invalid','synthetic','STAFF' FROM organizations;
+        INSERT INTO customers(organization_id,name,customer_type,status)
+          SELECT id,'Customer','clinic','active' FROM organizations;
+        INSERT INTO contacts(organization_id,customer_id,name,is_primary)
+          SELECT organization_id,id,'Contact',true FROM customers;
+        INSERT INTO job_cards(organization_id,type,title,customer_id,contact_id,assigned_to,created_by,engagement_kind)
+          SELECT c.organization_id,'SALES_MEETING','Meeting',c.id,ct.id,u.id,u.id,'SALES_MEETING'
+          FROM customers c JOIN contacts ct ON ct.customer_id=c.id JOIN users u ON u.organization_id=c.organization_id
+      `);
+      // Committing the insert also fires the deferred ENG trigger without runtime schema USAGE.
+      expect((await c.query(`INSERT INTO ${table}(organization_id,job_card_id)
+        SELECT organization_id,id FROM job_cards`)).rowCount).toBe(1);
+      expect((await c.query(`SELECT * FROM ${table} FOR UPDATE`)).rowCount).toBe(1);
+      expect((await c.query(`UPDATE ${table} SET meeting_at=now(), updated_at=now()`)).rowCount).toBe(1);
+      await denied(`INSERT INTO ${table}(organization_id,job_card_id)
+        SELECT organization_id,id FROM job_cards ON CONFLICT (job_card_id) DO UPDATE SET detail_format=1`);
+      const writable = ['meeting_at', 'outcome', 'unsuccessful_reason_code', 'meeting_summary',
+        'next_follow_up_at', 'met_contact_id', 'updated_at'];
+      const columns = await c.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped", [table]);
+      expect(columns.rows).toHaveLength(30);
+      for (const { attname } of columns.rows) {
+        const sql = `UPDATE ${table} SET ${attname}=DEFAULT WHERE false`;
+        if (writable.includes(attname)) await c.query(sql);
+        else await denied(sql);
+        if (!['organization_id', 'job_card_id'].includes(attname)) {
+          await denied(`INSERT INTO ${table}(${attname}) SELECT ${attname} FROM ${table} WHERE false`);
+        }
+      }
+      await denied(`SET ROLE ${guardRole}`);
+      await denied('SELECT servora_guard.eng_history_write()');
+      await denied('SELECT servora_guard.eng_history_commit()');
+      await denied(`SET ROLE ${roles.owner}`);
+      await denied(`TRUNCATE ${table}`);
+      await denied(`MERGE INTO ${table} d USING job_cards j ON d.job_card_id=j.id
+        WHEN MATCHED THEN UPDATE SET detail_format=1`);
+      const seeded = await seedEngOpenSubmission(c);
+      expect((await c.query(`SELECT open_submission_id,current_proposal_activity_id FROM ${table}
+        WHERE job_card_id=$1`, [seeded.card])).rows).toEqual([{
+        open_submission_id: seeded.submission, current_proposal_activity_id: seeded.activity,
+      }]);
+      for (const [sql, id] of [
+        ["UPDATE job_card_activity_logs SET metadata='{}' WHERE id=$1", seeded.activity],
+        ["UPDATE job_card_lifecycle_intents SET completed_at=now() WHERE id=$1", seeded.intent],
+        ["UPDATE processed_actions SET response_body='{}' WHERE id=$1", seeded.receipt],
+      ]) {
+        await expect(c.query(sql, [id])).rejects.toMatchObject({ code: '23514', message: 'ENG_EVIDENCE_IMMUTABLE' });
+      }
+      for (const history of ['job_card_meeting_submissions', 'job_card_meeting_submission_resolutions']) {
+        for (const lock of ['UPDATE', 'NO KEY UPDATE', 'SHARE', 'KEY SHARE']) {
+          await denied(`SELECT * FROM ${history} FOR ${lock}`);
+        }
+        await denied(`DELETE FROM ${history} WHERE false`);
+        await denied(`UPDATE ${history} SET id=id WHERE false`);
+        await denied(`TRUNCATE ${history}`);
+      }
+    });
+    await onDatabase(engUpgrade, undefined, async (c) => {
+      const expectedIdentity = await platformDatabaseIdentity(c);
+      const target = { database: engUpgrade, roles, profile, expectedIdentity, expectedVersions };
+      const transfer = (phase: 'prepare' | 'finish') => transferEngGuardOwnership(c, target, phase);
+      await expect(transferEngGuardOwnership(c, { ...target, expectedIdentity: identity }, 'prepare'))
+        .rejects.toThrow('PLATFORM_ACCESS_TARGET_IDENTITY_MISMATCH');
+      await expect(transfer('finish')).rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+      await c.query(`REVOKE EXECUTE ON FUNCTION servora_guard.eng_history_write() FROM ${guardRole}`);
+      await expect(transfer('prepare')).rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+      await c.query(`GRANT EXECUTE ON FUNCTION servora_guard.eng_history_write() TO ${guardRole}`);
+      await transfer('prepare');
+      await expect(verifyPlatformAccess(c, engUpgrade, roles, 'active', profile))
+        .rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+      await onDatabase(engUpgrade, roles.migrator, async (m) => {
+        await m.query(`SET ROLE ${roles.owner}`);
+        await m.query('BEGIN');
+        await m.query('CREATE TRIGGER eng_probe BEFORE INSERT ON job_card_meeting_submissions '
+          + 'FOR EACH ROW EXECUTE FUNCTION servora_guard.eng_history_write()');
+        await m.query('ROLLBACK');
+        await expect(transferEngGuardOwnership(m, target, 'finish')).rejects.toThrow('PLATFORM_ACCESS_ADMIN_REQUIRED');
+      });
+      await c.query(`GRANT UPDATE(detail_format) ON job_card_meeting_details TO ${roles.runtime}`);
+      await expect(transfer('finish')).rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+      await c.query(`REVOKE UPDATE(detail_format) ON job_card_meeting_details FROM ${roles.runtime}`);
+      await transfer('finish');
+      await verifyPlatformAccess(c, engUpgrade, roles, 'active', profile);
+    });
+    await onDatabase(engFenced, undefined, async (c) => {
+      const invocation = 'servora-br7-fenced:' + randomUUID();
+      await c.query(`COMMENT ON DATABASE ${engFenced} IS '${invocation}'`);
+      await configurePlatformAccess(c, { ...input, database: engFenced, expectedRestoreInvocation: invocation,
+        expectedIdentity: await platformDatabaseIdentity(c) });
+      await verifyPlatformAccess(c, engFenced, roles, 'restore-fenced', profile);
+      await c.query(`GRANT UPDATE(detail_format) ON job_card_meeting_details TO ${roles.runtime}`);
+      await expect(verifyPlatformAccess(c, engFenced, roles, 'restore-fenced', profile))
+        .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+    });
+  }, 60_000);
 
   it('restores exact unmarked and V10-marked BR7 releases and reseals ENG guards and slots', async () => {
     const catalog = await loadMigrationCatalog(migrations);

@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 
-import { ENG_HEAD, engGuardHashes, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
+import { ENG_HEAD, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
 
 type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
@@ -56,7 +56,7 @@ export function outcomeGuardHashesFor(head: string): readonly [string, string] {
 }
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.
-export async function verifyOutcomeGuards(client: Connection, owner: string, hashes: readonly [string, string], head?: string) {
+export async function verifyOutcomeGuards(client: Connection, owner: string, hashes: readonly [string, string], head?: string, engOwner = owner) {
   if (head === ENG_HEAD) {
     const { rows } = await client.query<{ valid: boolean }>(`
       WITH guards AS (
@@ -79,11 +79,15 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
           AND count(*) FILTER (WHERE proname='eng_history_write')=1
           AND count(*) FILTER (WHERE proname='eng_history_commit')=1
           AND bool_and((
-            proowner=$1::regrole AND pronargs=0 AND prokind='f' AND prorettype='trigger'::regtype
+            proowner=CASE WHEN proname IN ('eng_history_write','eng_history_commit')
+              THEN $8::regrole ELSE $1::regrole END AND pronargs=0 AND prokind='f' AND prorettype='trigger'::regtype
             AND prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
             AND NOT proleakproof AND NOT proretset AND NOT proisstrict
             AND provolatile='v' AND proparallel='u' AND proconfig=ARRAY['search_path=pg_catalog, pg_temp']
-            AND NOT EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) WHERE grantee<>proowner)
+            AND CASE WHEN proname IN ('eng_history_write','eng_history_commit')
+              THEN ${engOwnerExecuteSql}
+              ELSE NOT EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) WHERE grantee<>proowner)
+            END
             AND CASE proname
               WHEN 'outcome_write_guard' THEN NOT prosecdef
                 AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$2
@@ -122,7 +126,7 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
             )
           ) IS TRUE) FROM triggers) AS valid
     `, [owner, ...hashes, writeTables, commitTables,
-      engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit]);
+      engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, engOwner]);
     if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
     return;
   }

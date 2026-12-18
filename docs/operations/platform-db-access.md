@@ -11,6 +11,45 @@ Outcome review uses 083–086. ENG-A2.1 history storage (ENG-1) uses 087.
 Deploy, role activation, the V5b profile and the ENG history writer still
 require separate authorization.
 
+## ENG-3a isolated V5b verification
+
+The read-only CLI action `verify-v5b-roles` checks the maintenance database
+identity and the approved scope `database:owner:migrator:runtime:guard`.
+Supply the fourth role as `DB_GUARD_ROLE`. It must be distinct, NOLOGIN,
+NOINHERIT, with no memberships in either direction. This check creates no roles.
+
+The isolated 087 fixture passes an explicit V5b profile to configuration and
+verification. A superuser transfers only the two ENG trigger routines inside
+the configuration transaction. The outcome routines remain with the schema
+owner. Runtime can insert the meeting detail keys and update seven legacy
+columns. Only the guard can update the two slots. The restore fence retains
+the guard grants and removes runtime and migrator connections. The default
+path remains V5a. No release marker, startup gate or writer is enabled here.
+
+### Ownership during a guard migration
+
+Only a migration that changes the ENG triggers or routines needs the
+`transferEngGuardOwnership` database helper. The host coordinator must first
+stop writers and record a matching pending operation. This helper does not
+read or activate a host record. It has no deploy or runtime entry point.
+
+1. With the current ordered ledger and physical database identity, the admin
+   calls `prepare`. The helper verifies the active V5b grants, transfers the
+   two ENG routines to the schema owner and checks the intermediate state.
+2. The isolated migration login runs the reviewed migration as schema owner.
+   Normal active verification must fail while the schema owner holds the routines.
+3. With the target ledger, the admin calls `finish`. It checks the intermediate
+   state, revokes public and runtime execution, restores guard ownership and
+   verifies the active grants before commit. Each phase holds the migration
+   advisory lock in its own transaction. A failed phase rolls back only that
+   phase. Keep writers stopped and the operation pending until rebind succeeds.
+
+The isolated test exercises owner-only DDL on the existing 087 functions.
+No new migration is installed. The 087 write guards protect linked activity
+and terminal intent and receipt evidence. Their predicates exclude pending
+intents and processing receipts. ENG-A2.2 must prevent committing a history
+link to either unfinished state.
+
 ## Accounts and release contract
 
 | Identity | Ownership and access |

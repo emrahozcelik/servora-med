@@ -1,3 +1,4 @@
+import { type AccessProfile, guardReads, installEngProfile, verifyEngProfile } from './eng-profile.js';
 import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
 import { ENG_HEAD, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
 import { lstatSync } from 'node:fs';
@@ -153,7 +154,10 @@ export function readPlatformRoles(env: NodeJS.ProcessEnv): PlatformRoles {
 }
 
 function validateRoleNames(roles: PlatformRoles) {
-  const names = Object.values(roles);
+  validateNames(Object.values(roles));
+}
+
+function validateNames(names: string[]) {
   names.forEach(platformIdentifier);
   if (new Set(names).size !== names.length) throw new Error('PLATFORM_ACCESS_ROLE_COLLISION');
 }
@@ -164,19 +168,19 @@ type RoleRow = {
   unsafe: boolean;
 };
 
-async function verifyRoleAttributes(client: QueryClient, roles: PlatformRoles) {
+async function verifyRoleAttributes(client: QueryClient, roles: PlatformRoles, names: string[]) {
   const result = await client.query<RoleRow>(`
     SELECT rolname, rolcanlogin,
            (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR rolinherit) AS unsafe
     FROM pg_catalog.pg_roles WHERE rolname = ANY($1::name[])
-  `, [Object.values(roles)]);
-  if (result.rows.length !== 3 || result.rows.some((row) =>
-    row.unsafe || row.rolcanlogin !== (row.rolname !== roles.owner))) {
+  `, [names]);
+  if (result.rows.length !== names.length || result.rows.some((row) =>
+    row.unsafe || row.rolcanlogin !== (row.rolname === roles.migrator || row.rolname === roles.runtime))) {
     throw new Error('PLATFORM_ACCESS_ROLE_ATTRIBUTES_INVALID');
   }
 }
 
-async function verifyMembership(client: QueryClient, roles: PlatformRoles) {
+async function verifyMembership(client: QueryClient, roles: PlatformRoles, names: string[]) {
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT count(*) = 1 AND coalesce(bool_and(
       r.rolname = $1 AND u.rolname = $2 AND m.set_option
@@ -185,14 +189,22 @@ async function verifyMembership(client: QueryClient, roles: PlatformRoles) {
     FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid = m.roleid
       JOIN pg_catalog.pg_roles u ON u.oid = m.member
     WHERE r.rolname = ANY($3::name[]) OR u.rolname = ANY($3::name[])
-  `, [roles.owner, roles.migrator, Object.values(roles)]);
+  `, [roles.owner, roles.migrator, names]);
   if (!rows[0]?.valid) throw new Error('PLATFORM_ACCESS_ROLE_MEMBERSHIP_INVALID');
 }
 
 export async function verifyPlatformRoleContract(client: QueryClient, roles: PlatformRoles) {
-  validateRoleNames(roles);
-  await verifyRoleAttributes(client, roles);
-  await verifyMembership(client, roles);
+  await verifyRoleSet(client, roles, [roles.owner, roles.migrator, roles.runtime]);
+}
+
+export async function verifyV5bRoleContract(client: QueryClient, roles: PlatformRoles, guard: string) {
+  await verifyRoleSet(client, roles, [roles.owner, roles.migrator, roles.runtime, guard]);
+}
+
+async function verifyRoleSet(client: QueryClient, roles: PlatformRoles, names: string[]) {
+  validateNames(names);
+  await verifyRoleAttributes(client, roles, names);
+  await verifyMembership(client, roles, names);
 }
 
 export const FENCED_RESTORE_INVOCATION_PREFIX = 'servora-br7-fenced:';
@@ -239,12 +251,12 @@ pgp_sym_encrypt_bytea(bytea, text)=pgp_sym_encrypt_bytea
 pgp_sym_encrypt_bytea(bytea, text, text)=pgp_sym_encrypt_bytea
 `.trim().split('\n');
 
-async function verifyAuxiliaryInventory(client: QueryClient, head: string | undefined, owner: string) {
+async function verifyAuxiliaryInventory(client: QueryClient, head: string | undefined, owner: string, guard?: string) {
   if (isOutcomeHead(head)) {
-    await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(head), head);
+    await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(head), head, guard);
   }
   if (head === ENG_HEAD) {
-    await verifyEngGuards(client, owner);
+    await verifyEngGuards(client, owner, guard);
     await verifyEngInventory(client);
   }
   const { rows } = await client.query<{ valid: boolean }>(`
@@ -278,8 +290,9 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
         SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
           JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
+          AND NOT ($3 AND c.relname='job_card_meeting_details')
       ) AS valid
-  `, [pgcryptoRoutines, isOutcomeHead(head)]);
+  `, [pgcryptoRoutines, isOutcomeHead(head), guard !== undefined]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
@@ -432,13 +445,86 @@ export async function inspectPlatformAccess(client: QueryClient, database: strin
   return rows[0];
 }
 
+async function checkProfileRoles(client: QueryClient, roles: PlatformRoles, profile: AccessProfile) {
+  if (profile.kind === 'v5a') {
+    await verifyPlatformRoleContract(client, roles);
+    return undefined;
+  }
+  if (profile.kind !== 'v5b') throw new Error('PLATFORM_ACCESS_PROFILE_INVALID');
+  await verifyV5bRoleContract(client, roles, profile.guard);
+  return profile.guard;
+}
+
+async function assertReviewedLedger(client: QueryClient, expectedVersions: readonly string[]) {
+  const history = await client.query<{ version: string }>(
+    'SELECT version FROM public.schema_migrations ORDER BY version ASC',
+  );
+  if (history.rows.length !== expectedVersions.length
+    || history.rows.some(({ version }, index) => version !== expectedVersions[index])) {
+    throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  }
+}
+
+// The host coordinator must already have fenced writers and recorded pending.
+// The migrator runs separately between these two admin transactions.
+export async function transferEngGuardOwnership(client: QueryClient, input: {
+  database: string; roles: PlatformRoles; profile: Extract<AccessProfile, { kind: 'v5b' }>;
+  expectedIdentity: string; expectedVersions: readonly string[];
+}, phase: 'prepare' | 'finish') {
+  const { database, roles, profile, expectedVersions } = input;
+  if (profile.kind !== 'v5b' || !['prepare', 'finish'].includes(phase)) {
+    throw new Error('PLATFORM_ACCESS_PROFILE_INVALID');
+  }
+  await client.query('BEGIN');
+  try {
+    await client.query('SET LOCAL search_path = pg_catalog, public');
+    await requireEngAdmin(client);
+    await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
+    await assertPlatformDatabaseIdentity(client, input.expectedIdentity);
+    const target = await client.query(`
+      SELECT current_database() = $1 AND NOT coalesce(
+        starts_with(shobj_description(oid,'pg_database'), $2), false) AS valid
+      FROM pg_database WHERE datname=current_database()
+    `, [database, FENCED_RESTORE_INVOCATION_PREFIX]);
+    if (target.rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
+    await assertReviewedLedger(client, expectedVersions);
+    const preparing = phase === 'prepare';
+    await verifyAccessState(client, database, roles, 'active', profile, !preparing);
+    await changeEngRoutineOwner(client, preparing ? roles.owner : profile.guard, roles.runtime);
+    await verifyAccessState(client, database, roles, 'active', profile, preparing);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
+}
+
+async function requireEngAdmin(client: QueryClient) {
+  const admin = await client.query('SELECT rolsuper FROM pg_roles WHERE rolname=current_user');
+  if (admin.rows[0]?.rolsuper !== true) throw new Error('PLATFORM_ACCESS_ADMIN_REQUIRED');
+}
+
+async function changeEngRoutineOwner(client: QueryClient, nextOwner: string, runtime: string) {
+  for (const name of ['eng_history_write', 'eng_history_commit']) {
+    await client.query(`REVOKE ALL ON FUNCTION servora_guard.${name}() FROM PUBLIC, ${platformIdentifier(runtime)}`);
+    await client.query(`ALTER FUNCTION servora_guard.${name}() OWNER TO ${platformIdentifier(nextOwner)}`);
+  }
+}
+
 export async function verifyPlatformAccess(client: QueryClient, database: string, roles: PlatformRoles,
-  mode: PlatformAccessMode = 'active') {
-  await verifyPlatformRoleContract(client, roles);
+  mode: PlatformAccessMode = 'active', profile: AccessProfile = { kind: 'v5a' }) {
+  await verifyAccessState(client, database, roles, mode, profile, false);
+}
+
+async function verifyAccessState(client: QueryClient, database: string, roles: PlatformRoles,
+  mode: PlatformAccessMode, profile: AccessProfile, migrationOwner: boolean) {
+  const guard = await checkProfileRoles(client, roles, profile);
   const head = await readPlatformLedgerHead(client);
   const applicationTables = reviewedApplicationTables(head);
   await verifyInventory(client, applicationTables, head);
-  await verifyAuxiliaryInventory(client, head, roles.owner);
+  if (guard && head !== ENG_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  await verifyAuxiliaryInventory(client, head, roles.owner, migrationOwner ? roles.owner : guard);
+  if (guard) await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active');
   await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
@@ -465,8 +551,11 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
           CROSS JOIN LATERAL aclexplode(c.relacl) a
         WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND (a.grantor <> (SELECT oid FROM pg_roles WHERE rolname=$2)
           OR (a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$2)
+            AND NOT ($10::text IS NOT NULL AND a.grantee=$10::text::regrole AND NOT a.is_grantable
+              AND a.privilege_type='SELECT' AND c.relname=ANY($11::text[]))
             AND (NOT $6 OR a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable
               OR NOT (a.privilege_type = ANY(CASE
+                  WHEN $10::text IS NOT NULL AND c.relname='job_card_meeting_details' THEN ARRAY['SELECT']
                   WHEN c.relname='schema_migrations' THEN ARRAY['SELECT']
                   WHEN c.relkind='S' THEN ARRAY['USAGE','SELECT']
                   WHEN c.relname=ANY($9::text[]) THEN ARRAY['SELECT','INSERT']
@@ -476,7 +565,8 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
         SELECT 1 FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a
         WHERE n.nspname='public' AND (
           a.grantor<>n.nspowner OR (a.grantee<>n.nspowner
-            AND (NOT $6 OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable OR a.privilege_type<>'USAGE')))
+            AND (a.is_grantable OR a.privilege_type<>'USAGE' OR NOT (
+              ($6 AND a.grantee=$3::text::regrole) OR ($10::text IS NOT NULL AND a.grantee=$10::text::regrole)))))
       )
       AND NOT EXISTS (
         SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) a
@@ -510,14 +600,15 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
       AND NOT EXISTS (
         SELECT 1 FROM unnest($5::text[]) AS t(name)
         WHERE ($6 AND NOT (has_table_privilege($3, format('public.%I', t.name), 'SELECT')
-          AND has_table_privilege($3, format('public.%I', t.name), 'INSERT')
+          AND has_table_privilege($3, format('public.%I', t.name), 'INSERT') = ($10::text IS NULL OR t.name<>'job_card_meeting_details')
           AND has_table_privilege($3, format('public.%I', t.name), 'UPDATE') = ((t.name<>ALL($7::text[]) AND t.name<>ALL($9::text[])) OR t.name=ANY($8::text[]))
           AND has_table_privilege($3, format('public.%I', t.name), 'DELETE') = (t.name<>ALL($7::text[]) AND t.name<>ALL($9::text[]))))
           OR (NOT $6 AND has_table_privilege($3, format('public.%I', t.name), 'SELECT,INSERT,UPDATE,DELETE'))
           OR has_table_privilege($3, format('public.%I', t.name), 'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
           OR has_table_privilege($3, format('public.%I', t.name), 'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION')
       ) AS valid
-  `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable, engTables]);
+  `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable,
+    guard ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
 }
 
@@ -525,6 +616,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
   database: string; previousOwner: string; roles: PlatformRoles; expectedVersions: readonly string[];
   expectedIdentity?: string;
   expectedRestoreInvocation?: string;
+  profile?: AccessProfile;
 }) {
   const { database, previousOwner, roles, expectedRestoreInvocation } = input;
   const fenced = expectedRestoreInvocation !== undefined;
@@ -551,17 +643,15 @@ export async function configurePlatformAccess(client: QueryClient, input: {
     if (fenced ? !marked || invocation !== expectedRestoreInvocation || !input.expectedIdentity : marked) {
       throw new Error('PLATFORM_ACCESS_RESTORE_FENCE_REQUIRED');
     }
-    await verifyPlatformRoleContract(client, roles);
-    if (input.expectedIdentity !== undefined) await assertPlatformDatabaseIdentity(client, input.expectedIdentity);
-    const head = input.expectedVersions.at(-1);
-    const applicationTables = reviewedApplicationTables(head);
-    const history = await client.query<{ version: string }>(
-      'SELECT version FROM public.schema_migrations ORDER BY version ASC',
-    );
-    if (history.rows.length !== input.expectedVersions.length
-      || history.rows.some(({ version }, index) => version !== input.expectedVersions[index])) {
-      throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    const profile = input.profile ?? { kind: 'v5a' };
+    const guard = await checkProfileRoles(client, roles, profile);
+    if (guard || input.expectedIdentity !== undefined) {
+      await assertPlatformDatabaseIdentity(client, input.expectedIdentity ?? '');
     }
+    const head = input.expectedVersions.at(-1);
+    if (guard && (head !== ENG_HEAD || guard === previousOwner)) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
+    const applicationTables = reviewedApplicationTables(head);
+    await assertReviewedLedger(client, input.expectedVersions);
     await verifyInventory(client, applicationTables, head);
     await verifyAuxiliaryInventory(client, head, previousOwner);
     await verifyIndexContract(client, head);
@@ -584,6 +674,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await client.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
       await client.query(`GRANT SELECT ON TABLE public.schema_migrations TO ${runtime}`);
       const relations = applicationTables
+        .filter((t) => !guard || t !== 'job_card_meeting_details')
         .filter((t) => !(outcomeTables as readonly string[]).includes(t) && !(engTables as readonly string[]).includes(t))
         .map((name) => `public.${platformIdentifier(name)}`).join(', ');
       await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${relations} TO ${runtime}`);
@@ -598,7 +689,13 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
     }
     await client.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
-    await verifyPlatformAccess(client, database, roles, fenced ? 'restore-fenced' : 'active');
+    if (guard) {
+      await requireEngAdmin(client);
+      await client.query('REVOKE ALL ON SCHEMA servora_guard FROM PUBLIC');
+      await changeEngRoutineOwner(client, guard, roles.runtime);
+      await installEngProfile(client, platformIdentifier(guard), runtime, fenced);
+    }
+    await verifyPlatformAccess(client, database, roles, fenced ? 'restore-fenced' : 'active', profile);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);

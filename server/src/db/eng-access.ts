@@ -119,12 +119,20 @@ const expectedEngTriggers: readonly ExpectedEngTrigger[] = [
   },
 ];
 
+// Both inventory checks must reject an empty ACL. The schema owner needs
+// EXECUTE to recreate a trigger during a reviewed ownership handoff.
+export const engOwnerExecuteSql = `(
+  SELECT count(*) = 1 AND bool_and(grantee = proowner AND grantor = proowner
+    AND privilege_type = 'EXECUTE' AND NOT is_grantable)
+  FROM aclexplode(proacl)
+)`;
+
 /**
  * Verify the two ENG guard routines and the exact nine ENG trigger bindings.
  * V3 guard verification remains in outcome-access.ts; together the two checks
  * pin the complete guard schema inventory at 087.
  */
-export async function verifyEngGuards(client: Connection, owner: string): Promise<void> {
+export async function verifyEngGuards(client: Connection, owner: string, routineOwner = owner): Promise<void> {
   const { rows } = await client.query<{ valid: boolean }>(`
     WITH guards AS (
       SELECT oid FROM pg_namespace n WHERE nspname='servora_guard' AND nspowner=$1::regrole
@@ -136,15 +144,15 @@ export async function verifyEngGuards(client: Connection, owner: string): Promis
     SELECT (SELECT count(*)=1 FROM guards)
       AND (SELECT count(*)=2 AND count(*) FILTER (WHERE proname='eng_history_write')=1
         AND count(*) FILTER (WHERE proname='eng_history_commit')=1 AND bool_and((
-          proowner=$1::regrole AND pronargs=0 AND prokind='f' AND prorettype='trigger'::regtype
+          proowner=$4::regrole AND pronargs=0 AND prokind='f' AND prorettype='trigger'::regtype
           AND prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
           AND prosecdef AND NOT proleakproof AND NOT proretset AND NOT proisstrict
           AND provolatile='v' AND proparallel='u' AND proconfig=ARRAY['search_path=pg_catalog, pg_temp']
           AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=CASE proname
             WHEN 'eng_history_write' THEN $2 ELSE $3 END
-          AND NOT EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) WHERE grantee<>proowner)
+          AND ${engOwnerExecuteSql}
         ) IS TRUE) FROM routines) AS valid
-  `, [owner, engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit]);
+  `, [owner, engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, routineOwner]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 
   const triggers = await client.query<{
