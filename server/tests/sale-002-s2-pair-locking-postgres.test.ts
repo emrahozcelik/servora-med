@@ -188,14 +188,25 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 pair locking and intents', () => {
 
   it('submits pairs whose visit id is smaller and larger than the sale id', async () => {
     await withSaleFixture(async (f) => {
-      const orderings: string[] = [];
+      // withSaleFixture drops this private schema after the test. createPair
+      // inserts visit then sale, so IDs 1,2 and 4,3 exercise opposite lock orders.
+      await f.pool.query(`
+        CREATE SEQUENCE pair_id_index MAXVALUE 4;
+        ALTER TABLE job_cards ALTER COLUMN id SET DEFAULT (ARRAY[
+          '00000000-0000-4000-8000-000000000001'::uuid,
+          '00000000-0000-4000-8000-000000000002'::uuid,
+          '00000000-0000-4000-8000-000000000004'::uuid,
+          '00000000-0000-4000-8000-000000000003'::uuid
+        ])[nextval('pair_id_index')];
+      `);
       await withApp(f, () => f.staff, async (app) => {
-        for (let index = 0; index < 10 && new Set(orderings).size < 2; index += 1) {
+        for (const [index, order] of ['visit-first', 'sale-first'].entries()) {
           const customerId = await insertCustomer(f, `S2 sıralama kliniği ${index}`);
           // SCH-001: every iteration plans for the same Staff, so each visit
           // gets its own non-overlapping hour.
           const visitAt = `2026-10-14T${String(8 + index).padStart(2, '0')}:00:00.000Z`;
           const pair = await createPair(f, customerId, visitAt, `order-${index}`);
+          expect(pair.visitId < pair.saleId ? 'visit-first' : 'sale-first').toBe(order);
           const response = await app.inject({
             method: 'POST',
             url: `/api/job-cards/${pair.visitId}/submit-for-approval`,
@@ -203,11 +214,8 @@ describe.skipIf(!databaseUrl)('SALE-002 S2 pair locking and intents', () => {
           });
           expect(response.statusCode).toBe(200);
           expect(response.json()).toMatchObject({ status: 'WAITING_APPROVAL', linkedSaleJobCardId: pair.saleId });
-          orderings.push(pair.visitId < pair.saleId ? 'visit-first' : 'sale-first');
         }
       });
-      // Both sorted-lock orders are exercised: neither deadlocks nor misbehaves.
-      expect(new Set(orderings)).toEqual(new Set(['visit-first', 'sale-first']));
     });
   });
 
