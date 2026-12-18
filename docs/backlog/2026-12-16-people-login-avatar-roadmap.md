@@ -170,9 +170,23 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ## 5. Ajan teslim kaydı ve başvuru belgeleri
 
-16 Aralık 2026 — #716 P-09 main’e birleştirildi (`e309382`). PL-01 → PL-02 → PL-03A → PL-03B → PL-04 → PL-05 sırasını izleyin. PL-D5 veri envanterini PL-03B öncesinde hazırlayın. Kişisel veri temizliğini ayrı PR’da doğrulayın. Bu belge tek başına production işlemi başlatmaz.
+16 Aralık 2026 — PL-01 (#720), PL-02 (#722), PL-03A (#726), PL-03B (#728), PL-04 (#729) ve PL-05 (#731) ana dala girdi. #728 ile PL-D5 [veri envanterinin](2026-12-16-pl-d5-data-inventory.md) ilk sürümü teslim edildi.
+
+18 Aralık 2026 — [#755](https://github.com/emrahozcelik/servora-med/pull/755) ile §4’teki PL-D5.6 yetki ve sabit kod testleri ana dala girdi. Bağımsız inceleme `602e8fa2` için GO verdi ve [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/50146513258) geçti. Birleşim commit’i `c6427537`.
+
+**Açık işler**
+
+- PL-05 giriş ekranlarının doğrulaması tamamlandı. Yedi AppShell görünümünün değişiklik öncesi ve sonrası karşılaştırması açık.
+- Kurumdan doğrulanmamış saklama süreleri, varsa istisnaların gerekçeleri ve bitiş tarihleri ile sorumlu atamaları bekleniyor. Gerçek ad eşleştirmesi kapalı kalıyor.
+- Eski pasif hesaplar için yalnızca sentetik deneme yapıldı. Üretim sorgusu, tek seferlik temizlik ve dağıtım ayrı onay gerektiriyor.
 
 ### Bağımsız inceleme kayıtları
+
+- **[PR #731](https://github.com/emrahozcelik/servora-med/pull/731) · PL-05 · 16 Aralık 2026 · GO / ONAYLANDI**
+  - `feat/pl-05-remembered-account` dalının `27b7c4d47d10de926e0631f6e31b47b520a65dc8` commit’inde [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49893403107) geçti. Birleşim commit’i `1b27a2b2c8b4c82ee21ae7223fb0b6db768560ca`.
+  - İnceleme, açık seçimle başarılı girişten sonra yalnızca e-postanın saklandığını ve baş harflerin cihazda üretildiğini doğruladı. Giriş öncesinde hesap veya fotoğraf sorgusu yapılmıyor.
+  - Çıkış, süre sonu ve başarısız giriş kaydı koruyor. Hesap değiştirme, açık kaldırma, seçim kapalıyken başarılı giriş ve cihazda başarılı parola değişimi kaydı temizliyor. Sekmeler arası değişim ve depolama hataları da doğrulandı.
+  - Chromium ve WebKit’te 320, 390, 768 ve 1440 px genişliklerde iki giriş görünümü de tek ekrana sığdı. Oturum ve hesap tercihleri birbirinden bağımsız ve varsayılan olarak kapalı.
 
 - **[PR #729](https://github.com/emrahozcelik/servora-med/pull/729) · PL-04 · 16 Aralık 2026 · GO / ONAYLANDI**
   - İlk incelemede Web Push yeniden giriş testinin varsayılan oturum tercihini doğrulamadığı görüldü. `d5c4183d4eec0e5dbf36d6445189a053d69a35a6` ile beklentiye `rememberMe: false` eklendi. [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49887617752) geçti. Birleşim commit’i `d31c2a86c09cdacf17c3c7693c43bd223965db29`.
