@@ -39,3 +39,9 @@ Süreler ayrılış tarihinde yeniden başlamaz. Ayrılış anında profil temiz
 1. İzole ortamda sentetik verilerle salt okunur etki raporu üret. Her grup için süre sınırının hemen öncesini, sınır anını, istisnanın sona ermesini ve ikinci çalıştırmada aynı sonucun alınmasını sına.
 2. S3 temizliğinden sonra bir yıldan eski adres rezervasyonunun izinsiz tahsisi engellediğini ve BR7 doğrulamasının çalıştığını sına. S4 için mükerrer işlem ve kayıp yanıt senaryolarını, S6–S7 için üç yılı aşan fiziksel kopyayı ve eksik kurtarma kaydında açılışın engellendiğini doğrula. Geçmiş kimlik bağlantıları ve iş toplamlarında fark sıfır olmalı.
 3. Ayrı uygulama onayından sonra günlük süre kontrolünü planla. İmha kanıtında silinen içeriği saklama. Eski pasif hesapların tek seferlik temizliği PL-D5.5 kapsamında ayrı kalır.
+
+## PL-D6 · Kalıcı testler
+
+- [S1–S7 testi](../../server/tests/pl-d6-retention-postgres.test.ts) 84 sentetik örneği iki kez salt okunur işlemlerde sınıflandırır. 62 örnekte uygulama tabloları, dış günlükler, indirilen dosyalar ve bağımsız kayıtlar için kalan 22 örnekte sentetik kaynak kullanılır. Beklenen sonuçlar sorguya verilmez. Süreler yalnızca testlerde modellenir.
+- [Ayrılış testi](../../server/tests/staff-offboarding-postgres.test.ts) ilk yanıtı kullanmadan aynı anahtarla yarışan isteğin kilitte beklediğini, 24 saat sonrasında tekrarların aynı sonucu aldığını ve farklı içerikle anahtar kullanımının reddedildiğini denetler.
+- Sunucu derlemesinden sonra izole test veritabanıyla `server` dizininde `npm test -- --run pl-d6-retention-postgres staff-offboarding-postgres` çalıştırın. Ayrı [BR7 fiziksel geri yükleme testi](../operations/backup-recovery/br7-restore-cli.md) için depo kökünde `bash ops/tests/people-archive.sh` çalıştırın. Bu testler otomatik imha başlatmaz.

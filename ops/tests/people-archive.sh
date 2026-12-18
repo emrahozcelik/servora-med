@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Two disposable PostgreSQL 17 clusters. Run after the server build.
+# Three disposable PostgreSQL 17 clusters. Run after the server build.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../../server"
@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../../server"
 unset PGOPTIONS PGSERVICE PGHOSTADDR PGPASSFILE PGDATABASE
 root=$(mktemp -d /tmp/people-witness.XXXXXXXX)
 cleanup() {
-  for db in witness source; do
+  for db in physical witness source; do
     pg_ctl -D "$root/$db" stop -m immediate >/dev/null 2>&1 || true
   done
   rm -rf -- "$root"
@@ -94,11 +94,65 @@ NODE
 sql "INSERT INTO users(organization_id,name,email,password_hash,role)
   SELECT id,'Synthetic','admin@example.invalid','fixture','ADMIN' FROM organizations"
 staff_action create
+sql "INSERT INTO sessions(user_id,token_hash,expires_at)
+  SELECT id,repeat('a',64),now()+interval '1 day' FROM users WHERE role='STAFF'"
 run archive
 first=$(cat "$PEOPLE_PIN_DIR"/*.pin)
 [[ ${first##*:} == $(run checkpoint) ]]
 export PEOPLE_ARCHIVE_IDENTITY="$root/key" PEOPLE_ARCHIVE_PIN="$first"
 run verify
+# Keep a real pre-exit base backup. This target must never stream later WAL
+# from the source or wait for its synchronous witness.
+pg_basebackup -D "$root/physical" -X stream -c fast
+pg_verifybackup "$root/physical"
+pg_ctl -D "$root/physical" -l "$root/physical.log" \
+  -o "-h '' -k $root -p 57249 -c synchronous_standby_names='' -c synchronous_commit=on" start
+physical() {
+  PGHOST="$root" PGPORT=57249 node --input-type=module - "$1" <<'NODE'
+import assert from 'node:assert/strict';
+import { Client } from 'pg';
+import { capturePeopleLedger, checkpoint, reconcilePeople } from './dist/modules/backup/restore/people.js';
+import { openPeopleArchive } from './dist/modules/backup/restore/people-archive.js';
+
+const client = new Client();
+await client.connect();
+try {
+  const ledger = () => capturePeopleLedger(client);
+  const before = await ledger();
+  const verified = await openPeopleArchive();
+  const replay = () => reconcilePeople(client, undefined, undefined, async () => verified);
+  const staff = async () => (await client.query(
+    "SELECT is_active, email, password_hash FROM users WHERE role='STAFF'",
+  )).rows;
+  const activeSessions = async () => (await client.query(
+    'SELECT 1 FROM sessions WHERE revoked_at IS NULL AND expires_at > now()',
+  )).rowCount;
+  if (process.argv[2] === 'exit') {
+    assert.equal(await activeSessions(), 1);
+    assert.equal((await staff())[0].email, 'fixture@example.invalid');
+    assert.equal((await staff())[0].is_active, true);
+    assert.notEqual(checkpoint(before), verified.expected);
+    await assert.rejects(reconcilePeople(client), { code: 'RESTORE_INTEGRITY_FAILED' });
+    assert.equal(await ledger(), before);
+    await replay();
+    assert.equal(await activeSessions(), 0);
+    await replay();
+    assert.equal(checkpoint(await ledger()), verified.expected);
+    const rows = await staff();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].is_active, false);
+    assert.equal(rows[0].password_hash, '!offboarded');
+    assert.match(rows[0].email, /^retired-.*@staff[.]invalid$/);
+  } else {
+    // A valid later archive cannot substitute for the missing new account.
+    assert.equal(JSON.parse(verified.data).allocations.length, 1);
+    await assert.rejects(replay, { code: 'RESTORE_INTEGRITY_FAILED' });
+    assert.equal(await ledger(), before);
+    assert.equal((await staff()).length, 1);
+  }
+} finally { await client.end(); }
+NODE
+}
 for action in exit allocate; do
   staff_action "$action"
   pg_ctl -D "$root/source" stop -m immediate
@@ -121,6 +175,8 @@ for action in exit allocate; do
   reject env PEOPLE_PIN_DIR="$PEOPLE_ARCHIVE_DIR" node dist/cli/people-recovery.js archive
   run archive
   run verify
+  physical "$action"
+  echo "PASS physical pre-exit restore checked against $action archive"
   echo "PASS $action commit survived primary loss before publication"
 done
 # A previous writer could have died after linking a receipt or pin and
