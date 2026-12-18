@@ -4,6 +4,8 @@
 
 [UI-009 program yol haritası](2026-12-12-ui-009-standardization-roadmap.md) · [DESIGN.md](../../DESIGN.md) · [DECISIONS.md](../../DECISIONS.md) · [P-06.5 kanıtı](../evidence/ui-009-p065/README.md) · [Görsel inceleme akışı](../ui/visual-review-workflow.md)
 
+**18 Aralık teslim kaydı.** Aşağıdaki değerlendirme 17 Aralık tabanını korur. [P-13](2026-12-16-ui-009-p13-rhythm.md) üç pilotta kapandı. [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-evidence-ba340c6) P-13 ve [7. adım](../evidence/ui-009-step7/README.md) için indirilebilir ZIP dosyalarını içerir. Güncel kapsam ve açık istisnalar [program kaydında](2026-12-12-ui-009-standardization-roadmap.md) izlenir.
+
 ## 1. Amaç ve ölçüm tabanı
 
 P-06.5 (#733 ve #737) sonrasında `WheelDateTimeField` (sahip dışında 0 sabit ham tarih/saat alanı) ve `ListSearch` (sahip dışında 0 sabit ham `type="search"` alanı) uygulama genelinde tam kapsama ulaştı. Bu doküman, `main` `1b1b13b` üzerinde doğrulanan **ilk ölçümleri** ile **önerilen hedefleri** ayrı göstererek somut hataları, tarayıcıda gözlenen öncelikli kullanım sorunlarını, ortak bileşen fırsatlarını, sahip karar önerilerini (**K-1..K-5**) ve sıralı uygulama yol haritasını kaydeder. Bu bulgular tüm yeni ürün modüllerini (Muhasebe, Bakım, Depo vb.) bekletmeyi gerektirmez; öncelikli düzeltmeler ve standart kararları paralel veya sıralı küçük PR'larla kapatılabilir.

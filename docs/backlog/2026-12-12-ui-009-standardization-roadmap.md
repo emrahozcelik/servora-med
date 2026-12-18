@@ -3,10 +3,10 @@
 - Wave 2 closed in measured scope on review of [#701](https://github.com/emrahozcelik/servora-med/pull/701) at `fa96fed`. The 16 December design baseline was main `1c617ef`.
 - Wave 2 checkpoint, 14 December 2026, main `e9d237e4a12d2025bfebd4da10d8e5227eeef6cd`. P-06 checkpoint at `6e15c434c56b6454d431cb8b819506c308215e55`. P-04 checkpoint at `a8e849bbcb9c57dc48bbeb010d95dd0a6c68902b`. Wave 1 checkpoint, 13 December 2026, main `4d93c075dce68d4c7c6a4f49525751f67abd6f85`. The 12 December snapshot used `de296e63185e70ba05b3c74e2faff8492356968c`.
 - Workstream: UI-STANDARD-001 → UI-008 / UI-009 and the per-pattern delivery packets.
-- **[Wave 1 CLOSED in measured scope](2026-12-13-ui-009-wave-1-closeout.md)** · P-05, P-01, P-02 and P-03 CLOSED · P-14 PROTECTED. **[P-04 CLOSED for three list pilots](#72-wave-2-progress)** · **P-06 CLOSED in measured scope.** **[P-07 CLOSED in measured scope](2026-12-14-ui-009-p07-screen-states.md)** · **[P-08 CLOSED in measured scope](2026-12-14-ui-009-p08-feedback-confirmation.md)**. **[P-09 CLOSED in measured scope](2026-12-16-ui-009-p09-detail-sections.md)**. **[P-10 CLOSED in measured scope](2026-12-16-ui-009-p10-dashboard.md)**. **[P-11 CLOSED in measured scope](2026-12-16-ui-009-p11-signals.md)**. **[P-12 CLOSED in measured scope](2026-12-16-ui-009-p12-inputs.md)**. Twelve of thirteen packages are closed (92% rounded). This counts packages, not screens. P-14 stays protected outside that count.
+- **[Wave 1 CLOSED in measured scope](2026-12-13-ui-009-wave-1-closeout.md)** · P-05, P-01, P-02 and P-03 CLOSED · P-14 PROTECTED. **[P-04 CLOSED for three list pilots](#72-wave-2-progress)** · **P-06 CLOSED in measured scope.** **[P-07 CLOSED in measured scope](2026-12-14-ui-009-p07-screen-states.md)** · **[P-08 CLOSED in measured scope](2026-12-14-ui-009-p08-feedback-confirmation.md)**. **[P-09 CLOSED in measured scope](2026-12-16-ui-009-p09-detail-sections.md)**. **[P-10 CLOSED in measured scope](2026-12-16-ui-009-p10-dashboard.md)**. **[P-11 CLOSED in measured scope](2026-12-16-ui-009-p11-signals.md)**. **[P-12 CLOSED in measured scope](2026-12-16-ui-009-p12-inputs.md)**. **[P-13 CLOSED for three pilots](2026-12-16-ui-009-p13-rhythm.md)**. All 13 delivery packages are closed within their measured scopes. Screen coverage and open exceptions are tracked separately. P-14 stays protected outside that count.
 - This is the program-level reading entry point, not a second design system, a new policy authority, a deployment plan or an authorization to implement. Accepted decisions and feature contracts govern. The [original catalog plan](2026-12-03-opnex-ui-pattern-catalog.md) retains the history of scope and sequencing; [DECISIONS.md UI-009](../../DECISIONS.md#ui-009-opnex-ui-pattern-catalog) records the binding decisions and amendments. The [OPNEX roadmap and decision log](2026-12-09-opnex-roadmap/README.md) remains the cross-workstream authority.
 
-**17 December 2026 · main `1b1b13b`.** Use the [catalog table](../../DESIGN.md#pattern-selection-by-screen-and-region) to choose a pattern. [#727](https://github.com/emrahozcelik/servora-med/pull/727) merged at `1a31b23`. The four F39/F40 exceptions remain open. P-06.5 is an amendment to P-06 and adds no package to the count. [#740](https://github.com/emrahozcelik/servora-med/pull/740) is a draft at `e3a27ac` outside this baseline.
+**18 December 2026 · main `ba340c6`.** Use the [catalog table](../../DESIGN.md#pattern-selection-by-screen-and-region) to choose a pattern. P-06.5 remains part of P-06. [#740](https://github.com/emrahozcelik/servora-med/pull/740) merged at `504d162`. [#758](https://github.com/emrahozcelik/servora-med/pull/758) added [draft protection](2026-12-17-ui-009-form-guard-inventory.md) and passed [main CI](https://github.com/emrahozcelik/servora-med/actions/runs/50247019059) including packaging. The [K-4 archive](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-evidence-ba340c6) links the P-13 and [step 7](../evidence/ui-009-step7/README.md) captures to their own measured revisions.
 
 ## 1. Why we are doing this
 
@@ -160,9 +160,9 @@ The Wave 1 cards are accepted policy. A card's acceptance is not the same as its
 | 3 | P-10 — Dashboard and metrics | [CLOSED in measured scope](2026-12-16-ui-009-p10-dashboard.md) · #721 | Operations/decision center, truthful metric context, drill-in and connected navigation; use existing MetricStatistic and canonical counts. No decorative analytics or invented zero values. |
 | 3 | P-11 — Status, priority and badges | [CLOSED in measured scope](2026-12-16-ui-009-p11-signals.md) · #725 | Codify already-owned StatusChip/PriorityChip and Two-Channel Rule; keep risk, priority, lifecycle and attention distinct. |
 | 3 | P-12 — Inputs beyond text | [CLOSED in measured scope](2026-12-16-ui-009-p12-inputs.md) · #727 | [Native date/time keyboard follow-up](2026-12-12-p12-native-date-time-keyboard-follow-up.md) starts with installed Safari and a physical keyboard. Preserve the existing WheelDateTimeField, ServoraSelect, PhoneInput and scheduling contracts. |
-| 3 | P-13 — Rhythm | [Approved design](2026-12-16-ui-009-p13-rhythm.md) · [Draft #740](https://github.com/emrahozcelik/servora-med/pull/740) in review | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
+| 3 | P-13 — Rhythm | [CLOSED for three pilots](2026-12-16-ui-009-p13-rhythm.md) · [#740](https://github.com/emrahozcelik/servora-med/pull/740) | Consistent spacing, density, typography/icon use and meaningful reduced-motion behavior; work within tokens and No-Container-Stack Rule, not a visual redesign. |
 
-Wave 3 has four of five packages closed. P-12 retains four native keyboard exceptions. P-13 implementation is under review.
+Wave 3 closed all five packages in measured scope. P-12 retains four native keyboard exceptions.
 
 ## 7. What we will do next
 
@@ -252,11 +252,11 @@ Recommended progress measures for future review (no numeric target or current re
 | P-03 | CLOSED after #690 and successful exact-main CI |
 | Wave 2 | P-04, P-06, P-07 and P-08 CLOSED in measured scope (4/4). |
 | P-14 | PROTECTED |
-| Wave 3 | P-09 through P-12 CLOSED in measured scope. P-13 implementation in review. |
+| Wave 3 | P-09 through P-13 CLOSED in measured scope (5/5). |
 | General guards, UI-010 follow-up and NAV-200 | Separate decisions outside this packet |
 | Production | HOLD. The package receipt does not authorize deployment or activation. |
 
-The next checkpoint is [P-13 review](https://github.com/emrahozcelik/servora-med/pull/740) against the [approved design](2026-12-16-ui-009-p13-rhythm.md) for staff analysis, weekly reports and standalone sale entry. No deployment is part of this review.
+Track [#679](https://github.com/emrahozcelik/servora-med/issues/679) independently for the 33 PM observations and V3 target measurements. NAV-200, R37, the four F39/F40 native keyboard exceptions and outstanding device and assistive technology checks remain open. See [section 5](#5-current-handoff-and-unresolved-work) for the evidence limits. Production remains on hold.
 
 ## 12. Source and verification record
 

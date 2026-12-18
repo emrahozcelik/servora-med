@@ -34,7 +34,7 @@ Yerelde derleme, 111 JavaScript parçası için boyut bütçesi ve 4.526 web tes
 başarılı. Ayrı P-06.5 dokuz yüzey koşusu 34/34 geçti. Komut paleti yalnızca
 masaüstünde ölçüldü. Bu dalın GitHub Actions sonucu henüz yok.
 
-## Tekrarlama ve özel kanıt
+## Tekrarlama ve K-4 arşivi
 
 `web/` dizininde bağımlılıklar ve iki tarayıcı kuruluyken aşağıdaki komutları çalıştırın.
 Görüntü kaydı isteğe bağlıdır. CI varsayılan olarak görüntü saklamaz.
@@ -48,11 +48,14 @@ UI009_CAPTURE=../.ui-evidence/step7 npm run smoke:ui009
 node scripts/ui-009-p065-nine.mjs
 ```
 
-[UI-003 kanıt akışı](../../ui/visual-review-workflow.md#5-evidence-and-handoff)
-kapsamında yerel özel teslim `ui009-step7-f7f80e9.zip` dosyasıdır.
-14 görüntü, sonuçlar, betik, sentetik veri kaynağı ve dosya bazında SHA256SUMS
-içerir. Görüntüler Git paketine dahil edilmedi. K-4 için paylaşılan kalıcı
-arşiv bağlantısı henüz yok. Süreli CI çıktısı kalıcı bağlantı olarak kullanılmadı.
+[7. adım ZIP dosyası](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-evidence-ba340c6/ui009-step7-f7f80e9.zip) · [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-evidence-ba340c6) · [UI-003 kanıt akışı](../../ui/visual-review-workflow.md#5-evidence-and-handoff)
+
+14 görüntü, sonuçlar, betik ve sentetik API kaynağı arşivdedir. İndirilen ZIP'in
+özeti ve içindeki dosyalar 18 Aralık'ta doğrulandı. Açılan dizinde
+`shasum -a 256 -c SHA256SUMS` ile kontrol edin. İlk ölçümü tekrarlamak için
+`f7f80e9` sürümünün `web/scripts/` dizinine ZIP'teki iki betiği kopyalayın.
+Derleme sonrasında `web/` içinde `UI009_CAPTURE=../.ui-evidence/step7 node scripts/ui-009-smoke.mjs`
+çalıştırın. npm komutu [#754](https://github.com/emrahozcelik/servora-med/pull/754) ile eklendi.
 
 | Dosya | SHA-256 |
 | --- | --- |
@@ -62,19 +65,22 @@ arşiv bağlantısı henüz yok. Süreli CI çıktısı kalıcı bağlantı olar
 
 ## Kapanış sınırı
 
-- #742 ve #743 ölçüm tabanına dahil. #744, #745 ve #746 açık.
-  #745 geçmiş kaydı ve #746 personel seçimi bu ölçümün kapsamı dışında.
+- İlk ölçüm #742 ve #743'ü içerir. #744–#746 ve #749–#753 daha sonra birleşti.
+  [Birleşik sürüm](https://github.com/emrahozcelik/servora-med/actions/runs/50159080979) `504d162` ile paketleme dahil 12/12 geçti.
+  #745 geçmiş kaydı ve #746 personel seçimi ilk görüntülerin kapsamı dışındadır.
 - [6a](https://github.com/emrahozcelik/servora-med/actions/runs/50115429151),
   [6b](https://github.com/emrahozcelik/servora-med/actions/runs/50115444321),
   [6c](https://github.com/emrahozcelik/servora-med/actions/runs/50115461619),
   [6d](https://github.com/emrahozcelik/servora-med/actions/runs/50115474998) ve
   [6e](https://github.com/emrahozcelik/servora-med/actions/runs/50115496266)
-  ayrı PR koşularında başarılı. #749–#753 açık. Birleşik sürüm doğrulanmadı.
-  #752 içindeki müdahale ve geçmiş zaman taslaklarının koruma incelemesi açık.
+  ayrı PR koşularında geçti.
+- #752 envanterindeki beş yüzeyin [taslak koruması](../../backlog/2026-12-17-ui-009-form-guard-inventory.md)
+  [#758](https://github.com/emrahozcelik/servora-med/pull/758) ile birleşti. [main CI](https://github.com/emrahozcelik/servora-med/actions/runs/50247019059)
+  `ba340c6` ile paketleme dahil 12/12 geçti.
 - [P-12](../../backlog/2026-12-16-ui-009-p12-inputs.md) kurulu macOS Safari,
   fiziksel klavye, gerçek cihaz ve ekran okuyucu NOT_RUN. [F39/F40](../../backlog/2026-12-12-p12-native-date-time-keyboard-follow-up.md)
   masaüstü yerel tarih/saat ters odak istisnaları açık. Mobil çark ölçümü bu
   dört vakayı kapatmaz.
-- [P-13 #740](https://github.com/emrahozcelik/servora-med/pull/740) ayrı incelemede.
+- [P-13](../../backlog/2026-12-16-ui-009-p13-rhythm.md) üç pilotta kapandı. [#679](https://github.com/emrahozcelik/servora-med/issues/679) açık.
   [NAV-200 ve R37 ölçüm sınırları](../../backlog/2026-12-12-ui-009-standardization-roadmap.md)
   ayrı izlenir. P-14 korumalı. Bu kayıt genel UI-009 kapanış onayı vermez.
