@@ -255,7 +255,14 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
         submitted=await submit(resumed.version);
         await expect(service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:submitted.version,
           fieldVerification:await customerCallback(service,manager,id),
-          followUp:{...proposal,scheduledAt:ago(-800).toISOString()}})).rejects.toMatchObject({statusCode:409});
+          followUp:{...proposal,scheduledAt:ago(-800).toISOString()}})).rejects.toMatchObject({
+          statusCode:409,code:'VERSION_CONFLICT',details:{reason:'HELD_SLOT_MISMATCH'},
+        });
+        await expect(service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:submitted.version,
+          releaseHeldSlot:true as const,note:'Same slot release should be rejected',
+          fieldVerification:await customerCallback(service,manager,id)})).rejects.toMatchObject({
+          statusCode:409,code:'VERSION_CONFLICT',details:{reason:'HELD_SLOT_RELEASE_MATCHES_HELD_TIME'},
+        });
         await checkHeld();
       }
       const children=async()=> (await pool.query('SELECT id FROM job_cards WHERE source_job_card_id=$1',[id])).rowCount;
@@ -267,7 +274,9 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
         expect((await active.read(manager,id)).actions).not.toContain('EXPIRE_HOLD');
         await pool.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM starts_at-interval '15 minutes'-clock_timestamp()))+0.01)
           FROM job_outcome_plans WHERE job_card_id=$1`,[id]);
-        await expect(service.approve(manager,id,stale)).rejects.toMatchObject({statusCode:409});
+        await expect(service.approve(manager,id,stale)).rejects.toMatchObject({
+          statusCode:409,code:'VERSION_CONFLICT',details:{reason:'HELD_SLOT_ELAPSED'},
+        });
         const expiry=command(await active.read(manager,id),'EXPIRE_HOLD');
         await expect(active.execute(staff,id,expiry)).rejects.toMatchObject({statusCode:409});
         expect((await disabled.read(manager,id)).actions).toEqual(['EXPIRE_HOLD']);
@@ -275,6 +284,11 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
         expect(expired.phase).toBe('EXPIRED');
         expect(await disabled.execute(manager,id,expiry)).toEqual(expired);
         await expect(service.approve(manager,id,{...stale,clientActionId:randomUUID()})).rejects.toMatchObject({statusCode:409});
+        const {releaseHeldSlot:_drop,...withoutRelease}=stale;
+        await expect(service.approve(manager,id,{...withoutRelease,expectedVersion:expired.jobVersion,
+          clientActionId:randomUUID(),fieldVerification:await customerCallback(service,manager,id)})).rejects.toMatchObject({
+          statusCode:409,code:'VERSION_CONFLICT',details:{reason:'HELD_SLOT_EXPIRED_DECISION_REQUIRED'},
+        });
         expect(await children()).toBe(0);
         const fresh={...stale,expectedVersion:expired.jobVersion,clientActionId:randomUUID(),
           fieldVerification:await customerCallback(service,manager,id)};
@@ -292,7 +306,9 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
           note:'Manager explicitly releases the original appointment'};
         await expect(service.approve(manager,id,{...approval,note:' '})).rejects.toMatchObject({statusCode:400});
         const {releaseHeldSlot,...without}=approval;
-        await expect(service.approve(manager,id,{...without,clientActionId:randomUUID()})).rejects.toMatchObject({statusCode:409});
+        await expect(service.approve(manager,id,{...without,clientActionId:randomUUID()})).rejects.toMatchObject({
+          statusCode:409,code:'VERSION_CONFLICT',details:{reason:'HELD_SLOT_MISMATCH'},
+        });
         expect(await children()).toBe(0);
         expect((await service.approve(manager,id,approval)).status).toBe('COMPLETED');
         await service.approve(manager,id,approval);
@@ -597,13 +613,21 @@ describe.skipIf(!databaseUrl)('Outcome lineage and subsequent changes',()=>{
         :service.patchMeetingDetails(actor,id,{clientActionId:randomUUID(),expectedVersion:expected??await version(),meetingAt:time});
       const during=ago(90).toISOString();
       const before=await version();
-      await expect(change(ago(900).toISOString())).rejects.toMatchObject({statusCode:409});
-      await expect(change(during,manager)).rejects.toMatchObject({statusCode:409});
+      await expect(change(ago(900).toISOString())).rejects.toMatchObject({
+        statusCode:409,code:'VERSION_CONFLICT',details:{reason:'OUTCOME_CORRECTION_NOT_ALLOWED'},
+      });
+      await expect(change(during,manager)).rejects.toMatchObject({
+        statusCode:409,code:'VERSION_CONFLICT',details:{reason:'OUTCOME_CORRECTION_NOT_ALLOWED'},
+      });
       expect(await version()).toBe(before);
       await change(during);
-      await expect(change(corrected,staff,before)).rejects.toMatchObject({statusCode:409});
+      await expect(change(corrected,staff,before)).rejects.toMatchObject({
+        statusCode:409,code:'VERSION_CONFLICT',details:null,
+      });
       await service.resume(staff,id,{clientActionId:randomUUID(),expectedVersion:await version()});
-      await expect(change(ago(900).toISOString())).rejects.toMatchObject({statusCode:409});
+      await expect(change(ago(900).toISOString())).rejects.toMatchObject({
+        statusCode:409,code:'VERSION_CONFLICT',details:{reason:'OUTCOME_CORRECTION_NOT_ALLOWED'},
+      });
       await change(corrected);
       await service.submitForApproval(staff,id,{clientActionId:randomUUID(),expectedVersion:await version(),note:'Time corrected'});
       await service.approve(manager,id,{clientActionId:randomUUID(),expectedVersion:await version(),

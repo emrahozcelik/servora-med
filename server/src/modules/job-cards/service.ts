@@ -203,8 +203,22 @@ import {
   type JobChangeRequestDecision,
   type JobChangeRequestReasonCode,
   type PatchChangeRequestResolution,
+  JOB_CARD_DELIVERY_CREATE_FIELDS,
+  JOB_CARD_DELIVERY_PATCH_FIELDS,
   JOB_CARD_PATCH_FIELDS,
+  type AddJobCardDeliveryItemInput,
+  type JobCardApproveInput,
+  type JobCardCancelInput,
+  type JobCardDeliveryItemInput,
+  type JobCardLifecycleBaseInput,
+  type JobCardPairLifecycleInput,
+  type JobCardRecordPastMeetingInput,
+  type JobCardRevisionInput,
+  type JobCardStartInput,
+  type JobCardSubmitInput,
+  type PatchJobCardDeliveryItemInput,
   type PatchJobCardInput,
+  type SubmissionReminderInput,
   type AssignmentOfferDecisionInput,
   type AcceptAssignmentProposalInput,
   type AcceptAssignmentProposalReceipt,
@@ -414,41 +428,16 @@ const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED', 'CORRECTED'] as const;
 const CHANGE_REQUEST_RESOLUTION_FIELDS: readonly string[] = [
   'changeRequestId', 'resolution', 'note',
 ];
-type DeliveryInput = {
-  expectedVersion: number; productId: string; deliveryPurpose: DeliveryPurpose;
-  deliveredAt: string | null; quantity: number; lotNo?: string | null; serialNo?: string | null;
-  expiryDate?: string | null; deliveryNote?: string | null;
-};
-type AddDeliveryInput = DeliveryInput & { clientActionId: string };
-type PatchDeliveryInput = { expectedVersion: number } & Partial<Omit<DeliveryInput, 'expectedVersion'>>;
-type LifecycleInput = {
-  expectedVersion: number;
-  clientActionId: string;
-  note?: string | null;
-};
-/**
- * SALE-002 §4.5: the five pair-capable commands accept `expectedSaleVersion`.
- * START, accept/decline/release, cancel and invalidate keep their strict
- * allowlists, so the field is only ever read here.
- */
-type PairLifecycleInput = LifecycleInput & { expectedSaleVersion?: unknown };
-type SubmitInput = PairLifecycleInput & {
-  followUpProposal?: FollowUpProposalInput; locationCapture?: unknown;
-};
-type ApproveInput = PairLifecycleInput & {
-  fieldVerification?: unknown;
-  releaseHeldSlot?: true;
-  followUp?: ApproveFollowUpInput;
-  /** SALE-002 §5.1: raw body member, parsed by `parseSaleApprovalDelivery`. */
-  delivery?: unknown;
-};
-type StartInput = LifecycleInput & { locationCapture?: unknown };
-type RevisionInput = PairLifecycleInput & {
-  revisionReason: string;
-  /** OVR-5b §3: optional management correction deadline (ISO instant). */
-  correctionDueAt?: string | null;
-};
-type CancelInput = LifecycleInput & { cancelReason: string; followUpContinuity?: unknown };
+type DeliveryInput = JobCardDeliveryItemInput;
+type AddDeliveryInput = AddJobCardDeliveryItemInput;
+type PatchDeliveryInput = PatchJobCardDeliveryItemInput;
+type LifecycleInput = JobCardLifecycleBaseInput & { note?: string | null };
+type PairLifecycleInput = JobCardPairLifecycleInput & { note?: string | null };
+type SubmitInput = JobCardSubmitInput;
+type ApproveInput = JobCardApproveInput;
+type StartInput = JobCardStartInput;
+type RevisionInput = JobCardRevisionInput;
+type CancelInput = JobCardCancelInput;
 // Preserve the original identity of all approvals without a hold decision.
 function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: FieldVerificationInput) {
   if (evidence) base = createHash('sha256').update(JSON.stringify(['FIELD_VERIFICATION', base, evidence])).digest('hex');
@@ -842,11 +831,6 @@ function projectMeetingDetailsResponse(
   }
   return { ...response, metContactId: null, metContact: null };
 }
-
-const DELIVERY_FIELDS = [
-  'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity',
-  'lotNo', 'serialNo', 'expiryDate', 'deliveryNote',
-] as const;
 
 function lifecycleReason(value: unknown, field: 'revisionReason' | 'cancelReason') {
   if (typeof value !== 'string' || !value.trim()) {
@@ -5234,7 +5218,7 @@ export class JobCardService {
   }
 
   async addDeliveryItem(actor: JobCardActor, jobCardId: string, input: AddDeliveryInput) {
-    assertKnownFields(input, ['clientActionId', ...DELIVERY_FIELDS]);
+    assertKnownFields(input, JOB_CARD_DELIVERY_CREATE_FIELDS);
     if (!input.clientActionId.trim()) throw new AppError('VALIDATION_ERROR', 400, 'clientActionId zorunludur.');
     const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
@@ -5283,7 +5267,7 @@ export class JobCardService {
   }
 
   async patchDeliveryItem(actor: JobCardActor, jobCardId: string, itemId: string, input: PatchDeliveryInput) {
-    assertKnownFields(input, DELIVERY_FIELDS);
+    assertKnownFields(input, JOB_CARD_DELIVERY_PATCH_FIELDS);
     const requestTime = this.now();
     return this.repository.executeTransaction(async (tx) => {
       const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
@@ -5660,7 +5644,7 @@ export class JobCardService {
   async sendSubmissionReminder(
     actor: JobCardActor,
     jobCardId: string,
-    input: { clientActionId: string; expectedVersion: number },
+    input: SubmissionReminderInput,
   ): Promise<{ jobCardId: string; reminderId: string; sentAt: string }> {
     assertCanSendSubmissionReminder(actor);
     const clientActionId = requireActionId(input.clientActionId);
@@ -7056,7 +7040,7 @@ export class JobCardService {
   async recordPastMeeting(
     actor: JobCardActor,
     jobCardId: string,
-    input: { clientActionId: string; expectedVersion: number; meetingAt?: unknown },
+    input: JobCardRecordPastMeetingInput,
     presentation?: { includeSubmitLocationCapability?: boolean },
   ) {
     const lifecycleInput = this.lifecycleInput(input);

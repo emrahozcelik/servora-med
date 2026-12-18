@@ -756,6 +756,24 @@ cannot satisfy this condition. These conflicts retain HTTP 409 and
   not supplied together. Reload the job and review before retrying, even if
   the job version has not changed.
 
+### Structured `VERSION_CONFLICT` reasons on outcome-protected JobCard writes
+
+Other outcome-review and held-slot domain conflicts on JobCard writes also keep
+HTTP 409 and `code: 'VERSION_CONFLICT'` for legacy-client compatibility and
+identify the rule in `details.reason`:
+
+- `OUTCOME_REVIEW_OPEN` — an open outcome review reserves the `NEW` card until
+  the review is resolved or withdrawn.
+- `OUTCOME_REVIEW_CONFLICT` — a database-level outcome-review guard rejected a
+  conflicting write; reload the card before retrying.
+- `OUTCOME_CORRECTION_NOT_ALLOWED` — changing an outcome-origin actual time
+  (`meetingAt` or `deliveredAt`) is only allowed by the declarant during a
+  revision and within the original evidence window.
+- `HELD_SLOT_CHANGED`, `HELD_SLOT_ELAPSED`, `HELD_SLOT_EXPIRED_DECISION_REQUIRED`,
+  `HELD_SLOT_REPLACEMENT_INVALID`, `HELD_SLOT_RELEASE_MATCHES_HELD_TIME`,
+  `HELD_SLOT_MISMATCH` — `APPROVE` rejected because the reserved `FOLLOW_UP_HOLD`
+  plan state, expiry or chosen follow-up slot does not match the approval intent.
+
 ### PATCH deadline extension and change-request resolution (OVR-5b)
 
 Two optional request keys carry the OVR-5 write intent. They are request intent, never
