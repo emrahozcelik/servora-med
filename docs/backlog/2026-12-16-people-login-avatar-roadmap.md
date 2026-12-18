@@ -168,6 +168,10 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 **Teslim sırası.** Kararlar ve envanter ilk belge PR’ında yer alır. Yeni ayrılışlar ayrı uygulama PR’ında izole PostgreSQL 17 ve sentetik verilerle sınanır. Geçmiş ve geri yükleme kanıtları envanterdeki kabul koşullarını karşılamalıdır. Önceden ayrılanların etki raporu ayrı incelemeye girer. Yeni modül veya teknik anahtar eklenmez. Üretim sorgusu, toplu temizlik ve dağıtım bu kapsamın dışındadır.
 
+### PL-D6 · Saklama süreleri
+
+18 Aralık 2026 — [S1–S7 karar taslağı](2026-12-18-pl-d6-retention.md) hazırlandı. Kurumun süreleri, istisnaları ve sorumlu atamalarını doğrulaması ve hukuki değerlendirme bekleniyor. Otomatik temizlik etkinleştirilmedi.
+
 ## 5. Ajan teslim kaydı ve başvuru belgeleri
 
 16 Aralık 2026 — PL-01 (#720), PL-02 (#722), PL-03A (#726), PL-03B (#728), PL-04 (#729) ve PL-05 (#731) ana dala girdi. #728 ile PL-D5 [veri envanterinin](2026-12-16-pl-d5-data-inventory.md) ilk sürümü teslim edildi.

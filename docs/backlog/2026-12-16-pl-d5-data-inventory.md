@@ -17,6 +17,8 @@ Scope: schema through 087, application-owned records and downstream copies. This
 
 ## Retention matrix · 2026-12-17
 
+[PL-D6 proposed periods](2026-12-18-pl-d6-retention.md) await institutional and legal review. The pending entries below remain open.
+
 The migration directory at `ac092bf1` matches #728 (`4740d4a7`). The last
 migration is `087_eng_meeting_history.sql`. Include meeting submissions and
 resolutions in history checks. The later application changes add session
