@@ -284,7 +284,7 @@ describe('OverviewPage', () => {
     expect(html).toContain('Yaklaşan iş bulunmuyor');
   });
 
-  it('renders OperationalCards for upcoming work', async () => {
+  it('shows the assignee avatar, name and local start time in order for upcoming work', async () => {
     const html = await render({
       ...staffOverview,
       upcomingWork: {
@@ -293,7 +293,10 @@ describe('OverviewPage', () => {
       },
     });
     expect(html).toContain('Planlı ziyaret');
-    expect(html).toContain('/api/users/staff-1/avatar?v=abc');
-    expect(html).toContain('Ayşe Personel');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const meta = page.querySelector('[aria-labelledby="upcoming-work-title"] .overview-row-meta')!;
+    expect(meta.firstElementChild?.querySelector('img')?.getAttribute('src')).toBe('/api/users/staff-1/avatar?v=abc');
+    expect(meta.firstChild).toBe(meta.firstElementChild);
+    expect(meta.textContent).toBe('Ayşe Personel · Sal 28 Tem · 12:00');
   });
 });

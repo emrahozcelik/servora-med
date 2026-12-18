@@ -202,8 +202,8 @@ function OverviewContent({
                     <li key={`${item.source}:${item.id}`} className="overview-row">
                       <Link className="overview-row-title" to={item.path}>{item.title}</Link>
                       <p className="overview-row-meta">
-                        {formatOverviewDateTime(item.startsAt, timeZone)} ·{' '}
-                        <InlineAvatar name={item.assignedUserName} id={item.avatar?.userId} avatarVersion={item.avatar?.version} />{item.assignedUserName}
+                        <InlineAvatar name={item.assignedUserName} id={item.avatar?.userId} avatarVersion={item.avatar?.version} />{item.assignedUserName} ·{' '}
+                        {formatOverviewDateTime(item.startsAt, timeZone)}
                       </p>
                     </li>
                   ))}
