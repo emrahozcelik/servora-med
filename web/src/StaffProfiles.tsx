@@ -154,13 +154,13 @@ function StaffCounters({ profile, actor }: { profile: StaffProfile; actor?: Curr
   </section>;
 }
 
-export function OwnStaffProfileView({ profile, actor }: { profile: StaffProfile; actor?: CurrentUser }) {
+export function OwnStaffProfileView({ profile, actor, onRevalidate }: { onRevalidate?: () => void; profile: StaffProfile; actor?: CurrentUser }) {
   return <main className="workspace own-staff-profile">
     <PageHeader eyebrow="" fallbackTitle={profile.user.name} />
     <ProfileFacts profile={profile} /><StaffCounters profile={profile} actor={actor} />
     {actor && <StaffJobHistory actor={actor} staffUserId={profile.user.id} />}
     {actor && <StaffWeeklyReportHistory actor={actor} staffUserId={profile.user.id} />}
-    <StaffOperationalReportScreen embedded showCurrentWorkloadMetrics={false} />
+    <StaffOperationalReportScreen onRevalidate={onRevalidate} embedded showCurrentWorkloadMetrics={false} />
   </main>;
 }
 
@@ -565,7 +565,7 @@ function StaffDestination({ user, onRevalidate, initialStaffUserId, onOpenProfil
   if (loading) return <main className="workspace"><LoadingSkeleton headingLevel={1}
     title={initialStaffUserId ? 'Personel profili yükleniyor' : 'Personel bilgileri yükleniyor'} /></main>;
   if (error) return <main className="workspace"><ResultState status="error" title="Personel bilgileri yüklenemedi" description={error} headingLevel={1} action={<button className="secondary-button" type="button" onClick={() => { setError(''); setReload((value) => value + 1); }}>Tekrar dene</button>} /></main>;
-  if (user.role === 'STAFF' && own) return <OwnStaffProfileView profile={own} actor={user} />;
+  if (user.role === 'STAFF' && own) return <OwnStaffProfileView onRevalidate={onRevalidate} profile={own} actor={user} />;
   return <StaffDirectoryView filters={filters} onFiltersChange={setFilters} pageOffset={pageOffset} onPageChange={setPageOffset} profiles={profiles} statusFilter={statusFilter} isFiltering={filterPending}
     onStatusFilterChange={user.role === 'ADMIN' ? (next) => { filterChangeRef.current = true; setFilterPending(true); setStatusFilter(next); } : undefined}
     onOpen={(id) => { if (onOpenProfile) onOpenProfile(id); else void getStaffProfile(id).then(setSelected).catch((e) => setError(e instanceof Error ? e.message : 'Profil yüklenemedi.')); }} />;

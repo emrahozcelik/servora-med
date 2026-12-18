@@ -5,12 +5,12 @@ import { readDatabaseUrl } from '../config.js';
 import { loadMigrationCatalog } from './migration-catalog.js';
 import {
   assertLegacyPlatformRollback, assertPlatformDatabaseIdentity, assertPlatformRuntimeIdentity, configurePlatformAccess, inspectPlatformAccess, platformDatabaseIdentity, platformIdentifier,
-  platformContractHead, readPlatformRoles, verifyPlatformAccess, verifyPlatformRoleContract,
+  platformContractHead, readPlatformRoles, verifyPlatformAccess, verifyPlatformRoleContract, verifyV5bRoleContract,
 } from './platform-access.js';
 
 async function main() {
   const action = process.argv[2];
-  if (process.argv.length !== 3 || !['provision', 'bootstrap', 'inspect-cluster', 'inspect', 'configure', 'verify', 'verify-legacy-rollback', 'connection-id'].includes(action ?? '')) {
+  if (process.argv.length !== 3 || !['verify-v5b-roles', 'provision', 'bootstrap', 'inspect-cluster', 'inspect', 'configure', 'verify', 'verify-legacy-rollback', 'connection-id'].includes(action ?? '')) {
     throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
   }
   if (process.env.PLATFORM_MIGRATOR_PASSWORD !== undefined || process.env.PLATFORM_RUNTIME_PASSWORD !== undefined) {
@@ -30,10 +30,17 @@ async function main() {
   const roles = readPlatformRoles(process.env);
   const database = process.env.PLATFORM_DB_NAME ?? '';
   platformIdentifier(database);
-  const checksMaintenanceRoles = action === 'provision' || action === 'bootstrap';
+  const v5b = action === 'verify-v5b-roles';
+  const scope = [database, roles.owner, roles.migrator, roles.runtime];
+  const guard = process.env.DB_GUARD_ROLE ?? '';
+  if (v5b) {
+    platformIdentifier(guard);
+    scope.push(guard);
+  }
+  const checksMaintenanceRoles = v5b || action === 'provision' || action === 'bootstrap';
   const expectedIdentity = process.env.PLATFORM_EXPECTED_DB_IDENTITY ?? '';
   if ((checksMaintenanceRoles || action === 'configure') && process.env.PLATFORM_APPROVED_ROLE_SCOPE !==
-      [database, roles.owner, roles.migrator, roles.runtime].join(':')) {
+      scope.join(':')) {
     throw new Error('PLATFORM_ACCESS_ROLE_SCOPE_MISMATCH');
   }
   const runtimeConnection = action === 'verify' || action === 'connection-id';
@@ -54,7 +61,8 @@ async function main() {
     await client.connect();
     if (checksMaintenanceRoles) {
       await assertPlatformDatabaseIdentity(client, expectedIdentity);
-      await verifyPlatformRoleContract(client, roles);
+      if (v5b) await verifyV5bRoleContract(client, roles, guard);
+      else await verifyPlatformRoleContract(client, roles);
       if (action === 'bootstrap' && (await client.query('SELECT 1 FROM pg_database WHERE datname=$1', [database])).rowCount) {
         throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
       }

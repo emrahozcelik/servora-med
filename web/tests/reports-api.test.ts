@@ -414,8 +414,16 @@ describe('Customer report runtime contract', () => {
     }
   });
 
+  it('rejects an offset from another customer page', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(base())));
+    await expect(getCustomerReport({ search: '', status: null, customerType: null,
+      requestedRange: null, limit: 25, offset: 10 })).rejects.toMatchObject({
+      status: 0, code: 'INVALID_RESPONSE',
+    });
+  });
+
   it('builds one encoded customer request with every meaningful filter', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(response(base()));
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ ...base(), limit: 25, offset: 10 }));
     vi.stubGlobal('fetch', fetchMock);
     await getCustomerReport({ search: 'Klinik', status: 'active', customerType: 'clinic',
       requestedRange: null, limit: 25, offset: 10 });
@@ -452,5 +460,21 @@ describe('Customer report runtime contract', () => {
     const url = fetchMock.mock.calls[0][0] as string;
     expect(url).toContain('type=hospital');
     expect(url).not.toContain('customerType=');
+  });
+});
+
+describe('Report response scope', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    { groupBy: 'purpose', offset: 0, range },
+    { groupBy: 'day', offset: 50, range },
+    { groupBy: 'day', offset: 0, range: { ...range, from: '2026-07-02' } },
+  ])('rejects a different delivery scope %o', async (scope) => {
+    const body = { ...scope, total: 0, limit: 50, items: [] };
+    expect(parseDeliveryReport(body)).toEqual(body);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(body)));
+    await expect(getDeliveryReport({ groupBy: 'day', staffUserId: null, requestedRange: range, offset: 0 }))
+      .rejects.toMatchObject({ status: 0, code: 'INVALID_RESPONSE' });
   });
 });
