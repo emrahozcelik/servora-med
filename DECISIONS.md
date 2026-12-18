@@ -5086,3 +5086,19 @@ retention decisions and any one-time cleanup remain open.
 Historical links remain identifiable through other records. No claim of full
 anonymity or remote erasure applies. Production queries, deployment, bulk
 cleanup and merge each require separate authorization.
+
+### PL-D6 — Retention authority and archive access
+
+18 December 2026 · Product owner approved the authority model.
+
+- The institution explicitly designates an ADMIN to decide retention and
+  exceptions for that organization. Holding the ADMIN role alone does not
+  confer this responsibility. The system operator handles backup and restore.
+- Keep the real-name mapping disabled and grant archive access to nobody,
+  including the designated ADMIN and operator. Show the stable departure code
+  in historical staff references. Any future name exception requires a new
+  decision and the PL-D5.1 and PL-D5.6 safeguards.
+- Use existing roles and screens. This decision assigns no individual or
+  account. The [S1–S7 periods](docs/backlog/2026-12-18-pl-d6-retention.md)
+  remain proposals. Automated disposal stays disabled pending institutional
+  approval, legal review and separate implementation authorization.

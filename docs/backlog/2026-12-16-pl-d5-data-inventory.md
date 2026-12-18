@@ -25,7 +25,7 @@ resolutions in history checks. The later application changes add session
 management (#729) and a browser-only remembered email (#731).
 The table describes the approved target. It does not assert deployed cleanup.
 
-“Owner” means the institution’s designated retention and exceptions owner.
+“Owner” means the ADMIN expressly designated by the institution for retention and exceptions. No one has archive access under PL-D6. The restricted mapping row below describes a conditional future exception.
 “Pending” requires a confirmed period from that owner. It grants no indefinite
 retention or archive access. The operator is responsible for backup and
 restore. The initiating ADMIN must already have offboarding authority.

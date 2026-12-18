@@ -170,7 +170,7 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ### PL-D6 · Saklama süreleri
 
-18 Aralık 2026 — [S1–S7 karar taslağı](2026-12-18-pl-d6-retention.md) hazırlandı. Kurumun süreleri, istisnaları ve sorumlu atamalarını doğrulaması ve hukuki değerlendirme bekleniyor. Otomatik temizlik etkinleştirilmedi.
+18 Aralık 2026 — [S1–S7 karar taslağı](2026-12-18-pl-d6-retention.md) [#763](https://github.com/emrahozcelik/servora-med/pull/763) ile ana dala girdi. Ürün sahibi [yetkilendirme modelini](../../DECISIONS.md#pl-d6--retention-authority-and-archive-access) onayladı. Kurumun belirlediği ADMIN saklama ve istisna kararlarından, sistem operatörü yedekleme ve geri yüklemeden sorumlu. Geçmişte sabit kod gösterilir. Kimseye özel arşiv erişimi verilmez. Kurumun süreleri, istisnaları ve sorumlu atamalarını doğrulaması ve hukuki değerlendirme bekleniyor. Otomatik temizlik etkinleştirilmedi.
 
 ## 5. Ajan teslim kaydı ve başvuru belgeleri
 
