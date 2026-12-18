@@ -51,6 +51,12 @@ const profileNotFound = () => new AppError('STAFF_PROFILE_NOT_FOUND', 404, 'Pers
 const userVersionConflict = () => new AppError('USER_VERSION_CONFLICT', 409, 'Kullanıcı başka bir işlem tarafından güncellendi.');
 const profileVersionConflict = () => new AppError('STAFF_PROFILE_VERSION_CONFLICT', 409, 'Personel profili başka bir işlem tarafından güncellendi.');
 const avatarNotFound = () => new AppError('AVATAR_NOT_FOUND', 404, 'Profil fotoğrafı bulunamadı.');
+function rejectDepartedStaff(user: Pick<SafeUser, 'role' | 'isActive'>) {
+  if (user.role === 'STAFF' && !user.isActive) {
+    throw new AppError('USER_INACTIVE', 409, 'Ayrılan personelin hesap bilgileri değiştirilemez.');
+  }
+}
+
 const userInactive = () => new AppError('USER_INACTIVE', 409, 'Pasif kullanıcının profil fotoğrafı değiştirilemez.');
 
 type CredentialPreparation = Pick<CredentialAdministrationPort, 'validateNewPassword' | 'hashPassword'>;
@@ -76,7 +82,10 @@ function permanentDeleteBlockers(
   const blockers: PermanentDeleteBlocker[] = [];
   if (actor.id === target.id) blockers.push('SELF');
   if (target.role === 'ADMIN' && target.isActive && facts.activeAdminCount <= 1) blockers.push('LAST_ADMIN');
-  if (facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
+  // U3-A: departure itself is operational history, even for legacy rows
+  // without an audit event. Deletion must never substitute for address release.
+  const departedStaff = target.role === 'STAFF' && !target.isActive;
+  if (departedStaff || facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
   if (facts.hasActiveResponsibilities) blockers.push('HAS_ACTIVE_RESPONSIBILITIES');
   return blockers;
 }
@@ -188,7 +197,14 @@ export class PeopleService {
 
     try {
       return await this.repository.execute(async (tx) => {
-        if (await tx.findUserByEmail(normalizedEmail)) {
+        const sourceId = input.reassignEmailFromUserId;
+        if (sourceId !== undefined) {
+          const currentActor = await tx.lockUser(actor.organizationId, actor.id);
+          if (!currentActor?.isActive || currentActor.role !== 'ADMIN') throw forbidden();
+          if (!await tx.consumeDepartedEmail(actor.organizationId, sourceId, normalizedEmail)) {
+            throw new AppError('EMAIL_REALLOCATION_UNAVAILABLE', 409, 'Bu e-posta adresi yeniden tahsis edilemiyor.');
+          }
+        } else if (await tx.findUserByEmail(normalizedEmail)) {
           throw new AppError('EMAIL_ALREADY_EXISTS', 409, 'Bu e-posta adresi zaten kullanılıyor.');
         }
         if (input.staffProfile?.managerUserId) {
@@ -202,8 +218,10 @@ export class PeopleService {
           await tx.createStaffProfile({ organizationId: actor.organizationId, userId: created.id,
             ...this.cleanProfile(input.staffProfile!) });
         }
-        await tx.appendAudit(audit(actor, 'USER', created.id, 'USER_CREATED', null,
-          { name: created.name, email: created.email, role: created.role, isActive: created.isActive }));
+        const creation = audit(actor, 'USER', created.id, 'USER_CREATED', null,
+          { name: created.name, email: created.email, role: created.role, isActive: created.isActive });
+        if (sourceId !== undefined) creation.metadata.reassignEmailFromUserId = sourceId;
+        await tx.appendAudit(creation);
         return safe(created);
       });
     } catch (error) {
@@ -218,6 +236,7 @@ export class PeopleService {
     requireAdmin(actor);
     return this.repository.execute(async (tx) => {
       const target = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(target);
       const updated = await tx.updateUserName(target.id, input.expectedVersion, cleanRequired(input.name, 'name'));
       if (!updated) throw userVersionConflict();
       return safe(updated);
@@ -349,6 +368,7 @@ export class PeopleService {
     this.credentials.validateNewPassword(input.temporaryPassword);
     return this.repository.execute(async (tx) => {
       const target = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(target);
       if (target.version !== input.expectedVersion) throw userVersionConflict();
       const updated = await tx.resetTemporaryPassword(target.id, input.expectedVersion, input.temporaryPassword, this.now());
       if (!updated) throw userVersionConflict();
@@ -541,6 +561,7 @@ export class PeopleService {
     requireAdminOrManager(actor);
     await this.repository.execute(async (tx) => {
       const targetUser = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(targetUser);
       if (targetUser.role !== 'STAFF') throw profileNotFound();
       const current = await tx.lockStaffProfile(actor.organizationId, userId);
       if (!current) throw profileNotFound();

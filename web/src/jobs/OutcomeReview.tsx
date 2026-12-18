@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { ApiError, items, json, nullableString, number, object, request, string } from '../services/api';
 import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
@@ -81,7 +82,8 @@ export function canReadOutcome(job: JobCard) {
 }
 
 export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold']) {
-  const [loaded, setView] = useState<{ key: string; view: View }>();
+  // Keep the previous view mounted during a refresh. A settled 404 has no view.
+  const [loaded, setView] = useState<{ key: string; version: number; revision: number; view?: View }>();
   const [selection, setSelection] = useState<{ view: View; action: Action }>();
   const [failed, setFailed] = useState(false);
   const [revision, reload] = useState(0);
@@ -99,6 +101,7 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
       return;
     }
     let current = true;
+    const read = { key: path, version: job.version, revision };
     // Keep the last canonical view while a refresh is in flight. Clearing it
     // here would unmount an open form and silently discard the user's draft on
     // an SSE reconnect. A changed job version is already fenced below and by
@@ -112,14 +115,14 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
           setFailed(true);
           return;
         }
-        setView({ key: path, view: v });
+        setView({ ...read, view: v });
         onHold?.(v.plan === 'FOLLOW_UP_HOLD' ? v.jobVersion : null);
       })
       .catch((error) => {
         if (!current) return;
         // An access change must also invalidate the draft in an open drawer.
         if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-          setView(undefined);
+          setView(error.status === 404 ? read : undefined);
           setSelection(undefined);
         }
         if (!(error instanceof ApiError) || error.status !== 404) setFailed(true);
@@ -134,8 +137,9 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
   // keeps its own draft because its key is the review proof and version.
   const refresh = () => reload((i) => i + 1);
   useRealtimeInvalidation(['outcome-reviews'], refresh);
-  const view =
-    relevant && loaded?.key === path && loaded.view.jobVersion === job.version ? loaded.view : undefined;
+  const snapshot = relevant && loaded?.key === path && loaded.version === job.version ? loaded : undefined;
+  const view = snapshot?.view;
+  const refreshing = relevant && !failed && snapshot?.revision !== revision;
   // A canonical refresh returns a new parsed object even when the review did
   // not change. Compare the review identity, not the object reference, so an
   // open form and its draft survive a reconnect.
@@ -143,7 +147,7 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
   const action = view && selection && viewKey(selection.view) === viewKey(view)
     ? selection.action : undefined;
   const choose = (next?: Action) => setSelection(view && next ? { view, action: next } : undefined);
-  return { view, action, choose, path, failed: relevant && failed, refresh };
+  return { view, action, choose, path, failed: relevant && failed, refresh, refreshing };
 }
 type Review = ReturnType<typeof useOutcomeReview>;
 
@@ -338,6 +342,14 @@ export function OutcomeFields({
   useEffect(() => {
     if (attempt) invalid.current?.focus();
   }, [attempt]);
+  // The recovery drawer retains reason and purpose. These other fields live only in this editor.
+  const localEdits = Object.values(times).some(Boolean) || deliveryResult !== 'UNKNOWN'
+    || physical || contact || channel || plan;
+  useUnsavedChanges(
+    action && view && localEdits ? (busy ? 'saving' : 'dirty') : null,
+    'Müdahale kararı',
+    { sameRecord: samePathname },
+  );
   if (!action || !view) return null;
   const [title, , command, reasonLabel, preview] = outcomeWording(job, view, action);
   const delivery = job.type === 'PRODUCT_DELIVERY';

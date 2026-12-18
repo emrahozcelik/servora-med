@@ -36,6 +36,13 @@ export function isAssignmentWindowStaleError(caught: unknown): boolean {
   return caught instanceof ApiError && ASSIGNMENT_WINDOW_STALE_CODES.includes(caught.code);
 }
 
+export function meetingResetConflictReason(error: ApiError) {
+  if (error.code !== 'VERSION_CONFLICT') return null;
+  const reason = error.details?.reason;
+  return reason === 'MEETING_EVIDENCE_EXISTS' || reason === 'MEETING_RESET_CONFIRMATION_REQUIRED'
+    ? reason : null;
+}
+
 export function assignmentWindowErrorMessage(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError) {
     return ASSIGNMENT_WINDOW_MESSAGES[caught.code] ?? caught.message;

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +32,7 @@ afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.clearAll
 async function render(){await act(async()=>root.render(<SaleCreateScreen mode={{kind:'visit',visitId:'visit'}} user={{id:'staff',organizationId:'org',role:'STAFF'} as never} onCancel={cancelled} onCreated={created} />));}
 function button(label:string){return [...host.querySelectorAll('button')].find((b)=>b.textContent===label)!;}
 async function input(selector:string,value:string){await act(async()=>{const node=host.querySelector(selector) as HTMLInputElement;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(node,value);node.dispatchEvent(new Event('input',{bubbles:true}));});}
-async function add(id:string){await input('.product-select input[type="search"]','dental');await act(async()=>button('Ürün ara').click());await act(async()=>{(host.querySelector('[data-product-id="'+id+'"]') as HTMLButtonElement).click();});}
+async function add(id:string){await input('.product-select input[type="search"]','dental');await act(async()=>submitProductSearch(host));await act(async()=>{(host.querySelector('[data-product-id="'+id+'"]') as HTMLButtonElement).click();});}
 async function submit(){await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});}
 
 describe('SaleCreate',()=>{

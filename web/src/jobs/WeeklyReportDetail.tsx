@@ -1051,19 +1051,22 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
     <div className={hasRail ? 'job-detail-content job-detail-content--rail' : 'job-detail-content'}>
       <div className="job-detail-main">
         <section
-          className="detail-summary surface-flat"
+          className="weekly-facts"
           data-job-detail-section="facts"
           data-job-detail-block="record-facts"
         >
-          <RecordDescriptions
-            ariaLabel="Haftalık rapor kayıt bilgileri"
-            items={reportFacts}
-            maxColumns={hasRail ? 1 : 2}
-          />
+          <dl aria-label="Haftalık rapor kayıt bilgileri">
+            {reportFacts.map(({ key, label, content }) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{content}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         {loadedReport.instructions && (
-          <section className="surface weekly-instructions" aria-labelledby="weekly-instructions-title">
+          <section className="weekly-instructions" aria-labelledby="weekly-instructions-title">
             <h2 id="weekly-instructions-title">Yönetici talimatı</h2>
             <p className="form-help">Talep sahibi tarafından yazıldı; düzenlenemez.</p>
             <p className="weekly-instructions-text">{loadedReport.instructions}</p>
@@ -1071,7 +1074,7 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
         )}
 
         <section
-          className="surface weekly-activity"
+          className="weekly-activity"
           aria-labelledby="weekly-activity-title"
           data-job-detail-block="weekly-activity"
         >

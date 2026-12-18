@@ -268,7 +268,7 @@ export function ReportDateRangeForm({
           onSubmit={onSubmit}
           noValidate
         >
-          <ReportRangeFields from={from} to={to} filterError={filterError} />
+          <ReportRangeFields key={`${from}/${to}`} from={from} to={to} filterError={filterError} />
           {children}
           <button type="submit" className="secondary-button">Uygula</button>
         </form>

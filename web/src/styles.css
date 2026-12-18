@@ -102,7 +102,6 @@ html .servora-select:has(:focus-visible) {
 .brand-lockup { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; }
 .dunya-dental-brand { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; color: var(--muted); font-size: 0.75rem; font-weight: 700; }
 .dunya-dental-brand img { display: block; width: auto; max-width: 100%; object-fit: contain; }
-.dunya-dental-brand--login-hero { margin-inline-start: -0.75rem; }
 .dunya-dental-brand--login-hero img {
   width: clamp(8rem, 18vw, 12rem);
   height: auto;
@@ -292,8 +291,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   background: var(--paper);
   box-shadow: var(--shadow-card);
 }
-.sign-in-brand { margin-bottom: 1.75rem; }
-.sign-in-brand .login-brand { margin: 0; line-height: 0; }
+.sign-in-brand { margin-bottom: 1.75rem; text-align: center; }
+.sign-in-brand .login-brand { display: flex; justify-content: center; margin: 0; line-height: 0; }
 .sign-in-brand .eyebrow {
   margin: 0.5rem 0 0;
   color: var(--muted);
@@ -326,14 +325,44 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .sign-in .password-toggle:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--accent); }
 .sign-in .password-toggle:focus-visible { outline-offset: -3px; }
+.sign-in .form-checkbox-row { margin-top: 0.375rem; min-height: 44px; font-weight: 500; }
+.sign-in .form-checkbox-row label { min-height: 44px; }
+.sign-in .form-checkbox-row + .form-checkbox-row { margin-top: 0; }
+.sign-in #account-hint { margin: 0 0 0 1.7rem; color: var(--muted); }
+.sign-in .login-form-wrap .primary-button { margin-top: 1rem; }
+.remembered-account { margin-top: 1rem; }
+.account-preview { display: flex; align-items: center; gap: 0.75rem; }
+.account-preview strong { min-width: 0; overflow-wrap: anywhere; font-size: 0.9375rem; }
+.account-actions { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 0.5rem; }
+.account-actions button {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.account-actions button:hover { text-decoration: underline; }
+@media (max-width: 23rem) {
+  .account-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-actions button { text-wrap: balance; }
+}
+.remembered-account + .field-group { margin-top: 0.25rem; }
 .sign-in .password-caps-hint:empty { margin-top: -0.375rem; }
 .sign-in .form-help { color: var(--muted); margin: 1rem 0 0; text-align: center; overflow-wrap: anywhere; }
 @media (max-height: 620px) {
   .login-panel.sign-in { padding-block: 0.5rem; }
-  .sign-in .login-form-wrap { padding: 1rem; }
-  .sign-in-brand { margin-bottom: 1rem; }
-  .sign-in .field-group, .sign-in .login-form-wrap .primary-button { margin-top: 0.875rem; }
-  .sign-in .form-help { margin-top: 0.625rem; }
+  .sign-in .login-form-wrap { padding: 0.5rem 1rem; }
+  .sign-in-brand { margin-bottom: 0.5rem; }
+  .sign-in .login-brand img { width: 5rem; }
+  .sign-in-brand .eyebrow { margin-top: 0.25rem; }
+  .sign-in .field-group, .sign-in .login-form-wrap .primary-button,
+  .sign-in .form-help, .remembered-account { margin-top: 0.5rem; }
+  .sign-in .form-checkbox-row { margin-top: 0; }
+  .sign-in .remembered-account + .field-group { margin-top: 0; }
+  .sign-in #account-hint { margin-left: 0; }
 }
 .password-caps-hint { color: var(--warning); }
 .field-hint,
@@ -369,6 +398,33 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .secondary-button { border: 1px solid var(--rule); color: var(--ink); background: var(--paper); }
 .secondary-button:hover:not(:disabled) { background: var(--canvas); border-color: var(--border-control); }
 .secondary-button.btn-full { width: 100%; }
+.recovery-time-range {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.recovery-time-range strong { color: var(--ink); overflow-wrap: anywhere; }
+.recovery-time-range--draft {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+}
+[data-manager-recovery-form] .available-slots-notice {
+  margin-block: 1rem;
+}
+[data-manager-recovery-form] .available-slots-notice h2 { font-size: 1rem; margin: 0; }
+[data-manager-recovery-form] .available-slots-notice > p {
+  font-size: 0.9375rem;
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+}
 .available-slots-notice {
   min-width: 0;
 }
@@ -552,9 +608,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .staff-toolbar .people-filters { margin: 0; }
 .staff-search { display: grid; min-width: 0; gap: 0.625rem; }
 .staff-search label { min-width: 0; }
-.staff-query { display: flex; position: relative; align-items: center; }
-.staff-query svg { position: absolute; inset-inline-start: 0.75rem; color: var(--muted); pointer-events: none; }
-.staff-query .form-control { padding-inline-start: 2.25rem; font-size: 1rem; }
+.staff-query { min-width: 0; }
 .staff-choice {
   display: flex;
   align-items: center;
@@ -611,11 +665,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .staff-counts .staff-late { background: var(--warning-soft); color: var(--warning); border-color: currentColor; font-weight: 650; }
 @container directory (min-width: 22rem) {
   .staff-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .staff-query, .staff-search button { grid-column: 1 / -1; }
+  .staff-query, .staff-search > button { grid-column: 1 / -1; }
 }
 @container directory (min-width: 42rem) {
   .staff-search { grid-template-columns: 1.5fr 1fr 1.15fr auto; }
-  .staff-query, .staff-search button { grid-column: auto; }
+  .staff-query, .staff-search > button { grid-column: auto; }
 }
 @container directory (42rem <= width < 50rem) {
   .staff-results .people-list-card { grid-template-columns: 1fr 1fr; }
@@ -696,9 +750,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-filters { display: grid; grid-template-columns: repeat(2, minmax(10rem, 1fr)) auto; align-items: end; gap: 0.75rem; padding-block: 1rem; margin-bottom: 1.5rem; border-block: 1px solid var(--rule); }
 .report-filters-wide { grid-template-columns: repeat(4, minmax(9rem, 1fr)) auto; }
 .report-filters-wide--customer { grid-template-columns: repeat(4, minmax(8rem, 1fr)); }
-.report-filters-wide--customer > label:nth-child(n + 3) { grid-row: 2; }
+.report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3) { grid-row: 2; }
 .report-filters-wide--customer > button { grid-row: 2; }
-.report-filters label { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
+.report-filters label, .report-query { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
 .report-range-field { display: grid; gap: 0.4rem; min-width: 0; }
 .report-range-field > label { display: block; }
 .report-filters button, .report-filters input, .report-filters select { min-height: var(--control-height); }
@@ -745,7 +799,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-customer-metrics dt { color: var(--muted); font-size: 0.8125rem; }
 .report-customer-metrics dd { margin: 0.2rem 0 0; font-size: 1.2rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .report-customer-work-types { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
-.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--surface); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--canvas); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
 
 /* R3: proposal expand control — compact square chevron, scoped (not a global
    button restyle). Overrides the global `button { min-height }` within this
@@ -776,6 +830,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 @media (min-width: 64rem) {
   .report-customer-metrics--current { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .report-customer-metrics--period { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* At large text sizes the sidebar can leave less than a mobile column for metrics. */
+  .report-customer-collection, .report-customer-unassigned { container: customer-summary / inline-size; }
+  @container customer-summary (width < 32rem) {
+    .report-customer-row,
+    .report-customer-metrics,
+    .report-customer-unassigned-metrics {
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
+    }
+  }
 }
 .report-active-filters { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
 .report-customer-recovery { padding: 1.5rem; border: 1px solid var(--rule); border-radius: 0.85rem; background: var(--paper); }
@@ -1937,6 +2001,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 /* Slice 3B route navigation: desktop hierarchy breadcrumb, mobile ReturnLink,
    desktop contextual-return control. Visibility is viewport-driven; the 64rem
    shell breakpoint is unchanged. */
+/* Keep keyboard focus below the sticky bar as its controls wrap. */
+html:has(.authenticated-shell--desktop) {
+  scroll-padding-top: calc(var(--shell-desktop-top-height, 0px) + 8px);
+}
+
 .route-breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0 0 0.6rem; padding: 0; list-style: none; }
 .route-breadcrumb li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .route-breadcrumb li + li::before { content: "/"; color: var(--muted); }
@@ -2023,7 +2092,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 /* P-06 · search and applied criteria stay within the list's own toolbar. */
 .list-search-field { position: relative; min-width: 0; display: grid; align-items: center; }
-.list-search-field input[type=search] { font-size: 1rem; min-width: 0; width: 100%; padding-inline-end: var(--control-height); }
+.list-search-field input[type=search] { font-size: 1rem; min-width: 0; width: 100%; padding-inline: 2.25rem var(--control-height); }
+.list-search-icon { position: absolute; inset-inline-start: .7rem; color: var(--muted); pointer-events: none; }
+.list-search-field:has(input[aria-busy=true]) .list-search-icon { color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .list-search-field:has(input[aria-busy=true]) .list-search-icon { animation: search-pulse 1s ease-in-out infinite alternate; }
+  @keyframes search-pulse { to { opacity: .5; } }
+}
+/* The compact Jobs action already supplies the magnifier. */
+.job-search-controls .list-search-icon { display: none; }
+.job-search-controls .list-search-field input[type=search] { padding-inline-start: .85rem; }
 .list-search-field input::-webkit-search-cancel-button { display: none; }
 .list-search-field button {
   position: absolute;
@@ -2173,6 +2251,19 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .job-filter-primary .field-group,
 .job-filter-secondary .field-group { margin: 0; min-width: 0; }
+/* Let the owned combobox size its internal search input. */
+.job-filter-select { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
+.job-filter-select label { font-size: 0.9rem; font-weight: 680; }
+.job-filter-select .servora-select { min-height: var(--control-height); }
+.job-filter-select .servora-ant-select-input { min-height: 0; scroll-margin-block: 1.25rem; }
+.job-filter-select .servora-ant-select-clear {
+  top: 50%;
+  margin-top: 0;
+  transform: translateY(-50%);
+  inset-inline-end: 0;
+  width: var(--control-height);
+  height: var(--control-height);
+}
 .job-filter-search { min-width: 0; }
 /* Usable content width, not viewport: sidebar at 1024px leaves ~720px main.
    Collapse early enough for the 721–860 mid-band to avoid clipped controls. */
@@ -2185,12 +2276,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   .report-filters-wide--customer {
     grid-template-columns: 1fr;
   }
-  .report-filters-wide--customer > label:nth-child(n + 3),
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3),
   .report-filters-wide--customer > button {
     grid-row: auto;
   }
   .job-search-submit,
-  .report-filters button {
+  .report-filters > button {
     width: 100%;
   }
 }
@@ -2212,27 +2303,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   padding-top: 1rem;
   min-width: 0;
 }
-/* AntD checkbox owns its dimensions; this container only aligns it with the
-   other filter controls. Deliberately NOT a .field-group so the generic
-   full-width control rules cannot restyle the checkbox input, and the
-   global `input { min-height }` rule is scoped out here. */
-.job-filter-checkbox {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-height);
-  min-width: 0;
-}
-.job-filter-checkbox input {
-  min-height: 0;
-}
-.job-filter-checkbox .servora-ant-checkbox-wrapper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: 680;
-  font-size: 0.9rem;
-  color: var(--ink);
-}
+.job-filter-checkbox { min-width: 0; }
+.job-filter-checkbox .form-checkbox-row { margin-top: 0; }
 .job-results {
   min-width: 0;
   max-width: 100%;
@@ -2696,7 +2768,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .shell-error { width: min(100% - 2rem, 68rem); margin: 0 auto 2rem; }
 .success-message { margin-bottom: 1.5rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border-success); border-radius: 0.6rem; color: var(--success); background: var(--success-soft); }
 .conflict-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; padding: 0.9rem; border: 1px solid var(--border-warning); border-radius: 0.6rem; background: var(--warning-wash); }
-.conflict-actions p { margin: 0; color: var(--text); line-height: 1.5; }
+.conflict-actions p { margin: 0; color: var(--ink); line-height: 1.5; }
 .record-commands:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
 .delivery-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
 .task-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
@@ -5112,7 +5184,6 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .product-select { display: grid; gap: 1rem; margin-top: 1.25rem; min-width: 0; }
 .product-select-search { display: grid; gap: 0.5rem; }
 .product-select-search > label { font-size: 0.9rem; font-weight: 680; }
-.product-select-search-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; }
 .product-select-search input { width: 100%; padding: 0.72rem 0.85rem; border: 1px solid var(--border-control); border-radius: var(--radius-control); color: var(--ink); background: var(--paper); }
 .product-select-search input:hover { border-color: var(--border-control-hover); }
 .product-select-search input:focus { border-color: var(--accent); }
@@ -5194,7 +5265,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .product-filters {
     grid-template-columns: 1fr;
   }
-  .report-filters-wide--customer > label:nth-child(n + 3),
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3),
   .report-filters-wide--customer > button {
     grid-row: auto;
   }
@@ -5205,7 +5276,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .staff-analysis-metrics > div:nth-last-child(-n + 2) { border-bottom: 0; }
   .staff-period-metrics > div:last-child { grid-column: 1 / -1; border-right: 0; }
   .job-search-submit,
-  .report-filters button {
+  .report-filters > button {
     width: 100%;
   }
 }
@@ -5256,9 +5327,6 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 }
 
 @media (max-width: 720px) {
-  .login-brand { display: flex; justify-content: center; }
-  .dunya-dental-brand--login-hero { margin-inline-start: 0; }
-  .sign-in-brand { text-align: center; }
   .dunya-dental-brand--login-hero img { width: clamp(7rem, 30vw, 9rem); height: auto; }
   .primary-button, .secondary-button, .destructive-button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .create-heading > div, .delivery-heading > div, .brand-lockup { min-width: 0; }
@@ -5326,10 +5394,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .report-filters-wide--customer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .report-filters-wide--customer > label:nth-child(n + 3) {
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3) {
     grid-row: auto;
   }
-  .report-filters-wide--customer > label:nth-child(3) {
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(3) {
     grid-column: 1 / -1;
   }
   .report-filters-wide--customer > button {
@@ -5337,7 +5405,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
     grid-row: auto;
     width: 100%;
   }
-  .report-filters button { width: 100%; }
+  .report-filters > button { width: 100%; }
   .report-customer-row { grid-template-columns: 1fr; }
   .report-customer-metrics { grid-template-columns: 1fr; }
   .report-customer-unassigned-metrics { grid-template-columns: 1fr 1fr; }
@@ -5397,9 +5465,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .product-detail .product-detail-facts { grid-template-columns: 1fr; }
   .product-dialog-actions { align-items: stretch; flex-direction: column; }
   .product-dialog-actions button { width: 100%; }
-  .product-select-search-controls { grid-template-columns: 1fr; }
   .product-select-selected-list li.product-select-with-quantity { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr) auto; gap: 0.5rem; }
-  .product-select-search-controls button { width: 100%; }
   .product-select-results .field-error { align-items: stretch; flex-direction: column; }
   .product-select-pagination { align-items: stretch; flex-wrap: wrap; }
   .product-select-pagination span { order: -1; width: 100%; text-align: center; }
@@ -5448,10 +5514,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .authenticated-shell {
     display: grid;
     grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr);
-    grid-template-rows: 3.75rem minmax(0, 1fr);
+    grid-template-rows: minmax(3.75rem, auto) minmax(0, 1fr);
   }
   /* Quiet canvas shell frame; paper content column is the operational surface. */
-  .authenticated-shell--desktop { background: var(--canvas); }
+  .authenticated-shell--desktop { background: var(--canvas); container: desktop-shell / inline-size; }
   .shell-sidebar {
     display: flex;
     grid-row: 1 / -1;
@@ -5529,6 +5595,36 @@ a + .follow-up-badge { margin-left: 0.5rem; }
      so the page header does not repeat it: one primary create per viewport. */
   .page-create-action {
     display: none;
+  }
+  /* At enlarged desktop text, drop the decorative shortcut hint before the
+     search trigger shrinks to its icon-only minimum width. */
+  @container desktop-shell (width < 52rem) {
+    .desktop-shell-search-trigger {
+      padding-inline: 0.45rem;
+      gap: 0.35rem;
+    }
+    .desktop-shell-search-trigger .shell-kbd { display: none; }
+  }
+  /* Reserve 17rem for navigation and 25rem for actions and padding.
+     Container rem units follow the actual root text size. */
+  @container desktop-shell (width < 42rem) {
+    .desktop-shell-topbar {
+      display: grid;
+      grid-template-columns: var(--control-height) minmax(0, 1fr) minmax(8rem, auto);
+      justify-items: end;
+      row-gap: 0.25rem;
+    }
+    .desktop-shell-search-trigger {
+      grid-column: span 2;
+      width: 100%;
+      padding-inline: 0.35rem;
+      gap: 0.25rem;
+    }
+    .desktop-shell-topbar > .notification-center { padding-inline: 0; }
+    .desktop-shell-topbar > .shell-user-menu {
+      grid-column: span 2;
+      max-width: 100%;
+    }
   }
   .desktop-shell-create-icon {
     flex: 0 0 auto;
@@ -7277,11 +7373,30 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   font-size: 0.8125rem;
 }
 
-.customer-search-select { width: 100%; min-width: 0; }
+.staff-select, .customer-search-select { width: 100%; min-width: 0; }
 .customer-option-label { display: inline-flex; gap: 0.25rem; min-width: 0; max-width: 100%; }
 .customer-option-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .customer-option-meta { flex: none; color: var(--muted); font-size: 0.8125rem; }
-.customer-search-more { padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8125rem; }
+/* Only the results popup expands. Keep the selected value compact. */
+.customer-search-popup .customer-option-label {
+  display: grid;
+  gap: 0.2rem;
+  line-height: 1.25;
+  padding-block: 0.25rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.customer-search-popup .customer-option-label > span:first-child {
+  white-space: normal;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.customer-search-popup .customer-option-meta {
+  font-size: 0.875rem;
+  white-space: normal;
+}
+.customer-search-more,
+.customer-search-status { padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8125rem; }
 .customer-search-empty { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 
 
@@ -7309,8 +7424,13 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   white-space: normal; overflow-wrap: anywhere;
 }
 .sale-contact-search summary { min-height: var(--control-height); padding-block: 0.7rem; cursor: pointer; }
-.sale-contact-search input { margin-bottom: 0.5rem; }
-.sale-contact-search button { width: auto; }
+.sale-contact-search .list-search-field { margin-bottom: 0.5rem; }
+.sale-contact-matches { margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow-y: auto; }
+.sale-contact-matches button {
+  min-height: var(--control-height); width: 100%; padding: .5rem; text-align: start;
+  overflow-wrap: anywhere; background: var(--paper); color: var(--ink); border: 0; border-bottom: 1px solid var(--rule);
+}
+.sale-contact-matches button:is(:hover, [aria-pressed=true]) { background: var(--accent-soft); }
 
 .sale-contact-select { height: var(--control-height); }
 
@@ -7603,12 +7723,10 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   padding: 0.65rem 0.85rem;
   border-bottom: 1px solid var(--rule);
 }
-.command-palette-search-icon {
-  flex: 0 0 auto;
-  width: 1.2rem;
-  height: 1.2rem;
-  color: var(--muted);
-}
+/* Separate the clear action from the adjacent icon-only dialog close. */
+.command-palette-input-row .list-search-field { flex: 1 1 auto; }
+.command-palette-input-row .list-search-field input { padding-inline-end: 5rem; }
+.command-palette-input-row .list-search-field button { inline-size: 5rem; font-size: .875rem; }
 .command-palette-input {
   flex: 1 1 auto;
   min-width: 0;
@@ -9397,3 +9515,85 @@ html:has(.authenticated-shell--mobile .weekly-editor-actions) {
 .overview-discrepancy > div { min-width: 0; font-size: .875rem; }
 
 .inline-avatar { display: inline-flex; vertical-align: middle; margin-inline-end: 0.5rem; }
+
+/* UI-009 P-13 · Use the room left by the shell, including at enlarged text sizes. */
+.staff-performance-controls { container: staff-period / inline-size; }
+.staff-performance-controls .report-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.staff-performance-controls .report-preset-button { padding-inline: 0.25rem; overflow-wrap: anywhere; }
+.staff-performance-controls .report-filters {
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 0.75rem;
+  margin-bottom: 1rem;
+}
+.staff-performance-controls .report-filters > button { grid-column: 1 / -1; }
+@container staff-period (min-width: 21rem) {
+  .staff-performance-controls .report-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .staff-performance-controls .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-performance-controls .wheel-field-trigger { padding-inline: 0.5rem; gap: 0.375rem; }
+}
+@container staff-period (min-width: 32rem) {
+  .staff-performance-controls .report-presets { display: flex; }
+  .staff-performance-controls .report-preset-button { padding-inline: 0.75rem; }
+  .staff-performance-controls .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .staff-performance-controls .report-filters > button { grid-column: auto; }
+}
+@container staff-period (min-width: 58rem) {
+  .staff-performance-period {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    gap: 1.5rem;
+    padding-bottom: 1rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .staff-performance-controls .report-presets { margin: 0; }
+  .staff-performance-controls .report-filters { padding: 0; border: 0; margin: 0; }
+  .staff-performance-period > .form-error { grid-column: 1 / -1; margin: 0; }
+}
+
+.weekly-facts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 45%)), 1fr));
+  gap: 1rem 0.75rem;
+  padding-block: 1rem;
+  margin: 0;
+  border-block: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.weekly-facts dt { color: var(--muted); font-size: 0.875rem; font-weight: 650; }
+.weekly-facts dd { margin: 0.25rem 0 0; line-height: 1.35; font-weight: 650; }
+.weekly-instructions h2, .weekly-activity h2 { font-size: 1.1875rem; margin: 0 0 0.375rem; }
+.weekly-instructions .form-help, .weekly-activity .form-help { margin: 0 0 0.5rem; }
+.weekly-instructions .weekly-instructions-text { margin: 0.5rem 0 0; line-height: 1.45; }
+[data-weekly-report-detail] .job-detail-main { gap: 1.125rem; }
+
+.standalone-sale .task-form { container: sale-form / inline-size; }
+.standalone-sale .task-form > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+.standalone-sale .task-form > fieldset > .field-group { margin: 0; gap: 0.5rem; min-width: 0; }
+.standalone-sale .task-form .form-help { margin: 0; line-height: 1.4; }
+.standalone-sale .product-select { margin-top: 0; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.standalone-sale .product-select-results > p { padding-block: 0; }
+@container sale-form (min-width: 42rem) {
+  .standalone-sale .task-form > fieldset {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 1.25rem 1.5rem;
+    align-items: start;
+  }
+  .standalone-sale fieldset > :nth-child(n + 3) { grid-column: 1 / -1; }
+  .standalone-sale fieldset > .sale-time {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+  .standalone-sale .sale-time label { grid-column: 1 / -1; }
+}

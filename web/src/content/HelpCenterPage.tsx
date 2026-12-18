@@ -1,3 +1,4 @@
+import { ListSearch } from '../ui/ListFilters';
 import { useMemo, useState } from 'react';
 import type { CurrentUser } from '../services/api';
 import { PageHeader } from '../ui/PageHeader';
@@ -68,12 +69,11 @@ export function HelpCenterPage({ user }: { user: CurrentUser }) {
       <PageHeader description="Karşılaştığınız sorunlar için çözüm adımlarını inceleyin veya destek kanalına ulaşın." fallbackTitle="Yardım Merkezi" />
 
       <div className="content-search">
-        <input
-          type="search"
+        <ListSearch id="help-search"
           className="form-control"
           placeholder="Yardım konularında ara…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch} onClear={() => setSearch('')}
           aria-label="Yardım konularında ara"
         />
       </div>

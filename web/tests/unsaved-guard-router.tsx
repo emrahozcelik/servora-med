@@ -38,3 +38,9 @@ export async function clickGuard(label: string) {
   if (!target) throw new Error(`guard button not found: ${label}`);
   await act(async () => target.click());
 }
+
+export function unloadBlocked() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}

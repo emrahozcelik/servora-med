@@ -8,6 +8,8 @@ import { ApiError, type CurrentUser } from './services/api';
 import {
   listProducts, type Paginated, type Product, type ProductFilters,
 } from './services/products-api';
+import { useListQuery } from './ui/live-search';
+import { ListSearch } from './ui/ListFilters';
 import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/antd/EmptyState';
 import { ResultState } from './ui/antd/ResultState';
@@ -44,24 +46,21 @@ export function updateProductSearchParams(
   return next;
 }
 
-function ProductFiltersView({ filters, onChange }: {
+function ProductFiltersView({ filters, onChange, onEnter, busy }: {
+  onEnter: () => void;
+  busy: boolean;
   filters: ProductFilterValues;
   onChange: (name: 'q', value: string) => void;
 }) {
-  const hasQuery = Boolean(filters.q?.trim());
   return (
     <div className="filter-region">
       <form className="product-filters surface-flat" role="search" onSubmit={(event) => event.preventDefault()}>
         <div className="product-filter-controls">
           <div className="field-group">
             <label htmlFor="product-search">Ürün ara</label>
-            <input id="product-search" type="search" value={filters.q ?? ''} onChange={(event) => onChange('q', event.target.value)} />
+            <ListSearch id="product-search" value={filters.q ?? ''} busy={busy}
+              onChange={value => onChange('q', value)} onClear={() => onChange('q', '')} onEnter={onEnter} />
           </div>
-          {hasQuery && (
-            <button type="button" className="secondary-button compact-button" onClick={() => onChange('q', '')}>
-              Temizle
-            </button>
-          )}
         </div>
       </form>
     </div>
@@ -77,11 +76,12 @@ function openCardIfEmpty(
   open(id);
 }
 
-export function ProductListView({ state, user, filters = {}, hasFilters, onFilterChange, onRetry, onOffsetChange, onOpenProduct }: {
+export function ProductListView({ state, user, filters = {}, hasFilters, onFilterChange, onSearchEnter, onRetry, onOffsetChange, onOpenProduct }: {
   state: ProductListState;
   user: CurrentUser;
   filters?: ProductFilterValues;
   hasFilters: boolean;
+  onSearchEnter?: () => void;
   onFilterChange: (name: 'q', value: string) => void;
   onRetry: () => void;
   onOffsetChange?: (offset: number) => void;
@@ -102,7 +102,8 @@ export function ProductListView({ state, user, filters = {}, hasFilters, onFilte
     <PageHeader fallbackTitle="Ürünler"
       actions={canManage ? <Link className="primary-button compact-button product-create-link page-create-action" to={paths.newProduct}>Yeni ürün</Link> : undefined}
     />
-    <ProductFiltersView filters={filters} onChange={onFilterChange} />
+    <ProductFiltersView filters={filters} onChange={onFilterChange}
+      busy={state.kind === 'loading'} onEnter={onSearchEnter ?? (() => {})} />
     {state.kind === 'loading' ? <div className="product-results" aria-busy="true" aria-live="polite">
       <h2 className="sr-only">Ürünler yükleniyor</h2><div className="product-loading" aria-hidden="true"><span /><span /><span /></div>
     </div> : state.kind === 'error' ? <div className="product-results"><ResultState status="error" title="Ürünler yüklenemedi" description={state.message}
@@ -153,6 +154,7 @@ export function ProductListScreen({ user, load = listProducts }: {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const filters = productFiltersFromParams(params);
+  const { query, flush } = useListQuery(filters.q);
   const [state, setState] = useState<ProductListState>({ kind: 'loading' });
   const [reload, setReload] = useState(0);
   const queryKey = params.toString();
@@ -165,6 +167,7 @@ export function ProductListScreen({ user, load = listProducts }: {
       setParams(updateProductSearchParams(params, 'offset', filters.offset ?? 0), { replace: true });
       return;
     }
+    if (query !== (filters.q ?? '')) return;
     load({ ...filters, status: 'active', limit: PAGE_SIZE }).then((page) => {
         if (!active) return;
         if (page.total > 0 && page.items.length === 0 && page.offset >= page.total) {
@@ -182,11 +185,12 @@ export function ProductListScreen({ user, load = listProducts }: {
     return () => { active = false; };
   // queryKey represents the URL-owned filters; filters is intentionally reconstructed from it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load, queryKey, reload]);
+  }, [load, queryKey, query, reload]);
 
   const hasFilters = Boolean(filters.q);
   return <ProductListView state={state} user={user} filters={filters} hasFilters={hasFilters}
-    onFilterChange={(name, value) => setParams(updateProductSearchParams(params, name, value))}
+    onSearchEnter={flush}
+    onFilterChange={(name, value) => setParams(updateProductSearchParams(params, name, value), { replace: true })}
     onOffsetChange={(offset) => setParams(updateProductSearchParams(params, 'offset', offset))}
     onRetry={() => setReload((value) => value + 1)}
     onOpenProduct={(productId) => navigate(paths.product(productId))} />;

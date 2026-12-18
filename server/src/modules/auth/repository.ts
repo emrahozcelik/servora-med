@@ -6,7 +6,10 @@ export type SessionWithUser = {
   user: AuthUserRecord;
 };
 
+export type SessionAction = 'count' | 'revokeOthers';
+
 export interface AuthRepository {
+  manageSessions?(userId: string, currentId: string, action: SessionAction): Promise<number | null>;
   findUserByEmail(normalizedEmail: string): Promise<AuthUserRecord | null>;
   findUserById(id: string): Promise<AuthUserRecord | null>;
   createSessionIfCredentialCurrent(
@@ -170,6 +173,44 @@ export class PostgresAuthRepository implements AuthRepository {
       session: mapSession(row),
       user: mapUser({ ...row, id: (row as typeof row & { user_record_id: string }).user_record_id }),
     };
+  }
+
+  async manageSessions(userId: string, currentId: string, action: SessionAction) {
+    const count = `SELECT count(*)::int AS total FROM sessions
+      WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > statement_timestamp()
+      HAVING bool_or(id = $2)`;
+    if (action === 'count') {
+      const result = await this.pool.query<{ total: number }>(count, [userId, currentId]);
+      return result.rows[0]?.total ?? null;
+    }
+
+    // Same lock order as login and password changes. Recheck the caller after
+    // waiting so a competing sign-out cannot revoke the winning session.
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      const current = await client.query(
+        `SELECT id FROM sessions WHERE user_id = $1 AND id = $2 AND revoked_at IS NULL
+         AND expires_at > statement_timestamp() FOR UPDATE`, [userId, currentId],
+      );
+      if (!current.rowCount) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      await client.query(
+        `UPDATE sessions SET revoked_at = statement_timestamp()
+         WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL AND expires_at > statement_timestamp()`,
+        [userId, currentId],
+      );
+      await client.query('COMMIT');
+      return 1;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async revokeSession(tokenHash: string, revokedAt: Date) {

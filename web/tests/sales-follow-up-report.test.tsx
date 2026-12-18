@@ -1,6 +1,4 @@
 /** @vitest-environment jsdom */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -805,36 +803,14 @@ describe('Sales follow-up timezone presentation', () => {
     }
   });
 
-  it('configures mutually exclusive responsive contracts on every column', () => {
-    const source = readFileSync(resolve('src/reports/SalesFollowUpReport.tsx'), 'utf8');
-
-    // Breakpoint definitions exist and are mutually exclusive (no overlap => exactly one data view)
-    expect(source).toContain("const DESKTOP_ONLY = ['sm', 'md', 'lg', 'xl', 'xxl']");
-    expect(source).toContain("const MOBILE_ONLY = ['xs']");
-
-    // Desktop-only breakpoint contract on every desktop column
-    const desktopColumns = ['Müşteri', 'Planlanan tarih', 'Atanan personel', 'Durum', 'İşlem',
-      'Önerilen takip tarihi', 'Önerilen tür', 'Önerilen sorumlu'];
-    for (const column of desktopColumns) {
-      const titleIndex = source.indexOf(`title: '${column}'`);
-      expect(titleIndex, `column ${column} exists`).toBeGreaterThan(-1);
-      const nextMobileTitle = source.indexOf("title: 'Satış görüşmesi'", titleIndex) === -1
-        ? source.indexOf("title: 'Öneri'", titleIndex)
-        : Math.min(
-          source.indexOf("title: 'Satış görüşmesi'", titleIndex) === -1 ? Number.MAX_SAFE_INTEGER : source.indexOf("title: 'Satış görüşmesi'", titleIndex),
-          source.indexOf("title: 'Öneri'", titleIndex) === -1 ? Number.MAX_SAFE_INTEGER : source.indexOf("title: 'Öneri'", titleIndex),
-        );
-      const columnBody = source.slice(titleIndex, nextMobileTitle);
-      expect(columnBody, `${column} uses DESKTOP_ONLY responsive`).toContain('responsive: [...DESKTOP_ONLY]');
-    }
-
-    // Mobile-only breakpoint contract on composite columns
-    for (const composite of ['Satış görüşmesi', 'Öneri']) {
-      const titleIndex = source.indexOf(`title: '${composite}'`);
-      expect(titleIndex, `composite ${composite} exists`).toBeGreaterThan(-1);
-      const columnBody = source.slice(titleIndex, titleIndex + 400);
-      expect(columnBody, `${composite} uses MOBILE_ONLY responsive`).toContain('responsive: [...MOBILE_ONLY]');
-    }
+  it('uses cards for meetings and reserves expandable rows for proposals', () => {
+    const html = viewMarkupMobile(baseReport);
+    const sales = html.split('data-pager="sales-meeting"')[1].split('Onay / revizyon')[0];
+    expect(sales).toContain('servora-operational-table__desktop');
+    expect(sales).toContain('servora-operational-table__mobile');
+    expect(sales.match(/class="servora-operational-table__card"/g)).toHaveLength(2);
+    expect(sales.split('servora-operational-table__card')[1]).toContain('İşi aç');
+    expect(html).toContain('report-proposal-mobile-cell');
   });
 
   it('desktop breakpoint: detail columns visible, composite columns absent', () => {
@@ -843,7 +819,7 @@ describe('Sales follow-up timezone presentation', () => {
     for (const heading of ['Müşteri', 'Planlanan tarih', 'Atanan personel', 'Durum', 'İşlem']) {
       expect(salesSection, `sales desktop heading ${heading}`).toContain(`>${heading}</th>`);
     }
-    expect(salesSection).not.toContain('report-sales-mobile-cell');
+    expect(salesSection).toContain('scope="row"');
 
     const proposalSection = html.split('Onay / revizyon')[1] ?? '';
     for (const heading of ['Müşteri', 'Durum', 'Önerilen takip tarihi', 'Önerilen tür', 'Önerilen sorumlu']) {
@@ -854,14 +830,6 @@ describe('Sales follow-up timezone presentation', () => {
 
   it('mobile breakpoint (390px): composite visible, desktop detail columns absent', () => {
     const html = viewMarkupMobile(baseReport);
-    const salesSection = html.split('Satış görüşmesi kuyruğu')[1]?.split('Onay / revizyon')[0] ?? '';
-    expect(salesSection).toContain('report-sales-mobile-cell');
-    expect(salesSection).not.toContain('>Müşteri</th>');
-    expect(salesSection).not.toContain('>Planlanan tarih</th>');
-    expect(salesSection).not.toContain('>Atanan personel</th>');
-    expect(salesSection).not.toContain('>Durum</th>');
-    expect(salesSection).not.toContain('>İşlem</th>');
-
     const proposalSection = html.split('Onay / revizyon')[1] ?? '';
     expect(proposalSection).toContain('report-proposal-mobile-cell');
     expect(proposalSection).not.toContain('>Önerilen takip tarihi</th>');
@@ -869,26 +837,17 @@ describe('Sales follow-up timezone presentation', () => {
     expect(proposalSection).not.toContain('>Önerilen sorumlu</th>');
   });
 
-  it('mobile-breakpoint composite keeps every queue record reachable at 390px', () => {
+  it('mobile breakpoint keeps every queue record reachable at 390px', () => {
     const html = viewMarkupMobile(baseReport);
-    // Both sales meeting records stay reachable through the mobile composite column
-    expect(html).toContain('DentArt Klinik');
-    expect(html).toContain('Müşteri belirtilmedi');
-    expect(html).toContain('Ayşe Demir');
-    expect(html).toContain('Mehmet Yılmaz');
-    expect(html).toContain('Uygulanıyor');
-    expect(html).toContain('Atandı');
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    const cards = root.querySelector('[data-pager="sales-meeting"] .servora-operational-table__mobile')!.textContent;
+    expect(cards).toContain('DentArt Klinik');
+    expect(cards).toContain('Müşteri belirtilmedi');
+    expect(cards).toContain('Ayşe Demir');
+    expect(cards).toContain('Mehmet Yılmaz');
+    expect(cards).toContain('Uygulanıyor');
+    expect(cards).toContain('Atandı');
   });
 
-  it('small-mobile 390px has no mandatory horizontal core scroll (desktop columns absent)', () => {
-    const html = viewMarkupMobile(baseReport);
-    // Desktop columns are fully removed from the DOM on xs, so the queue tables
-    // cannot force a mandatory horizontal core scroll at 390px.
-    const salesTable = html.split('Satış görüşmesi kuyruğu')[1]?.split('Onay / revizyon')[0] ?? '';
-    const proposalTable = html.split('Onay / revizyon')[1] ?? '';
-    const desktopHeadings = ['Müşteri', 'Planlanan tarih', 'Atanan personel', 'Durum', 'İşlem', 'Önerilen takip tarihi', 'Önerilen tür', 'Önerilen sorumlu'];
-    for (const heading of desktopHeadings) {
-      expect(salesTable + proposalTable).not.toContain(`>${heading}</th>`);
-    }
-  });
 });

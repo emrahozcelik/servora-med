@@ -135,6 +135,7 @@ describe('Postgres Web Push repository', () => {
     const client = {
       query: vi.fn()
         .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: subscriptionRow.recipient_user_id }] })
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [] })
@@ -161,16 +162,17 @@ describe('Postgres Web Push repository', () => {
 
     expect(client.query.mock.calls.map(([sql]) => sql)).toEqual([
       'BEGIN',
+      expect.stringMatching(/FROM users.*is_active FOR SHARE/i),
       expect.stringMatching(/pg_advisory_xact_lock/i),
       expect.stringMatching(/FROM web_push_subscriptions[\s\S]*endpoint_hash = \$1[\s\S]*FOR UPDATE/i),
       expect.stringMatching(/FROM web_push_subscriptions[\s\S]*session_id = \$3[\s\S]*FOR UPDATE/i),
       expect.stringMatching(/INSERT INTO web_push_subscriptions/i),
       'COMMIT',
     ]);
-    expect(client.query.mock.calls[1]?.[1]).toEqual([
+    expect(client.query.mock.calls[2]?.[1]).toEqual([
       fingerprintPushEndpoint(subscriptionRow.endpoint),
     ]);
-    expect(client.query.mock.calls[2]?.[1]).toEqual([
+    expect(client.query.mock.calls[3]?.[1]).toEqual([
       fingerprintPushEndpoint(subscriptionRow.endpoint),
     ]);
   });
@@ -185,6 +187,7 @@ describe('Postgres Web Push repository', () => {
     const client = {
       query: vi.fn()
         .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: subscriptionRow.recipient_user_id }] })
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [subscriptionRow] })
         .mockResolvedValueOnce({ rows: [] })
@@ -207,6 +210,7 @@ describe('Postgres Web Push repository', () => {
     const sql = client.query.mock.calls.map(([statement]) => statement);
     expect(sql).toEqual([
       'BEGIN',
+      expect.stringMatching(/FROM users.*is_active FOR SHARE/i),
       expect.stringMatching(/pg_advisory_xact_lock/i),
       expect.stringMatching(/endpoint_hash = \$1[\s\S]*FOR UPDATE/i),
       expect.stringMatching(/session_id = \$3[\s\S]*disabled_at IS NULL[\s\S]*FOR UPDATE/i),
@@ -227,6 +231,7 @@ describe('Postgres Web Push repository', () => {
     const client = {
       query: vi.fn()
         .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: subscriptionRow.recipient_user_id }] })
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [{ ...subscriptionRow, ...ownerPatch }] })
         .mockResolvedValueOnce({ rows: [] }),
@@ -244,6 +249,7 @@ describe('Postgres Web Push repository', () => {
     })).resolves.toBeNull();
     expect(client.query.mock.calls.map(([statement]) => statement)).toEqual([
       'BEGIN',
+      expect.stringMatching(/FROM users.*is_active FOR SHARE/i),
       expect.stringMatching(/pg_advisory_xact_lock/i),
       expect.stringMatching(/endpoint_hash = \$1[\s\S]*FOR UPDATE/i),
       'COMMIT',
@@ -261,6 +267,7 @@ describe('Postgres Web Push repository', () => {
     const client = {
       query: vi.fn()
         .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: subscriptionRow.recipient_user_id }] })
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [subscriptionRow] })
         .mockResolvedValueOnce({ rows: [current] })
@@ -280,6 +287,7 @@ describe('Postgres Web Push repository', () => {
     })).resolves.toBeNull();
     expect(client.query.mock.calls.map(([statement]) => statement)).toEqual([
       'BEGIN',
+      expect.stringMatching(/FROM users.*is_active FOR SHARE/i),
       expect.stringMatching(/pg_advisory_xact_lock/i),
       expect.stringMatching(/endpoint_hash = \$1[\s\S]*FOR UPDATE/i),
       expect.stringMatching(/session_id = \$3[\s\S]*disabled_at IS NULL[\s\S]*FOR UPDATE/i),

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { AppError } from '../../errors/index.js';
+import { JOB_CARD_PATCH_FIELDS } from './types.js';
 import type { JobCardService } from './service.js';
 import type { InterventionQueueService } from './intervention-queue.js';
 import type { InterventionHistoryService } from './intervention-history.js';
@@ -194,16 +195,6 @@ const CHANGE_REQUEST_FIELDS = ['clientActionId', 'reasonCode', 'reasonText'] as 
 const CHANGE_REQUEST_RESOLVE_FIELDS = [
   'clientActionId', 'resolution', 'note', 'linkedJobCardId', 'reportedMeetingAt',
 ] as const;
-const PATCH_FIELDS = [
-  'expectedVersion', 'title', 'description', 'customerId', 'contactId',
-  'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'engagementKind',
-  'scheduledEndsAt', 'overrideReason',
-  // JOB-010 release 2b: validated by the service as request intent for the
-  // offer producer, never a JobCard column.
-  'pastStartAcknowledgement',
-  // OVR-5b: deadline extension reason and atomic change-request resolution.
-  'deadlineExtensionReason', 'changeRequestResolution',
-];
 const DELIVERY_FIELDS = ['clientActionId', 'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity', 'lotNo', 'serialNo', 'expiryDate', 'deliveryNote'];
 const LIFECYCLE_FIELDS = ['clientActionId', 'expectedVersion'] as const;
 // JOB-010 release 2b: Staff decline/release answers and the management re-offer.
@@ -398,7 +389,7 @@ export function createJobCardHandlers(service: JobCardService) {
         { includeMetContactCapability: includeMetContactCapability(request.query) },
       ),
     patch: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.patch(actor(request), request.params.id, body(request, PATCH_FIELDS) as never),
+      service.patch(actor(request), request.params.id, body(request, JOB_CARD_PATCH_FIELDS) as never),
     listDeliveryItems: async (request: FastifyRequest<{ Params: Params }>) =>
       ({ items: await service.listDeliveryItems(actor(request), request.params.id) }),
     addDeliveryItem: async (request: FastifyRequest<{ Params: Params }>, reply: FastifyReply) =>

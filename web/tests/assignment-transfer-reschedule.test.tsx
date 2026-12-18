@@ -746,6 +746,13 @@ describe('RESCUE-003 on the real JobDetail page', () => {
     await settle();
 
     await act(async () => {
+      setNativeValue(form!.querySelector<HTMLInputElement>('input[name=scheduledAt]')!, '2099-12-31T23:30');
+    });
+    const preview = form!.querySelector('.recovery-time-range--draft')!;
+    expect(preview.textContent).toContain('60 dk');
+    expect(preview.textContent).toMatch(/2099.*23:30.*2100.*00:30/);
+    expect(form!.querySelector('.recovery-time-range')?.textContent).toContain('Mevcut plan');
+    await act(async () => {
       setNativeValue(form!.querySelector<HTMLSelectElement>('select[name=assignedTo]')!, nextStaff.user.id);
       setNativeValue(form!.querySelector<HTMLInputElement>('input[name=scheduledAt]')!, NEW_START_LOCAL);
     });

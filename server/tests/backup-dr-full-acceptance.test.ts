@@ -1,3 +1,4 @@
+import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -462,6 +463,7 @@ describe.skipIf(
         evidence.timingsMs.backup = Date.now() - backupStartedAt;
       }
       if (evidence) evidence.failureGate = 'SOURCE_METADATA_LOSS';
+      const people = await peopleCheckpointFixture(sourcePool, root);
       await sourcePool.end();
       sourcePool = null;
       await admin.query(`DROP DATABASE ${sourceDb}`);
@@ -488,6 +490,8 @@ describe.skipIf(
           BACKUP_R2_BUCKET: r2Config.bucket,
           BACKUP_INSTANCE_ID: instanceId,
           RESTORE_TARGET_DATABASE_URL: databaseUrl!,
+          RESTORE_PEOPLE_LEDGER_PATH: people.peopleLedgerPath,
+          RESTORE_PEOPLE_CHECKPOINT_SHA256: people.peopleCheckpoint,
           PRODUCTION_DATABASE_URL: sourceUrl.toString(),
           RESTORE_WORKSPACE_ROOT: path.join(root, 'restore-workspaces'),
           RESTORE_EVIDENCE_DIR: path.join(root, 'restore-evidence'),
@@ -555,7 +559,7 @@ describe.skipIf(
           storage: restoreStorage,
           instanceId,
           identityPath,
-          targetAdminDatabaseUrl: targetConnection,
+          ...people, targetAdminDatabaseUrl: targetConnection,
           productionDatabaseUrl: sourceUrl.toString(),
           workspaceRoot: path.join(root, 'restore-workspaces'),
           filesRoot: sourceFilesRoot,

@@ -1,3 +1,4 @@
+import { quantityInput, parseProductQuantity } from './product-quantity';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError, type CurrentUser } from '../services/api';
@@ -114,7 +115,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
   const [assignedTo, setAssignedTo] = useState('');
   const [priority, setPriority] = useState<JobCardPriority>('normal');
   const [engagementKind, setEngagementKind] = useState<JobCardEngagementKind>('FOLLOW_UP');
-  const [selectedProducts, setSelectedProducts] = useState<Array<{ product: Product; quantity: number | '' }>>([]);
+  const [selectedProducts, setSelectedProducts] = useState<Array<{ product: Product; quantity: string }>>([]);
   const [deliveryPurpose, setDeliveryPurpose] = useState<DeliveryPurpose>('SALE');
   const [deliveryNote, setDeliveryNote] = useState('');
   const [productLimitError, setProductLimitError] = useState('');
@@ -132,7 +133,8 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
   const formChanges = useFormChanges([type, title, instructions, scheduledLocal, dueDate, assignedTo, priority,
     engagementKind, selectedProducts, deliveryPurpose, deliveryNote]);
   const leaveGuard = useUnsavedChanges(
-    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving'
+      : ackAttempt !== null || formChanges.dirty ? 'dirty' : null,
     'Takip işi',
   );
   /** A created record replaces this screen: drop protection, then navigate. */
@@ -355,7 +357,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
       return;
     }
     setProductLimitError('');
-    setSelectedProducts((current) => [...current, { product, quantity: 1 }]);
+    setSelectedProducts((current) => [...current, { product, quantity: '1' }]);
   }
 
   function removeSelectedProduct(productId: string) {
@@ -366,7 +368,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
   function updateSelectedQuantity(productId: string, value: string) {
     setSelectedProducts((current) => current.map((entry) => (
       entry.product.id === productId
-        ? { ...entry, quantity: value === '' ? '' : Number(value) }
+        ? { ...entry, quantity: value }
         : entry
     )));
   }
@@ -391,8 +393,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
     // The backend creates the delivery lines atomically with the child card and
     // still validates the batch; this is only the browser-side counterpart.
     const invalidQuantityProduct = type === 'PRODUCT_DELIVERY'
-      ? selectedProducts.find((entry) => entry.quantity === ''
-        || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 999999999)
+      ? selectedProducts.find((entry) => parseProductQuantity(entry.quantity) === null)
       : undefined;
     if (type === 'PRODUCT_DELIVERY') {
       if (selectedProducts.length > MAX_INITIAL_DELIVERY_ITEMS) {
@@ -430,7 +431,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
           deliveryNote: deliveryNote.trim() || null,
           items: selectedProducts.map((entry) => ({
             productId: entry.product.id,
-            quantity: Number(entry.quantity),
+            quantity: parseProductQuantity(entry.quantity)!,
           })),
           clientActionId: crypto.randomUUID(),
         }
@@ -585,8 +586,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
               onRemove={removeSelectedProduct}
               renderQuantity={(product) => <>
                 <label htmlFor={`follow-up-delivery-quantity-${product.id}`}>Miktar<span className="sr-only">: {product.name}</span></label>
-                <input className="form-control" id={`follow-up-delivery-quantity-${product.id}`} type="number"
-                  min="1" max="999999999" step="1" inputMode="numeric" required
+                <input className="form-control" id={`follow-up-delivery-quantity-${product.id}`} {...quantityInput} required
                   value={selectedProducts.find((entry) => entry.product.id === product.id)!.quantity}
                   aria-invalid={fieldErrors.items ? true : undefined}
                   aria-describedby={fieldErrors.items ? 'follow-up-items-error' : undefined}
@@ -701,6 +701,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
     <PastStartAcknowledgementDrawer
       open={ackAttempt !== null}
       description="Planlanan başlangıç saati geçti. Takip işini oluşturmak için müşterinin güncel durumunu onaylayın."
+      guardedByParent
       pending={ackPending}
       error={ackError}
       onShiftToFuture={() => {

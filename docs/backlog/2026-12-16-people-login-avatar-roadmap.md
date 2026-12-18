@@ -148,16 +148,68 @@ Her dilim ayrı PR, bağımsız inceleme ve son commit üzerinde başarılı Hos
 
 ### PL-D5 · İşten ayrılış ve geçmiş kayıtlar
 
-- Fotoğraf mevcut ayrılış işleminde silinir. Oturumlar iptal edilir. Açık sorumluluklar mevcut kurallarla devredilir. Geçmiş işlerin atama, gerçekleştirme, onay, rapor ve denetim ilişkileri sabit kullanıcı kimliğiyle kalır. Ayrılmış hesap yeniden etkinleştirilemez. Örnek gösterim “Ayrılan personel · 042”.
-- Ayrı bir veri yaşam döngüsü PR’ında ad, kişisel e-posta, telefon, profil, kimlik doğrulama verileri ve kopyalarını envanterleyin. Kişisel alanları silin veya zorunlu alanlarda kişiyi tanıtmayan değerlerle değiştirin. Geçmiş kayıtları ve yabancı anahtarları silmeyin. Bağlantılar korunduğu için tam anonimlik iddiasında bulunmayın.
-- U3-A eski e-postayı tarihsel hesaba bağlı tutuyor. Düz metin adresi kaldırmadan önce bu bağımlılığı ve benzersizlik kuralını açıkça düzenleyin. E-posta yeniden kullanımını kendiliğinden açmayın. Bildirim, arama, dışa aktarma, serbest metin, denetim, yedek ve geri yükleme için saklama istisnalarını ve yeniden temizleme yöntemini belgeleyin.
-- Testlerde başarısız devirde geri alma, yinelenen çağrı, eşzamanlı yükleme, eski oturum, tarihsel kayıt kimlikleri ve rapor toplamlarını doğrulayın. Mevcut pasif hesaplara toplu işlem bu karar kaydının kapsamı dışındadır.
+17 Aralık 2026 · Ürün sahibi altı kararı kabul etti. [U3-A ve PEOPLE-002 ek kararları](../../DECISIONS.md) hedef davranışı, [envanter ve saklama tablosu](2026-12-16-pl-d5-data-inventory.md) uygulama öncesi koşulları tanımlar. #728 envanteri teslim etti. Yeni ayrılış işlemi ve eski hesapların salt okunur etki raporu ayrı değişikliklerle ana dala girdi.
+
+| Karar | Uygulama sınırı |
+| --- | --- |
+| PL-D5.1 | Ayrılan kişi yeni iş alamaz. Geçmişte sabit kod görünür. Gerçek ad için belgelenmiş gerekçe, geçerli süre ve özel ADMIN yetkisi birlikte gerekir. Gerekçe veya süre bittiğinde kimlik bağı kaldırılır. |
+| PL-D5.2 | Açık sorumlulukların devri ve profil temizliği tek işlemde tamamlanır. Parola, oturum, cihaz ve bekleyen gönderimler kullanılamaz. Hata tüm değişiklikleri geri alır. |
+| PL-D5.3 | U3-A’nın süresiz adres rezervasyonu değişti. Başarılı ayrılıştan sonra ADMIN adresi yeni bir kimliğe tahsis edebilir. Geri dönen kişi de yeni hesap alır. Eski hesap kapalı kalır. Geçmiş, yetki ve mesajlar aktarılmaz. |
+| PL-D5.4 | Müşteri görüşmeleri, iş, satış, teslimat, takvim, onay, haftalık rapor ve performans geçmişi korunur. Mesaj, gizli not, konum ve bildirimler ayrı saklama kurallarına tabidir. |
+| PL-D5.5 | Önceden pasif STAFF için önce kişisel veri içermeyen salt okunur etki raporu ve deneme çalışması hazırlanır. Tek seferlik temizlik sonuç incelemesi ve ayrı uygulama onayı gerektirir. |
+| PL-D5.6 | Yetkili ADMIN ayrılışı başlatır. Arşiv erişimi ayrıca yetkilendirilir ve kayda alınır. Kurum saklama sorumlusunu belirler. Sistem operatörü yedekleme ve geri yüklemeyi yürütür. |
+
+#### Uygulama ve yetki doğrulaması · 17 Aralık 2026
+
+- #738 ve #739 yeni ayrılışların profil, erişim ve adres rezervasyonu kurallarını uyguladı. [#747](https://github.com/emrahozcelik/servora-med/pull/747) ile okunabilir adres ayrılış sırasında kaldırılıyor. Aynı kurumun yetkili ADMIN kullanıcısı adresi yeni bir kimliğe tahsis edebiliyor. [BR7 kurtarma kaydı](../operations/backup-recovery/br7-restore-cli.md) geri yükleme sırasında bu değişiklikleri doğruluyor.
+- [#748](https://github.com/emrahozcelik/servora-med/pull/748) eski pasif hesaplar için [salt okunur etki raporunu](2026-12-16-pl-d5-data-inventory.md#pl-d55-local-impact-report) ekledi. Sentetik verilerle yapılan denemede iş toplamları değişmedi ve hiçbir adres serbest kalmadı. Üretim sorgusu ve tek seferlik temizlik için ayrı onay gerekir.
+- PL-D5.6 için [PostgreSQL kabul testleri](../../server/tests/staff-offboarding-postgres.test.ts) aynı kurumun aktif ADMIN kullanıcısını, yetki kaybını ve kurum sınırını denetler. Ayrılış olayında işlemi yapan kişi, zaman ve gerekçe bulunur. Yeni ayrılış sonrasında ADMIN ve MANAGER personel detayı ile performans raporunda aynı sabit kodu görür.
+- Gerçek ad eşleştirmesi kapalıdır. Kurum saklama sorumlusunu ve varsa istisnanın gerekçesi ile son tarihini belirlemeden eşleştirme tutulmaz. İstisna istenirse özel ADMIN erişimi, erişim kaydı ve süresi dolan eşleştirmenin kaldırılması ayrıca uygulanıp test edilmelidir. Kurtarma kayıtlarının işletiminden sistem operatörü sorumludur.
+
+**Teslim sırası.** Kararlar ve envanter ilk belge PR’ında yer alır. Yeni ayrılışlar ayrı uygulama PR’ında izole PostgreSQL 17 ve sentetik verilerle sınanır. Geçmiş ve geri yükleme kanıtları envanterdeki kabul koşullarını karşılamalıdır. Önceden ayrılanların etki raporu ayrı incelemeye girer. Yeni modül veya teknik anahtar eklenmez. Üretim sorgusu, toplu temizlik ve dağıtım bu kapsamın dışındadır.
+
+### PL-D6 · Saklama süreleri
+
+18 Aralık 2026 — [S1–S7 karar taslağı](2026-12-18-pl-d6-retention.md) [#763](https://github.com/emrahozcelik/servora-med/pull/763) ile ana dala girdi. Ürün sahibi [yetkilendirme modelini](../../DECISIONS.md#pl-d6--retention-authority-and-archive-access) onayladı. Kurumun belirlediği ADMIN saklama ve istisna kararlarından, sistem operatörü yedekleme ve geri yüklemeden sorumlu. Geçmişte sabit kod gösterilir. Kimseye özel arşiv erişimi verilmez. Kurumun süreleri, istisnaları ve sorumlu atamalarını doğrulaması ve hukuki değerlendirme bekleniyor. Otomatik temizlik etkinleştirilmedi.
 
 ## 5. Ajan teslim kaydı ve başvuru belgeleri
 
-16 Aralık 2026 — #716 P-09 main’e birleştirildi (`e309382`). PL-01 → PL-02 → PL-03A → PL-03B → PL-04 → PL-05 sırasını izleyin. PL-D5 veri envanterini PL-03B öncesinde hazırlayın. Kişisel veri temizliğini ayrı PR’da doğrulayın. Bu belge tek başına production işlemi başlatmaz.
+16 Aralık 2026 — PL-01 (#720), PL-02 (#722), PL-03A (#726), PL-03B (#728), PL-04 (#729) ve PL-05 (#731) ana dala girdi. #728 ile PL-D5 [veri envanterinin](2026-12-16-pl-d5-data-inventory.md) ilk sürümü teslim edildi.
+
+18 Aralık 2026 — [#755](https://github.com/emrahozcelik/servora-med/pull/755) ile §4’teki PL-D5.6 yetki ve sabit kod testleri ana dala girdi. Bağımsız inceleme `602e8fa2` için GO verdi ve [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/50146513258) geçti. Birleşim commit’i `c6427537`.
+
+**PL-05 · AppShell karşılaştırması · 18 Aralık 2026**
+
+- #731 öncesi `d31c2a86` ve birleşim `1b27a2b2` için `vite build` ile derlenen uygulamada `/staff` rotası aynı sentetik verilerle sınandı. Chrome 159 ve WebKit 26.0 üzerinde ADMIN için 320×800, 390×844, 768×1024, 1440×900, %200 metin, 320×225 yeniden akış eşdeğeri ve azaltılmış hareket ayarı kullanıldı.
+- Her iki sürümde yatay taşma, hedef alanı, klavyeyle sayfalama ve pasif personel filtresi kontrolleri geçti. ADMIN ve MANAGER ayrıntıdan listeye dönebildi. Tarayıcı başına yedi temel görünüm ve üç ek durum için alınan 20 önce/sonra PNG çiftinin SHA-256 özetleri eşleşti. Kanıt tek rotayla sınırlı. Fiziksel cihaz ve ekran okuyucu kabulü bu karşılaştırmaya dahil değil.
+
+**Açık işler**
+
+- Kurumdan doğrulanmamış saklama süreleri, varsa istisnaların gerekçeleri ve bitiş tarihleri ile sorumlu atamaları bekleniyor. Gerçek ad eşleştirmesi kapalı kalıyor.
+- Eski pasif hesaplar için yalnızca sentetik deneme yapıldı. Üretim sorgusu, tek seferlik temizlik ve dağıtım ayrı onay gerektiriyor.
 
 ### Bağımsız inceleme kayıtları
+
+- **[PR #731](https://github.com/emrahozcelik/servora-med/pull/731) · PL-05 · 16 Aralık 2026 · GO / ONAYLANDI**
+  - `feat/pl-05-remembered-account` dalının `27b7c4d47d10de926e0631f6e31b47b520a65dc8` commit’inde [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49893403107) geçti. Birleşim commit’i `1b27a2b2c8b4c82ee21ae7223fb0b6db768560ca`.
+  - İnceleme, açık seçimle başarılı girişten sonra yalnızca e-postanın saklandığını ve baş harflerin cihazda üretildiğini doğruladı. Giriş öncesinde hesap veya fotoğraf sorgusu yapılmıyor.
+  - Çıkış, süre sonu ve başarısız giriş kaydı koruyor. Hesap değiştirme, açık kaldırma, seçim kapalıyken başarılı giriş ve cihazda başarılı parola değişimi kaydı temizliyor. Sekmeler arası değişim ve depolama hataları da doğrulandı.
+  - Chromium ve WebKit’te 320, 390, 768 ve 1440 px genişliklerde iki giriş görünümü de tek ekrana sığdı. Oturum ve hesap tercihleri birbirinden bağımsız ve varsayılan olarak kapalı.
+
+- **[PR #729](https://github.com/emrahozcelik/servora-med/pull/729) · PL-04 · 16 Aralık 2026 · GO / ONAYLANDI**
+  - İlk incelemede Web Push yeniden giriş testinin varsayılan oturum tercihini doğrulamadığı görüldü. `d5c4183d4eec0e5dbf36d6445189a053d69a35a6` ile beklentiye `rememberMe: false` eklendi. [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49887617752) geçti. Birleşim commit’i `d31c2a86c09cdacf17c3c7693c43bd223965db29`.
+  - Bağımsız inceleme mutlak oturum sürelerini, operatör izolasyonunu ve eşzamanlı iptalde mevcut oturumun korunmasını doğruladı. Giriş logosu dört genişlikte ortalandı. Oturum seçeneğinden süre metni kaldırıldı.
+  - İsteğe bağlı takip konusu olarak Güvenlik ekranında oturum sayısı okunurken dönen 401 yanıtının ortak oturum hatası bileşeniyle gösterilmesi değerlendirilebilir.
+
+- **[PR #728](https://github.com/emrahozcelik/servora-med/pull/728) · PL-03B · 16 Aralık 2026 · GO / ONAYLANDI**
+  - `feat/pl-03b-admin-avatar` dalının `0d0a4e59425568fd2b0f30a42f0580d5552c3d0e` commit’inde [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49878381221) geçti. Birleşim commit’i `4740d4a717b46e128afaddf88e05bb9dce99c746`.
+  - Bağımsız inceleme ADMIN yetkisini, organizasyon sınırını, kilit sonrası aktiflik kontrolünü, denetim kaydında aktör ve hedef ayrımını, ortak AvatarEditor bileşenini, taslak korumasını ve PL-D5 envanterini doğruladı. PL-D5 veri temizliği ayrı iş olarak kaldı.
+  - İki engelleyici olmayan takip konusu var. Personel detayında fotoğraf üst bileşenden gelir. Gecikmeli güncelleme senaryosu, profil taslağı korunarak sınanmalı. Yükleme sırasında `409 USER_INACTIVE` dönerse dosya seçici güncel kullanıcı bilgisi gelene kadar açık kalabilir.
+
+- **[PR #726](https://github.com/emrahozcelik/servora-med/pull/726) · PL-03A · 16 Aralık 2026 · GO / ONAYLANDI**
+  - `feat/pl-03a-avatar-crop` dalının `cca60d49d846b2f1a2c58675c99027d539254831` commit’inde [11 zorunlu kontrol](https://github.com/emrahozcelik/servora-med/actions/runs/49871028378) geçti. Birleşim commit’i `97d288e9006c390729c875bb02010a1ac58f2f82`.
+  - Bağımsız inceleme klavye ile kadrajı, ön izleme ile gönderilen baytların eşitliğini, gezinme korumasını, dört yüzeyde baş harflere dönüşü ve eski rapor istemcilerinin uyumluluğunu doğruladı.
+  - #728 incelemesinde üç önerinin uygulandığı doğrulandı. Ön izleme URL’si korumalı oluşturuluyor, elle merkeze dönüşte sıfırlama düğmesi pasifleşiyor ve atama teklifinin kullanılmayan avatar alanı kaldırıldı.
 
 - **PR #722 (`PEOPLE-002 PL-02` · `feat/pl-02-staff-profile`, head `dad385ebca07f4fa5665b3bc674c980d50e07c11`) — 16 Aralık 2026:**
   - **Durum:** `CHANGES_REQUESTED / CI_WEB_FAILED` (kod, yetki ve PostgreSQL sayaç eşitliği doğru; Hosted CI `web` işi düzeltme gerektiriyor).

@@ -247,6 +247,7 @@ describe('App logout and Web Push lifecycle', () => {
     await vi.waitFor(() => expect(mocks.login).toHaveBeenCalledWith({
       email: user.email,
       password: 'test-password',
+      rememberMe: false,
     }));
     await vi.waitFor(() => expect(mocks.recoverSubscription).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(container.querySelector('[data-authenticated]')).not.toBeNull());
@@ -265,6 +266,23 @@ describe('App logout and Web Push lifecycle', () => {
     await vi.waitFor(() => expect(findButton(container, 'Cihaz bildirimlerini kapat')).toBeTruthy());
     expect(findButton(container, 'Cihaz bildirimlerini aç')).toBeUndefined();
     expect(mocks.getStatus).toHaveBeenCalledTimes(5);
+  });
+
+  it('preserves the local email on normal logout without automatically signing back in', async () => {
+    const key = 'opnex.rememberedEmail';
+    const getItem = vi.fn((name: string) => name === key ? user.email : null);
+    const removeItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem, removeItem });
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    try {
+      await act(async () => root.render(<MemoryRouter><App initialUser={user} /></MemoryRouter>));
+      await act(async () => container.querySelector<HTMLButtonElement>('[data-sign-out]')!.click());
+      expect(removeItem).not.toHaveBeenCalled();
+      expect(container.querySelector('.account-preview')?.textContent).toContain(user.email);
+      expect(mocks.login).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps the authenticated provider alive and the browser subscription untouched when logout fails', async () => {

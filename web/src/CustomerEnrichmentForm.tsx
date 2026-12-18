@@ -16,7 +16,7 @@ export function CustomerEnrichmentForm({ customer, pending, blocked, unavailable
   useEffect(() => { (formRef.current?.elements.namedItem('phone') as HTMLInputElement | null)?.focus(); }, []);
   return <form ref={attachForm} className="record-form" aria-labelledby="customer-enrichment-title" onSubmit={onSave}>
     <div className="customer-form-pair">
-      <label className="field-group" htmlFor="enrichment-phone">Telefon<PhoneInput id="enrichment-phone" name="phone" defaultValue={customer.phone} disabled={pending || unavailable} /></label>
+      <label className="field-group" htmlFor="enrichment-phone">Telefon<PhoneInput mode="free" id="enrichment-phone" name="phone" defaultValue={customer.phone} disabled={pending || unavailable} /></label>
       <label className="field-group" htmlFor="enrichment-email">E-posta<input id="enrichment-email" name="email" type="email" autoComplete="email" defaultValue={customer.email ?? ''} disabled={pending || unavailable} /></label>
     </div>
     <div className="customer-form-pair">

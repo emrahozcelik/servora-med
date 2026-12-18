@@ -73,7 +73,8 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
   // unknown-outcome attempt exists only on this screen until it is created.
   const formChanges = useFormChanges([title, description, priority, engagementKind, scheduledLocal, customerId, assignedTo]);
   const leaveGuard = useUnsavedChanges(
-    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving'
+      : ackRequest !== null || formChanges.dirty ? 'dirty' : null,
     'Görüşme / ziyaret planla',
   );
   /** A created record replaces this screen: drop protection, then navigate. */
@@ -368,6 +369,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
     <PastStartAcknowledgementDrawer
       open={ackRequest !== null}
       description="Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın."
+      guardedByParent
       pending={ackPending}
       error={ackError}
       onShiftToFuture={() => {

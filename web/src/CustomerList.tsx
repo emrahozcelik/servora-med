@@ -20,12 +20,13 @@ import { listStaff, type StaffProfile } from './services/people-api';
 import { createRequestGate } from './services/request-gate';
 import { PageHeader } from './ui/PageHeader';
 import { PhoneInput } from './ui/PhoneInput';
-import { isTrPhoneMaskComplete } from './ui/phone';
+import { isTrPhoneMaskComplete, missingLocalPhoneDigits } from './ui/phone';
 import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
 import { EmptyState } from './ui/antd/EmptyState';
 import { SessionReadError } from './ui/SessionReadError';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
+import { useListQuery } from './ui/live-search';
 import { AppliedFilters, FilterDraftNote, ListSearch, type AppliedFilter } from './ui/ListFilters';
 import { FilterSheet } from './ui/FilterSheet';
 import { SignalGlyph } from './ui/signal-icons';
@@ -84,11 +85,13 @@ function draftFromFilters(filters: CustomerFilterValues): CustomerDraft {
 
 type StaffOptionsState = 'loading' | 'ready' | 'failed' | 'retrying' | 'denied';
 
-function CustomerFiltersView({ filters, staff, options, retryStaff, onChange, onApplyMany }: {
+function CustomerFiltersView({ filters, staff, options, retryStaff, onChange, onApplyMany, onSearchEnter, searching }: {
   options: StaffOptionsState;
   retryStaff?: () => void;
   filters: CustomerFilterValues;
   staff: StaffProfile[];
+  onSearchEnter: () => void;
+  searching: boolean;
   onChange: (name: string, value: string | boolean) => void;
   onApplyMany?: (next: CustomerDraft) => void;
 }) {
@@ -126,7 +129,7 @@ function CustomerFiltersView({ filters, staff, options, retryStaff, onChange, on
   const trigger = useRef<HTMLButtonElement>(null);
   const desktopStatus = useRef<HTMLSelectElement>(null);
   const search = <div className="field-group"><label htmlFor="customer-search">Müşteri ara</label>
-    <ListSearch id="customer-search" value={filters.q ?? ''} onChange={value => onChange('q', value)}
+    <ListSearch id="customer-search" onEnter={onSearchEnter} busy={searching} value={filters.q ?? ''} onChange={value => onChange('q', value)}
       onClear={() => onChange('q', '')} /></div>;
   const applied = <AppliedFilters fallback={narrow ? trigger : desktopStatus} onMore={narrow ? openSheet : undefined}
     items={criteria.map(item => ({ ...item, remove: () => onChange(item.key, item.key === 'unassigned' ? false : '') }))} />;
@@ -292,7 +295,7 @@ function openCardIfEmpty(
   open(id);
 }
 
-export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, filters, staff = [], options = 'ready', retryStaff, onFilterChange, onApplyFilters, onOpenCustomer, onPageChange, detailState, feedback = '' }: {
+export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, filters, staff = [], options = 'ready', retryStaff, onSearchEnter, onFilterChange, onApplyFilters, onOpenCustomer, onPageChange, detailState, feedback = '' }: {
   state: CustomerListState;
   user: CurrentUser;
   hasFilters: boolean;
@@ -302,6 +305,7 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
   staff?: StaffProfile[];
   options?: StaffOptionsState;
   retryStaff?: () => void;
+  onSearchEnter?: () => void;
   onFilterChange?: (name: string, value: string | boolean) => void;
   onApplyFilters?: (next: CustomerDraft) => void;
   onOpenCustomer?: (customerId: string) => void;
@@ -326,7 +330,8 @@ export function CustomerListView({ state, user, hasFilters, onRetry, onCreate, f
     <PageHeader fallbackTitle="Müşteriler"
       actions={<>{canManage && user.capabilities?.duplicateCustomerComparison === true && <Link className="secondary-button" to={paths.duplicateCustomers}>{duplicateCustomersTitle}</Link>}<button className="primary-button compact-button page-create-action" type="button" onClick={onCreate}>Yeni müşteri</button></>}
     />
-    {filters && onFilterChange && <CustomerFiltersView filters={filters} staff={staff} options={options} retryStaff={retryStaff} onChange={onFilterChange} onApplyMany={onApplyFilters} />}
+    {filters && onFilterChange && <CustomerFiltersView filters={filters} staff={staff} options={options} retryStaff={retryStaff} searching={state.kind === 'loading'} onSearchEnter={onSearchEnter ?? (() => {})}
+      onChange={onFilterChange} onApplyMany={onApplyFilters} />}
     {feedback && <div className="success-message" role="status" aria-live="polite">{feedback}</div>}
     {state.kind === 'loading' && <LoadingSkeleton title="Müşteriler yükleniyor" rows={3} />}
     {state.kind === 'error' && <ResultState status="error" title="Müşteriler yüklenemedi" description={state.message}
@@ -393,7 +398,7 @@ export function customerServerFieldErrors(error: ApiError): CustomerFieldErrors 
   };
 }
 
-export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErrors = {}, error = '', errorRef, onCancel, onSubmit, onNameChange, staffMode = false, currentUserName = '', contactNotice = '', contactNoticeCustomerId = '', onOpenCreatedCustomer = () => {}, embedded = false, formRef }: {
+export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErrors = {}, error = '', errorRef, onCancel, onSubmit, onNameChange, onPhoneChange, staffMode = false, currentUserName = '', contactNotice = '', contactNoticeCustomerId = '', onOpenCreatedCustomer = () => {}, embedded = false, formRef }: {
   staff: StaffProfile[];
   pending: boolean;
   similarCustomers: CustomerSummary[];
@@ -403,6 +408,7 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
   onCancel: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onNameChange?: (name: string) => void;
+  onPhoneChange?: () => void;
   staffMode?: boolean;
   currentUserName?: string;
   contactNotice?: string;
@@ -427,10 +433,11 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
         <p id="customer-name-help" className="form-help">Klinik, poliklinik, şirket veya kişi adı yazabilirsiniz.</p>
       </div>{fieldErrors.name && <p className="field-error" id="customer-name-error">{fieldErrors.name}</p>}
       <div className="field-group"><label htmlFor="customer-phone">Telefon (isteğe bağlı)</label>
-        <PhoneInput id="customer-phone" name="phone" disabled={pending} invalid={Boolean(fieldErrors.phone)}
+        <PhoneInput mode="tr" id="customer-phone" name="phone" onChange={onPhoneChange} disabled={pending} invalid={Boolean(fieldErrors.phone)}
           describedBy={fieldErrors.phone ? 'customer-phone-error customer-phone-help' : 'customer-phone-help'} />
-        <p id="customer-phone-help" className="form-help">İsteğe bağlıdır. Girerseniz geçerli bir telefon numarası yazın. Örnek: (0532) 123 45 67.</p>
-      </div>{fieldErrors.phone && <p className="field-error" id="customer-phone-error">{fieldErrors.phone}</p>}
+        {fieldErrors.phone && <p className="field-error" id="customer-phone-error">{fieldErrors.phone}</p>}
+        <p id="customer-phone-help" className="form-help">Örnek (0532) 123 45 67</p>
+      </div>
       <label className="field-group" htmlFor="create-customer-type">Müşteri türü
         <select id="create-customer-type" name="customerType" defaultValue="clinic" disabled={pending}>{Object.entries(customerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </label>
@@ -456,7 +463,7 @@ export function CustomerCreateForm({ staff, pending, similarCustomers, fieldErro
           <div className="field-group"><label htmlFor="customer-contact-title">Görev / ünvan
             <input id="customer-contact-title" name="contactTitle" autoComplete="off" disabled={pending} /></label></div>
           <div className="customer-form-pair">
-            <label className="field-group" htmlFor="customer-contact-phone">Telefon<input id="customer-contact-phone" name="contactPhone" type="tel" disabled={pending} /></label>
+            <label className="field-group" htmlFor="customer-contact-phone">Telefon<PhoneInput mode="free" id="customer-contact-phone" name="contactPhone" disabled={pending} /></label>
             <label className="field-group" htmlFor="customer-contact-email">E-posta<input id="customer-contact-email" name="contactEmail" type="email" disabled={pending} /></label>
           </div>
         </div>
@@ -485,11 +492,6 @@ export function customerRequestFilters(filters: CustomerFilterValues, debouncedQ
     limit: CUSTOMER_PAGE_SIZE,
     offset: normalizeListOffset(filters.offset ?? 0),
   };
-}
-
-export function scheduleCustomerSearch(callback: () => void, delay = 250) {
-  const timer = setTimeout(callback, delay);
-  return () => clearTimeout(timer);
 }
 
 function nullable(data: FormData, name: string) {
@@ -541,7 +543,7 @@ function CustomerListScreenContent({ user, onRevalidate, load = listCustomers, l
   const [params, setParams] = useSearchParams();
   const queryKey = params.toString();
   const filters = customerFiltersFromParams(params);
-  const [debouncedQuery, setDebouncedQuery] = useState(filters.q ?? '');
+  const { query: debouncedQuery, flush } = useListQuery(filters.q);
   const [result, setResult] = useState<{ queryKey: string; state: CustomerListState } | null>(null);
   const state: CustomerListState = result?.queryKey === queryKey ? result.state : { kind: 'loading' };
   const [expired, setExpired] = useState(false);
@@ -578,7 +580,6 @@ function CustomerListScreenContent({ user, onRevalidate, load = listCustomers, l
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [location.pathname, location.search, navigate, navigationNotice]);
 
-  useEffect(() => scheduleCustomerSearch(() => setDebouncedQuery(filters.q ?? '')), [filters.q]);
   useEffect(() => {
     setResult(null);
     if (expired) return;
@@ -624,7 +625,7 @@ function CustomerListScreenContent({ user, onRevalidate, load = listCustomers, l
     const next = new URLSearchParams(params);
     if (value === '' || value === false) next.delete(name); else next.set(name, String(value));
     if (name === 'unassigned' && value === true) next.delete('assignedStaffUserId');
-    next.delete('offset'); setParams(next);
+    next.delete('offset'); setParams(next, { replace: name === 'q' });
   }
   function changePage(nextOffset: number) {
     const next = new URLSearchParams(params);
@@ -656,7 +657,7 @@ function CustomerListScreenContent({ user, onRevalidate, load = listCustomers, l
         setOptions({ kind: 'retrying', staff: [] });
         setStaffAttempt(value => value + 1);
       }}
-      onFilterChange={changeFilter} onApplyFilters={applyManyFilters}
+      onFilterChange={changeFilter} onSearchEnter={flush} onApplyFilters={applyManyFilters}
       onRetry={() => setReloadKey((value) => value + 1)} onCreate={() => navigate(paths.newCustomer)}
       detailState={detailState}
       onOpenCustomer={(customerId) => navigate(paths.customer(customerId), { state: detailState })}
@@ -739,7 +740,12 @@ export function CustomerCreateFlow({
     if (staffMode) input.assignedStaffUserId = null;
     const errors: CustomerFieldErrors = {};
     if (!name) errors.name = 'Müşteri adı zorunludur.';
-    if (input.phone && !isTrPhoneMaskComplete(input.phone)) errors.phone = 'Geçerli bir telefon numarası girin.';
+    if (input.phone && !isTrPhoneMaskComplete(input.phone)) {
+      const missing = missingLocalPhoneDigits(input.phone);
+      errors.phone = missing === null
+        ? 'Geçerli bir telefon numarası girin. Alanı boş da bırakabilirsiniz.'
+        : `Numarayı tamamlamak için ${missing} rakam daha girin veya alanı boş bırakın.`;
+    }
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Geçerli bir e-posta adresi yazın.';
     if (!staffMode && !contactInputFromFormData(data) && incompleteContactInput(data)) {
       errors.contactName = 'İletişim kişisi bilgileri girildiğinde ad soyad zorunludur.';
@@ -813,6 +819,9 @@ export function CustomerCreateFlow({
       else if (source === 'delivery') navigate(paths.newDelivery);
       else navigate(paths.customers);
     }} onSubmit={(event) => void submit(event)} onNameChange={nameChanged}
+    onPhoneChange={() => {
+      if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+    }}
     staffMode={staffMode} currentUserName={user.name} embedded={embedded} formRef={formChanges.ref} />;
 }
 

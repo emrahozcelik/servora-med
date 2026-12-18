@@ -815,8 +815,14 @@ describe('loadConfig', () => {
     },
   );
 
+  it('bounds standard sessions at seven days', () => {
+    expect(loadConfig({ ...validEnvironment, SESSION_TTL_SECONDS: '604800' }).sessionTtlSeconds).toBe(604800);
+    for (const value of ['0', '604801']) {
+      expect(() => loadConfig({ ...validEnvironment, SESSION_TTL_SECONDS: value })).toThrow('SESSION_TTL_SECONDS');
+    }
+  });
+
   it.each([
-    ['SESSION_TTL_SECONDS', '0'],
     ['LOGIN_RATE_LIMIT_MAX', '-1'],
     ['RATE_LIMIT_WINDOW_MS', 'abc'],
     ['JOB_CARD_LIFECYCLE_INTENT_TTL_MS', '0'],

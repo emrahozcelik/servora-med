@@ -1,3 +1,4 @@
+import { MAX_SESSION_TTL_SECONDS } from '../../config.js';
 import { AppError } from '../../errors/index.js';
 import {
   createSessionToken,
@@ -9,7 +10,7 @@ import {
   validateNewPassword,
   verifyPassword,
 } from './crypto.js';
-import type { AuthRepository } from './repository.js';
+import type { AuthRepository, SessionAction } from './repository.js';
 import type { AuthUserRecord, SafeUser } from './types.js';
 
 const INVALID_CREDENTIALS = new AppError(
@@ -43,7 +44,7 @@ export class AuthService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async login(email: string, password: string) {
+  async login(email: string, password: string, rememberMe = false) {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.repository.findUserByEmail(normalizedEmail);
     // Fixed KDF budget (R2): every attempt performs sequentially exactly one
@@ -63,7 +64,8 @@ export class AuthService {
 
     const { rawToken, tokenHash } = createSessionToken();
     const issuedAt = this.now();
-    const expiresAt = new Date(issuedAt.getTime() + this.sessionTtlSeconds * 1_000);
+    const maxAge = rememberMe ? MAX_SESSION_TTL_SECONDS : this.sessionTtlSeconds;
+    const expiresAt = new Date(issuedAt.getTime() + maxAge * 1_000);
     let session = await this.repository.createSessionIfCredentialCurrent({
       userId: user.id,
       tokenHash,
@@ -117,7 +119,7 @@ export class AuthService {
       await this.bestEffortPasswordHashUpgrade(user.id, sessionHash, work.upgradeCandidateHash);
     }
 
-    return { user: toSafeUser(authenticatedUser), rawToken };
+    return { user: toSafeUser(authenticatedUser), rawToken, maxAge };
   }
 
   /**
@@ -169,6 +171,15 @@ export class AuthService {
     return this.repository.findUserAvatarVersion
       ? this.repository.findUserAvatarVersion(user.organizationId, user.id)
       : null;
+  }
+
+  async sessions(userId: string, currentId: string, action: SessionAction) {
+    if (!this.repository.manageSessions) {
+      throw new AppError('SESSION_MANAGEMENT_UNAVAILABLE', 503, 'Oturum bilgileri şu anda alınamıyor.');
+    }
+    const activeCount = await this.repository.manageSessions(userId, currentId, action);
+    if (activeCount === null) throw UNAUTHENTICATED;
+    return { activeCount };
   }
 
   async logout(rawToken: string): Promise<void> {

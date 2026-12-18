@@ -1,6 +1,8 @@
+import { PasswordInput } from './ui/PasswordInput';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { PhoneInput } from './ui/PhoneInput';
 import { paths } from './paths';
 import {
   activateUser, changeUserRole, createUser, deactivateUser, getUser, listUsers,
@@ -99,9 +101,9 @@ export function UserCreateForm({ managers, onCancel, onCreated }: { managers: Ma
       <Field id="user-role" label="Rol"><select id="user-role" value={role} onChange={(e) => setRole(e.target.value as ManagedUser['role'])} disabled={pending}>
         <option value="STAFF">Personel</option><option value="MANAGER">Yönetici</option><option value="ADMIN">Sistem yöneticisi</option></select></Field>
       <Field id="temporary-password" label="Geçici parola" hintId="temporary-password-hint" hint={PASSWORD_POLICY_HINT_TR}>
-        <input id="temporary-password" name="temporaryPassword" type="password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="temporary-password-hint" /></Field>
+        <PasswordInput id="temporary-password" name="temporaryPassword" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="temporary-password-hint" /></Field>
       {role === 'STAFF' && <><Field id="staff-title" label="Unvan"><input id="staff-title" name="title" /></Field>
-        <Field id="staff-phone" label="Telefon"><input id="staff-phone" name="phone" type="tel" /></Field>
+        <Field id="staff-phone" label="Telefon"><PhoneInput mode="free" id="staff-phone" name="phone" /></Field>
         <Field id="staff-region" label="Bölge"><input id="staff-region" name="region" /></Field>
         <Field id="staff-manager" label="Yönetici"><select id="staff-manager" name="managerUserId"><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field></>}
       <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel} disabled={pending}>Vazgeç</button>
@@ -239,8 +241,8 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, on
       <Field id="detail-role" label="Rol"><select id="detail-role" name="role" defaultValue={user.role}><option value="ADMIN">Sistem yöneticisi</option><option value="MANAGER">Yönetici</option></select></Field><button className="primary-button">Rolü değiştir</button></form>}
       <form onSubmit={requestPasswordReset}>
         <Field id="reset-password" label="Geçici parola belirle" hintId="reset-password-hint" hint={PASSWORD_POLICY_HINT_TR}>
-          <input id="reset-password" name="temporaryPassword" type="password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required aria-describedby="reset-password-hint" /></Field>
-        <button ref={resetTriggerRef} className="secondary-button command-button">Parolayı sıfırla</button></form>
+          <PasswordInput id="reset-password" name="temporaryPassword" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required aria-describedby="reset-password-hint" /></Field>
+        <button type="submit" ref={resetTriggerRef} className="secondary-button command-button">Parolayı sıfırla</button></form>
       {viewer.role === 'ADMIN' && user.role === 'STAFF' && <StaffOffboardingWorkflow viewer={viewer} target={user}
         startWithFreshPreview={startWithFreshPreview}
         onCompleted={() => {

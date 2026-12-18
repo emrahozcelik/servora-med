@@ -1073,16 +1073,19 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
           await winnerClient.query('BEGIN');
           const winnerId = await insertRow(winnerClient, 'job_card_meeting_submissions', item.columns);
           await loserClient.query('BEGIN');
-          const loserInsert = insertRow(loserClient, 'job_card_meeting_submissions', loserColumns);
+          // The blocked session can reject before the winner's COMMIT response arrives.
+          const loserInsert = Promise.allSettled([
+            insertRow(loserClient, 'job_card_meeting_submissions', loserColumns),
+          ]);
           await waitUntilBlocked(pool, loserPid);
           if (winner === 'commit') await winnerClient.query('COMMIT');
           else await winnerClient.query('ROLLBACK');
+          const [result] = await loserInsert;
           if (winner === 'commit') {
-            const error = await loserInsert.then(() => null, (reason) => reason as { code?: string; message?: string });
-            expect(error, 'loser must not create a second open submission').not.toBeNull();
-            expect(error!.code).toBe('23505');
-            if (expected === 'guard') expect(error!.message).toMatch(/^ENG_OPEN_SUBMISSION_CONFLICT/);
-            else expect(error!.message).toMatch(/violates unique constraint|^ENG_OPEN_SUBMISSION_CONFLICT/);
+            if (result.status !== 'rejected') throw new Error('loser must not create a second open submission');
+            expect(result.reason.code).toBe('23505');
+            if (expected === 'guard') expect(result.reason.message).toMatch(/^ENG_OPEN_SUBMISSION_CONFLICT/);
+            else expect(result.reason.message).toMatch(/violates unique constraint|^ENG_OPEN_SUBMISSION_CONFLICT/);
             await loserClient.query('ROLLBACK');
             const state = await pool.query<{ n: number; open: string | null }>(
               `SELECT (SELECT count(*)::int FROM job_card_meeting_submissions WHERE job_card_id=$1) AS n,
@@ -1091,7 +1094,8 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
             );
             expect(state.rows).toEqual([{ n: 1, open: winnerId }]);
           } else {
-            const loserId = await loserInsert;
+            if (result.status === 'rejected') throw result.reason;
+            const loserId = result.value;
             await loserClient.query('COMMIT');
             const state = await pool.query<{ n: number; open: string | null }>(
               `SELECT (SELECT count(*)::int FROM job_card_meeting_submissions WHERE job_card_id=$1) AS n,
@@ -1139,12 +1143,12 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
         const loserColumns = typedHeldSubmission(fixture, loserSource, { previous_version: 2, submitted_version: 3 });
         await winnerClient.query(`INSERT INTO job_card_meeting_submissions ${buildInsert(winnerColumns)}`,
           Object.values(winnerColumns));
-        const loserInsert = loserClient.query(`INSERT INTO job_card_meeting_submissions ${buildInsert(loserColumns)}`,
-          Object.values(loserColumns));
+        // Observe rejection immediately, even if the winner's COMMIT reply is delayed.
+        const loserError = loserClient.query(`INSERT INTO job_card_meeting_submissions ${buildInsert(loserColumns)}`,
+          Object.values(loserColumns)).then(() => null, (reason) => reason as { code?: string });
         await waitUntilBlocked(pool, loserPid);
         await winnerClient.query('COMMIT');
-        const error = await loserInsert.then(() => null, (reason) => reason as { code?: string });
-        expect(error?.code).toBe('40001');
+        expect((await loserError)?.code).toBe('40001');
         await loserClient.query('ROLLBACK');
       } finally {
         await winnerClient.query('ROLLBACK').catch(() => undefined);

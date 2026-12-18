@@ -1,3 +1,4 @@
+import { PhoneInput } from './ui/PhoneInput';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -213,7 +214,7 @@ function CustomerEditForm({ customer, staff, pending, blocked, onSave, onCancel 
           phones verbatim, so forcing every value through the create-time mask here
           would destroy values such as "santral 555". Canonical `+90…` values are
           shown in the user-facing format and the server re-canonicalizes them. */}
-      <label className="field-group" htmlFor="detail-customer-phone">Telefon<input id="detail-customer-phone" name="phone" type="tel" defaultValue={formatTrPhone(customer.phone)} disabled={pending} /></label></div>
+      <label className="field-group" htmlFor="detail-customer-phone">Telefon<PhoneInput mode="free" id="detail-customer-phone" name="phone" defaultValue={formatTrPhone(customer.phone)} disabled={pending} /></label></div>
     <label className="field-group" htmlFor="detail-customer-email">E-posta<input id="detail-customer-email" name="email" type="email" defaultValue={customer.email ?? ''} disabled={pending} /></label>
     <div className="customer-form-pair"><label className="field-group" htmlFor="detail-customer-city">Şehir<input id="detail-customer-city" name="city" defaultValue={customer.city ?? ''} disabled={pending} /></label>
       <label className="field-group" htmlFor="detail-customer-district">İlçe<input id="detail-customer-district" name="district" defaultValue={customer.district ?? ''} disabled={pending} /></label></div>
