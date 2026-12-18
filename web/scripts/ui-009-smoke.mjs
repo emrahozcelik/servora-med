@@ -101,6 +101,11 @@ async function duplicateBreadcrumb(page) {
   const reverse = page.context().browser().browserType().name() === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab';
   for (const scale of ['100%', '200%']) {
     await page.evaluate(size => { document.documentElement.style.fontSize = size; }, scale);
+    await page.waitForFunction(() => {
+      const bar = document.querySelector('.desktop-shell-topbar');
+      return parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+        >= bar.getBoundingClientRect().height;
+    });
     await page.locator('.route-return-link').focus();
     // Reproduce a partially scrolled page with the breadcrumb under the sticky bar.
     await link.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 16));

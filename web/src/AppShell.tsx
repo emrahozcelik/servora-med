@@ -325,10 +325,23 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
       if (topBar) observer.observe(topBar, { box: 'border-box' });
       if (bottomNav) observer.observe(bottomNav, { box: 'border-box' });
     }
+    // Some engines skip focus scrolling when the link is inside the viewport
+    // but behind the sticky header. Check after native keyboard scrolling.
+    const revealHeaderLink = (event: FocusEvent) => {
+      const link = event.target;
+      if (!(link instanceof HTMLAnchorElement) || !link.matches('.page-header a:focus-visible')) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement !== link || !topBar?.isConnected) return;
+        const gap = link.getBoundingClientRect().top - topBar.getBoundingClientRect().bottom;
+        if (gap < 0) window.scrollBy({ top: Math.floor(gap) - 8, behavior: 'instant' });
+      });
+    };
+    if (desktop) shell.addEventListener('focusin', revealHeaderLink);
     window.addEventListener('resize', sync);
     window.addEventListener('orientationchange', sync);
     return () => {
       observer?.disconnect();
+      shell.removeEventListener('focusin', revealHeaderLink);
       window.removeEventListener('resize', sync);
       window.removeEventListener('orientationchange', sync);
       clearGeometry();
