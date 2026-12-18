@@ -287,34 +287,31 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
 
   useLayoutEffect(() => {
     const root = document.documentElement;
+    const topProperty = desktop ? '--shell-desktop-top-height' : '--shell-mobile-top-height';
     const clearGeometry = () => {
-      root.style.removeProperty('--shell-mobile-top-height');
+      root.style.removeProperty(topProperty);
       root.style.removeProperty('--shell-mobile-bottom-height');
     };
-    if (desktop) {
-      clearGeometry();
-      return;
-    }
     const shell = shellRef.current;
     if (!shell) {
       clearGeometry();
       return;
     }
-    const topBar = shell.querySelector<HTMLElement>('.mobile-top-bar');
+    const topBar = shell.querySelector<HTMLElement>(desktop ? '.desktop-shell-topbar' : '.mobile-top-bar');
     const bottomNav = shell.querySelector<HTMLElement>('.mobile-bottom-nav');
     let lastTop = '';
     let lastBottom = '';
     const sync = () => {
       const topHeight = topBar ? Math.ceil(topBar.getBoundingClientRect().height) : 0;
       const bottomHeight = bottomNav ? Math.ceil(bottomNav.getBoundingClientRect().height) : 0;
-      const tall = wrapTitle && topHeight > (window.innerHeight - bottomHeight) / 2;
+      const tall = !desktop && wrapTitle && topHeight > (window.innerHeight - bottomHeight) / 2;
       topBar?.toggleAttribute('data-tall', tall);
       const nextTop = topHeight > 0 ? `${tall ? 0 : topHeight}px` : '';
       const nextBottom = bottomHeight > 0 ? `${bottomHeight}px` : '';
       if (nextTop !== lastTop) {
         lastTop = nextTop;
-        if (nextTop) root.style.setProperty('--shell-mobile-top-height', nextTop);
-        else root.style.removeProperty('--shell-mobile-top-height');
+        if (nextTop) root.style.setProperty(topProperty, nextTop);
+        else root.style.removeProperty(topProperty);
       }
       if (nextBottom !== lastBottom) {
         lastBottom = nextBottom;
@@ -328,10 +325,23 @@ function ShellBody({ user, pendingSignOut, onSignOut, onIdentityChanged, childre
       if (topBar) observer.observe(topBar, { box: 'border-box' });
       if (bottomNav) observer.observe(bottomNav, { box: 'border-box' });
     }
+    // Some engines skip focus scrolling when the link is inside the viewport
+    // but behind the sticky header. Check after native keyboard scrolling.
+    const revealHeaderLink = (event: FocusEvent) => {
+      const link = event.target;
+      if (!(link instanceof HTMLAnchorElement) || !link.matches('.page-header a:focus-visible')) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement !== link || !topBar?.isConnected) return;
+        const gap = link.getBoundingClientRect().top - topBar.getBoundingClientRect().bottom;
+        if (gap < 0) window.scrollBy({ top: Math.floor(gap) - 8, behavior: 'instant' });
+      });
+    };
+    if (desktop) shell.addEventListener('focusin', revealHeaderLink);
     window.addEventListener('resize', sync);
     window.addEventListener('orientationchange', sync);
     return () => {
       observer?.disconnect();
+      shell.removeEventListener('focusin', revealHeaderLink);
       window.removeEventListener('resize', sync);
       window.removeEventListener('orientationchange', sync);
       clearGeometry();

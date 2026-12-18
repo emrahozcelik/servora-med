@@ -92,6 +92,38 @@ async function customer(page) {
   return ['phone-validation-mask'];
 }
 
+async function duplicateBreadcrumb(page) {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.locator('.duplicate-candidates').waitFor();
+  const link = page.locator('.route-breadcrumb a[href="/customers"]');
+  await link.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const reverse = page.context().browser().browserType().name() === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab';
+  for (const scale of ['100%', '200%']) {
+    await page.evaluate(size => { document.documentElement.style.fontSize = size; }, scale);
+    await page.waitForFunction(() => {
+      const bar = document.querySelector('.desktop-shell-topbar');
+      return parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+        >= bar.getBoundingClientRect().height;
+    });
+    await page.locator('.route-return-link').focus();
+    // Reproduce a partially scrolled page with the breadcrumb under the sticky bar.
+    await link.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 16));
+    await page.keyboard.press(reverse);
+    await focused(link);
+    await page.waitForFunction(() => {
+      const el = document.activeElement;
+      const rect = el.getBoundingClientRect();
+      const bar = document.querySelector('.desktop-shell-topbar');
+      return el.matches('.route-breadcrumb a:focus-visible')
+        && rect.top >= bar.getBoundingClientRect().bottom
+        && el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    }, null, { timeout: 2000 });
+    await capture(page, 'breadcrumb-' + scale.slice(0, -1));
+  }
+  return ['reverse focus clears sticky header at 100% and 200%'];
+}
+
 async function check(browser, routeName, scenario) {
   const page = await browser.newPage({ viewport, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', serviceWorkers: 'block' });
   const engine = browser.browserType().name();
@@ -136,6 +168,7 @@ try {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
+      await check(browser, 'customers/duplicate-candidates', duplicateBreadcrumb);
       await check(browser, 'jobs', jobs);
       await check(browser, 'jobs/new-task', schedule);
       await check(browser, 'customers/new', customer);
