@@ -31,7 +31,8 @@ import { PostgresReportsRepository } from '../src/modules/reports/repository.js'
 import { jpegAvatarBytes } from './avatar-fixtures.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 import { verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from '../src/db/eng-access.js';
-import { outcomeGuardHashesFor, verifyOutcomeGuards } from '../src/db/outcome-access.js';
+import { engAclDigest, engProfileV1 } from '../src/db/eng-acl-digest.js';
+import { outcomeGuardHashesFor, resealRestoredGuards, verifyOutcomeGuards } from '../src/db/outcome-access.js';
 
 import { assertRestoredMeetingHistory } from '../src/modules/job-cards/meeting-history-restore.js';
 const adminUrl = process.env.PLATFORM_TEST_ADMIN_URL;
@@ -75,6 +76,8 @@ const incompleteProducerTarget = `plat_producer_failure_${suffix}`;
 const failedConsumerTarget = `plat_consumer_failure_${suffix}`;
 const abortedStreamTarget = `plat_stream_abort_${suffix}`;
 const killedStreamTarget = `plat_stream_kill_${suffix}`;
+const engLoader = `plat_eng_loader_${suffix}`;
+const engRoundtrip = `plat_eng_roundtrip_${suffix}`;
 const engFenced = `plat_eng_fenced_${suffix}`;
 const engUpgrade = `plat_eng_upgrade_${suffix}`;
 const engMarked = `plat_eng_marked_${suffix}`;
@@ -201,11 +204,11 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
           v2Restored, unmarked079, unmarked080, v3Restored, v4Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget,
-          engUpgrade, engFenced, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
+          engUpgrade, engFenced, engRoundtrip, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
           engChangedConstraint, engSlotMismatch, engChangedColumn, engHistorySemantics, engSuperuserLoader]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
-        await cluster.query(`DROP ROLE IF EXISTS ${guardRole}, ${outsider}, ${intermediate}, ${restoreRole}, ${streamRestoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
+        await cluster.query(`DROP ROLE IF EXISTS ${engLoader}, ${guardRole}, ${outsider}, ${intermediate}, ${restoreRole}, ${streamRestoreRole}, ${roles.runtime}, ${roles.migrator}, ${roles.owner}`);
       } finally {
         await cluster.end();
       }
@@ -1321,6 +1324,27 @@ esac
       await c.query(`REVOKE UPDATE(detail_format) ON job_card_meeting_details FROM ${roles.runtime}`);
       await transfer('finish');
       await verifyPlatformAccess(c, engUpgrade, roles, 'active', profile);
+      for (const statement of [
+        `REVOKE DELETE ON job_cards FROM ${roles.owner}`,
+        // defaclnamespace=0 must survive the namespace join.
+        `ALTER DEFAULT PRIVILEGES FOR ROLE ${roles.owner} REVOKE UPDATE ON TABLES FROM ${roles.owner}`,
+      ]) {
+        await c.query('BEGIN');
+        try {
+          await c.query(statement);
+          await expect(verifyPlatformAccess(c, engUpgrade, roles, 'active', profile))
+            .rejects.toThrow('PLATFORM_ACCESS_ACL_DIGEST_MISMATCH');
+        } finally { await c.query('ROLLBACK'); }
+      }
+      // Simulate an empty non-NULL ACL only in this rolled-back PG17 fixture.
+      await c.query('BEGIN');
+      try {
+        const changed = await c.query(`UPDATE pg_catalog.pg_attribute SET attacl='{}'::aclitem[]
+          WHERE attrelid='public.job_card_meeting_details'::regclass AND attname='detail_format'`);
+        expect(changed.rowCount).toBe(1);
+        await expect(verifyPlatformAccess(c, engUpgrade, roles, 'active', profile))
+          .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+      } finally { await c.query('ROLLBACK'); }
     });
     await onDatabase(engFenced, undefined, async (c) => {
       const invocation = 'servora-br7-fenced:' + randomUUID();
@@ -1332,6 +1356,36 @@ esac
       await expect(verifyPlatformAccess(c, engFenced, roles, 'restore-fenced', profile))
         .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
     });
+  }, 60_000);
+
+  it('PG14b canonical V5b grants match fresh migration after pg_restore and REASSIGN OWNED', async () => {
+    const dump = path.join(root, 'v5b.dump');
+    await exec(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc', '--no-owner', '--no-acl', '--file', dump], {
+      env: postgresConnectionEnv(url(engUpgrade)),
+    });
+    await cluster.query(`CREATE ROLE ${engLoader} NOLOGIN NOINHERIT`);
+    const profile = { kind: 'v5b', guard: guardRole } as const;
+    for (const mode of ['active', 'restore-fenced'] as const) {
+      await cluster.query(`CREATE DATABASE ${engRoundtrip} OWNER ${engLoader}`);
+      const target = url(engRoundtrip);
+      await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', [
+        '--exit-on-error', '--no-owner', '--no-acl', '--role', engLoader, '--dbname', engRoundtrip, dump,
+      ], { env: postgresConnectionEnv(target) });
+      await onDatabase(engRoundtrip, undefined, async (c) => {
+        await c.query(`SET ROLE ${engLoader}`);
+        try { await resealRestoredGuards(c); } finally { await c.query('RESET ROLE'); }
+        const invocation = mode === 'restore-fenced' ? 'servora-br7-fenced:' + randomUUID() : undefined;
+        if (invocation) await c.query(`COMMENT ON DATABASE ${engRoundtrip} IS '${invocation}'`);
+        await configurePlatformAccess(c, {
+          database: engRoundtrip, previousOwner: engLoader, roles, profile, expectedVersions,
+          expectedIdentity: await platformDatabaseIdentity(c), expectedRestoreInvocation: invocation,
+        });
+        await verifyPlatformAccess(c, engRoundtrip, roles, mode, profile);
+        const expected = mode === 'active' ? engProfileV1.activeAclDigest : engProfileV1.fencedAclDigest;
+        expect(await engAclDigest(c, roles, guardRole)).toBe(expected);
+      });
+      await cluster.query(`DROP DATABASE ${engRoundtrip}`);
+    }
   }, 60_000);
 
   it('restores exact unmarked and V10-marked BR7 releases and reseals ENG guards and slots', async () => {

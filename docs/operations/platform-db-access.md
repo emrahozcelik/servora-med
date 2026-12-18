@@ -50,6 +50,26 @@ and terminal intent and receipt evidence. Their predicates exclude pending
 intents and processing receipts. ENG-A2.2 must prevent committing a history
 link to either unfinished state.
 
+## ENG-3b effective ACL verification
+
+The explicit V5b verifier compares the PostgreSQL 17 catalog with the two
+fixed SHA-256 values in `server/src/db/eng-acl-digest.ts`. The active and
+restore-fenced profiles share the same guard grants. Only the active profile
+permits runtime and migration connections. The schema-owner handoff between
+migration phases is temporary and cannot pass normal active verification.
+
+The digest uses sorted, newline-separated JSON tuples of object identity,
+owner, grantor, grantee, privilege and grant option. Database and role names
+map to stable slots. Only extension members proven by `pg_depend` qualify
+for the pgcrypto owner slot. Global default ACLs and column ACLs participate.
+Unexpected grants, empty non-NULL column ACLs and digest drift stop verification.
+
+PG14b compares a migrated catalog with a real no-owner/no-ACL dump restored
+under a separate loader and reassigned to the schema owner in both modes.
+Review any changed digest against the grant policy in both fixtures before
+updating the reference. Never derive the expected digest from a live target.
+This check alone does not enable a release profile, host activation or writer.
+
 ## Accounts and release contract
 
 | Identity | Ownership and access |

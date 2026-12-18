@@ -1,3 +1,4 @@
+import { engAclDigest, engProfileV1 } from './eng-acl-digest.js';
 import { type AccessProfile, guardReads, installEngProfile, verifyEngProfile } from './eng-profile.js';
 import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
 import { ENG_HEAD, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
@@ -610,6 +611,11 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
   `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable,
     guard ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
+  if (guard && !migrationOwner) {
+    const measured = await engAclDigest(client, roles, guard);
+    const expected = mode === 'active' ? engProfileV1.activeAclDigest : engProfileV1.fencedAclDigest;
+    if (measured !== expected) throw new Error('PLATFORM_ACCESS_ACL_DIGEST_MISMATCH');
+  }
 }
 
 export async function configurePlatformAccess(client: QueryClient, input: {
