@@ -1,3 +1,4 @@
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -451,19 +452,16 @@ export function SalesFollowUpReportView({
   );
 }
 
-export function SalesFollowUpReport() {
+export function SalesFollowUpReport({ onRevalidate }: ReportIdentity = {}) {
   const [search, setSearch] = useSearchParams();
   const state = readSalesFollowUpSearch(search);
-  const [report, setReport] = useState<SalesFollowUpReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
   const [selectedPreset, setSelectedPreset] = useState<ReportDatePreset | null>(null);
   const [customPresetActive, setCustomPresetActive] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<SalesFollowUpReportResponse>(salesFollowUpSearch(state).toString());
 
   const { from, to, offset, proposalOffset } = state;
 
@@ -472,9 +470,7 @@ export function SalesFollowUpReport() {
   }, [state, setSearch]);
 
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    const read = begin();
     try {
       const next = await getSalesFollowUpReport({
         requestedRange: from && to ? { from, to } : null,
@@ -483,10 +479,8 @@ export function SalesFollowUpReport() {
         proposalLimit: SALES_FOLLOW_UP_PAGE_SIZE,
         proposalOffset,
       });
-      if (requestId !== requestSequence.current) return;
-      setReport(next);
+      if (!read.succeed(next)) return;
       setResolvedTimezone(next.range.timezone);
-      setRefreshedAt(new Date());
       if (!from || !to) {
         setSearch(
           salesFollowUpSearch({
@@ -500,12 +494,9 @@ export function SalesFollowUpReport() {
         );
       }
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Satış ve takip raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Satış ve takip raporu yüklenemedi.');
     }
-  }, [from, to, offset, proposalOffset, setSearch]);
+  }, [begin, from, to, offset, proposalOffset, setSearch]);
 
   useEffect(() => {
     void load();
@@ -574,6 +565,9 @@ export function SalesFollowUpReport() {
   const refreshLabel = refreshedAt && resolvedTimezone ? formatRefreshTime(refreshedAt, resolvedTimezone) : null;
   const rangeContext = { from, to };
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell
       title="Satış ve Takip Operasyon Analizi"

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
+import { useCallback, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { jobEngagementLabel, jobTypeLabels } from '../jobs/job-labels';
@@ -97,41 +98,34 @@ export function ApprovalReportView({ report }: { report: ApprovalReportResponse 
   );
 }
 
-export function ApprovalReport() {
+export function ApprovalReport({ onRevalidate }: ReportIdentity = {}) {
   const [search, setSearch] = useSearchParams();
   const state = readApprovalSearch(search);
-  const [report, setReport] = useState<ApprovalReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<ApprovalReportResponse>(approvalSearch(state).toString());
 
   useEffect(() => {
     if (!state.canonical) setSearch(approvalSearch(state), { replace: true });
   }, [state, setSearch]);
 
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    const read = begin();
     try {
       const next = await getApprovalReport({ limit: 50, offset: state.offset });
-      if (requestId !== requestSequence.current) return;
-      setReport(next);
-      setRefreshedAt(new Date());
+      if (!read.succeed(next)) return;
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Onay raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Onay raporu yüklenemedi.');
     }
-  }, [state.offset]);
+  }, [begin, state.offset]);
 
   useEffect(() => { void load(); }, [load]);
   useRealtimeInvalidation(['approval-queue'], () => { void load(); });
 
   const refreshLabel = refreshedAt ? formatRefreshTime(refreshedAt) : null;
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell title="Onay kuyruğu" current="approvals" refreshLabel={refreshLabel}>
       {loading && <ReportLoadingState title="Onay raporu yükleniyor" />}

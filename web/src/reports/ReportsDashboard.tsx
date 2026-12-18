@@ -1,3 +1,4 @@
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -190,14 +191,10 @@ export function ReportsDashboardView({
   );
 }
 
-export function ReportsDashboard() {
+export function ReportsDashboard({ onRevalidate }: ReportIdentity = {}) {
   const [search, setSearch] = useSearchParams();
   const state = readDashboardSearch(search);
-  const [report, setReport] = useState<DashboardReportResponse | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
   const [filterError, setFilterError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
   const [selectedPreset, setSelectedPreset] = useState<ReportDatePreset | null>(null);
   const [customPresetActive, setCustomPresetActive] = useState(false);
@@ -208,33 +205,23 @@ export function ReportsDashboard() {
     periodPanel.current.open = false;
     periodPanel.current.querySelector('summary')?.focus();
   }
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<DashboardReportResponse>(dashboardSearch(state).toString());
 
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    const read = begin();
     try {
       const range = state.from && state.to ? { from: state.from, to: state.to } : null;
       const nextDashboard = await getDashboardReport(range);
-      if (requestId !== requestSequence.current) return;
-      if (range && (range.from !== nextDashboard.range.from || range.to !== nextDashboard.range.to)) {
-        setError('Rapor dönemi seçilen aralıkla eşleşmiyor.');
-        return;
-      }
-      setReport(nextDashboard);
+      if (!read.succeed(nextDashboard)) return;
       setResolvedTimezone(nextDashboard.range.timezone);
-      setRefreshedAt(new Date());
       if (!state.from || !state.to) {
         setSearch(dashboardSearch({ ...nextDashboard.range, canonical: true }), { replace: true });
       }
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Rapor özeti yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Rapor özeti yüklenemedi.');
     }
-  }, [state.from, state.to, setSearch]);
+  }, [begin, state.from, state.to, setSearch]);
 
   useEffect(() => {
     if (!state.canonical) setSearch(dashboardSearch(state), { replace: true });
@@ -304,6 +291,9 @@ export function ReportsDashboard() {
   });
   const rangeContext = { from: state.from, to: state.to };
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell
       title="Raporlar"
@@ -347,7 +337,7 @@ export function ReportsDashboard() {
         />
       )}
       {!loading && !error && matches && report && (
-        <ReportsDashboardView report={report} businessTrend={<BusinessTrend range={report.range} />} latenessSummary={<LatenessSummaryCard range={report.range} />} />
+        <ReportsDashboardView report={report} businessTrend={<BusinessTrend onRevalidate={onRevalidate} range={report.range} />} latenessSummary={<LatenessSummaryCard onRevalidate={onRevalidate} range={report.range} />} />
       )}
     </ReportShell>
   );

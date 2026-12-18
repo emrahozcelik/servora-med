@@ -1,3 +1,4 @@
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
 import { ListSearch } from '../ui/ListFilters';
 import { useLiveSearch } from '../ui/live-search';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -162,20 +163,15 @@ export function CustomerReportView({
   );
 }
 
-export function CustomerReport() {
+export function CustomerReport({ onRevalidate }: ReportIdentity = {}) {
   const [search, setSearch] = useSearchParams();
   const state = readCustomerSearch(search);
-  const [result, setResult] = useState<{
-    key: string;
-    report: CustomerReportResponse | null;
-    error: string;
-  } | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [formError, setFormError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<CustomerReportResponse>(customerSearch(state).toString());
 
   useEffect(() => {
     if (!state.canonical) setSearch(customerSearch(state), { replace: true });
@@ -202,14 +198,9 @@ export function CustomerReport() {
   const status = state.status;
   const customerType = state.customerType;
 
-  const queryKey = customerSearch(state).toString();
-  const loading = result?.key !== queryKey;
-  const report = result?.report ?? null;
-  const error = result?.error ?? '';
 
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setResult(null);
+    const read = begin();
     try {
       const next = await getCustomerReport({
         search: searchText,
@@ -219,10 +210,8 @@ export function CustomerReport() {
         limit: DEFAULT_LIST_PAGE_SIZE,
         offset,
       });
-      if (requestId !== requestSequence.current) return;
-      setResult({ key: queryKey, report: next, error: '' });
+      if (!read.succeed(next)) return;
       setResolvedTimezone(next.range.timezone);
-      setRefreshedAt(new Date());
       if (!from || !to) {
         setSearch(customerSearch({
           from: next.range.from,
@@ -235,14 +224,9 @@ export function CustomerReport() {
         }), { replace: true });
       }
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setResult({
-        key: queryKey,
-        report: null,
-        error: reason instanceof Error ? reason.message : 'Müşteri operasyon aktivitesi raporu yüklenemedi.',
-      });
+      read.fail(reason, 'Müşteri operasyon aktivitesi raporu yüklenemedi.');
     }
-  }, [from, to, searchText, status, customerType, offset, queryKey, setSearch]);
+  }, [begin, from, to, searchText, status, customerType, offset, setSearch]);
 
   useEffect(() => { void load(); }, [load]);
   useRealtimeInvalidation(['reports'], () => { void load(); });
@@ -313,6 +297,9 @@ export function CustomerReport() {
     && report.total > 0
     && report.offset > 0;
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell
       title="Müşteri operasyon aktivitesi"
