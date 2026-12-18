@@ -4090,7 +4090,12 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
           AND e.review_id=o.review_id AND e.event_no=o.event_no
         WHERE j.organization_id=$1 AND j.id=$2`,[input.organizationId,input.jobCardId,input.actorId,change.actual]);
       if (row && (!row.valid || !row.revision)) {
-        throw new AppError('VERSION_CONFLICT',409,'Gerçekleşme zamanını yalnız beyan sahibi, revizyonda ve ilk kanıt aralığında düzeltebilir.');
+        throw new AppError(
+          'VERSION_CONFLICT',
+          409,
+          'Gerçekleşme zamanını yalnız beyan sahibi, revizyonda ve ilk kanıt aralığında düzeltebilir.',
+          { reason: 'OUTCOME_CORRECTION_NOT_ALLOWED' },
+        );
       }
       correction=row;
     }
@@ -6673,14 +6678,19 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
             AND i.job_card_id=p.job_card_id AND i.id=ANY($2::uuid[])
           WHERE p.organization_id=$1 AND p.state IN ('HELD','EXPIRED') FOR UPDATE OF p`,[claim.organizationId,intentIds]);
         if (claim.releaseHeldSlot && held.length!==1) {
-          throw new AppError('VERSION_CONFLICT',409,'Ayrılan takip zamanı değişmiş. Kartı yenileyin.');
+          throw new AppError('VERSION_CONFLICT',409,'Ayrılan takip zamanı değişmiş. Kartı yenileyin.',
+            { reason: 'HELD_SLOT_CHANGED' });
         }
         for (const plan of held) {
           if (plan.state==='HELD' && plan.elapsed) {
-            throw new AppError('VERSION_CONFLICT',409,'Önce süresi dolan takip rezervasyonunu kaydedin.');
+            throw new AppError('VERSION_CONFLICT',409,'Önce süresi dolan takip rezervasyonunu kaydedin.',
+              { reason: 'HELD_SLOT_ELAPSED' });
           }
           if (plan.state==='EXPIRED') {
-            if (!claim.releaseHeldSlot) throw new AppError('VERSION_CONFLICT',409,'Yeni randevu kararını ve gerekçeyi doğrulayın.');
+            if (!claim.releaseHeldSlot) {
+              throw new AppError('VERSION_CONFLICT',409,'Yeni randevu kararını ve gerekçeyi doğrulayın.',
+                { reason: 'HELD_SLOT_EXPIRED_DECISION_REQUIRED' });
+            }
             // A replacement is the exact child already created by JOB-008 in this APPROVE.
             // If no follow-up is required this records an explicit release instead.
             const renewed=await client.query(`INSERT INTO job_outcome_plans
@@ -6696,7 +6706,10 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
                 AND (c.id IS NULL OR (c.type='SALES_MEETING' AND c.engagement_kind='FOLLOW_UP'
                   AND c.scheduled_at>=clock_timestamp()+interval '15 minutes' AND c.scheduled_at<>p.starts_at))`,
               [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.releaseHeldSlot,claim.userId,claim.clientActionId]);
-            if (renewed.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,'Yeni takip zamanı geçerli değil.');
+            if (renewed.rowCount!==1) {
+              throw new AppError('VERSION_CONFLICT',409,'Yeni takip zamanı geçerli değil.',
+                { reason: 'HELD_SLOT_REPLACEMENT_INVALID' });
+            }
             continue;
           }
           // Only the already validated APPROVE may release a slot. JOB-008
@@ -6709,7 +6722,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
                   AND c.assigned_to=p.staff_id AND c.scheduled_at=p.starts_at AND c.scheduled_ends_at=p.ends_at)`,
               [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.releaseHeldSlot]);
             if (released.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,
-              'Takip için aynı saati seçtiniz. Saatin serbest bırakılması seçimini kaldırın.');
+              'Takip için aynı saati seçtiniz. Saatin serbest bırakılması seçimini kaldırın.',
+              { reason: 'HELD_SLOT_RELEASE_MATCHES_HELD_TIME' });
             continue;
           }
           const linked=await client.query(`UPDATE job_outcome_plans p SET state='LINKED',version=p.version+1,
@@ -6722,7 +6736,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
               AND a.event_type='JOB_CREATED' AND a.actor_id=$5 AND a.client_action_id=$6`,
             [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.userId,claim.clientActionId]);
           if (linked.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,
-            'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.');
+            'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.',
+            { reason: 'HELD_SLOT_MISMATCH' });
         }
       }
       await assertUnexpired();
@@ -7638,7 +7653,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort, WeeklyR
         rollbackFailed = true;
       }
       if (error instanceof Error && /^OUTCOME_/.test(error.message)) {
-        throw new AppError('VERSION_CONFLICT',409,'Sonuç incelemesiyle çelişen işlem. Kartı yenileyin.');
+        throw new AppError('VERSION_CONFLICT', 409, 'Sonuç incelemesiyle çelişen işlem. Kartı yenileyin.', {
+          reason: 'OUTCOME_REVIEW_CONFLICT',
+        });
       }
       throw error;
     } finally { client.release(rollbackFailed); }

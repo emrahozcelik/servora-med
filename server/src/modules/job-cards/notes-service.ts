@@ -5,7 +5,7 @@ import { lockAssigneesInOrder } from './assignee-lock.js';
 import { assertCanAccessNotes, assertCanAddNote } from './policy.js';
 import { noteAddRequestHash } from './critical-action-request-hash.js';
 import type { JobCardRepository, NotePageQuery } from './repository.js';
-import type { JobCard, JobCardActor } from './types.js';
+import type { CreateJobCardNoteInput, JobCard, JobCardActor } from './types.js';
 import {
   boundedTrimmedString,
   optionalBoundedString,
@@ -13,11 +13,7 @@ import {
 } from './validation.js';
 import { appendStandaloneNoteProjection } from './note-realtime-projection.js';
 
-export type CreateNoteInput = {
-  clientActionId: string;
-  note: string;
-  invoiceNumber?: string | null;
-};
+export type CreateNoteInput = CreateJobCardNoteInput;
 
 const INVOICE_CAPABLE_JOB_TYPES = new Set(['SALES_MEETING', 'PRODUCT_DELIVERY']);
 

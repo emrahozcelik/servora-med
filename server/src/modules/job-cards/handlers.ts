@@ -1,7 +1,27 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { AppError } from '../../errors/index.js';
-import { JOB_CARD_PATCH_FIELDS } from './types.js';
+import {
+  ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS,
+  ASSIGNMENT_DECISION_FIELDS,
+  ASSIGNMENT_REOFFER_FIELDS,
+  CHANGE_REQUEST_FIELDS,
+  CHANGE_REQUEST_RESOLVE_FIELDS,
+  EARLY_START_AUTHORIZATION_FIELDS,
+  JOB_CARD_APPROVE_FIELDS,
+  JOB_CARD_CANCEL_FIELDS,
+  JOB_CARD_DELIVERY_CREATE_FIELDS,
+  JOB_CARD_DELIVERY_PATCH_FIELDS,
+  JOB_CARD_LIFECYCLE_FIELDS,
+  JOB_CARD_NOTE_CREATE_FIELDS,
+  JOB_CARD_PAIR_VERSION_FIELDS,
+  JOB_CARD_PATCH_FIELDS,
+  JOB_CARD_RECORD_PAST_MEETING_FIELDS,
+  JOB_CARD_REVISION_FIELDS,
+  JOB_CARD_START_FIELDS,
+  JOB_CARD_SUBMIT_FIELDS,
+  SUBMISSION_REMINDER_FIELDS,
+} from './types.js';
 import type { JobCardService } from './service.js';
 import type { InterventionQueueService } from './intervention-queue.js';
 import type { InterventionHistoryService } from './intervention-history.js';
@@ -188,45 +208,6 @@ function notePage(raw: unknown, defaultLimit: number) {
   };
 }
 
-const SUBMISSION_REMINDER_FIELDS = ['clientActionId', 'expectedVersion'] as const;
-const EARLY_START_AUTHORIZATION_FIELDS = ['clientActionId', 'expectedVersion'] as const;
-// JOB-010 release 2a: strict body allowlists for the request and its decision.
-const CHANGE_REQUEST_FIELDS = ['clientActionId', 'reasonCode', 'reasonText'] as const;
-const CHANGE_REQUEST_RESOLVE_FIELDS = [
-  'clientActionId', 'resolution', 'note', 'linkedJobCardId', 'reportedMeetingAt',
-] as const;
-const DELIVERY_FIELDS = ['clientActionId', 'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity', 'lotNo', 'serialNo', 'expiryDate', 'deliveryNote'];
-const LIFECYCLE_FIELDS = ['clientActionId', 'expectedVersion'] as const;
-// JOB-010 release 2b: Staff decline/release answers and the management re-offer.
-const ASSIGNMENT_DECISION_FIELDS = [
-  'clientActionId', 'expectedVersion', 'reasonCode', 'reasonText',
-  // RESCUE-002: the typed solution the answer proposes to management.
-  'suggestedSolution',
-  // JOB-012: the alternative time a RESCHEDULE_SELF answer proposes.
-  'proposedScheduledAt',
-] as const;
-const ASSIGNMENT_REOFFER_FIELDS = [
-  'clientActionId', 'expectedVersion', 'pastStartAcknowledgement',
-] as const;
-// JOB-012: management confirms the proposal the named offer carries.
-const ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS = [
-  'clientActionId', 'expectedVersion', 'offerId',
-] as const;
-const START_FIELDS = [...LIFECYCLE_FIELDS, 'locationCapture'] as const;
-const RECORD_PAST_MEETING_FIELDS = [...LIFECYCLE_FIELDS, 'meetingAt'] as const;
-const LIFECYCLE_NOTE_FIELDS = [...LIFECYCLE_FIELDS, 'note'] as const;
-// SALE-002 §4.5 (R18): the five pair-capable commands accept the linked sale's
-// concurrency precondition. LIFECYCLE_FIELDS, START_FIELDS, the cancel list and
-// ASSIGNMENT_DECISION_FIELDS stay untouched and keep rejecting it.
-const PAIR_VERSION_FIELDS = [...LIFECYCLE_FIELDS, 'expectedSaleVersion'] as const;
-const SUBMIT_FIELDS = [...LIFECYCLE_NOTE_FIELDS, 'followUpProposal', 'locationCapture', 'expectedSaleVersion'] as const;
-// SALE-002 §5.1: `delivery` is the optional sale-approval delivery object; the
-// service parses it with its own strict allowlist (parseSaleApprovalDelivery).
-const APPROVE_FIELDS = [...LIFECYCLE_NOTE_FIELDS, 'releaseHeldSlot', 'followUp', 'expectedSaleVersion', 'delivery', 'fieldVerification'] as const;
-const REVISION_FIELDS = [
-  'clientActionId', 'expectedVersion', 'revisionReason', 'correctionDueAt', 'expectedSaleVersion',
-] as const;
-
 export function createJobCardHandlers(service: JobCardService) {
   return {
     create: async (request: FastifyRequest, reply: FastifyReply) =>
@@ -393,13 +374,13 @@ export function createJobCardHandlers(service: JobCardService) {
     listDeliveryItems: async (request: FastifyRequest<{ Params: Params }>) =>
       ({ items: await service.listDeliveryItems(actor(request), request.params.id) }),
     addDeliveryItem: async (request: FastifyRequest<{ Params: Params }>, reply: FastifyReply) =>
-      reply.code(201).send(await service.addDeliveryItem(actor(request), request.params.id, body(request, DELIVERY_FIELDS) as never)),
+      reply.code(201).send(await service.addDeliveryItem(actor(request), request.params.id, body(request, JOB_CARD_DELIVERY_CREATE_FIELDS) as never)),
     patchDeliveryItem: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.patchDeliveryItem(actor(request), request.params.id, request.params.itemId!, body(request, DELIVERY_FIELDS.filter((field) => field !== 'clientActionId')) as never),
+      service.patchDeliveryItem(actor(request), request.params.id, request.params.itemId!, body(request, JOB_CARD_DELIVERY_PATCH_FIELDS) as never),
     removeDeliveryItem: async (request: FastifyRequest<{ Params: Params }>) =>
       service.removeDeliveryItem(actor(request), request.params.id, request.params.itemId!, body(request, ['expectedVersion']) as never),
     accept: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.acceptAssignment(actor(request), request.params.id, body(request, LIFECYCLE_FIELDS) as never),
+      service.acceptAssignment(actor(request), request.params.id, body(request, JOB_CARD_LIFECYCLE_FIELDS) as never),
     decline: async (request: FastifyRequest<{ Params: Params }>) =>
       service.declineAssignment(
         actor(request),
@@ -443,25 +424,25 @@ export function createJobCardHandlers(service: JobCardService) {
       service.start(
         actor(request),
         request.params.id,
-        body(request, START_FIELDS) as never,
+        body(request, JOB_CARD_START_FIELDS) as never,
         { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
       ),
     recordPastMeeting: async (request: FastifyRequest<{ Params: Params }>) =>
       service.recordPastMeeting(
         actor(request),
         request.params.id,
-        body(request, RECORD_PAST_MEETING_FIELDS) as never,
+        body(request, JOB_CARD_RECORD_PAST_MEETING_FIELDS) as never,
         { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
       ),
     submit: async (request: FastifyRequest<{ Params: Params }>) =>
       service.submitForApproval(
         actor(request),
         request.params.id,
-        body(request, SUBMIT_FIELDS) as never,
+        body(request, JOB_CARD_SUBMIT_FIELDS) as never,
         { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
       ),
     approve: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.approve(actor(request), request.params.id, body(request, APPROVE_FIELDS) as never),
+      service.approve(actor(request), request.params.id, body(request, JOB_CARD_APPROVE_FIELDS) as never),
     followUpSuggestion: async (request: FastifyRequest<{ Params: Params }>) => {
       const raw = request.query as Record<string, unknown> | null;
       const at = raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -476,13 +457,13 @@ export function createJobCardHandlers(service: JobCardService) {
     availableSlots: async (request: FastifyRequest) =>
       service.availableSlots(actor(request), parseAvailableSlotsInput(request.body)),
     requestRevision: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.requestRevision(actor(request), request.params.id, body(request, REVISION_FIELDS) as never),
+      service.requestRevision(actor(request), request.params.id, body(request, JOB_CARD_REVISION_FIELDS) as never),
     withdrawFromApproval: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.withdrawFromApproval(actor(request), request.params.id, body(request, PAIR_VERSION_FIELDS) as never),
+      service.withdrawFromApproval(actor(request), request.params.id, body(request, JOB_CARD_PAIR_VERSION_FIELDS) as never),
     resume: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.resume(actor(request), request.params.id, body(request, PAIR_VERSION_FIELDS) as never),
+      service.resume(actor(request), request.params.id, body(request, JOB_CARD_PAIR_VERSION_FIELDS) as never),
     cancel: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.cancel(actor(request), request.params.id, body(request, ['clientActionId', 'expectedVersion', 'cancelReason', 'followUpContinuity']) as never),
+      service.cancel(actor(request), request.params.id, body(request, JOB_CARD_CANCEL_FIELDS) as never),
     invalidate: async (request: FastifyRequest<{ Params: Params }>) =>
       service.invalidate(
         actor(request),
@@ -556,7 +537,7 @@ export function createJobCardHandlers(service: JobCardService) {
       service.listNotes(actor(request), request.params.id, notePage(request.query, 25)),
     addNote: async (request: FastifyRequest<{ Params: Params }>, reply: FastifyReply) =>
       reply.code(201).send(await service.addNote(
-        actor(request), request.params.id, body(request, ['clientActionId', 'note', 'invoiceNumber']) as never,
+        actor(request), request.params.id, body(request, JOB_CARD_NOTE_CREATE_FIELDS) as never,
       )),
   };
 }

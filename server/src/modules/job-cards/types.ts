@@ -303,6 +303,14 @@ export type PastStartAcknowledgementInput = {
   text: string;
 };
 
+export const ASSIGNMENT_DECISION_FIELDS = [
+  'clientActionId', 'expectedVersion', 'reasonCode', 'reasonText',
+  // RESCUE-002: the typed solution the answer proposes to management.
+  'suggestedSolution',
+  // JOB-012: the alternative time a RESCHEDULE_SELF answer proposes.
+  'proposedScheduledAt',
+] as const satisfies readonly (keyof AssignmentOfferDecisionInput)[];
+
 /** JOB-010 §5: Staff decline / release body, hashed like a lifecycle command. */
 export type AssignmentOfferDecisionInput = {
   clientActionId: string;
@@ -324,6 +332,10 @@ export type AssignmentOfferDecisionInput = {
   proposedScheduledAt?: string | null;
 };
 
+export const ASSIGNMENT_REOFFER_FIELDS = [
+  'clientActionId', 'expectedVersion', 'pastStartAcknowledgement',
+] as const satisfies readonly (keyof ReofferAssignmentInput)[];
+
 export type ReofferAssignmentInput = {
   clientActionId: string;
   expectedVersion: number;
@@ -336,6 +348,10 @@ export type ReofferAssignmentReceipt = {
   acceptanceDueAt: string;
   urgentReason: JobAssignmentOfferUrgentReason | null;
 };
+
+export const ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS = [
+  'clientActionId', 'expectedVersion', 'offerId',
+] as const satisfies readonly (keyof AcceptAssignmentProposalInput)[];
 
 /** JOB-012: management confirms the time the Staff member proposed. */
 export type AcceptAssignmentProposalInput = {
@@ -847,6 +863,10 @@ export type ChangeRequestView = {
   requestedBy: { id: string; name: string | null };
 };
 
+export const CHANGE_REQUEST_FIELDS = [
+  'clientActionId', 'reasonCode', 'reasonText',
+] as const satisfies readonly (keyof CreateChangeRequestInput)[];
+
 export type CreateChangeRequestInput = {
   clientActionId: string;
   reasonCode: JobChangeRequestReasonCode;
@@ -908,6 +928,10 @@ export type PatchJobCardInput = {
   changeRequestResolution?: PatchChangeRequestResolution | null;
 };
 
+export const CHANGE_REQUEST_RESOLVE_FIELDS = [
+  'clientActionId', 'resolution', 'note', 'linkedJobCardId', 'reportedMeetingAt',
+] as const satisfies readonly (keyof ResolveChangeRequestInput)[];
+
 export type ResolveChangeRequestInput = {
   clientActionId: string;
   resolution: JobChangeRequestDecision;
@@ -956,10 +980,155 @@ export type EarlyStartAuthorizationRecord = {
   grantedBy: string;
 };
 
+export const EARLY_START_AUTHORIZATION_FIELDS = [
+  'clientActionId', 'expectedVersion',
+] as const satisfies readonly (keyof EarlyStartAuthorizationInput)[];
+
 export type EarlyStartAuthorizationInput = {
   clientActionId: string;
   expectedVersion: number;
 };
+
+export type SubmissionReminderInput = {
+  clientActionId: string;
+  expectedVersion: number;
+};
+
+export const SUBMISSION_REMINDER_FIELDS = [
+  'clientActionId', 'expectedVersion',
+] as const satisfies readonly (keyof SubmissionReminderInput)[];
+
+export type JobCardDeliveryItemInput = {
+  expectedVersion: number;
+  productId: string;
+  deliveryPurpose: DeliveryPurpose;
+  deliveredAt: string | null;
+  quantity: number;
+  lotNo?: string | null;
+  serialNo?: string | null;
+  expiryDate?: string | null;
+  deliveryNote?: string | null;
+};
+
+export type AddJobCardDeliveryItemInput = JobCardDeliveryItemInput & { clientActionId: string };
+export type PatchJobCardDeliveryItemInput =
+  { expectedVersion: number } & Partial<Omit<JobCardDeliveryItemInput, 'expectedVersion'>>;
+
+export const JOB_CARD_DELIVERY_PATCH_FIELDS = [
+  'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity',
+  'lotNo', 'serialNo', 'expiryDate', 'deliveryNote',
+] as const satisfies readonly (keyof PatchJobCardDeliveryItemInput)[];
+
+export const JOB_CARD_DELIVERY_CREATE_FIELDS = [
+  'clientActionId', ...JOB_CARD_DELIVERY_PATCH_FIELDS,
+] as const satisfies readonly (keyof AddJobCardDeliveryItemInput)[];
+
+export type JobCardLifecycleBaseInput = {
+  clientActionId: string;
+  expectedVersion: number;
+};
+
+export const JOB_CARD_LIFECYCLE_FIELDS = [
+  'clientActionId', 'expectedVersion',
+] as const satisfies readonly (keyof JobCardLifecycleBaseInput)[];
+
+/**
+ * SALE-002 §4.5 (R18): the five pair-capable commands accept the linked sale's
+ * concurrency precondition. Start, accept/decline/release, cancel and invalidate
+ * stay on their own allowlists and keep rejecting `expectedSaleVersion`.
+ */
+export type JobCardPairLifecycleInput = JobCardLifecycleBaseInput & {
+  expectedSaleVersion?: unknown;
+};
+
+export const JOB_CARD_PAIR_VERSION_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'expectedSaleVersion',
+] as const satisfies readonly (keyof JobCardPairLifecycleInput)[];
+
+export type JobCardStartInput = JobCardLifecycleBaseInput & { locationCapture?: unknown };
+export const JOB_CARD_START_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'locationCapture',
+] as const satisfies readonly (keyof JobCardStartInput)[];
+
+export type JobCardRecordPastMeetingInput = JobCardLifecycleBaseInput & { meetingAt?: unknown };
+export const JOB_CARD_RECORD_PAST_MEETING_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'meetingAt',
+] as const satisfies readonly (keyof JobCardRecordPastMeetingInput)[];
+
+export type JobCardSubmitInput = JobCardPairLifecycleInput & {
+  note?: string | null;
+  followUpProposal?: FollowUpProposalInput;
+  locationCapture?: unknown;
+};
+export const JOB_CARD_SUBMIT_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'note', 'followUpProposal', 'locationCapture', 'expectedSaleVersion',
+] as const satisfies readonly (keyof JobCardSubmitInput)[];
+
+export type JobCardApproveInput = JobCardPairLifecycleInput & {
+  note?: string | null;
+  releaseHeldSlot?: true;
+  followUp?: ApproveFollowUpInput;
+  /** SALE-002 §5.1: raw body member, parsed by `parseSaleApprovalDelivery`. */
+  delivery?: unknown;
+  fieldVerification?: unknown;
+};
+export const JOB_CARD_APPROVE_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'note', 'releaseHeldSlot', 'followUp', 'expectedSaleVersion', 'delivery', 'fieldVerification',
+] as const satisfies readonly (keyof JobCardApproveInput)[];
+
+export type JobCardRevisionInput = JobCardPairLifecycleInput & {
+  revisionReason: string;
+  /** OVR-5b §3: optional management correction deadline (ISO instant). */
+  correctionDueAt?: string | null;
+};
+export const JOB_CARD_REVISION_FIELDS = [
+  'clientActionId', 'expectedVersion', 'revisionReason', 'correctionDueAt', 'expectedSaleVersion',
+] as const satisfies readonly (keyof JobCardRevisionInput)[];
+
+export type JobCardCancelInput = JobCardLifecycleBaseInput & {
+  cancelReason: string;
+  followUpContinuity?: unknown;
+};
+export const JOB_CARD_CANCEL_FIELDS = [
+  'clientActionId', 'expectedVersion', 'cancelReason', 'followUpContinuity',
+] as const satisfies readonly (keyof JobCardCancelInput)[];
+
+export type CreateJobCardNoteInput = {
+  clientActionId: string;
+  note: string;
+  invoiceNumber?: string | null;
+};
+export const JOB_CARD_NOTE_CREATE_FIELDS = [
+  'clientActionId', 'note', 'invoiceNumber',
+] as const satisfies readonly (keyof CreateJobCardNoteInput)[];
+
+// Compile-time guard: adding a property to any of these HTTP input types
+// without adding it to its shared allowlist fails `tsc`.
+type MissingFields<T, F extends readonly (keyof T)[]> =
+  Exclude<keyof T, F[number]>;
+type AssertNever<T extends never> = T;
+type _JobCardFieldListsComplete = [
+  MissingFields<PatchJobCardInput, typeof JOB_CARD_PATCH_FIELDS>,
+  MissingFields<AssignmentOfferDecisionInput, typeof ASSIGNMENT_DECISION_FIELDS>,
+  MissingFields<ReofferAssignmentInput, typeof ASSIGNMENT_REOFFER_FIELDS>,
+  MissingFields<AcceptAssignmentProposalInput, typeof ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS>,
+  MissingFields<CreateChangeRequestInput, typeof CHANGE_REQUEST_FIELDS>,
+  MissingFields<ResolveChangeRequestInput, typeof CHANGE_REQUEST_RESOLVE_FIELDS>,
+  MissingFields<EarlyStartAuthorizationInput, typeof EARLY_START_AUTHORIZATION_FIELDS>,
+  MissingFields<SubmissionReminderInput, typeof SUBMISSION_REMINDER_FIELDS>,
+  MissingFields<PatchJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_PATCH_FIELDS>,
+  MissingFields<AddJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_CREATE_FIELDS>,
+  MissingFields<JobCardLifecycleBaseInput, typeof JOB_CARD_LIFECYCLE_FIELDS>,
+  MissingFields<JobCardPairLifecycleInput, typeof JOB_CARD_PAIR_VERSION_FIELDS>,
+  MissingFields<JobCardStartInput, typeof JOB_CARD_START_FIELDS>,
+  MissingFields<JobCardRecordPastMeetingInput, typeof JOB_CARD_RECORD_PAST_MEETING_FIELDS>,
+  MissingFields<JobCardSubmitInput, typeof JOB_CARD_SUBMIT_FIELDS>,
+  MissingFields<JobCardApproveInput, typeof JOB_CARD_APPROVE_FIELDS>,
+  MissingFields<JobCardRevisionInput, typeof JOB_CARD_REVISION_FIELDS>,
+  MissingFields<JobCardCancelInput, typeof JOB_CARD_CANCEL_FIELDS>,
+  MissingFields<CreateJobCardNoteInput, typeof JOB_CARD_NOTE_CREATE_FIELDS>,
+];
+export type JobCardFieldListsComplete = AssertNever<_JobCardFieldListsComplete[number]>;
 
 export type EarlyStartAuthorizationReceipt = {
   jobCardId: string;

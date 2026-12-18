@@ -100,7 +100,7 @@ export function JobWorkflowDialog(props: {
   validatePrelude?: () => string | null;
   submitDraftWarning?: string;
   fieldVerification?: ReactNode;
-  heldSlot?: { release:boolean; change:(value:boolean)=>void };
+  heldSlot?: { release: boolean; expired?: boolean; change: (value: boolean) => void };
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
    * submit / approve / revision dialogs, and appended to the withdraw
@@ -283,9 +283,13 @@ export function JobWorkflowDialog(props: {
     ? <>{props.fieldVerification}{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}
         {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
           <legend>Ayrılan takip randevusu</legend>
-          <p>Bu saati koruyacaksanız aynı personel ve zamanı seçin.</p>
+          <p>{hold.expired
+            ? 'Ayrılan takip randevusunun süresi doldu. Onaylamak için yeni plan kararını onaylayıp gerekçe yazın.'
+            : 'Bu saati koruyacaksanız aynı personel ve zamanı seçin.'}</p>
           <label><input type="checkbox" checked={hold.release} onChange={e=>hold.change(e.target.checked)}/>
-            Ayrılan saati onayla birlikte serbest bırak. Takip gerekiyorsa seçtiğim yeni planı kullan.</label>
+            {hold.expired
+              ? 'Süresi dolan ayrılan saatin yerine yeni plan kararını (veya takipsiz onayı) onaylıyorum.'
+              : 'Ayrılan saati onayla birlikte serbest bırak. Takip gerekiyorsa seçtiğim yeni planı kullan.'}</label>
         </fieldset>}
       </>
     : undefined;
@@ -314,7 +318,7 @@ export function JobWorkflowDialog(props: {
       required={dialog.kind !== 'approve' || hold?.release===true}
       pending={pending}
       pendingLabel={pendingLabel}
-      confirmDisabled={loadingFollowUp || confirmBlocked}
+      confirmDisabled={loadingFollowUp || confirmBlocked || (!uncertain && hold?.expired === true && !hold.release)}
       inputsDisabled={uncertain}
       destructive={dialog.kind === 'cancel' || dialog.kind === 'decline' || dialog.kind === 'release'}
       prelude={prelude}
