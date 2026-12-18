@@ -33,6 +33,14 @@
   background: var(--warning-wash);
   color: var(--warning);
 }
+.sale-pair-link {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: var(--control-height);
+  min-block-size: var(--control-height);
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
 .sale-pair-note a.secondary-button {
   display: inline-flex;
   align-items: center;

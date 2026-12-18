@@ -760,6 +760,7 @@ async function setupContextPage(mode, role, handlers) {
 
       const region = document.querySelector(regionSelector);
       const targetViolations = [];
+      const pmTargets = [];
       let targetsChecked = 0;
       let minTarget = null;
 
@@ -794,6 +795,11 @@ async function setupContextPage(mode, role, handlers) {
           targetsChecked += 1;
           const width = Math.round(rect.width * 100) / 100;
           const height = Math.round(rect.height * 100) / 100;
+          // Also check the PM targets inside full-page captures where unrelated
+          // secondary controls are outside the general target assertion.
+          if (el.matches('.job-row-title-link, .location-notice-more > summary, .route-breadcrumb a, .sale-pair-note p a, .follow-up-edit > summary')) {
+            pmTargets.push({ text: el.textContent.trim(), width, height });
+          }
           const minDim = Math.min(width, height);
           const label = (
             el.getAttribute('aria-label')
@@ -837,7 +843,7 @@ async function setupContextPage(mode, role, handlers) {
       }
 
       const regionText = region ? region.innerText.replace(/\s+/g, ' ').trim() : null;
-      return { overflow, targetsChecked, targetViolations, minTarget, domSnapshot: { regionText, boxes } };
+      return { overflow, targetsChecked, targetViolations, pmTargets, minTarget, domSnapshot: { regionText, boxes } };
     }, { regionSelector, snapshotBoxes });
 
     const outPath = resolve(evidence, file);
@@ -849,6 +855,11 @@ async function setupContextPage(mode, role, handlers) {
       assert(!metrics.overflow.formOverflow, `${file}: form overflow ${JSON.stringify(metrics.overflow)}`);
       assert(!metrics.overflow.drawerOverflow, `${file}: drawer overflow ${JSON.stringify(metrics.overflow)}`);
       assert(!metrics.overflow.wheelOverflow, `${file}: wheel overflow ${JSON.stringify(metrics.overflow)}`);
+      for (const target of metrics.pmTargets) {
+        const minimumHeight = 44 * mode.textScale / 100;
+        assert(target.width >= 44 && target.height >= minimumHeight,
+          `${file}: expected 44 × ${minimumHeight} CSS px minimum for ${JSON.stringify(target)}`);
+      }
       if (enforceTargets && metrics.targetViolations.length > 0) {
         const blockingViolations = metrics.targetViolations.filter((v) => {
           const isDesktopCompactBtn = mode.name === 'desktop'
