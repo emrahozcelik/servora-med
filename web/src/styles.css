@@ -3830,6 +3830,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .job-origin .route-context-control { min-height: var(--control-height); margin: 0; color: var(--accent); font-weight: 650; font-size: 1rem; padding-inline: 1rem; }
 .job-origin .route-context-control::before { content: "‹" / ""; margin-right: .35rem; }
 .page-header:is([data-page-header="jobDetail"],[data-page-header="contactDetail"]) :is(.route-breadcrumb, .route-breadcrumb li, .route-breadcrumb a, .route-breadcrumb span, h1) { min-width: 0; overflow-wrap: anywhere; }
+.page-header[data-page-header="jobDetail"] .route-breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  min-inline-size: var(--control-height);
+}
 @media (width < 64rem) {
   [data-job-detail-section="heading"] > .page-header { margin-bottom: .5rem; }
   .job-detail .page-header .route-return-link, .detail-heading-meta .page-header-eyebrow { margin: 0; }
@@ -4105,6 +4111,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.45;
 }
 .location-notice-more > summary {
+  min-width: var(--control-height);
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
@@ -4886,6 +4893,10 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .follow-up-staff-notice { background: var(--canvas); }
 .follow-up-staff-notice-instructions { margin: 0.5rem 0 0; line-height: 1.5; overflow-wrap: anywhere; }
 .follow-up-edit { margin-top: 0.6rem; border-top: 1px dashed var(--rule); padding-top: 0.5rem; }
+.follow-up-edit > summary {
+  min-block-size: var(--control-height);
+  align-content: center;
+}
 .follow-up-edit .field-group { margin-top: 0.5rem; }
 .follow-up-proposal-fields { display: grid; gap: 0.65rem; margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px dashed var(--rule); }
 .follow-up-recent-visit { margin-top: 0.5rem; padding: 0.5rem 0.65rem; border: 1px solid var(--border-warning); border-radius: 0.45rem; }

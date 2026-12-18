@@ -26,7 +26,7 @@ function SalePairHeading(props: { id: string; children: ReactNode }): ReactNode 
 }
 
 function SalePairLink(props: { id: string; title: string }): ReactNode {
-  return <a href={paths.job(props.id)}>{props.title}</a>;
+  return <a className="sale-pair-link" href={paths.job(props.id)}>{props.title}</a>;
 }
 
 function PairLoadNote(props: { pair: VisitPairState; onRetry: () => void }): ReactNode {
