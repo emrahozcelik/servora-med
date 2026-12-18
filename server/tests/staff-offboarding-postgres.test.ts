@@ -795,6 +795,52 @@ describe.skipIf(!databaseUrl)('R4A Staff offboarding on real PostgreSQL', () => 
     });
   });
 
+  it('PL-D6 S4 replays a lost offboarding response once across concurrent retries and the 24h boundary', async () => {
+    await withFixture(async f => {
+      const { pool, admin, target, service, disconnectUser } = f;
+      const input = actualDecisions(f, await service.preview(admin, target.id), randomUUID());
+      const gate = gatePoolStatements(pool, "UPDATE processed_actions SET status = 'completed'");
+      const writer = new PostgresStaffOffboardingService(gate.pool, { disconnectUser }, () => new Date(at));
+      // The original caller loses the result. A retry reaches the uncommitted unique key.
+      const first = writer.execute(admin, target.id, input).then(() => undefined);
+      const retry = () => service.execute(admin, target.id, input);
+      let waiting: ReturnType<typeof retry> | undefined;
+      try {
+        await timeout(gate.arrived, 'departure awaiting receipt completion');
+        waiting = retry();
+        await waitFor(async () => (await pool.query(`
+          SELECT 1 FROM pg_stat_activity a JOIN pg_locks l ON l.pid=a.pid
+           WHERE a.datname=current_database() AND l.relation='processed_actions'::regclass
+             AND a.query LIKE '%INSERT INTO processed_actions%'
+             AND cardinality(pg_blocking_pids(a.pid)) > 0`)).rows.length > 0,
+        3_000, 'retry blocked on the original receipt');
+      } finally {
+        gate.release();
+        await Promise.allSettled([first, waiting]);
+      }
+      await first;
+      const receipt = await waiting;
+      expect(receipt).toMatchObject({ status: 'OFFBOARDED', targetUserId: target.id });
+      // Only age the synthetic timestamps. The durable key, hash and result must survive.
+      const aged = await pool.query(`
+        UPDATE processed_actions SET created_at=$4::timestamptz-interval '24 hours 1 second',
+          completed_at=$4::timestamptz-interval '24 hours'
+        WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3
+        RETURNING status, response_body`, [f.organizationId, admin.id, input.clientActionId, at]);
+      expect(aged.rows).toEqual([{ status: 'completed', response_body: receipt }]);
+      const changed = { ...input, planHash: '0'.repeat(64) };
+      await Promise.all([
+        expect(retry()).resolves.toEqual(receipt),
+        expect(retry()).resolves.toEqual(receipt),
+        expect(service.execute(admin, target.id, changed)).rejects.toMatchObject({ code: 'CLIENT_ACTION_REUSED' }),
+      ]);
+      expect(disconnectUser).toHaveBeenCalledTimes(1);
+      expect((await pool.query(`SELECT count(*)::int AS exits FROM audit_events
+        WHERE organization_id=$1 AND subject_id=$2 AND event_type='USER_OFFBOARDED'`,
+      [f.organizationId, target.id])).rows).toEqual([{ exits: 1 }]);
+    });
+  }, 20_000);
+
   it('serializes same-action and different-action concurrency to one durable completion', async () => {
     await withFixture(async (fixture) => {
       const plan = await fixture.service.preview(fixture.admin, fixture.target.id);

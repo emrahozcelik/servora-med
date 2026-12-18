@@ -90,14 +90,21 @@ with the offline key. The writer cannot verify the private key.
    Keep the witness frozen through cutover. Do not promote it beforehand.
 
 Run `bash ops/tests/people-archive.sh` after the server build on a disposable
-host with PostgreSQL 17 tools and age 1.3.1 on PATH. It uses local ports
-57247 and 57248 and removes both test clusters on exit. The drill stops
+host with PostgreSQL 17 tools (including `pg_basebackup` and `pg_verifybackup`)
+and age 1.3.1 on PATH. It uses loopback ports 57247 and 57248, and a
+private Unix socket numbered 57249 for the physical restore. It removes
+all three test clusters on exit. The drill stops
 the primary immediately after the application commits a Staff departure
 and again after the ADMIN allocates the address to a new identity. Before
 publication it checks each event on the standby and rejects the previous
 pin and archive. It also tests replay pause, mismatched database, permissions,
 repeated publication, primary loss and corruption. It reconciles a restored
-database with the encrypted archive. With `strace` installed, it also checks
+database with the encrypted archive. A separate pre-exit base backup starts
+without streaming. The drill rejects a missing checkpoint, replays the exit
+twice, checks session revocation and the inactive account, then rejects the
+later allocation when the new account is absent. The logical restore still
+covers successful reconciliation with both identities present.
+With `strace` installed, it also checks
 that retries sync both directories in order. No production service is installed.
 
 ### Manual drill for installations without archive configuration
