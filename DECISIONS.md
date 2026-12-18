@@ -206,6 +206,31 @@ This record supersedes the conflicting lines of `DESIGN.md`:
   scrolling on small phones; the desktop sidebar brand and the login hero brand
   are unchanged.
 
+### Short-viewport and enlarged-text exception (user-approved)
+
+Normal mobile and tablet layouts (default text size and standard viewport
+heights) remain unchanged: the bottom navigation holds up to five slots and
+owns the sole `Menü` trigger, while the mobile top bar has none.
+
+Two responsive adaptations apply strictly under constrained geometry:
+
+1. **Enlarged-text 3/4-slot contraction:** When root text size exceeds
+   `16.5px` (e.g. 200% text scaling) and the measured bottom navigation cannot
+   fit five non-truncating slots at `>= 44 × 44` CSS px (`2.75rem`) targets,
+   `AppShell` / `selectMobileBottomItems` steps the slot budget down to **4**
+   (top two direct destinations + `Yeni iş` + `Menü`) or **3** (`İşler` +
+   `Yeni iş` + `Menü`, or `İşler` + `Yeni iş` when in flow). Dropped direct
+   destinations stay reachable inside the `Menü` panel.
+2. **Short-viewport top-bar `Menü` exception:** Only when critically short
+   mobile viewport geometry forces both bars out of fixed/sticky chrome and into
+   document flow (`barsInFlow`, setting `--shell-mobile-top-height` and
+   `--shell-mobile-bottom-height` to `0px`), the **single** `Menü` trigger
+   moves from the bottom navigation into the mobile top bar (`drawerAction`)
+   so the in-flow bottom bar stays compact. Only one `Menü` trigger exists in
+   the DOM at any time; when layout changes remove a focused `Menü` trigger or
+   a focused bottom-navigation link, focus transfers to the surviving `Menü`
+   opener, and closing the drawer restores focus to the active opener.
+
 ## UI-005: Mobile job work priority
 
 - **Date:** 2026-11-19

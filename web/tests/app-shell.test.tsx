@@ -899,4 +899,525 @@ describe('responsive authenticated AppShell', () => {
       vi.stubGlobal('ResizeObserver', originalRO);
     }
   });
+
+  it('adapts bottom-nav slots to 200% text scale and viewport width, restoring 5 slots at 100%', async () => {
+    const managerFull: CurrentUser = {
+      ...manager,
+      capabilities: { overviewDashboard: true, calendar: true, messaging: false },
+    };
+    const originalFontSize = document.documentElement.style.fontSize;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    let currentWidth = 390;
+    let currentHeight = 844;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: 121, left: 0, right: currentWidth, width: currentWidth, height: 121, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: currentHeight - 120, bottom: currentHeight, left: 0, right: currentWidth, width: currentWidth, height: 120, x: 0, y: currentHeight - 120, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    const bottomLabels = () => Array.from(
+      container.querySelectorAll<HTMLElement>('.mobile-bottom-nav-label, .new-job-menu-trigger-label'),
+      (node) => node.textContent,
+    );
+
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: currentWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      document.documentElement.style.fontSize = '16px';
+      await render(managerFull, false, '/jobs');
+      expect(bottomLabels()).toEqual(['Bakış', 'İşler', 'Yeni iş', 'Takvim', 'Menü']);
+
+      // 390px at 200% -> Bakış, İşler, Yeni iş, Menü (Takvim stays accessible in drawer).
+      document.documentElement.style.fontSize = '32px';
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(bottomLabels()).toEqual(['Bakış', 'İşler', 'Yeni iş', 'Menü']);
+
+      // Secondary destination Takvim remains reachable in the menu drawer.
+      const menuTrigger = container.querySelector<HTMLButtonElement>('.mobile-bottom-nav [aria-controls="app-navigation-drawer"]')!;
+      await act(async () => menuTrigger.click());
+      expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Takvim');
+      await act(async () => container.querySelector<HTMLButtonElement>('.shell-drawer .drawer-close')!.click());
+
+      // 320px at 200% -> fixed İşler, Yeni iş, Menü.
+      currentWidth = 320;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: currentWidth });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(bottomLabels()).toEqual(['İşler', 'Yeni iş', 'Menü']);
+
+      // Returning to 100% text restores the 5-slot layout on 320px.
+      document.documentElement.style.fontSize = '16px';
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(bottomLabels()).toEqual(['Bakış', 'İşler', 'Yeni iş', 'Takvim', 'Menü']);
+    } finally {
+      rectSpy.mockRestore();
+      document.documentElement.style.fontSize = originalFontSize;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+
+  it('puts both bars in flow with zero height vars at 320x225 200%, moves Menu to top, and restores focus across resize', async () => {
+    const managerFull: CurrentUser = {
+      ...manager,
+      capabilities: { overviewDashboard: true, calendar: true, messaging: false },
+    };
+    const originalFontSize = document.documentElement.style.fontSize;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    let currentWidth = 320;
+    let currentHeight = 225;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: 120, left: 0, right: currentWidth, width: currentWidth, height: 120, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: currentHeight - 120, bottom: currentHeight, left: 0, right: currentWidth, width: currentWidth, height: 120, x: 0, y: currentHeight - 120, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    try {
+      document.documentElement.style.fontSize = '32px';
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: currentWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await render(managerFull, false, '/jobs');
+
+      const shell = container.querySelector('.authenticated-shell--mobile')!;
+      expect(shell.className).toContain('authenticated-shell--mobile-in-flow');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('0px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('0px');
+
+      // Single Menu trigger lives in the top bar (no duplicate Menu in bottom nav).
+      const triggers = container.querySelectorAll<HTMLButtonElement>('[aria-controls="app-navigation-drawer"]');
+      expect(triggers).toHaveLength(1);
+      const topTrigger = triggers[0]!;
+      expect(topTrigger.closest('.mobile-top-bar')).not.toBeNull();
+      expect(container.querySelector('.mobile-bottom-nav [aria-controls="app-navigation-drawer"]')).toBeNull();
+      expect(Array.from(
+        container.querySelectorAll<HTMLElement>('.mobile-bottom-nav-label, .new-job-menu-trigger-label'),
+        (node) => node.textContent,
+      )).toEqual(['İşler', 'Yeni iş']);
+
+      // Top Menu opens existing drawer and Escape restores focus to top Menu.
+      await act(async () => topTrigger.click());
+      const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dialog.id).toBe('app-navigation-drawer');
+      expect(dialog.textContent).toContain('Takvim');
+      await act(async () => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(topTrigger);
+
+      // Open from top Menu at 320x225 -> resize to 320x600 while open -> Escape falls back to bottom Menu.
+      await act(async () => topTrigger.click());
+      currentHeight = 600;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(shell.className).not.toContain('authenticated-shell--mobile-in-flow');
+      expect(topTrigger.isConnected).toBe(false);
+      const bottomTrigger = container.querySelector<HTMLButtonElement>('.mobile-bottom-nav [aria-controls="app-navigation-drawer"]')!;
+      expect(bottomTrigger).not.toBeNull();
+      await act(async () => container.querySelector<HTMLElement>('[role="dialog"]')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(document.activeElement).toBe(bottomTrigger);
+
+      // Open from bottom Menu at 320x600 -> resize to 320x225 while open -> Escape falls back to top Menu.
+      await act(async () => bottomTrigger.click());
+      currentHeight = 225;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(shell.className).toContain('authenticated-shell--mobile-in-flow');
+      expect(bottomTrigger.isConnected).toBe(false);
+      const nextTopTrigger = container.querySelector<HTMLButtonElement>('.mobile-top-bar [aria-controls="app-navigation-drawer"]')!;
+      expect(nextTopTrigger).not.toBeNull();
+      await act(async () => container.querySelector<HTMLElement>('[role="dialog"]')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      expect(document.activeElement).toBe(nextTopTrigger);
+    } finally {
+      rectSpy.mockRestore();
+      document.documentElement.style.fontSize = originalFontSize;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+
+  it('recovers 4 bottom-nav slots at 390@32 after transient font-swap overflow settles via loadingdone', async () => {
+    const managerFull: CurrentUser = {
+      ...manager,
+      capabilities: { overviewDashboard: true, calendar: true, messaging: false },
+    };
+    const originalFontSize = document.documentElement.style.fontSize;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const originalFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+    const fontTarget = new EventTarget();
+    Object.assign(fontTarget, { ready: Promise.resolve() });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fontTarget });
+
+    let probeLabelWidth = 104;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('aria-hidden') === 'true' && this.style.position === 'fixed') {
+        return { top: 0, bottom: 24, left: -9999, right: -9999 + probeLabelWidth, width: probeLabelWidth, height: 24, x: -9999, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: 120, left: 0, right: 390, width: 390, height: 120, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: 724, bottom: 844, left: 0, right: 390, width: 390, height: 120, x: 0, y: 724, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    const bottomLabels = () => Array.from(
+      container.querySelectorAll<HTMLElement>('.mobile-bottom-nav-label, .new-job-menu-trigger-label'),
+      (node) => node.textContent,
+    );
+
+    try {
+      document.documentElement.style.fontSize = '32px';
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+      await render(managerFull, false, '/jobs');
+      expect(bottomLabels()).toEqual(['İşler', 'Yeni iş', 'Menü']);
+
+      // Re-evaluating while fallback font still overflows holds 3 slots without looping.
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(bottomLabels()).toEqual(['İşler', 'Yeni iş', 'Menü']);
+
+      // Font settles at the same 390px width -> recovers 4 slots cleanly.
+      probeLabelWidth = 82;
+      await act(async () => { fontTarget.dispatchEvent(new Event('loadingdone')); });
+      expect(bottomLabels()).toEqual(['Bakış', 'İşler', 'Yeni iş', 'Menü']);
+    } finally {
+      rectSpy.mockRestore();
+      if (originalFonts) {
+        Object.defineProperty(document, 'fonts', originalFonts);
+      } else {
+        delete (document as unknown as { fonts?: unknown }).fonts;
+      }
+      document.documentElement.style.fontSize = originalFontSize;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+
+  it('keeps data-tall 300px header relative with zero fixed top height and fixed bottom at 320x568@32', async () => {
+    const originalFontSize = document.documentElement.style.fontSize;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: 300, left: 0, right: 320, width: 320, height: 300, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: 448, bottom: 568, left: 0, right: 320, width: 320, height: 120, x: 0, y: 448, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    try {
+      document.documentElement.style.fontSize = '32px';
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 320 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 568 });
+      await render(manager, false, '/jobs/abc');
+
+      const shell = container.querySelector('.authenticated-shell--mobile')!;
+      const topBar = container.querySelector('.mobile-top-bar')!;
+      expect(shell.className).not.toContain('authenticated-shell--mobile-in-flow');
+      expect(topBar.hasAttribute('data-tall')).toBe(true);
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('0px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('120px');
+    } finally {
+      rectSpy.mockRestore();
+      document.documentElement.style.fontSize = originalFontSize;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+
+  it('recovers wrapped-title 320x225@32 (178px) back to fixed bottom at 320x568 and 320x580 and preserves focus', async () => {
+    const originalFontSize = document.documentElement.style.fontSize;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    let currentHeight = 225;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: 178, left: 0, right: 320, width: 320, height: 178, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: currentHeight - 120, bottom: currentHeight, left: 0, right: 320, width: 320, height: 120, x: 0, y: currentHeight - 120, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    try {
+      document.documentElement.style.fontSize = '32px';
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 320 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await render(manager, false, '/jobs/abc');
+
+      const shell = container.querySelector('.authenticated-shell--mobile')!;
+      expect(shell.className).toContain('authenticated-shell--mobile-in-flow');
+
+      // Focus the top Menu trigger at 320x225@32 -> resize to 320x568 -> returns fixed and preserves focus on bottom Menu.
+      const topTrigger = container.querySelector<HTMLButtonElement>('.mobile-top-bar [aria-controls="app-navigation-drawer"]')!;
+      topTrigger.focus();
+      expect(document.activeElement).toBe(topTrigger);
+
+      currentHeight = 568;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(shell.className).not.toContain('authenticated-shell--mobile-in-flow');
+      const bottomTrigger = container.querySelector<HTMLButtonElement>('.mobile-bottom-nav [aria-controls="app-navigation-drawer"]')!;
+      expect(bottomTrigger).not.toBeNull();
+      expect(document.activeElement).toBe(bottomTrigger);
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('178px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('120px');
+
+      // Also verify recovery at 320x580 from 320x225 and focus transfer back to top Menu when shrinking again.
+      currentHeight = 225;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(shell.className).toContain('authenticated-shell--mobile-in-flow');
+      const nextTopTrigger = container.querySelector<HTMLButtonElement>('.mobile-top-bar [aria-controls="app-navigation-drawer"]')!;
+      expect(document.activeElement).toBe(nextTopTrigger);
+
+      currentHeight = 580;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(shell.className).not.toContain('authenticated-shell--mobile-in-flow');
+      const nextBottomTrigger = container.querySelector<HTMLButtonElement>('.mobile-bottom-nav [aria-controls="app-navigation-drawer"]')!;
+      expect(document.activeElement).toBe(nextBottomTrigger);
+    } finally {
+      rectSpy.mockRestore();
+      document.documentElement.style.fontSize = originalFontSize;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+
+  it('contracts enlarged-text no-word-break, safe-area, and critical-short zero scroll-padding CSS rules', () => {
+    const css = readFileSync(
+      new URL('../src/styles.css', 'file://' + __dirname + '/'),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+
+    expect(css).toMatch(
+      /\.mobile-bottom-nav\[data-text-scaled="true"\] \.mobile-bottom-nav-label,\s*\.mobile-bottom-nav\[data-text-scaled="true"\] \.new-job-menu-trigger-label\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow-wrap:\s*normal;[^}]*hyphens:\s*none;/s,
+    );
+    expect(css).toMatch(/\.mobile-bottom-nav\s*\{[^}]*safe-area-inset-left[^}]*safe-area-inset-bottom[^}]*safe-area-inset-right|\.mobile-bottom-nav\s*\{[^}]*safe-area-inset-right[^}]*safe-area-inset-bottom[^}]*safe-area-inset-left/s);
+    expect(css).toMatch(/\.authenticated-shell--mobile-in-flow \.compact-shell-header\.mobile-top-bar\s*\{[^}]*position:\s*relative;/s);
+    expect(css).toMatch(/\.authenticated-shell--mobile-in-flow \.mobile-bottom-nav\s*\{[^}]*position:\s*relative;/s);
+    expect(css).toMatch(
+      /html:has\(\.authenticated-shell--mobile\.authenticated-shell--mobile-in-flow\)[\s\S]*\{[^}]*scroll-padding-top:\s*0px;[^}]*scroll-padding-bottom:\s*0px;/s,
+    );
+  });
+
+  async function withResponsiveGeometry(
+    initial: { width: number; height: number; fontSizePx: number },
+    run: (controls: {
+      setViewport: (next: { width?: number; height?: number; fontSizePx?: number }) => void;
+      renderFull: (extraMain?: React.ReactNode) => Promise<void>;
+    }) => Promise<void>,
+  ) {
+    const managerFull: CurrentUser = {
+      ...manager,
+      capabilities: { overviewDashboard: true, calendar: true, messaging: false },
+    };
+    const originalFontSize = document.documentElement.style.fontSize;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    let currentWidth = initial.width;
+    let currentHeight = initial.height;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: 120, left: 0, right: currentWidth, width: currentWidth, height: 120, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: currentHeight - 120, bottom: currentHeight, left: 0, right: currentWidth, width: currentWidth, height: 120, x: 0, y: currentHeight - 120, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    const setViewport = (next: { width?: number; height?: number; fontSizePx?: number }) => {
+      if (next.width !== undefined) {
+        currentWidth = next.width;
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: currentWidth });
+      }
+      if (next.height !== undefined) {
+        currentHeight = next.height;
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      }
+      if (next.fontSizePx !== undefined) {
+        document.documentElement.style.fontSize = `${next.fontSizePx}px`;
+      }
+    };
+
+    try {
+      setViewport(initial);
+      await run({
+        setViewport,
+        renderFull: async (extraMain) => {
+          setDesktop(false);
+          await act(async () => root.render(
+            <MemoryRouter initialEntries={['/jobs']}>
+              <AppShell user={managerFull} pendingSignOut={false} onSignOut={() => {}}>
+                <main><h1>İçerik</h1>{extraMain}</main>
+              </AppShell>
+            </MemoryRouter>,
+          ));
+        },
+      });
+    } finally {
+      rectSpy.mockRestore();
+      document.documentElement.style.fontSize = originalFontSize;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  }
+
+  it('transfers focus from removed Takvim (5->4) and Bakış (4->3) bottom links to the surviving bottom Menü opener', async () => {
+    await withResponsiveGeometry({ width: 390, height: 844, fontSizePx: 16 }, async ({ setViewport, renderFull }) => {
+      await renderFull();
+      const bottomNav = container.querySelector('.mobile-bottom-nav')!;
+
+      // 390px normal (5 slots): focus Takvim -> scale to 200% (5 -> 4) removes Takvim -> focus moves to bottom Menü.
+      const takvim = bottomNav.querySelector<HTMLAnchorElement>('a[data-nav-id="calendar"]')!;
+      expect(takvim).not.toBeNull();
+      takvim.focus();
+      expect(document.activeElement).toBe(takvim);
+
+      setViewport({ fontSizePx: 32 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(takvim.isConnected).toBe(false);
+      const bottomMenu = bottomNav.querySelector<HTMLButtonElement>('[aria-controls="app-navigation-drawer"]')!;
+      expect(bottomMenu).not.toBeNull();
+      expect(document.activeElement).toBe(bottomMenu);
+
+      // 390px at 200% (4 slots): focus Bakış -> narrow 390 -> 320 (4 -> 3) removes Bakış -> focus moves to bottom Menü.
+      const bakis = bottomNav.querySelector<HTMLAnchorElement>('a[data-nav-id="overview"]')!;
+      expect(bakis).not.toBeNull();
+      bakis.focus();
+      expect(document.activeElement).toBe(bakis);
+
+      setViewport({ width: 320 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(bakis.isConnected).toBe(false);
+      expect(document.activeElement).toBe(bottomMenu);
+    });
+  });
+
+  it('transfers focus from a removed bottom link to the top Menü opener on simultaneous in-flow switch', async () => {
+    await withResponsiveGeometry({ width: 390, height: 844, fontSizePx: 16 }, async ({ setViewport, renderFull }) => {
+      await renderFull();
+      const takvim = container.querySelector<HTMLAnchorElement>('.mobile-bottom-nav a[data-nav-id="calendar"]')!;
+      takvim.focus();
+      expect(document.activeElement).toBe(takvim);
+
+      // Jump directly from 390x844@16px (5 slots, fixed) to 320x225@32px (3 slots, in-flow).
+      setViewport({ width: 320, height: 225, fontSizePx: 32 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+
+      expect(takvim.isConnected).toBe(false);
+      const shell = container.querySelector('.authenticated-shell--mobile')!;
+      expect(shell.className).toContain('authenticated-shell--mobile-in-flow');
+      const topMenu = container.querySelector<HTMLButtonElement>('.mobile-top-bar [aria-controls="app-navigation-drawer"]')!;
+      expect(topMenu).not.toBeNull();
+      expect(document.activeElement).toBe(topMenu);
+    });
+  });
+
+  it('does not steal focus when focus is elsewhere, on a retained bottom link, or inside a dialog', async () => {
+    await withResponsiveGeometry({ width: 390, height: 844, fontSizePx: 16 }, async ({ setViewport, renderFull }) => {
+      await renderFull(<button type="button" data-page-btn>Sayfa butonu</button>);
+      const pageBtn = container.querySelector<HTMLButtonElement>('[data-page-btn]')!;
+
+      // Elsewhere (page button): 5 -> 4 keeps focus on page button.
+      pageBtn.focus();
+      expect(document.activeElement).toBe(pageBtn);
+      setViewport({ fontSizePx: 32 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(document.activeElement).toBe(pageBtn);
+
+      // Retained link (Bakış during 5 -> 4): keeps focus on Bakış.
+      setViewport({ width: 390, height: 844, fontSizePx: 16 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      const bakis = container.querySelector<HTMLAnchorElement>('.mobile-bottom-nav a[data-nav-id="overview"]')!;
+      bakis.focus();
+      setViewport({ fontSizePx: 32 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(bakis.isConnected).toBe(true);
+      expect(document.activeElement).toBe(bakis);
+
+      // Retained link (İşler during 4 -> 3 and simultaneous in-flow switch): keeps focus on İşler.
+      const isler = container.querySelector<HTMLAnchorElement>('.mobile-bottom-nav a[data-nav-id="jobs"]')!;
+      isler.focus();
+      setViewport({ width: 320, height: 225, fontSizePx: 32 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(isler.isConnected).toBe(true);
+      expect(document.activeElement).toBe(isler);
+
+      // Open dialog (NewJobMenu sheet): 5 -> 4 and in-flow transitions keep focus inside the dialog.
+      setViewport({ width: 390, height: 844, fontSizePx: 16 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      const createBtn = container.querySelector<HTMLButtonElement>('.mobile-bottom-nav-create .new-job-menu-trigger')!;
+      await act(async () => { createBtn.click(); });
+      const sheet = document.querySelector<HTMLElement>('.new-job-menu-panel--sheet')!;
+      const firstSheetBtn = sheet.querySelector<HTMLButtonElement>('button')!;
+      expect(document.activeElement).toBe(firstSheetBtn);
+
+      setViewport({ width: 320, height: 225, fontSizePx: 32 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(sheet.contains(document.activeElement)).toBe(true);
+    });
+  });
+
+  it('does not steal focus if focus moves, blurs, or a dialog opens before the layout effect runs', async () => {
+    await withResponsiveGeometry({ width: 390, height: 844, fontSizePx: 16 }, async ({ setViewport, renderFull }) => {
+      await renderFull(<button type="button" data-page-btn>Diğer kontrol</button>);
+      const pageBtn = container.querySelector<HTMLButtonElement>('[data-page-btn]')!;
+
+      // 1) Focus moves to another control before effect commits -> keep focus on that control.
+      let takvim = container.querySelector<HTMLAnchorElement>('.mobile-bottom-nav a[data-nav-id="calendar"]')!;
+      takvim.focus();
+      setViewport({ fontSizePx: 32 });
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+        pageBtn.focus();
+      });
+      expect(takvim.isConnected).toBe(false);
+      expect(document.activeElement).toBe(pageBtn);
+
+      // 2) Focus explicitly blurs from the link before commit -> do not pull focus back to Menü.
+      setViewport({ fontSizePx: 16 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      takvim = container.querySelector<HTMLAnchorElement>('.mobile-bottom-nav a[data-nav-id="calendar"]')!;
+      takvim.focus();
+      setViewport({ fontSizePx: 32 });
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+        takvim.blur();
+      });
+      expect(takvim.isConnected).toBe(false);
+      expect(document.activeElement).toBe(document.body);
+
+      // 3) Modal dialog opens before effect runs -> do not steal focus from the dialog.
+      setViewport({ fontSizePx: 16 });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      takvim = container.querySelector<HTMLAnchorElement>('.mobile-bottom-nav a[data-nav-id="calendar"]')!;
+      takvim.focus();
+      const createBtn = container.querySelector<HTMLButtonElement>('.mobile-bottom-nav-create .new-job-menu-trigger')!;
+      setViewport({ fontSizePx: 32 });
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+        createBtn.click();
+      });
+      const sheet = document.querySelector<HTMLElement>('.new-job-menu-panel--sheet')!;
+      expect(sheet.contains(document.activeElement)).toBe(true);
+    });
+  });
 });
