@@ -2001,6 +2001,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 /* Slice 3B route navigation: desktop hierarchy breadcrumb, mobile ReturnLink,
    desktop contextual-return control. Visibility is viewport-driven; the 64rem
    shell breakpoint is unchanged. */
+/* Keep keyboard focus below the sticky bar as its controls wrap. */
+html:has(.authenticated-shell--desktop) {
+  scroll-padding-top: calc(var(--shell-desktop-top-height, 0px) + 8px);
+}
+
 .route-breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0 0 0.6rem; padding: 0; list-style: none; }
 .route-breadcrumb li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .route-breadcrumb li + li::before { content: "/"; color: var(--muted); }
