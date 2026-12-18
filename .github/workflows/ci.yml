@@ -378,27 +378,27 @@ jobs:
       - run: npm ci
       - run: npm run build
       - *prepare-node-image
-      - name: Preparation build stays unmarked and refuses a marked runtime
+      - name: Clear stale profile files and reject unsupported V3 on a trusted installation
         run: |
-          marker=dist/db/platform-db-access.version
-          test ! -e "$marker" && test ! -L "$marker"
-          printf 'stale-marker\n' > "$marker"
+          for file in dist/db/platform-db-access.version dist/db/platform-db-access-profile.json; do
+            test ! -e "$file"
+            test ! -L "$file"
+            printf 'stale\n' > "$file"
+          done
           node scripts/copy-migrations.mjs
-          test ! -e "$marker" && test ! -L "$marker"
-          trap 'rm -f "$marker"' EXIT
-          printf 'servora-platform-db-access-v3\n' > "$marker"
-          release="/opt/servora-med/releases/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-          docker run --rm --network none --mount "type=bind,source=$PWD,target=$release/server,readonly" \
-            --mount "type=bind,source=$(realpath ../ops),target=$release/ops,readonly" \
-            --env NODE_ENV=production --env "PLATFORM_TEST_INSTALLED_ROOT=$release/server" node:22-bookworm bash -ec '
-              for command in db/migrate db/schema-check index; do
-                if node "$PLATFORM_TEST_INSTALLED_ROOT/dist/$command.js" >/tmp/result 2>&1; then exit 1; fi
-                if ! grep -q PLATFORM_ACCESS_ACTIVATION_RELEASE_UNSUPPORTED /tmp/result; then
-                  tail -25 /tmp/result
-                  exit 1
-                fi
-              done
-            '
+          for file in dist/db/platform-db-access.version dist/db/platform-db-access-profile.json; do
+            test ! -e "$file"
+            test ! -L "$file"
+          done
+          docker run --rm --network none --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
+            node:22-bookworm bash /ops/ci/installed-platform.sh unsupported
+      - name: Exercise installed V5a and pending V5b migrations as the isolated OS account
+        run: |
+          docker run --rm --network container:ci-postgres-55432 \
+            --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
+            node:22-bookworm bash /ops/ci/installed-platform.sh migration
       - name: Run required isolated platform PostgreSQL tests
         run: |
           ./node_modules/.bin/vitest run tests/platform-db-access-postgres.test.ts \

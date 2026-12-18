@@ -24,7 +24,7 @@ the configuration transaction. The outcome routines remain with the schema
 owner. Runtime can insert the meeting detail keys and update seven legacy
 columns. Only the guard can update the two slots. The restore fence retains
 the guard grants and removes runtime and migrator connections. The default
-path remains V5a. No release marker, startup gate or writer is enabled here.
+path remains V5a. The default build ships without a marker or writer.
 
 ### Ownership during a guard migration
 
@@ -50,6 +50,26 @@ and terminal intent and receipt evidence. Their predicates exclude pending
 intents and processing receipts. ENG-A2.2 must prevent committing a history
 link to either unfinished state.
 
+## ENG-3b effective ACL verification
+
+The explicit V5b verifier compares the PostgreSQL 17 catalog with the two
+fixed SHA-256 values in `server/src/db/eng-acl-digest.ts`. The active and
+restore-fenced profiles share the same guard grants. Only the active profile
+permits runtime and migration connections. The schema-owner handoff between
+migration phases is temporary and cannot pass normal active verification.
+
+The digest uses sorted, newline-separated JSON tuples of object identity,
+owner, grantor, grantee, privilege and grant option. Database and role names
+map to stable slots. Only extension members proven by `pg_depend` qualify
+for the pgcrypto owner slot. Global default ACLs and column ACLs participate.
+Unexpected grants, empty non-NULL column ACLs and digest drift stop verification.
+
+PG14b compares a migrated catalog with a real no-owner/no-ACL dump restored
+under a separate loader and reassigned to the schema owner in both modes.
+Review any changed digest against the grant policy in both fixtures before
+updating the reference. Never derive the expected digest from a live target.
+This check alone does not enable a release profile, host activation or writer.
+
 ## Accounts and release contract
 
 | Identity | Ownership and access |
@@ -60,9 +80,9 @@ link to either unfinished state.
 | Restore loader | Creates a new, fenced target and loads the archive using BR7. Owns the temporary target until its ACL is installed. |
 | Platform access administrator | Separately authorized account that verifies pre-provisioned roles, installs the explicit ACL, or seals a new BR7 target. |
 
-The default preparation build removes a stale `server/dist/db/platform-db-access.version`
-from a reused build. Its API, migration and schema-check entry points refuse
-a release containing that marker. Normal deploy and zero-delta hotfix keep
+The default preparation build removes stale `platform-db-access.version` and
+`platform-db-access-profile.json` files from `server/dist/db`.
+Normal deploy and zero-delta hotfix keep
 the legacy database login and existing helper. R4 uses the same legacy role
 contract with the appropriate installed database guard.
 
@@ -226,6 +246,54 @@ of those actions. A refused identity or scope is an operator stop.
   Keep both initial and resulting ACL inventories with the exact release and
   ledger evidence.
 
+## ENG-3b host record and process admission
+
+The host coordinator must serialize transitions under its host lock. Only root
+may call `writeHostRecord`. Provision `/var/lib/servora-med-platform` as
+root-owned 0755 with an `evidence` subdirectory on the same filesystem (0700).
+The writer checks the root-only artifact and content manifests, including the
+exact V10 marker and both reviewed ACL digests in the profile definition.
+Keep the two release files readable by both isolated accounts (0644).
+The coordinator supplies the protected database and role scope and ledger.
+No runtime process reads the 0600 manifests or writes a host record.
+
+The only live file is `profile.json` (root:root 0644). Its fixed fields are
+`profileName`, `profileVersion`, `releaseSha`, `artifactSha256`,
+`databaseIdentity` (system identifier and database OID separated by a colon),
+`ledgerHead`, `ledgerDigest`, `hostProfileDigest`, `activeAclDigest`, `status`,
+`invocationId` (UUID), `createdAt` and `updatedAt` (UTC with milliseconds).
+Digest inputs are UTF-8 and outputs are lowercase SHA-256 hex. Hash the compact
+JSON array of ordered migration versions and the protected role scope
+`database:owner:migrator:runtime:guard` respectively, without a trailing newline.
+Never pass credentials. Each replacement archives the previous inode, syncs
+the evidence directory, syncs a temporary file, renames it and syncs its parent.
+
+| Installed release | API, enabled worker and schema check | Migration |
+| --- | --- | --- |
+| Unmarked, no profile, no record | Legacy checks and format 1 | Legacy URL or complete controlled identity |
+| V10 only, no record | Verify V5a roles and ledger, format 1 | Isolated controlled migration |
+| V10 and reviewed profile | Matching active record, physical DB, ledger, role scope and effective ACL. Worker stops before claiming work until format 2 ships | Isolated controlled migration with matching pending record and invocation |
+
+Other combinations fail closed. A disabled worker claims no work. Marked
+migration runs as `servora-med-migrate` with no runtime URL, with
+`SERVORA_CONTROLLED_MIGRATION=1`, `MIGRATION_DATABASE_URL`,
+`MIGRATION_EXPECTED_DATABASE`, `MIGRATION_EXPECTED_LOGIN`, `MIGRATION_OWNER_ROLE`
+and `MIGRATION_EXPECTED_IDENTITY`. V5b alone requires
+`MIGRATION_EXPECTED_INVOCATION_ID` and binds `SERVORA_RELEASE_SHA` to both
+the host record and the installed directory under `/opt/servora-med/releases`.
+The runner rechecks admission after acquiring the advisory lock. Controlled
+history must be an ordered prefix. The application writer remains disabled.
+Host orchestration, rebind and format 2 remain separate work.
+
+The disposable PG14b installation test first verifies that the existing
+`root:servora-med` release permissions block the migration account. It then
+uses a separate read-only `servora-release` group for the installed tree.
+Each account can read only its own credential file. The built migration CLI
+runs as `servora-med-migrate` on a fresh V5a database and upgrades an 086
+database to 087 with a matching pending V5b record. This fixture does not
+change the production helper. Before activation, host provisioning must
+provide equivalent read access while keeping the two credential groups separate.
+
 ## Separate activation design
 
 A future activation release requires independent approval. The immutable marker
@@ -240,8 +308,7 @@ the same physical target and invocation can advance pending activation.
 Host admission must reject old binaries and remove obsolete login access at the
 database. Test both controls against old and unmarked release identities and
 interrupted activation. Removing a marker or changing a launch flag must not
-clear pending or active state. Preparation entry points refuse marked artifacts
-even when platform options are present. Marked BR7 READY retains its runtime
+clear pending or active state. Only the reviewed V10 combinations above pass startup admission. Marked BR7 READY retains its runtime
 and migrator fence pending separately authorized cutover.
 
 The proposed marked release uses a root-owned `0640` migration env file readable by

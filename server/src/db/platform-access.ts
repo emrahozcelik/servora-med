@@ -1,7 +1,7 @@
+import { engAclDigest, engProfileV1 } from './eng-acl-digest.js';
 import { type AccessProfile, guardReads, installEngProfile, verifyEngProfile } from './eng-profile.js';
 import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
 import { ENG_HEAD, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
-import { lstatSync } from 'node:fs';
 import type { PoolClient } from 'pg';
 
 import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
@@ -84,13 +84,6 @@ function reviewedApplicationTables(head: string | undefined): readonly string[] 
   return contract[2];
 }
 
-export function assertPreparationRelease(marker = new URL(`./${PLATFORM_ACCESS_MARKER}`, import.meta.url)): void {
-  // Any entry, including a dangling symlink, blocks these preparation entry points.
-  if (lstatSync(marker, { throwIfNoEntry: false })) {
-    throw new Error('PLATFORM_ACCESS_ACTIVATION_RELEASE_UNSUPPORTED');
-  }
-}
-
 async function readPlatformLedgerHead(client: QueryClient): Promise<string | undefined> {
   const history = await client.query<{ version: string }>('SELECT version FROM public.schema_migrations ORDER BY version DESC LIMIT 1');
   return history.rows[0]?.version;
@@ -116,14 +109,16 @@ export async function assertLegacyPlatformRollback(client: QueryClient, database
 }
 
 export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClient> }, env: NodeJS.ProcessEnv,
-  expectedVersions: readonly string[]) {
+  expectedVersions: readonly string[], eng?: { guard: string; identity: string }) {
   const roles = readPlatformRoles(env);
   const client = await pool.connect();
   client.on('error', () => undefined);
   try {
     await client.query('SET search_path = pg_catalog, public');
     await assertPlatformRuntimeIdentity(client, roles.runtime);
-    await verifyPlatformAccess(client, env.PLATFORM_DB_NAME ?? '', roles);
+    if (eng) await assertPlatformDatabaseIdentity(client, eng.identity);
+    await verifyPlatformAccess(client, env.PLATFORM_DB_NAME ?? '', roles, 'active',
+      eng ? { kind: 'v5b', guard: eng.guard } : { kind: 'v5a' });
     const { rows } = await client.query<{ version: string }>(
       'SELECT version FROM public.schema_migrations ORDER BY version ASC',
     );
@@ -610,6 +605,11 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
   `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable,
     guard ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
+  if (guard && !migrationOwner) {
+    const measured = await engAclDigest(client, roles, guard);
+    const expected = mode === 'active' ? engProfileV1.activeAclDigest : engProfileV1.fencedAclDigest;
+    if (measured !== expected) throw new Error('PLATFORM_ACCESS_ACL_DIGEST_MISMATCH');
+  }
 }
 
 export async function configurePlatformAccess(client: QueryClient, input: {

@@ -7,7 +7,8 @@ import {
   getMigrationsDirectory,
 } from './db/schema-compatibility.js';
 import { loadMigrationCatalog } from './db/migration-catalog.js';
-import { assertPreparationRelease } from './db/platform-access.js';
+import { installedRelease } from './db/eng-host.js';
+import { verifyStartup } from './db/eng-gates.js';
 import { createPostgresBackupHealth } from './modules/health/postgres-backup-health.js';
 import {
   createDisabledBackupHealth,
@@ -95,7 +96,7 @@ function createBackupHealthReadiness(
 }
 
 async function main() {
-  assertPreparationRelease();
+  const release = installedRelease();
   const config = loadConfig();
   const database = createDatabase(config.databaseUrl);
   let app: Awaited<ReturnType<typeof buildApp>> | undefined;
@@ -125,6 +126,7 @@ async function main() {
       throw error;
     }
 
+    await verifyStartup(release, database.pool, process.env, catalog.entries.map(entry => entry.version));
     const credentials = new AuthCredentialAdministration();
     const sessions = new PostgresSessionRevocationPort();
     const customerAssignments = new PostgresCustomerAssignmentCleanup();

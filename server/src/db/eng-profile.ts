@@ -38,6 +38,10 @@ export async function verifyEngProfile(client: Connection, owner: string, guard:
       AND NOT has_parameter_privilege($2,'session_replication_role','SET')
       AND NOT EXISTS (SELECT FROM unnest($7::text[]) t
         WHERE NOT has_table_privilege($2,format('public.%I',t),'SELECT'))
+      -- aclexplode emits no grant rows for an empty array. V5b requires
+      -- ungranted columns to have a NULL ACL even during ownership handoff.
+      AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='public.job_card_meeting_details'::regclass
+        AND attnum>0 AND NOT attisdropped AND cardinality(attacl)=0)
       AND NOT EXISTS (
         SELECT FROM actual a FULL JOIN expected e USING (grantee, privilege_type, col)
         WHERE a.grantee IS NULL OR e.grantee IS NULL OR a.is_grantable OR a.grantor<>$1::regrole

@@ -53,6 +53,7 @@ export class PostgresMigrationStore {
   constructor(
     private readonly pool: { connect(): Promise<MigrationConnection> },
     private readonly identity?: MigrationIdentity,
+    private readonly afterLock?: () => void,
   ) {}
 
   async initialize() {
@@ -70,6 +71,7 @@ export class PostgresMigrationStore {
   async withMigrationLock<T>(fn: (store: MigrationStore, connection: Pick<MigrationConnection, 'query'>) => Promise<T>): Promise<T> {
     return this.withConnection(async (client) => {
       await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
+      this.afterLock?.();
       return fn(new PostgresMigrationSession(client), client);
     });
   }
@@ -97,11 +99,12 @@ export class PostgresMigrationStore {
   private async assumeOwner(client: MigrationConnection, identity: MigrationIdentity) {
     const { rows } = await client.query(`
       SELECT current_database() AS database, session_user AS login, current_user AS effective,
-             (SELECT system_identifier::text FROM pg_control_system()) || ':' ||
+             (SELECT system_identifier::text FROM pg_catalog.pg_control_system()) || ':' ||
                (SELECT oid::text FROM pg_database WHERE datname = current_database()) AS target,
              pg_has_role(session_user, $1, 'USAGE') AS inherits_owner,
              EXISTS (SELECT 1 FROM pg_roles r JOIN pg_auth_members m ON m.roleid = r.oid
                      WHERE r.rolname = $1 AND NOT r.rolcanlogin
+                       AND r.oid = (SELECT datdba FROM pg_catalog.pg_database WHERE datname = current_database())
                        AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
                        AND m.member = (SELECT oid FROM pg_roles WHERE rolname = session_user)
                        AND m.set_option AND NOT m.inherit_option AND NOT m.admin_option) AS owner_grant,
