@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { keepOutcomeFocusVisible } from './outcome-focus';
 import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { ApiError, items, json, nullableString, number, object, request, string } from '../services/api';
 import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
@@ -237,7 +238,7 @@ export function OutcomeReview(
         rootClassName="past-meeting-record-drawer"
       >
         {action === 'DIRECT_REPORT' && (
-          <div className="outcome-panel" data-outcome-review="">
+          <div ref={keepOutcomeFocusVisible} className="outcome-panel" data-outcome-review="">
             <div className="meeting-result-context">
               <strong>{props.job.title}</strong>
               <span>{props.job.customer?.name}</span>
@@ -273,7 +274,7 @@ export function OutcomeReview(
             ? 'Teslimat bilgileri'
             : 'Görüşme bilgileri';
   return (
-    <section className="card outcome-panel" data-outcome-review="" aria-label={question}>
+    <section ref={keepOutcomeFocusVisible} className="card outcome-panel" data-outcome-review="" aria-label={question}>
       <OutcomeContext view={view} delivery={delivery} assignee={props.job.assignee.name} />
       {view.actions.length > 0 && (
         <fieldset ref={group} className="manager-recovery-decisions" disabled={props.disabled}>
