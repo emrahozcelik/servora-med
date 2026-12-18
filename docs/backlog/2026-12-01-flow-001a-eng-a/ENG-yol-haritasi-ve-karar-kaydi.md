@@ -169,7 +169,7 @@ Bu kararlar ENG-1 şemasını genişletmez. İlgili dilimlerdeki kanıtlar ENG-A
 | 0 | ENG-PRE / #596 / Rev.4.6 | Tamamlanan temel ve tasarım korunur. |
 | 1 | ENG-1 şema + V10 adayı | GO: nullable detay, iki boş history tablosu, FK/CHECK/index/guard, V1–V9 exact uyumluluk ve BR7 legacy seal; writer ve okur değişmez. Mevcut V3 guard altyapısını genişletir; kapsam kararları K-ENG1-1–3. |
 | 2 | ENG-2 sürümlü okur | V1 kayıpsız, V2, UNKNOWN_LEGACY, cursor/role ve runtime/restore. Ayrı GO. Sözleşme ve K-ENG2-1–4: [ENG-2 başlangıç planı](ENG-2-uygulama-baslangic-plani.md); ENG-2a okuyucu, ENG-2b restore. |
-| 3 | ENG-3 V5b | Gerçek role/ACL, guard profili, rebind ve restore negatifleri; ayrı GO, production aktivasyonu değil. |
+| 3 | ENG-3 V5b | Gerçek role/ACL, guard profili, rebind ve restore negatifleri; ayrı GO, production aktivasyonu değil. Kapsam ve K-ENG3-1–6 önerileri: [ENG-3 başlangıç planı](ENG-3-uygulama-baslangic-plani.md). |
 | 4 | ENG-A2.2 | PATCH/readiness/teyit, 049 single/pair submit, immutable A/B/C, kapanış/replay/offboarding. Writer gerçek güvenlik kapısında, ayrı GO. |
 | 5 | ENG-B.1 / #692 | D03/K3/JOB-008/009/010, UUID/membership, lock/kapsam, tek halef/END/INVALIDATE, ayrı kök; keşif/öne alma/zaman teknik sözleşme ve FP. Ayrı GO. |
 | 6a | ENG-UI-A · Personel | AK-05 kapsamında revizyonda değişen alanı öne çıkar, kayıtlı bağlamı yeniden sorma. Taslak kaydı, güncel öneri, teyit ve gönderim ayrı adımlardır. |
