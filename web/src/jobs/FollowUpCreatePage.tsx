@@ -133,7 +133,8 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
   const formChanges = useFormChanges([type, title, instructions, scheduledLocal, dueDate, assignedTo, priority,
     engagementKind, selectedProducts, deliveryPurpose, deliveryNote]);
   const leaveGuard = useUnsavedChanges(
-    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving'
+      : ackAttempt !== null || formChanges.dirty ? 'dirty' : null,
     'Takip işi',
   );
   /** A created record replaces this screen: drop protection, then navigate. */
@@ -700,6 +701,7 @@ export function FollowUpCreatePage({ sourceId, user, onCancel, onCreated }: {
     <PastStartAcknowledgementDrawer
       open={ackAttempt !== null}
       description="Planlanan başlangıç saati geçti. Takip işini oluşturmak için müşterinin güncel durumunu onaylayın."
+      guardedByParent
       pending={ackPending}
       error={ackError}
       onShiftToFuture={() => {

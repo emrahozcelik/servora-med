@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { unloadBlocked } from './unsaved-guard-router';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -620,6 +621,12 @@ describe('PM PR-2 W3: ManagerRecoveryDrawer & JobDetailScreen MEETING_HELD flow'
     expect(noteInput.required).toBe(false);
     expect(timeInput.min).toBe(isoInstantToLocalDateTime(ACCEPTED_AT));
     expect(timeInput.max).toBe(isoInstantToLocalDateTime(NOW_ISO));
+
+    expect(unloadBlocked()).toBe(false);
+    await act(async () => setNativeValue(noteInput, 'Uzun görüşme gerekçesi'));
+    expect(unloadBlocked()).toBe(true);
+    await act(async () => setNativeValue(noteInput, ''));
+    expect(unloadBlocked()).toBe(false);
 
     // Other decisions' conditional fields are absent
     expect(form.querySelector('textarea[name="rejectNote"]')).toBeNull();

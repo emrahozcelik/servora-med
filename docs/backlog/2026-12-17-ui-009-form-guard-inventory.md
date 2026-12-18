@@ -1,6 +1,6 @@
 # UI-009 6d • Form koruması envanteri
 
-17 Aralık 2026, `49ec12a` • [UI-GUARD-001](../features/ui-guard-001/README.md) ve [P-02](../../DESIGN.md#p-02--form-anatomy-and-decision-surfaces)
+İlk envanter 17 Aralık 2026, `49ec12a` • P2 incelemesi 18 Aralık 2026, taban `f93d771` • [UI-GUARD-001](../features/ui-guard-001/README.md) ve [P-02](../../DESIGN.md#p-02--form-anatomy-and-decision-surfaces)
 
 İnceleme birimi kullanıcı işlemi ve kaybolabilecek taslaktır. İlk sütun
 `web/src` altındaki JSX sahibini, sayı o dosyadaki form etiketlerini gösterir.
@@ -12,8 +12,6 @@ olmayan yazma yüzeyleri aşağıda ayrıca belirtilmiştir.
   `useFormChanges` veya bir `pending` bayrağı görmek koruma kanıtı sayılmaz.
 - **İstisna** UI-GUARD-001 §5b kapsamındaki kimlik bilgisi veya kısa komuttur.
   **Görünüm** filtre veya rapor parametresidir.
-- **İncele** için ortak koruma kaydı veya açık bir muafiyet doğrulanamadı.
-  Bir kayıp yaşandığı sonucu çıkarılamaz.
 
 | JSX sahibi | Form | İşlem | Koruma sahibi ve sınırı |
 | --- | ---: | --- | --- |
@@ -47,10 +45,10 @@ olmayan yazma yüzeyleri aşağıda ayrıca belirtilmiştir.
 | jobs/GeneralTaskEditForm | 1 | Görev düzenleme | Doğrudan useGuardedForm |
 | jobs/JobInvalidationAction | 1 | Geçersiz kılma | Kısa komut istisnası |
 | jobs/JobNotes | 1 | İş notu ve fatura numarası | Doğrudan noteGuard |
-| jobs/ManagerRecoveryDrawer | 1 | Müdahale kararı, gerekçe ve ayrıntılar | İncele. submitMainForm ve onBusyChange tek başına taslak koruması sağlamıyor. |
+| jobs/ManagerRecoveryDrawer | 1 | Müdahale kararı, gerekçe ve ayrıntılar | Doğrudan. Karar alanları incelenen sürümle karşılaştırılır. OutcomeReview yalnızca kendi düzenleyicisinde bulunan ek alanları korur. |
 | jobs/MeetingDetails | 1 | Görüşme sonucu ve yeni kişi taslağı | Devir, dirty → onDraftChange → JobDetail.meetingGuard. meetingAttempt belirsiz sonucu da korur. |
-| jobs/PastMeetingRecordDrawer | 1 | Geçmiş görüşme zamanı kaydı | İncele. JobDetail.lifecycleAttempt yanıt belirsizliğinde zamanı tutuyor. Gönderim öncesi zaman taslağı için ayrı kayıt görülmedi. |
-| jobs/PastStartAcknowledgementDrawer | 1 | Geçmiş başlangıç gerekçesi | Devir, onConfirm ile çağırana döner. DeliveryCreate, SalesMeetingCreate, FollowUpCreatePage ve AssignmentTransferForm üst kaydı var. JobDetail, AssignmentOffer ve ManagerRecoveryDrawer çağrılarında gerekçe metninin kapsamını ayrıca incele. |
+| jobs/PastMeetingRecordDrawer | 1 | Geçmiş görüşme zamanı kaydı | Doğrudan. Gönderilmemiş saat ve sürmekte olan kayıt korunur. Özgün isteği JobDetail.lifecycleAttempt sakladığında sonuç belirsizliği bildirilir. |
+| jobs/PastStartAcknowledgementDrawer | 1 | Geçmiş başlangıç gerekçesi | DeliveryCreate, SalesMeetingCreate ve FollowUpCreatePage kayıt girişimini üst formda koruyup yönlendirmeden önce serbest bırakır. Diğer çağrılarda çekmece kendi neden seçimini ve açıklamasını korur. |
 | jobs/SaleDeliveryAttemptDrawer | 1 | Satış teslimat denemesi | Doğrudan leaveGuard, belirsiz sonuçta aynı deneme korunur. |
 | jobs/SalesMeetingEditForm | 1 | Görüşme düzenleme | Doğrudan useGuardedForm |
 | jobs/WeeklyReportDetail | 1 | Haftalık rapor taslağı | Doğrudan reportGuard |
@@ -62,17 +60,29 @@ olmayan yazma yüzeyleri aşağıda ayrıca belirtilmiştir.
 ## Form etiketi dışındaki örnekler ve takip
 
 - `settings/AvatarEditor` görüntü değişikliğini kendi guard kaydında tutuyor.
-- `jobs/CustomerCompletenessAction` içindeki yeni kişi ve `jobs/SaleCorrection`
-  içindeki satır düzeltmesi için taslak ile son onay komutunu ayrı sınamak gerekir.
-  Bu bileşenlerde doğrudan kayıt görülmedi. Bu liste tüm düğme işlemlerinin sayımı değildir.
-- İnceleme sırası önce müdahale kararında yazılmış gerekçe, ardından geçmiş görüşme zamanı
-  ve geçmiş başlangıç onayıdır. Her birinde yazmadan önce geri gitme, kaydetme sırasında
-  çıkış, yanıt kaybı ve aynı kayda dönüş ayrı denenmelidir. Çekmece kapatma ile
-  rota değişikliği farklı olaylardır. Bu envanter koruma politikasını değiştirmez.
+- `jobs/CustomerCompletenessAction` yeni kişi alanlarını korur. Kişi kaydı
+  müşteri iletişim taslağını, müşteri kaydı da kişi taslağını temizlemez.
+- `jobs/SaleCorrection` satış saati, ilgili kişi, eklenen ürün ve adet taslaklarını
+  korur. Bir satır kaydedilince diğer satırların taslakları aynı satır kimliğinde
+  kalır. Sonucu bilinmeyen isteğin tekrar denemesi korunur. Kesin çakışmada
+  açık yenileme, çakışan satırı sunucudaki değerine döndürür.
+
+## 18 Aralık · P2 doğrulama kapsamı
+
+Ortak UI-GUARD-001 sayfadan ayrılmayı yönetir. Çekmece içindeki Vazgeç
+ve kapatma davranışları değişmedi. Taslaklar kalıcı depolamaya yazılmaz.
+
+Beş yüzeyde sentetik verilerle Chromium ve WebKit, 390 ve 1440 px genişlikte
+20/20 geçti. Tarayıcıda Geri ile uyarı açıldı, odak Düzenlemeye devam et
+düğmesine geldi, kalındığında değer korundu ve ikinci Geri sonrasında
+Kaydetmeden ayrıl çalıştı. Sayfa düzeyinde yatay taşma görülmedi.
+Kayıt sırasında çıkış, yanıt kaybı, sürüm çakışması ve başarılı oluşturma
+sonrası yönlendirme senaryoları ilgili bileşen testlerindedir. Gerçek sunucuda
+yanıt kesintisi, fiziksel cihaz ve ekran okuyucu bu ölçüme dahil değildir.
 
 ## Yeniden doğrulama
 
 `rg --count '<form\b' web/src -g '*.tsx'` ile 41 dosyadaki 51 formu tabloya karşılaştır.
 `rg 'useUnsavedChanges\(|useGuardedForm\(|onDraftChange|formRef' web/src` ile
 sahip zincirlerini izle. Form sayısı, kayıt sayısı ve yazma işlemi sayısı farklıdır.
-Bu çalışma statik envanterdir. İncele satırlarında gerçek tarayıcıda veri kaybı testi yapılmadı.
+İlk envanter statiktir. P2 tarayıcı doğrulaması yukarıdaki beş yüzeyle sınırlıdır.

@@ -109,3 +109,14 @@ it('keeps unsent user edits when a newer version arrives', async()=>{
   await act(async()=>render({...base,jobCardVersion:4,soldAt:SOLD_T2,saleContact:CONTACT_B}));
   expect(soldInput().value).toBe(edited);
 });
+
+it('keeps a changed quantity across refresh only for the same persisted line', async () => {
+  const render = (value: SaleDetails) => act(async () => root.render(<SaleCorrectionSection
+    details={value} customerId="customer" disabled={false} onLockChange={vi.fn()} onChanged={vi.fn()} />));
+  await render(base);
+  await typeQuantity('16');
+  await render({ ...base, jobCardVersion: 3 });
+  expect(quantityInput().value).toBe('16');
+  await render({ ...base, jobCardVersion: 4, items: base.items.map(item => ({ ...item, id: 'replacement' })) });
+  expect(quantityInput().value).toBe('5');
+});

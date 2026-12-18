@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { ApiError, items, json, nullableString, number, object, request, string } from '../services/api';
 import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
@@ -341,6 +342,14 @@ export function OutcomeFields({
   useEffect(() => {
     if (attempt) invalid.current?.focus();
   }, [attempt]);
+  // The recovery drawer retains reason and purpose. These other fields live only in this editor.
+  const localEdits = Object.values(times).some(Boolean) || deliveryResult !== 'UNKNOWN'
+    || physical || contact || channel || plan;
+  useUnsavedChanges(
+    action && view && localEdits ? (busy ? 'saving' : 'dirty') : null,
+    'Müdahale kararı',
+    { sameRecord: samePathname },
+  );
   if (!action || !view) return null;
   const [title, , command, reasonLabel, preview] = outcomeWording(job, view, action);
   const delivery = job.type === 'PRODUCT_DELIVERY';

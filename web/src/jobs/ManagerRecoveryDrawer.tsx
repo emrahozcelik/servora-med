@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 import { ApiError, type CurrentUser } from '../services/api';
 import { listStaff, type StaffProfile } from '../services/people-api';
@@ -757,6 +758,29 @@ export function ManagerRecoveryDrawer({
   // Keep the reviewed snapshot through sub-dialogs and blocked reads. Only adoption replaces it.
   const textKey = JSON.stringify([reviewedJob.id, reviewedJob.assignedTo, reviewedJob.customerId,
     reviewedJob.assignmentOffer?.id, review.view?.reviewId, review.view?.kind, review.action]);
+  // Compare with the reviewed snapshot, not a newer job awaiting explicit adoption.
+  // Switching panels hides fields but leaves their values in this drawer.
+  const originalStart = reviewedJob.scheduledAt ? isoInstantToLocalDateTime(reviewedJob.scheduledAt) : '';
+  const planEdited = rescheduleLocal !== originalStart || rescheduleDueDate !== (reviewedJob.dueDate ?? '')
+    || rescheduleReason || rescheduleResolveCr || reassignKeepStaffId || transferStaffId
+    || transferLocal !== originalStart || transferReason || transferResolveCr;
+  const correctionEdited = correctTitle !== reviewedJob.title
+    || correctDescription !== (reviewedJob.description ?? '')
+    || correctEngagementKind !== (reviewedJob.engagementKind ?? 'SALES_MEETING')
+    || correctCustomerId !== (reviewedJob.customerId ?? '')
+    || correctPriority !== reviewedJob.priority || correctResolveCr;
+  const continuity = cancelContinuity?.draft;
+  const decisionEdited = answer || meetingHeldLocal || meetingHeldNote || rejectNote || acknowledgeNote
+    || acknowledgement || continuity?.decision || continuity?.scheduledLocal || continuity?.endReason
+    || (reviewText?.key === textKey && (reviewText.text.reason
+      || reviewText.text.purpose !== (review.view?.independentTitle ?? '')));
+  const dirty = planEdited || correctionEdited || decisionEdited;
+  useUnsavedChanges(
+    !open || panel === 'closed' ? null : pending ? 'saving' : dirty ? 'dirty' : null,
+    'Müdahale kararı',
+    { sameRecord: samePathname },
+  );
+
   const hasOutcome = Boolean(review.view?.actions.length);
   const hasRecoveryChoice = hasOutcome || reviewedJob.meetingHeldDecisionAvailable;
   const outcomeActive = !!review.action && !selectedDecision;

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { unloadBlocked, renderInGuardedRouter, leave, guardDialog, clickGuard } from './unsaved-guard-router';
 import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -16,6 +17,54 @@ let host:HTMLDivElement; let root:ReturnType<typeof createRoot>;
 function resizeTo(width:number){stubMatchMedia({narrow:width<1024});Object.defineProperty(window,'innerWidth',{writable:true,configurable:true,value:width});window.dispatchEvent(new Event('resize'));}
 beforeEach(()=>{resizeTo(1024);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.clearAllMocks();});
+it('keeps the original correction protected after response loss until retry succeeds', async () => {
+  const { correctSale } = await import('../src/jobs/sale-api');
+  vi.mocked(correctSale).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ jobCardId: 'sale', version: 3 });
+  const router = await renderInGuardedRouter(root, '/jobs/sale', <SaleCorrectionSection
+    details={details} customerId="customer" disabled={false} onLockChange={vi.fn()} onChanged={vi.fn()} />);
+  const input = host.querySelector<HTMLInputElement>('input[aria-label="Tarihsel pasif ürün satış adedi"]')!;
+  const edit = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await edit('15');
+  expect(unloadBlocked()).toBe(true);
+  await edit('5');
+  expect(unloadBlocked()).toBe(false);
+  await edit('15');
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Adedi kaydet"]')!.click());
+  await leave(router);
+  expect(guardDialog()?.textContent).toContain('Kaydın sonucu doğrulanamadı');
+  await clickGuard('Sayfada kal');
+  await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Özgün düzeltmeyi tekrar dene')!.click());
+  expect(unloadBlocked()).toBe(false);
+});
+
+it('does not discard another edited line or continue a held leave when one quantity saves', async () => {
+  const { correctSale } = await import('../src/jobs/sale-api');
+  let finish!: (receipt: { jobCardId: string; version: number }) => void;
+  vi.mocked(correctSale).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const second = { ...details.items[0]!, id: 'other-line', productId: 'other', name: 'İkinci ürün' };
+  const router = await renderInGuardedRouter(root, '/jobs/sale', <SaleCorrectionSection
+    details={{ ...details, items: [...details.items, second] }} customerId="customer" disabled={false}
+    onLockChange={vi.fn()} onChanged={vi.fn()} />);
+  await act(async () => {
+    for (const input of host.querySelectorAll<HTMLInputElement>('.sale-quantity-field input')) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '12');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Adedi kaydet"]')!.click());
+  await leave(router);
+  expect(guardDialog()?.textContent).toContain('Kayıt devam ediyor');
+  await act(async () => finish({ jobCardId: 'sale', version: 3 }));
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="İkinci ürün satış adedi"]')?.value).toBe('12');
+  expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler');
+  await clickGuard('Düzenlemeye devam et');
+  expect(router.state.location.pathname).toBe('/jobs/sale');
+});
+
 it('edits the sold time through the compact wheel trigger',async()=>{
  resizeTo(390);
  await act(async()=>root.render(<SaleCorrectionSection details={details} customerId="customer" disabled={false} onLockChange={vi.fn()} onChanged={vi.fn()} />));

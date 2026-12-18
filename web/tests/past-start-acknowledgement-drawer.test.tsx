@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { unloadBlocked, renderInGuardedRouter, leave, guardDialog, clickGuard } from './unsaved-guard-router';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,24 @@ describe('PastStartAcknowledgementDrawer', () => {
   afterEach(async () => {
     await act(async () => { root.unmount(); });
     host.remove();
+  });
+
+  it('holds navigation over an edited acknowledgement and preserves the text on stay', async () => {
+    const router = await renderInGuardedRouter(root, '/jobs/1', <ServoraAntProvider>
+      <PastStartAcknowledgementDrawer open description="Geçmiş başlangıç"
+        onConfirm={vi.fn()} onDismiss={vi.fn()} />
+    </ServoraAntProvider>);
+    expect(unloadBlocked()).toBe(false);
+    const text = document.querySelector<HTMLTextAreaElement>('#past-start-ack-text')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(text, 'Gerekçe');
+      text.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await leave(router);
+    expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler');
+    await clickGuard('Düzenlemeye devam et');
+    expect(text.value).toBe('Gerekçe');
+    expect(router.state.location.pathname).toBe('/jobs/1');
   });
 
   it('keeps schedule alternative, Vazgeç, and submit in DOM order with review-buttons--dom-order', async () => {
