@@ -1104,30 +1104,31 @@ export const JOB_CARD_NOTE_CREATE_FIELDS = [
 
 // Compile-time guard: adding a property to any of these HTTP input types
 // without adding it to its shared allowlist fails `tsc`.
-type AssertExactFieldList<T, F extends readonly (keyof T)[]> =
-  [Exclude<keyof T, F[number]>] extends [never] ? true : never;
+type MissingFields<T, F extends readonly (keyof T)[]> =
+  Exclude<keyof T, F[number]>;
+type AssertNever<T extends never> = T;
 type _JobCardFieldListsComplete = [
-  AssertExactFieldList<PatchJobCardInput, typeof JOB_CARD_PATCH_FIELDS>,
-  AssertExactFieldList<AssignmentOfferDecisionInput, typeof ASSIGNMENT_DECISION_FIELDS>,
-  AssertExactFieldList<ReofferAssignmentInput, typeof ASSIGNMENT_REOFFER_FIELDS>,
-  AssertExactFieldList<AcceptAssignmentProposalInput, typeof ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS>,
-  AssertExactFieldList<CreateChangeRequestInput, typeof CHANGE_REQUEST_FIELDS>,
-  AssertExactFieldList<ResolveChangeRequestInput, typeof CHANGE_REQUEST_RESOLVE_FIELDS>,
-  AssertExactFieldList<EarlyStartAuthorizationInput, typeof EARLY_START_AUTHORIZATION_FIELDS>,
-  AssertExactFieldList<SubmissionReminderInput, typeof SUBMISSION_REMINDER_FIELDS>,
-  AssertExactFieldList<PatchJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_PATCH_FIELDS>,
-  AssertExactFieldList<AddJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_CREATE_FIELDS>,
-  AssertExactFieldList<JobCardLifecycleBaseInput, typeof JOB_CARD_LIFECYCLE_FIELDS>,
-  AssertExactFieldList<JobCardPairLifecycleInput, typeof JOB_CARD_PAIR_VERSION_FIELDS>,
-  AssertExactFieldList<JobCardStartInput, typeof JOB_CARD_START_FIELDS>,
-  AssertExactFieldList<JobCardRecordPastMeetingInput, typeof JOB_CARD_RECORD_PAST_MEETING_FIELDS>,
-  AssertExactFieldList<JobCardSubmitInput, typeof JOB_CARD_SUBMIT_FIELDS>,
-  AssertExactFieldList<JobCardApproveInput, typeof JOB_CARD_APPROVE_FIELDS>,
-  AssertExactFieldList<JobCardRevisionInput, typeof JOB_CARD_REVISION_FIELDS>,
-  AssertExactFieldList<JobCardCancelInput, typeof JOB_CARD_CANCEL_FIELDS>,
-  AssertExactFieldList<CreateJobCardNoteInput, typeof JOB_CARD_NOTE_CREATE_FIELDS>,
+  MissingFields<PatchJobCardInput, typeof JOB_CARD_PATCH_FIELDS>,
+  MissingFields<AssignmentOfferDecisionInput, typeof ASSIGNMENT_DECISION_FIELDS>,
+  MissingFields<ReofferAssignmentInput, typeof ASSIGNMENT_REOFFER_FIELDS>,
+  MissingFields<AcceptAssignmentProposalInput, typeof ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS>,
+  MissingFields<CreateChangeRequestInput, typeof CHANGE_REQUEST_FIELDS>,
+  MissingFields<ResolveChangeRequestInput, typeof CHANGE_REQUEST_RESOLVE_FIELDS>,
+  MissingFields<EarlyStartAuthorizationInput, typeof EARLY_START_AUTHORIZATION_FIELDS>,
+  MissingFields<SubmissionReminderInput, typeof SUBMISSION_REMINDER_FIELDS>,
+  MissingFields<PatchJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_PATCH_FIELDS>,
+  MissingFields<AddJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_CREATE_FIELDS>,
+  MissingFields<JobCardLifecycleBaseInput, typeof JOB_CARD_LIFECYCLE_FIELDS>,
+  MissingFields<JobCardPairLifecycleInput, typeof JOB_CARD_PAIR_VERSION_FIELDS>,
+  MissingFields<JobCardStartInput, typeof JOB_CARD_START_FIELDS>,
+  MissingFields<JobCardRecordPastMeetingInput, typeof JOB_CARD_RECORD_PAST_MEETING_FIELDS>,
+  MissingFields<JobCardSubmitInput, typeof JOB_CARD_SUBMIT_FIELDS>,
+  MissingFields<JobCardApproveInput, typeof JOB_CARD_APPROVE_FIELDS>,
+  MissingFields<JobCardRevisionInput, typeof JOB_CARD_REVISION_FIELDS>,
+  MissingFields<JobCardCancelInput, typeof JOB_CARD_CANCEL_FIELDS>,
+  MissingFields<CreateJobCardNoteInput, typeof JOB_CARD_NOTE_CREATE_FIELDS>,
 ];
-export type JobCardFieldListsComplete = _JobCardFieldListsComplete[number];
+export type JobCardFieldListsComplete = AssertNever<_JobCardFieldListsComplete[number]>;
 
 export type EarlyStartAuthorizationReceipt = {
   jobCardId: string;

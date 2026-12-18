@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import './unsaved-guard-router';
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,7 +25,10 @@ vi.mock('../src/realtime/RealtimeProvider', () => ({
     const fn = (emitted: readonly string[]) => {
       if (emitted.some((r) => resources.includes(r))) onInvalidate();
     };
-    realtimeSubscribers.add(fn);
+    useEffect(() => {
+      realtimeSubscribers.add(fn);
+      return () => { realtimeSubscribers.delete(fn); };
+    }, [resources, onInvalidate]);
   },
 }));
 
@@ -253,9 +256,15 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     vi.restoreAllMocks();
   });
 
-  it('preserves HELD_SLOT_MISMATCH message on APPROVE instead of overwriting it with generic stale copy', async () => {
+  async function openHeldSlotApproval() {
     const job = makeJob();
     const serverMessage = 'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.';
+    const reviewRead = vi.fn(() => json({
+      actions: [], jobVersion: 5, reviewId: null, reviewVersion: 0, proof: 'p',
+      phase: 'APPLIED', plan: 'FOLLOW_UP_HOLD', items: [], reason: null,
+    }));
+    const approve = vi.fn((_body: unknown) =>
+      json({ code: 'VERSION_CONFLICT', error: serverMessage, details: { reason: 'HELD_SLOT_MISMATCH' } }, 409));
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       const path = url.split('?')[0] ?? url;
@@ -271,14 +280,14 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
         });
       }
       if (method === 'GET' && path === '/api/job-cards/job-1/outcome-review') {
-        return json({ actions: [], resetCheck: false, jobVersion: 5, reviewId: null, reviewVersion: 0, proof: 'p', phase: 'APPLIED', plan: 'FOLLOW_UP_HOLD', items: [], reason: null });
+        return reviewRead();
       }
       if (method === 'GET' && path === '/api/job-cards/job-1/field-verification') return json({ review: null });
       if (method === 'GET' && path === '/api/job-cards/job-1/follow-up-suggestion') {
         return json({ followUpRequired: false, reasonCode: 'NOT_REQUIRED', defaultScheduledAt: null, defaultScheduledEndsAt: null, defaultAssigneeId: 'staff-1', defaultAssigneeName: 'Ayşe Personel', assignees: [] });
       }
       if (method === 'POST' && path === '/api/job-cards/job-1/approve') {
-        return json({ code: 'VERSION_CONFLICT', error: serverMessage, details: { reason: 'HELD_SLOT_MISMATCH' } }, 409);
+        return approve(JSON.parse(String(init?.body)));
       }
       return json({ items: [], total: 0, limit: 25, offset: 0 });
     }));
@@ -294,6 +303,11 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     await act(async () => approveBtn.click());
     await settle();
 
+    return { reviewRead, approve, serverMessage };
+  }
+
+  it('preserves HELD_SLOT_MISMATCH message on APPROVE instead of overwriting it with generic stale copy', async () => {
+    const { serverMessage } = await openHeldSlotApproval();
     const confirmBtn = document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
     await act(async () => confirmBtn.click());
     await settle();
@@ -303,7 +317,31 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     expect(feedback.textContent).not.toContain('İş başka bir işlemle güncellendi.');
   });
 
-  it('keeps releaseHeldSlot checked across same-version outcome-reviews realtime refresh and exposes expired hold even with an open change request', async () => {
+  it('keeps releaseHeldSlot checked after a same-version outcome-review refresh', async () => {
+    const { reviewRead, approve } = await openHeldSlotApproval();
+    const releaseBox = () => document.body.querySelector<HTMLInputElement>(
+      '[role="dialog"] .manager-recovery-fieldset input[type="checkbox"]',
+    )!;
+    expect(reviewRead).toHaveBeenCalledTimes(1);
+    await act(async () => releaseBox().click());
+    expect(releaseBox().checked).toBe(true);
+
+    await act(async () => {
+      for (const listener of [...realtimeSubscribers]) listener(['outcome-reviews']);
+    });
+    await settle();
+    expect(reviewRead).toHaveBeenCalledTimes(2);
+    expect(releaseBox().checked).toBe(true);
+
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    const note = 'Yeni takip planı için saati serbest bırak.';
+    await act(async () => setNativeValue(dialog.querySelector<HTMLTextAreaElement>('textarea')!, note));
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    await settle();
+    expect(approve).toHaveBeenCalledWith(expect.objectContaining({ releaseHeldSlot: true, note }));
+  });
+
+  it('exposes expired hold even with an open change request', async () => {
     const job = makeJob({
       changeRequest: {
         id: 'cr-1',
@@ -390,13 +428,6 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     await settle();
     expect(releaseBox.checked).toBe(true);
     expect(confirmBtn.disabled).toBe(false);
-
-    // Emit a same-version outcome-reviews invalidation and verify checkbox stays checked.
-    await act(async () => {
-      for (const listener of realtimeSubscribers) listener(['outcome-reviews']);
-    });
-    await settle();
-    expect(releaseBox.checked).toBe(true);
 
     const textareas = dialogEl.querySelectorAll<HTMLTextAreaElement>('textarea');
     await act(async () => setNativeValue(textareas[textareas.length - 1]!, 'Süresi dolan saat serbest bırakıldı.'));
