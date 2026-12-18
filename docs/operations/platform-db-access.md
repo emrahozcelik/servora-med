@@ -285,6 +285,15 @@ The runner rechecks admission after acquiring the advisory lock. Controlled
 history must be an ordered prefix. The application writer remains disabled.
 Host orchestration, rebind and format 2 remain separate work.
 
+The disposable PG14b installation test first verifies that the existing
+`root:servora-med` release permissions block the migration account. It then
+uses a separate read-only `servora-release` group for the installed tree.
+Each account can read only its own credential file. The built migration CLI
+runs as `servora-med-migrate` on a fresh V5a database and upgrades an 086
+database to 087 with a matching pending V5b record. This fixture does not
+change the production helper. Before activation, host provisioning must
+provide equivalent read access while keeping the two credential groups separate.
+
 ## Separate activation design
 
 A future activation release requires independent approval. The immutable marker

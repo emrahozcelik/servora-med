@@ -391,8 +391,14 @@ jobs:
             test ! -L "$file"
           done
           docker run --rm --network none --mount "type=bind,source=$PWD,target=/input,readonly" \
-            --mount "type=bind,source=$(realpath ../ops/ci),target=/ci,readonly" \
-            node:22-bookworm bash /ci/installed-platform.sh unsupported
+            --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
+            node:22-bookworm bash /ops/ci/installed-platform.sh unsupported
+      - name: Exercise installed V5a and pending V5b migrations as the isolated OS account
+        run: |
+          docker run --rm --network container:ci-postgres-55432 \
+            --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
+            node:22-bookworm bash /ops/ci/installed-platform.sh migration
       - name: Run required isolated platform PostgreSQL tests
         run: |
           ./node_modules/.bin/vitest run tests/platform-db-access-postgres.test.ts \
