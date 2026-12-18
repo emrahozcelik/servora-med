@@ -53,13 +53,13 @@ Yedi koşulun her birinde yönetici karar çekmecesi ve personel teslim formu ay
 
 | Koşul | Yatay taşma | Küçük hedef sayısı (yönetici / personel) | Görsel inceleme |
 |---|---|---|---|
-| 320×800 | Yok | 6 / 4 | [`manager`](manager-decision-focused-320x800.png), [`staff`](staff-staff-delivery-form-320x800.png) |
-| 390×844 | Yok | 6 / 4 | Ölçüm kaydı |
-| 768×1024 | Yok | 6 / 4 | Ölçüm kaydı |
+| 320×800 | Yok | 5 / 4 | [`manager`](manager-decision-focused-320x800.png), [`staff`](staff-staff-delivery-form-320x800.png) |
+| 390×844 | Yok | 5 / 4 | Ölçüm kaydı |
+| 768×1024 | Yok | 5 / 4 | Ölçüm kaydı |
 | 1440×900 | Yok | 6 / 3 | [`manager`](manager-decision-focused-1440x900.png), [`staff`](staff-staff-delivery-form-1440x900.png) |
-| %200 metin | Yok | 6 / 4 | Ölçüm kaydı |
-| 400% reflow eşdeğeri | Yok | 6 / 4 | Ölçüm kaydı |
-| Reduced motion | Yok | 6 / 4 | Ölçüm kaydı |
+| %200 metin | Yok | 5 / 4 | Ölçüm kaydı |
+| 400% reflow eşdeğeri | Yok | 5 / 4 | Ölçüm kaydı |
+| Reduced motion | Yok | 5 / 4 | Ölçüm kaydı |
 
 Görüntüler incelendi: 320 px'de bildirim başlığı ve açıklaması okunabilir, seçenek kartları tam genişlikte ve dokunulabilir; yönetici olumsuz yanıt bandı ve “Personel açıklaması” aynı ekranda, karar seçenekleri aşağı kaydırıldığında görünür. Form hata mesajı, bekleme ve başarı/başarısızlık geri bildirimi ilgili testlerde doğrulandı; ekran görüntülerinde hata durumu yoktu. Küçük hedef sayıları mevcut AppShell bileşenlerinden geliyor; bu çalışma P-01/P-02/P-14 düzenini değiştirmediği için bunlar ayrı UI-009 kapsamı olarak bırakıldı.
 
