@@ -210,6 +210,7 @@ test('R4 abort binds OLD only for the admitted attempt and exact original ledger
   assert.equal(host.calls,0);
   assert.equal(host.running,false);
   assert.throws(()=>run({...abort,action:'r4-complete'}));
+  run({...abort,action:'r4-abort-issue'});
   run({...abort,action:'r4-abort-complete'});
   assert.throws(read,/ENOENT/);
 });
@@ -258,6 +259,7 @@ for (const abort of [false,true]) {
     const bound={...start,attempt:id,old,databaseIdentity:host.profile.databaseIdentity,
       preDigest:read().preMigrationLedgerDigest};
     run({...bound,action:abort?'r4-abort':'r4-verify'});
+    if (abort) run({...bound,action:'r4-abort-issue'});
     host.link=abort?old:next;
     host.running=true;
     const finish={...bound,action:abort?'r4-abort-complete':'r4-complete'};
@@ -272,3 +274,55 @@ for (const abort of [false,true]) {
     assert.equal(host.running,true);
   });
 }
+
+function abortFixture(t) {
+  const {host,run,read}=fixture(t,true);
+  host.units.push('servora-med-backup-worker.service');
+  host.restart=[host.units[1]];
+  run({...start,action:'r4-begin',attempt:id});
+  const abort=action=>run({...start,action:'r4-abort'+action,attempt:id,old,
+    databaseIdentity:host.profile.databaseIdentity,preDigest:read().preMigrationLedgerDigest});
+  abort('');
+  return {host,abort,read};
+}
+
+test('ABORT_INTENT can resume before issue but never grants two starts',t=>{
+  const {abort}=abortFixture(t);
+  assert.equal(abort('-state'),'reserved');
+  abort('');
+  abort('-issue');
+  assert.equal(abort('-state'),'issued');
+  assert.throws(()=>abort('-issue'));
+  assert.throws(()=>abort(''));
+});
+
+test('R4 worker restore failure preserves OLD API and retries only auxiliary starts',t=>{
+  const {host,abort,read}=abortFixture(t);
+  abort('-issue');
+  host.running=true;
+  host.restore=()=>{throw Error('WORKER_FAILED');};
+  assert.throws(()=>abort('-complete'),/WORKER_FAILED/);
+  assert.equal(host.running,true);
+  assert.equal(read().stage,'POINTER_SWITCHED');
+  host.restore=(_,restart)=>assert.deepEqual(restart,['servora-med-backup-worker.service']);
+  abort('-complete');
+  assert.equal(host.running,true);
+  assert.throws(read,/ENOENT/);
+});
+
+test('V5b and R4 start gates are independent across reboot and permit windows',async()=>{
+  const {unitPolicy}=await import('../recovery-tools/v5b-rebind.mjs');
+  const base=readFileSync(new URL('../systemd/servora-med.service',import.meta.url),'utf8');
+  const policy=unitPolicy('servora-med.service');
+  const aux=unitPolicy('servora-med-backup.timer');
+  assert.match(policy,/^ConditionPathExists=\/run\/servora-med-v5b-start$/m);
+  assert.match(aux,/^ConditionPathExists=\/run\/servora-med-v5b-aux$/m);
+  const conditions=[...(base+'\n'+policy).matchAll(/^ConditionPathExists=(.*)$/gm)].map(m=>m[1]);
+  for (const blocked of [false,true]) for (const r4 of [false,true]) for (const v5b of [false,true]) {
+    const files=new Set([blocked && '/var/lib/servora-med/deploy/activation.block',
+      r4 && '/run/servora-med-recovery/start.permit',v5b && '/run/servora-med-v5b-start']);
+    const passes=c=>c.startsWith('!')?!files.has(c.slice(1)):files.has(c);
+    const trigger=conditions.filter(c=>c.startsWith('|')).some(c=>passes(c.slice(1)));
+    assert.equal(trigger && conditions.filter(c=>!c.startsWith('|')).every(passes),v5b && (!blocked || r4));
+  }
+});

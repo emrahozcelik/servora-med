@@ -99,12 +99,15 @@ test('R4 checks the old runtime or the marked target before permitting a start',
     const controller = readFileSync(path.join(output, 'ops/scripts/deployment-controller.mjs'), 'utf8');
     const recover = controller.slice(controller.indexOf('export async function recoverAttempt('));
     assert.match(recover, /runTargetSchemaCheck\(context\);\s*await check\(\);\s*record\('START_INTENT'\)/);
-    assert.match(controller, /alignAttemptPointer\(attemptId,'old'\);\s*runTargetSchemaCheck\(context,'old'\);\s*await check\(\);\s*try \{\s*grantStartPermit/);
+    assert.match(controller, /alignAttemptPointer\(attemptId,'old'\);\s*runTargetSchemaCheck\(context,'old'\);\s*await check\(\);\s*try \{[\s\S]*'r4-abort-issue'\);\s*grantStartPermit/);
 
     const candidate = 'a'.repeat(40);
     const old = 'b'.repeat(40);
     const markers = new Map([[candidate, 'servora-platform-db-access-v2\n']]);
-    const markerFor = (file) => markers.get(file.split('/')[4]);
+    const profiles = new Set();
+    const markerFor = (file) => file.endsWith('platform-db-access-profile.json')
+      ? (profiles.has(file.split('/')[4]) ? 'profile' : undefined)
+      : markers.get(file.split('/')[4]);
     const calls = [];
     let drift = true;
     const sandbox = {
@@ -135,6 +138,14 @@ test('R4 checks the old runtime or the marked target before permitting a start',
     markers.set(candidate, 'servora-platform-db-access-v10\n');
     sandbox.runTargetSchemaCheck(context);
     assert.ok(calls.at(-1).includes('SERVORA_REQUIRE_PLATFORM_ACCESS=1'));
+    markers.set(old, 'servora-platform-db-access-v10\n');
+    sandbox.runTargetSchemaCheck(context,'old');
+    assert.ok(calls.at(-2).includes('verify'));
+    profiles.add(old);
+    calls.length=0;
+    sandbox.runTargetSchemaCheck(context,'old');
+    assert.equal(calls.length,1);
+    assert.ok(calls[0].at(-1).endsWith('/'+old+'/server/dist/db/schema-check.js'));
     markers.set(old, 'unrecognized\n');
     assert.throws(() => sandbox.runTargetSchemaCheck(context, 'old'), /RECOVERY_SCHEMA_CHECK_FAILED/);
   } finally { rmSync(parent, { recursive: true, force: true }); }
@@ -208,4 +219,45 @@ test('V5b candidate stops timers and all installed DB clients before the session
       assert.throws(() => guard(operation, ID), /OPERATION_INVALID/);
     }
   } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('staged controller resumes ABORT_INTENT once or adopts a proven healthy OLD',async t=>{
+  const parent=mkdtempSync(path.join(tmpdir(),'r4-intent-'));
+  t.after(()=>rmSync(parent,{recursive:true,force:true}));
+  const output=stagePlatformDbAccessHost(path.join(parent,'candidate'));
+  const source=readFileSync(path.join(output,'ops/scripts/deployment-controller.mjs'),'utf8');
+  const code=source.slice(source.indexOf('export async function abortAttempt('),
+    source.indexOf('if (process.argv[1] && import.meta.url')).replace('export async','async');
+  for (const state of ['reserved','issued','unknown','unhealthy']) {
+    const events=[];
+    const noop=()=>{};
+    const record={phase:'ABORT_INTENT',abortStarts:1,lastStart:'intent',migrationCommitted:false};
+    const sandbox={
+      STATE_ROOT:'/fixture',COMMAND_ENV:{},loadAttempt:noop,reconcileInitialization:noop,
+      currentAttempt:()=>({approval:{allowPreMigrationAbort:true},checkpoint:{record}}),
+      assertRetainedBackups:noop,verifyAttemptRelease:noop,assertApprovedPointer:noop,
+      existsSync:()=>true,assertBarrier:noop,execFileSync:noop,settleGuard:noop,
+      withGuard:(_,direction,run)=>{assert.equal(direction,'old');return run(noop,noop,noop);},
+      rebindAttempt:(_,action)=>{
+        events.push(action);
+        if (action==='r4-abort-state') return state==='unhealthy'?'issued':state;
+      },
+      checkpointAttempt:(_,phase)=>events.push(phase),
+      alignAttemptEnvironment:noop,alignAttemptPointer:noop,
+      runTargetSchemaCheck:(_,direction)=>{assert.equal(direction,'old');events.push('schema');},
+      systemctl:verb=>events.push(verb),grantStartPermit:()=>events.push('permit'),revokeStartPermit:noop,
+      assertProcessAndHealth:()=>{if (state==='unhealthy') throw Error('UNHEALTHY');return 42;},
+      handBackToSystemd:noop,unlinkSync:noop,flushDirectory:noop,
+    };
+    vm.runInNewContext(code,sandbox);
+    if (state==='unknown' || state==='unhealthy') {
+      await assert.rejects(sandbox.abortAttempt(ID),/AMBIGUOUS|UNHEALTHY/);
+      assert.deepEqual(events,['r4-abort-state']);
+      continue;
+    }
+    await sandbox.abortAttempt(ID);
+    assert.deepEqual(events,['r4-abort-state',...(state==='reserved'
+      ? ['stop','r4-abort','schema','reset-failed','r4-abort-issue','permit','start'] : ['schema']),
+      'ABORTED','r4-abort-complete','COMPLETED_ABORT']);
+  }
 });

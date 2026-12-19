@@ -394,7 +394,17 @@ following recovery forms are for the separately approved candidate only.
 - For an admitted R4 attempt, use `--phase pre-migration-abort --attempt-id <UUID>`
   only with abort authorization and an exact OLD ledger. The controller
   verifies the attempt, artifact, old release, database and ledger before
-  rebinding OLD. R4 owns the start permit, health checks and handoff.
+  rebinding OLD. V5b uses the OLD release's own schema and profile checks.
+  With an open V5b journal, an interrupted ABORT_INTENT can reuse the
+  reservation while `abortStart` is `reserved`. The controller persists
+  `issued` before granting the sole start permit. After that point it can
+  only adopt a healthy OLD process with a stable PID. If no such process
+  can be proven, keep the barrier in place and escalate for operator review.
+- The rebind drop-in requires a volatile API permit in addition to the
+  existing R4 conditions. Workers and timers have a separate permit issued
+  after API health. If an auxiliary start fails after R4 health acceptance,
+  retry the same recovery direction. The controller rechecks the API and
+  retries the missing units without stopping the healthy process.
 - At COMPLETED, retry the same recovery direction to finish policy cleanup
   and archival without repeating migration, pointer changes or startup.
 - An advanced ledger forbids return to OLD. R4 forward recovery retains its

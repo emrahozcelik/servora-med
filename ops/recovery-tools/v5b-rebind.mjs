@@ -93,6 +93,10 @@ function checkTx(tx) {
     && tx.units.includes('servora-med.service') && (preparing
       ? tx.counts === null && !tx.rollback
       : Array.isArray(tx.counts) && tx.counts.length === 7 && tx.counts.every(n=>Number.isSafeInteger(n) && n>=0)));
+  if (tx.attempt && tx.rollback) {
+    requireProof(tx.abortStart === 'reserved' || (tx.abortStart === 'issued'
+      && stages.indexOf(tx.stage) >= stages.indexOf('SCHEMA_CHECK_PASSED')));
+  } else requireProof(tx.abortStart === undefined);
   const measured = stages.indexOf(tx.stage) >= 2;
   requireProof(measured
     ? Number.isSafeInteger(tx.migrationsApplied) && tx.migrationsApplied >= 0
@@ -153,7 +157,7 @@ function reconcile(tx, observed) {
 export function rebind(host, log, request, checkpoint = () => {}) {
   const {action,sha:requested,attempt} = request;
   const r4 = action.startsWith('r4-');
-  const abort = action === 'r4-abort' || action === 'r4-abort-complete';
+  const abort = ['r4-abort','r4-abort-state','r4-abort-issue','r4-abort-complete'].includes(action);
   const rollback = action === 'rollback' || action === 'r4-abort';
   const begin = ['deploy','post-rollback','r4-begin'].includes(action);
   requireProof(sha.test(requested) && (begin || abort || ['resume','rollback','r4-verify','r4-complete'].includes(action)));
@@ -218,6 +222,17 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   requireProof(candidate.artifact === tx.candidateArtifactSha256 && host.release(old).artifact === tx.original.artifactSha256);
   const observed = host.inspect();
   reconcile(tx,observed);
+  if (action === 'r4-abort-state' || action === 'r4-abort-issue') {
+    requireProof(tx.rollback && tx.stage === 'SCHEMA_CHECK_PASSED' && tx.migrationsApplied === 0
+      && observed.link === old && observed.env === old && ['reserved','issued'].includes(tx.abortStart));
+    if (action === 'r4-abort-state') return tx.abortStart;
+    requireProof(tx.abortStart === 'reserved');
+    tx.abortStart = 'issued';
+    save(tx.stage);
+    return;
+  }
+  if (action === 'r4-abort') requireProof(!tx.rollback || tx.abortStart === 'reserved');
+  if (action === 'r4-abort-complete') requireProof(tx.abortStart === 'issued');
   if (tx.stage === 'COMPLETED') {
     // A failed reload or crash after health must not replay activation.
     requireProof(r4 ? action === (tx.rollback ? 'r4-abort-complete' : 'r4-complete')
@@ -261,6 +276,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
       requireProof(applied === 0);
       tx.migrationsApplied = tx.postMigrationLedgerDigest = tx.postMigrationLedgerHead = null;
       tx.rollback = true;
+      if (abort) tx.abortStart = 'reserved';
       tx.rollbackFrom = observed.profile;
       save('STARTED');
     }
@@ -311,9 +327,11 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   }
   try {
     if (!r4) host.launch(tx.rollback ? old : next,tx);
-    host.restore(tx.units,tx.restart);
+    host.restore(tx.units,tx.restart,tx);
   } catch (error) {
-    host.stop();
+    // R4 already recorded ABORTED or HEALTH_PASSED. Its next handoff must
+    // observe the same healthy API, even if a timer or worker failed.
+    if (!r4) host.stop();
     throw error;
   }
   save('COMPLETED');
@@ -345,12 +363,24 @@ function property(unit,name) {
   }
 }
 const permit = '/run/servora-med-v5b-start';
+const auxiliaryPermit = '/run/servora-med-v5b-aux';
+function revokePermits() {
+  fs.rmSync(permit,{force:true});
+  fs.rmSync(auxiliaryPermit,{force:true});
+}
+export function unitPolicy(unit) {
+  requireProof(units.includes(unit));
+  // A mandatory condition ANDs with the API unit's existing R4 trigger group.
+  // Both permits disappear on reboot. Workers wait for verified API health.
+  const gate = unit === service ? permit : auxiliaryPermit;
+  return '[Unit]\nConditionPathExists='+gate+'\n'
+    +(unit.endsWith('.service') ? '[Service]\nRestart=no\n' : '');
+}
 function policy(unit,enable) {
   requireProof(units.includes(unit));
   const dir = '/etc/systemd/system/'+unit+'.d';
   const file = dir+'/91-servora-rebind.conf';
-  const data = '[Unit]\nConditionPathExists=|!'+state+'/'+filename+'\nConditionPathExists=|'+permit+'\n'
-    +(unit.endsWith('.service') ? '[Service]\nRestart=no\n' : '');
+  const data = unitPolicy(unit);
   if (!fs.lstatSync(dir,{throwIfNoEntry:false})) fs.mkdirSync(dir,{mode:0o755});
   trusted(dir);
   if (fs.lstatSync(file,{throwIfNoEntry:false})) {
@@ -423,14 +453,14 @@ function linuxHost(heldGuard) {
     },
     stop(current) {
       const {units:present} = this.inventory();
-      fs.rmSync(permit,{force:true});
+      revokePermits();
       for (const unit of present) policy(unit,true);
       system('daemon-reload');
       if (current && !heldGuard) shell('v5b_stop_and_probe "$1"',releases+'/'+current);
       else for (const unit of present) system('stop',unit);
     },
     idle(present) {
-      fs.rmSync(permit,{force:true});
+      revokePermits();
       for (const unit of units) {
         if (!present.includes(unit)) { requireProof(property(unit,'LoadState')==='not-found'); continue; }
         requireProof(property(unit,'LoadState')==='loaded' && property(unit,'ActiveState')==='inactive'
@@ -471,15 +501,21 @@ function linuxHost(heldGuard) {
       this.permit(tx);
       shell('FQDN="$1"; validate_fqdn; systemctl start "$SERVICE"; assert_service_and_health; verify_release_identity "$2"',tx.fqdn,id);
     },
-    restore(present,restart) {
-      for (const unit of restart) {
-        requireProof(present.includes(unit) && (unit===worker || unit.endsWith('.timer')));
-        system('start',unit);
-        requireProof(property(unit,'ActiveState')==='active');
+    restore(present,restart,tx) {
+      atomic(auxiliaryPermit,tx.invocationId+'\n',0o600);
+      try {
+        for (const unit of restart) {
+          requireProof(present.includes(unit) && (unit===worker || unit.endsWith('.timer')));
+          if (property(unit,'ActiveState') !== 'active') system('start',unit);
+          requireProof(property(unit,'ActiveState')==='active');
+        }
+      } catch (error) {
+        fs.rmSync(auxiliaryPermit,{force:true});
+        throw error;
       }
     },
     cleanup(present) {
-      fs.rmSync(permit,{force:true});
+      revokePermits();
       for (const unit of present) policy(unit,false);
       system('daemon-reload');
     },
