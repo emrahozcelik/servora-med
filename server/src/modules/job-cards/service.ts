@@ -4348,6 +4348,10 @@ export class JobCardService {
     }
     if (result.kind === 'completed') {
       this.publishRealtime(result.realtimeEvents);
+    } else {
+      // A completed receipt does not confer access to the meeting. Reuse
+      // today's read policy without rechecking the original write conditions.
+      await this.findReadableMeetingJob(actor, jobCardId);
     }
     // The receipt always stores the canonical shape; the reader gate maps it
     // to the caller's bundle (legacy readers never see the met fields, and an

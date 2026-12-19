@@ -142,10 +142,18 @@ describe('P2-01 — historical confirmation format (no live rules re-run)', () =
     }
   });
 
-  it('accepts a type without a canonical duration and a duration that differs from today\'s value', () => {
-    expect(verifyConfirmation(resign(VECTORS[1].text.replace('"SALES_MEETING","FIXED"', '"GENERAL_TASK","FIXED"')
-      .replace(',60]', ',null]')))).toBe(true);
-    expect(verifyConfirmation(resign(VECTORS[1].text.replace(',60]', ',45]')))).toBe(true);
+  it.each([
+    ['SALES_MEETING', 45],
+    ['PRODUCT_DELIVERY', 20],
+    ['GENERAL_TASK', null],
+    [null, null],
+  ] as const)('keeps historical V1 duration applicability for %s', (planType, minutes) => {
+    const v = JSON.parse(VECTORS[1].text) as unknown[];
+    v[13] = planType;
+    v[18] = minutes;
+    expect(verifyConfirmation(resign(JSON.stringify(v)))).toBe(true);
+    v[18] = minutes === null ? 15 : null;
+    expectCategory(() => verifyConfirmation(resign(JSON.stringify(v))), 'CONFIRMATION');
   });
 });
 

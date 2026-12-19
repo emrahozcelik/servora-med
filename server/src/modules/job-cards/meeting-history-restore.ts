@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto';
 
-import { canonicalScheduledDurationMs } from './job-card-duration.js';
 import {
   parseEngHistoryEvidence,
   type EngHistoryProposalChangeEvidence,
   type EngHistoryProposalFields,
 } from './meeting-history-evidence.js';
 import { PAIR_OPERATION_KEYS, type SalePairCommand } from './sale-pair-policy.js';
-import type { JobCardType } from './types.js';
 
 /**
  * ENG-2b BR7 restore semantic checks for the 087 meeting history.
@@ -55,7 +53,9 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const SIGNATURE_PATTERN = /^[0-9a-f]{64}$/;
 const IANA_PATTERN = /^[A-Z][A-Za-z_]*(?:\/[A-Za-z0-9_+-]+)+$|^UTC$/;
-const PLAN_TYPES = new Set(['PRODUCT_DELIVERY', 'GENERAL_TASK', 'SALES_MEETING']);
+// V1 positions 14 and 19 are a historical format, not today's scheduling policy.
+const V1_PLAN_TYPES = new Set(['PRODUCT_DELIVERY', 'GENERAL_TASK', 'SALES_MEETING']);
+const V1_PLAN_TYPES_WITH_DURATION = new Set(['PRODUCT_DELIVERY', 'SALES_MEETING']);
 
 export type ConfirmationSnapshot = {
   confirmedEffectVersion: number | null;
@@ -137,7 +137,7 @@ export function verifyConfirmation(snapshot: ConfirmationSnapshot): boolean {
   }
   const [assignee, planType, targetForm, flexibleDays, fixedAt, timezone, duration] = v.slice(12);
   if (!isUuidOrNull(assignee)) fail('CONFIRMATION');
-  if (planType !== null && !(typeof planType === 'string' && PLAN_TYPES.has(planType))) fail('CONFIRMATION');
+  if (planType !== null && !(typeof planType === 'string' && V1_PLAN_TYPES.has(planType))) fail('CONFIRMATION');
   for (const instant of [v[3], v[10], v[11]]) {
     if (!isInstantOrNull(instant)) fail('CONFIRMATION');
   }
@@ -152,10 +152,8 @@ export function verifyConfirmation(snapshot: ConfirmationSnapshot): boolean {
     fail('CONFIRMATION');
   }
   if (!isIanaTimeZone(timezone)) fail('CONFIRMATION');
-  // Position 19 is present exactly for plan types that have a canonical duration;
-  // the frozen minutes are kept as recorded and never compared with today's value.
-  const durationRequired = typeof planType === 'string'
-    && canonicalScheduledDurationMs(planType as JobCardType) !== null;
+  // Keep the frozen minutes as recorded and never consult today's dictionary.
+  const durationRequired = typeof planType === 'string' && V1_PLAN_TYPES_WITH_DURATION.has(planType);
   if (durationRequired) {
     if (typeof duration !== 'number' || !Number.isSafeInteger(duration) || duration < 1) fail('CONFIRMATION');
   } else if (duration !== null) {
