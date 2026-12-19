@@ -25,7 +25,7 @@ export function fixture(t, delta = false, existing) {
     inspect() { return { link:this.link, env:this.env, profile:this.profile }; },
     snapshot() {
       if (this.session || this.running) throw Error('BUSY');
-      return { databaseIdentity:target, versions:this.versions, counts:[1,2,3,4,5,6,7] };
+      return { databaseIdentity:target, versions:this.versions, counts:[1,2,3,this.customers ?? 4,5,6,7] };
     },
     seal() { return {sha256:digest('sealed-predeploy'),completedAtUTC:'2026-10-12T08:55:00.000Z'}; },
     inventory() { return {units:this.units,restart:this.restart ?? []}; },
@@ -99,7 +99,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       process.kill(process.pid,'SIGKILL');
     };
   }
-  rebind(host,journal(dir,process.getuid()),phase === 'recover' ? recovery() : start, current=>{
+  rebind(host,journal(dir,process.getuid()),phase === 'recover' ? recovery(stage === 'rollback') : start, current=>{
     if (current===stage) {
       writeFileSync(observations,JSON.stringify(host));
       process.kill(process.pid,'SIGKILL');

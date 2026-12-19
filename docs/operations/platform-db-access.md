@@ -410,6 +410,13 @@ following recovery forms are for the separately approved candidate only.
   and stable PID before restoring missing workers or timers. A failed check
   leaves the journal open. A switch to rollback after a recorded migration
   is rejected before stopping the live API.
+  During ordinary recovery at POINTER_SWITCHED, the API may already have
+  committed business data. After a reboot, resume verifies the physical DB,
+  ordered ledger and recorded migration delta without requiring the original
+  row counts. For zero-delta rollback the coordinator stops writers and
+  saves fresh counts alongside the original counts. These fresh counts must
+  stay unchanged throughout rollback, including retries before activation.
+  Migration and R4 checks still require their original counts.
 - `--phase v5b-rebind-rollback --invocation-id <UUID> --sha <old>`
   requires the exact original ledger and the original reviewed V5b release.
   It rebinds that profile through pending and active. A later browser-smoke

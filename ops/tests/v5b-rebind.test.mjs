@@ -454,3 +454,85 @@ test('same SHA cannot change artifacts, claim R4 or bypass ledger checks',t=>{
   assert.equal(host.calls,0);
   assert.equal(host.running,false);
 });
+
+function afterCustomerWrite(t,advanced=false) {
+  const f=fixture(t,advanced);
+  const {host,run}=f;
+  assert.throws(()=>run(start,'POINTER_SWITCHED'),/CRASH/);
+  host.launch(next);
+  host.customers=5;
+  return f;
+}
+
+test('live writes allow reboot resume with the exact committed ledger and no migration replay',t=>{
+  for (const advanced of [false,true]) {
+    const {host,run,read,recovery}=afterCustomerWrite(t,advanced);
+    host.running=false;
+    const tx=run(recovery());
+    assert.equal(tx.counts[3],4);
+    assert.equal(tx.migrationsApplied,Number(advanced));
+    assert.equal(host.customers,5);
+    assert.equal(host.calls,1);
+    assert.equal(host.link,next);
+    assert.equal(host.running,true);
+    assert.throws(read,/ENOENT/);
+  }
+});
+
+test('live writes allow zero-delta rollback and preserve a separate stopped-writer baseline across crashes',t=>{
+  const {host,run,read,recovery}=afterCustomerWrite(t);
+  const back=recovery(true);
+  assert.throws(()=>run(back,'STARTED'),/CRASH/);
+  assert.equal(read().counts[3],4);
+  assert.equal(read().rollbackCounts[3],5);
+  assert.equal(host.running,false);
+  host.customers=6;
+  assert.throws(()=>run(back),/INCOMPLETE/);
+  assert.equal(read().stage,'STARTED');
+  host.customers=5;
+  run(back);
+  assert.equal(host.link,old);
+  assert.equal(host.profile.releaseSha,old);
+  assert.equal(host.running,true);
+  assert.equal(host.calls,1);
+  assert.throws(read,/ENOENT/);
+});
+
+test('live writes never authorize DB, ledger or counter format drift on reboot',t=>{
+  const {host,run,read,recovery}=afterCustomerWrite(t,true);
+  host.running=false;
+  const snapshot=host.snapshot.bind(host);
+  for (const change of [{databaseIdentity:'123:999'},{versions:['001_first']},{counts:[5]}]) {
+    host.snapshot=()=>({...snapshot(),...change});
+    assert.throws(()=>run(recovery()),/INCOMPLETE/);
+    assert.equal(host.running,false);
+    assert.equal(read().stage,'POINTER_SWITCHED');
+  }
+  host.snapshot=snapshot;
+  assert.throws(()=>run(recovery(true)),/FORWARD_RECOVERY_REQUIRED/);
+  run(recovery());
+  assert.equal(host.running,true);
+});
+
+test('live writes survive SIGKILL after launch and a new recovery process',t=>{
+  for (const rollback of [false,true]) {
+    const {host,read}=fixture(t);
+    const child=fileURLToPath(new URL('./v5b-rebind-fixture.mjs',import.meta.url));
+    const killed=spawnSync(process.execPath,[child,host.dir,'begin','API_LAUNCHED']);
+    assert.equal(killed.signal,'SIGKILL');
+    const path=join(host.dir,'observations.json');
+    const state=JSON.parse(readFileSync(path,'utf8'));
+    assert.equal(state.running,true);
+    assert.equal(read().counts[3],4);
+    // One customer committed while the API was available. Only resume
+    // simulates a reboot. Rollback must stop the still-running process.
+    writeFileSync(path,JSON.stringify({...state,customers:5,running:rollback}));
+    const result=spawnSync(process.execPath,[child,host.dir,'recover',rollback?'rollback':'resume']);
+    assert.equal(result.status,0,result.stderr.toString());
+    const final=JSON.parse(readFileSync(path,'utf8'));
+    assert.equal(final.link,rollback?old:next);
+    assert.equal(final.customers,5);
+    assert.equal(final.running,true);
+    assert.throws(read,/ENOENT/);
+  }
+});

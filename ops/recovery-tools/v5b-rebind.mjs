@@ -93,6 +93,10 @@ export function journal(dir, uid = 0) {
   };
 }
 
+function validCounts(counts) {
+  return Array.isArray(counts) && counts.length === 7 && counts.every(n=>Number.isSafeInteger(n) && n>=0);
+}
+
 function checkTx(tx) {
   const preparing = tx.stage === 'PREPARING';
   requireProof((preparing || stages.includes(tx.stage)) && uuid.test(tx.invocationId) && sha.test(tx.oldReleaseSha)
@@ -107,7 +111,10 @@ function checkTx(tx) {
     && (tx.attempt === null || uuid.test(tx.attempt)) && Array.isArray(tx.units)
     && tx.units.includes('servora-med.service') && (preparing
       ? tx.counts === null && !tx.rollback
-      : Array.isArray(tx.counts) && tx.counts.length === 7 && tx.counts.every(n=>Number.isSafeInteger(n) && n>=0)));
+      : validCounts(tx.counts)));
+  if (tx.rollbackCounts !== undefined) {
+    requireProof(tx.rollback && tx.attempt === null && validCounts(tx.rollbackCounts));
+  }
   if (tx.oldReleaseSha === tx.candidateReleaseSha) {
     // A normal rerun may refresh the invocation, never the artifact or ledger.
     requireProof(!tx.post && tx.attempt === null && tx.predeployBackup === undefined
@@ -136,11 +143,12 @@ function checkTx(tx) {
     && hash.test(old.artifactSha256) && hash.test(old.hostProfileDigest) && hash.test(old.activeAclDigest)
     && /^\d{1,20}:\d{1,10}$/.test(old.databaseIdentity) && uuid.test(old.invocationId));
 }
-function ledger(tx, observed, catalog) {
+function ledger(tx, observed, catalog, {afterSwitch=false}={}) {
   const {versions, databaseIdentity, counts} = observed;
   const n = catalog.indexOf(tx.preMigrationLedgerHead)+1;
   requireProof(n > 0 && digest(catalog.slice(0,n)) === tx.preMigrationLedgerDigest
-    && databaseIdentity === tx.original.databaseIdentity && equal(counts,tx.counts)
+    && databaseIdentity === tx.original.databaseIdentity && validCounts(counts)
+    && (afterSwitch || equal(counts,tx.rollbackCounts ?? tx.counts))
     && versions.length >= n && equal(versions,catalog.slice(0,versions.length)));
   const delta = versions.length-n;
   if (tx.migrationsApplied !== null) {
@@ -350,7 +358,9 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     if (rollback && digest(snapshot.versions) !== tx.preMigrationLedgerDigest) {
       throw new Error('V5B_FORWARD_RECOVERY_REQUIRED');
     }
-    const applied = ledger(tx,snapshot,candidate.versions);
+    // Ordinary POINTER_SWITCHED recovery may follow committed API writes.
+    // The physical DB, ordered history and recorded delta must still match.
+    const applied = ledger(tx,snapshot,candidate.versions,{afterSwitch:switched});
     // Only an admitted R4 guard on the exact approved target may take over
     // an ordinary interrupted upgrade. It cannot run a migration itself.
     if (r4 && !tx.attempt) {
@@ -362,6 +372,9 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     if (rollback && !tx.rollback) {
       requireProof(applied === 0);
       tx.migrationsApplied = tx.postMigrationLedgerDigest = tx.postMigrationLedgerHead = null;
+      // Pin the newly quiescent counts for every retry of this rollback.
+      // Keep the original migration evidence intact.
+      if (switched) tx.rollbackCounts = snapshot.counts;
       tx.rollback = true;
       if (abort) tx.abortStart = 'reserved';
       tx.rollbackFrom = observed.profile;
