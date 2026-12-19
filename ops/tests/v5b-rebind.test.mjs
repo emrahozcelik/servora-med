@@ -165,6 +165,10 @@ test('an admitted R4 attempt can take over only an exact, advanced, matching tra
   host.link=next;
   run({...forward,action:'r4-complete'});
   assert.throws(read,/ENOENT/);
+  for (const change of [{attempt:'22222222-2222-4222-8222-222222222222'},{preDigest:'d'.repeat(64)}]) {
+    assert.throws(()=>run({...forward,action:'r4-rearm',...change}),/INCOMPLETE/);
+    assert.throws(read,/ENOENT/);
+  }
 });
 
 test('unapproved migrations and changed business invariants cannot activate a profile',t=>{

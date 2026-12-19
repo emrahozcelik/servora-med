@@ -47,7 +47,7 @@ test('normal deploy and R4 both check ACL before activation', () => {
     const output = stagePlatformDbAccessHost(path.join(parent, 'candidate'));
     const source = readFileSync(path.join(output, 'ops/scripts/deploy-production-host.sh'), 'utf8');
     const controller = readFileSync(path.join(output, 'ops/scripts/deployment-controller.mjs'), 'utf8');
-    const normal = source.slice(source.indexOf('deploy_phase() {'), source.indexOf('r4_retain_artifact() {'));
+    const normal = source.slice(source.indexOf('deploy_phase() {'), source.indexOf('retain_release_artifact() {'));
     const r4 = source.slice(source.indexOf('r4_deploy_attempt() {'), source.indexOf('rollback_phase() {'));
     assert.match(normal, /verify_platform_access.*PLATFORM_DB_ACCESS_UNVERIFIED[\s\S]*run_release_migrations[\s\S]*verify_platform_access.*SERVICE_STOPPED[\s\S]*atomic_switch/);
     assert.match(r4, /run_release_migrations[\s\S]*verify_platform_access.*PLATFORM_DB_ACCESS_UNVERIFIED_FENCED[\s\S]*r4_controller recover/);
@@ -347,7 +347,7 @@ async function controllerProfile(t, stage, takeover=false) {
     section('export function currentAttempt(', 'function writeAttemptBarrier('),
     section('function assertBarrier(', 'export function alignAttemptPointer('),
     section('function trustedFile(', 'export function alignIdentityEnvironment('),
-    section('function systemctl(', '/** Private temporary names'),
+    section('function systemctl(', 'function trustedBackupDirectory('),
     section('export async function recordFreshMigrationIntent(', 'function assertApprovedPointer('),
   ].join('\n'),box);
   const intent=()=>box.recordFreshMigrationIntent(id,{...counts,demoData:counts.demo_data});
@@ -501,12 +501,16 @@ async function interruptedDeploy(t) {
       if (cmd==='/usr/bin/pgrep') throw Object.assign(Error('no writers'),{status:1});
       if (cmd==='/bin/bash') {
         assert.match(args.at(-1),/r4_suppress_restarts/);
-        files.set(r4,'[Service]\nRestart=no\n');props.DropInPaths=r4+' '+v5b;
+        files.set(r4,'[Service]\nRestart=no\n');props.DropInPaths=files.has(v5b)?r4+' '+v5b:r4;
       } else if (cmd==='/usr/bin/node') {
         const [,action,sha,attempt,artifact,old,databaseIdentity,preDigest]=args;
-        run({action,sha,attempt,artifact,old,databaseIdentity,preDigest});
-        if (fs.existsSync(file)) files.set(tx,readFileSync(file,'utf8'));
-        else {files.delete(tx);files.delete(v5b);props.DropInPaths=r4;}
+        try {
+          run({action,sha,attempt,artifact,old,databaseIdentity,preDigest},
+            action==='r4-complete' ? interrupt : undefined);
+        } finally {
+          if (fs.existsSync(file)) files.set(tx,readFileSync(file,'utf8'));
+          else {files.delete(tx);files.delete(v5b);props.DropInPaths=r4;}
+        }
       } else if (args[0]==='show' && args.at(-1)==='--value') {
         return {Restart:'no',MainPID:'0',ActiveState:host.running?'active':'inactive',
           LoadState:'loaded',UnitFileState:host.workerEnabled?'enabled':'disabled'}[args[3]];
@@ -559,4 +563,132 @@ test('forward admission rejects drift before creating any R4 owner',async t=>{
   writeFileSync(local(backup),'altered');
   await assert.rejects(recover(),/BACKUP_UNTRUSTED/);
   assert.throws(()=>readFileSync(local(root+'/active.json')),/ENOENT/);
+});
+
+test('normal V5b deploy reaches migration without a controller, R4 grant or attempt ID',t=>{
+  const parent=mkdtempSync(path.join(tmpdir(),'normal-v5b-'));
+  t.after(()=>rmSync(parent,{recursive:true,force:true}));
+  const scripts=path.join(stagePlatformDbAccessHost(path.join(parent,'candidate')),'ops/scripts');
+  const helper=path.join(scripts,'deploy-production-host.sh');
+  const output=execFileSync('/bin/bash',['-c',`
+    SERVORA_DEPLOY_TEST_MODE=1 SERVORA_TEST_RELEASE_ROOT="$2" source "$1"
+    ATTEMPT_ID=""
+    SHA=$(printf '%040d' 1)
+    mkdir -p "$RELEASE_ROOT/$SHA/server/dist/db"
+    touch "$RELEASE_ROOT/$SHA/$V5B_DEFINITION"
+    ARTIFACT_SHA=$(printf '%064d' 2)
+    FQDN=fixture.invalid
+    ALLOW_MIGRATIONS=true
+    for name in require_commands validate_sha validate_fqdn validate_artifact assert_env_contract \
+      assert_host_backup_contract assert_release_dir enable_service_for_boot assert_service_and_health \
+      verify_archive_entries verify_artifact_checksum stage_release validate_release_tree \
+      assert_candidate_backup_contract require_platform_migration_config capture_data_invariants; do
+      eval "$name() { :; }"
+    done
+    current_release() { echo "/fixture/old"; }
+    servora_assert_no_pending_attempt() { echo CHECK_OWNER; }
+    r4_controller() { exit 92; }
+    r4_deploy_attempt() { exit 93; }
+    r4_retain_artifact() { exit 94; }
+    v5b_present() { return 0; }
+    retain_release_artifact() { echo RETAIN; }
+    run_predeploy_backup() { VERIFIED_BACKUP_PATH=/fixture/pre.dump; VERIFIED_PREDEPLOY_START=1700000000; }
+    read_migration_state() { STATE_APPLIED_COUNT=1; STATE_MIGRATION_STATUS=PREFIX_WITH_PENDING; }
+    v5b_transition() {
+      if [[ "$1" == check ]]; then return 0; fi
+      [[ "$1" == deploy && -z "$3" && "$6" == true && "$7" == /fixture/pre.dump && "$8" == 1700000000 ]]
+      echo DEPLOY
+    }
+    deploy_phase
+  `,'fixture',helper,parent],{encoding:'utf8'});
+  assert.deepEqual(output.trim().split('\n'),['CHECK_OWNER','RETAIN','DEPLOY']);
+  const rebind=readFileSync(path.join(scripts,'v5b-rebind.mjs'),'utf8');
+  assert.doesNotMatch(rebind,/r4_controller|deployment-controller|seal-rebind/);
+  assert.match(rebind,/sealFreshBackup/);
+});
+
+for (const cleanup of ['installed','removed','archived']) {
+  test('R4 revalidates the same owner after COMPLETED health loss, policy '+cleanup,async t=>{
+    const {recover,host,phases,files,props,r4,v5b}=await interruptedDeploy(t);
+    if (cleanup==='archived') await recover();
+    else await assert.rejects(recover('COMPLETED'),/CRASH/);
+    assert.equal(phases().at(-1),'HEALTH_PASSED');
+    host.running=false;
+    const stop=host.stop;
+    host.stop=function() {
+      files.set(v5b,'[Unit]\nConditionPathExists=/run/servora-med-v5b-start\n[Service]\nRestart=no\n');
+      props.DropInPaths=r4+' '+v5b;
+      return stop.call(this);
+    };
+    if (cleanup==='removed') { files.delete(v5b); props.DropInPaths=r4; }
+    await assert.rejects(recover('START_FAILED'),/POWER_LOSS/);
+    assert.match(await recover(),/HEALTH_PASSED_PENDING_ACCEPTANCE/);
+    assert.deepEqual(phases().slice(-3),['START_FAILED','START_INTENT','HEALTH_PASSED']);
+    assert.equal(phases().filter(phase=>phase==='START_INTENT').length,2);
+    assert.equal(host.calls,1);
+    assert.equal(host.running,true);
+  });
+}
+
+test('R4 health loss after COMPLETED cannot exceed the signed start budget',async t=>{
+  const {recover,host,phases,context}=await interruptedDeploy(t);
+  context.approval.maxStarts=1;
+  await assert.rejects(recover('COMPLETED'),/CRASH/);
+  host.running=false;
+  await assert.rejects(recover(),/ATTEMPT_START_BUDGET_EXHAUSTED/);
+  assert.equal(phases().filter(phase=>phase==='START_INTENT').length,1);
+  assert.equal(host.running,false);
+});
+
+test('normal and R4 sealing share the same protected bytes without controller admission',async t=>{
+  const fs=await import('node:fs');
+  const clock=await import('../scripts/trusted-time.mjs');
+  const {timeEvidenceAt}=await import('./trusted-time-fixture.mjs');
+  const parent=mkdtempSync(path.join(tmpdir(),'host-evidence-'));
+  t.after(()=>rmSync(parent,{recursive:true,force:true}));
+  const scripts=path.join(stagePlatformDbAccessHost(path.join(parent,'candidate')),'ops/scripts');
+  const source=readFileSync(path.join(scripts,'host-evidence.mjs'),'utf8');
+  assert.doesNotMatch(source,/deployment-controller|deployment-attempt|readRootApproval/);
+  const file='/var/backups/servora-med/servora-med-20261027T090000Z.dump';
+  const state='/var/lib/servora-med/deploy';
+  const observation='/var/lib/servora-med-backup/observation-v1.json';
+  const local=p=>path.join(parent,p);
+  for (const dir of [path.dirname(file),path.dirname(observation),state]) {
+    mkdirSync(local(dir),{recursive:true,mode:0o700});
+  }
+  const at='2026-10-27T09:00:00Z';
+  const now=timeEvidenceAt(Date.parse(at));
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const bytes='synthetic backup';
+  const line=hash(bytes)+'  '+path.basename(file)+'\n';
+  const proof={formatVersion:1,attemptId:ID,trigger:'predeploy',startedAt:at,
+    artifactSha256:hash(bytes),sidecarSha256:hash(line),before:now,after:now};
+  const doc={schemaVersion:2,latestAttemptId:ID,latestAttemptTime:now,latestAttemptTrigger:'predeploy',
+    latestAttemptStartedAt:at,latestAttemptCompletedAt:at,latestAttemptResult:'success',
+    latestVerifiedAt:at,latestVerifiedTrigger:'predeploy',latestVerifiedProof:proof};
+  for (const [name,data] of [[file,bytes],[file+'.sha256',line],[observation,JSON.stringify(doc)]]) {
+    writeFileSync(local(name),data,{mode:0o600});
+  }
+  const rootStat=info=>Object.assign(info,{uid:0,gid:0});
+  const box={...fs,Buffer,createHash,randomUUID:(await import('node:crypto')).randomUUID,
+    lstatSync:p=>rootStat(fs.lstatSync(local(p))),fstatSync:fd=>rootStat(fs.fstatSync(fd)),
+    openSync:(p,...args)=>fs.openSync(local(p),...args),mkdirSync:(p,opts)=>mkdirSync(local(p),opts),
+    readdirSync:p=>fs.readdirSync(local(p)),unlinkSync:p=>fs.unlinkSync(local(p)),
+    linkSync:(a,b)=>fs.linkSync(local(a),local(b)),
+    execFileSync:(cmd,args)=>{
+      if (cmd==='/usr/bin/id') return '0';
+      assert.equal(cmd,'/usr/bin/pg_restore');
+      assert.equal(args[0],'--list');
+      assert.equal(readFileSync(local(args[1]),'utf8'),bytes);
+    }};
+  vm.runInNewContext(source.slice(source.indexOf('const STATE_ROOT')).replace(/^export /gm,''),box);
+  for (const key of ['rebind-'+ID,ID]) {
+    const receipt=box.sealFreshBackup(key,'pre',file,1,clock);
+    assert.equal(receipt.sha256,hash(bytes));
+    assert.equal(readFileSync(local(state+'/backups/'+key+'-pre.dump'),'utf8'),bytes);
+  }
+  proof.sidecarSha256='0'.repeat(64);
+  writeFileSync(local(observation),JSON.stringify(doc));
+  assert.throws(()=>box.sealFreshBackup('rebind-'+ID,'pre',file,1,clock),/BACKUP_UNTRUSTED/);
+  assert.throws(()=>box.sealFreshBackup('../escape','pre',file,1,clock),/BACKUP_UNTRUSTED/);
 });

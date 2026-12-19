@@ -1,5 +1,6 @@
 // Installed candidate only. The invoking helper holds the persistent host lock.
 // Never import a release module or source its environment as root.
+import { sealFreshBackup } from './host-evidence.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -67,6 +68,17 @@ export function journal(dir, uid = 0) {
     load() {
       if (!fs.lstatSync(file,{throwIfNoEntry:false})) return null;
       return parseRebindJournal(read(file,0o600,uid));
+    },
+    archived(id) {
+      requireProof(uuid.test(id));
+      const tx = parseRebindJournal(read(join(dir,'v5b-rebind-'+id+'.json'),0o600,uid));
+      requireProof(tx.invocationId === id && tx.stage === 'COMPLETED');
+      return tx;
+    },
+    reopen(tx) {
+      requireProof(!this.load() && equal(tx,this.archived(tx.invocationId)));
+      fs.renameSync(join(dir,'v5b-rebind-'+tx.invocationId+'.json'),file);
+      syncDir(dir);
     },
     save(tx) {
       atomic(file, JSON.stringify({...tx,checksum:digest(tx)})+'\n',0o600);
@@ -168,8 +180,10 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   const abort = ['r4-abort','r4-abort-state','r4-abort-issue','r4-abort-complete'].includes(action);
   const rollback = action === 'rollback' || action === 'r4-abort';
   const begin = ['deploy','post-rollback','r4-begin'].includes(action);
-  requireProof(sha.test(requested) && (begin || abort || ['resume','rollback','r4-probe','r4-verify','r4-complete'].includes(action)));
+  requireProof(sha.test(requested) && (begin || abort || ['resume','rollback','r4-probe','r4-verify','r4-rearm','r4-complete'].includes(action)));
   let tx = log.load();
+  const archived = !tx && action === 'r4-rearm';
+  if (archived) tx = log.archived(host.inspect().profile.invocationId);
   function save(stage) {
     tx.stage = stage;
     checkTx(tx);
@@ -251,6 +265,21 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   }
   if (action === 'r4-abort') requireProof(!tx.rollback || tx.abortStart === 'reserved');
   if (action === 'r4-abort-complete') requireProof(tx.abortStart === 'issued');
+  if (action === 'r4-rearm') {
+    // The controller has verified START_FAILED and the remaining grant.
+    // Reinstall all gates before quiescence. Only R4 can issue START_INTENT.
+    requireProof(tx.attempt === attempt && !tx.rollback && !tx.post
+      && request.old === old && request.databaseIdentity === tx.original.databaseIdentity
+      && request.preDigest === tx.preMigrationLedgerDigest
+      && ['SCHEMA_CHECK_PASSED','POINTER_SWITCHED','COMPLETED'].includes(tx.stage)
+      && observed.link === next && observed.env === next && observed.profile.status === 'active'
+      && equal(host.inventory().units,tx.units));
+    if (archived) log.reopen(tx);
+    host.stop();
+    host.idle(tx.units);
+    if (tx.stage === 'COMPLETED') save('POINTER_SWITCHED');
+    return;
+  }
   if (tx.stage === 'COMPLETED') {
     // COMPLETED records past health. A new boot may have lost both permits.
     // Never move the pointer, migrate again or spend an R4 start here.
@@ -471,7 +500,7 @@ function inspect() {
     && [profile.createdAt,profile.updatedAt].every(value=>new Date(value).toISOString()===value));
   return {env:env[0].slice(20),link:link.slice(releases.length+1),profile};
 }
-function linuxHost(heldGuard) {
+function linuxHost(heldGuard,clock) {
   // All application code executes as a non-root account with its own protected file.
   function probe(id,action,...args) {
     requireProof(sha.test(id));
@@ -499,7 +528,8 @@ function linuxHost(heldGuard) {
       else for (const unit of present) system('stop',unit);
     },
     seal(id,file,started) {
-      return JSON.parse(shell('r4_controller seal-rebind "$1" "$2" "$3"',id,file,started));
+      requireProof(uuid.test(id) && /^[0-9]{10}$/.test(started));
+      return sealFreshBackup('rebind-'+id,'pre',file,Number(started)*1000,clock);
     },
     idle(present,probeOnly=false) {
       if (!probeOnly) revokePermits();
@@ -576,7 +606,7 @@ function linuxHost(heldGuard) {
   };
 }
 
-function main([action,id,arg,artifact,fqdnValue,allow,preDigest,started]) {
+async function main([action,id,arg,artifact,fqdnValue,allow,preDigest,started]) {
   requireProof(process.getuid()===0 && process.getgid()===0);
   const log = journal(state);
   if (action === 'check') {
@@ -587,7 +617,8 @@ function main([action,id,arg,artifact,fqdnValue,allow,preDigest,started]) {
     return;
   }
   const r4 = action.startsWith('r4-');
-  const host = linuxHost(action==='r4-probe' || action==='r4-verify' || action==='r4-abort');
+  const clock = action === 'deploy' ? await import('./trusted-time.mjs') : undefined;
+  const host = linuxHost(action==='r4-probe' || action==='r4-verify' || action==='r4-abort',clock);
   const result = rebind(host,log,{action,sha:id,artifact,backup:preDigest,started,fqdn:fqdnValue,allow:allow==='true',
     attempt:r4?arg:undefined,invocationId:arg,old:r4?fqdnValue:arg,databaseIdentity:allow,preDigest,delta:action==='post-rollback'?Number(artifact):undefined});
   if (action==='r4-begin') {
@@ -602,7 +633,7 @@ function main([action,id,arg,artifact,fqdnValue,allow,preDigest,started]) {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  try { main(process.argv.slice(2)); }
+  try { await main(process.argv.slice(2)); }
   catch (error) {
     console.error(error.message === 'V5B_FORWARD_RECOVERY_REQUIRED' ? error.message :
       'V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED');

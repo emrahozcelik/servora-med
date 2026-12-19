@@ -6,27 +6,28 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const rebindPin = 'e2fb9a64f24757893eab1aa243cfeb8eba52208a5cc3fb71f189487420638331';
+const evidencePin = 'a4a5c59ce8c50ee05317f83a875a937bbcfb3175d48562f571069a1ea31cab5a';
+const rebindPin = '2d813b62152a1bb089a4e4030cb65e0f7e078753095aab2b05415c0a08fb83e8';
 const tools = [
   {
     path: 'ops/scripts/bootstrap-fence.sh', mode: 0o755,
     source: 'ffa7f31281f70a8c770eb54e2e59bf5e81929e8db5b62e03bbad086c5d8781df',
-    candidate: '66a2d37c68e6e209861f0212f859d718bae97b64adbef009c28ae0ecbbdaeaf3',
+    candidate: '3af5037cf6c72b100ee0b0f740bfdfd6371f03254122031d002dbd9d0d3c0ecb',
   },
   {
     path: 'ops/scripts/bootstrap-fence.mjs', mode: 0o644,
     source: '7142119e49d25b8b28050dab9251879353ad4da40b37292556272f860d682926',
-    candidate: '4c4ff6cf0161cf55cf0a253a2be09380030855c47c00ded8826e5cdac71e3725',
+    candidate: '4b495f062b1f9023c6702166ec166cc9b7fcaa59182ad80b36330418741ba98a',
   },
   {
     path: 'ops/scripts/deploy-production-host.sh', mode: 0o755,
     source: '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483',
-    candidate: '30f7e0400fddfe574998a587ff7943ef02c240f0ed7216593bb727ce15eb6449',
+    candidate: 'bdd60118c0be6d421c1e8d7461865a8fc1f250e14e87c847ed995655ec3caa8f',
   },
   {
     path: 'ops/scripts/deployment-controller.mjs', mode: 0o644,
     source: '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d',
-    candidate: '4c27fe8272463fb0c6ae8cc3fe4dd774fc72e0ce3c69c1cf42642b33794e29b2',
+    candidate: '9f0ad728fc4d32dc58604bc76fd98e4b27c5caea665d939b044fea293816f07b',
   },
 ];
 
@@ -57,13 +58,15 @@ export function stagePlatformDbAccessHost(output) {
       throw new Error(`PLATFORM_HOST_CANDIDATE_MISMATCH: ${tool.path}`);
     }
   }
-  const rebind = readFileSync(new URL('./v5b-rebind.mjs', import.meta.url));
-  if (digest(rebind) !== rebindPin) throw new Error('PLATFORM_REBIND_SOURCE_MISMATCH');
-  const rebindPath = 'ops/scripts/v5b-rebind.mjs';
-  writeFileSync(path.join(directory, rebindPath), rebind, { mode: 0o644, flag: 'wx' });
-  writeFileSync(path.join(directory, 'platform-host.sha256'),
-    rebindPin + '  ' + rebindPath + '\n' +
-    tools.map(({ candidate, path: file }) => `${candidate}  ${file}\n`).join(''), { mode: 0o600, flag: 'wx' });
+  const manifest = tools.map(({ candidate, path: file }) => candidate + '  ' + file);
+  for (const [name,pin] of [['host-evidence.mjs',evidencePin],['v5b-rebind.mjs',rebindPin]]) {
+    const bytes = readFileSync(new URL('./'+name,import.meta.url));
+    if (digest(bytes) !== pin) throw new Error('PLATFORM_HOST_SOURCE_MISMATCH: '+name);
+    const file = 'ops/scripts/'+name;
+    writeFileSync(path.join(directory,file),bytes,{mode:0o644,flag:'wx'});
+    manifest.push(pin+'  '+file);
+  }
+  writeFileSync(path.join(directory, 'platform-host.sha256'),manifest.join('\n')+'\n',{mode:0o600,flag:'wx'});
   return directory;
 }
 

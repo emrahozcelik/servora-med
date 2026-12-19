@@ -348,6 +348,12 @@ recovery tools. The installed helper, service units and production manifest
 are unchanged. Never replace the installed helper or bypass its source hash
 check to exercise this candidate.
 
+Under OPS-DEPLOY-002 normal deployment remains a single operation. It uses
+the shared shell function `retain_release_artifact` and the backup sealer in
+`host-evidence.mjs` directly. Neither requires an R4 attempt ID or recovery
+grant. The bootstrap fence, trusted clock, protected storage and pending
+owner checks still apply. Only authorized recovery invokes the R4 controller.
+
 For an already bound V5b host the candidate holds the host lock, retains the
 predeploy backup and checks migration authorization. It stops the backup
 and People archive timers, both oneshots, the backup worker and the API.
@@ -420,6 +426,13 @@ following recovery forms are for the separately approved candidate only.
   starts the recorded release and restores previously active units. It
   checks health, release identity, stable PID and unit state before archival.
   A live healthy API is preserved. R4 retains its own start budget.
+- If R4 records HEALTH_LOST before cleanup and enters START_FAILED, retry
+  with the same approved attempt only while a start remains under maxStarts.
+  Under the activation barrier, `r4-rearm` checks ownership and binding,
+  stops auxiliary writers and restores the rebind drop-in if removed.
+  An archived journal can reopen only for the matching active invocation.
+  Repeat `r4-verify` and the schema check before a new START_INTENT.
+  An exhausted budget keeps the operation blocked.
 - An advanced ledger forbids return to OLD. R4 forward recovery retains its
   own admission, exact target, advisory lock, start budget and health gates.
   Before a normal V5b upgrade, retain the candidate archive and seal the
