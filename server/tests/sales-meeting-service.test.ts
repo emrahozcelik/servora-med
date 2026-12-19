@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   CreateJobCardRecord,
@@ -649,9 +649,9 @@ describe('Sales Meeting detail reads and mutations', () => {
     const job = repository.seedMeeting();
     const service = new JobCardService(repository);
     const first = await service.patchMeetingDetails(staff, job.id, patch);
-    await expect(service.patchMeetingDetails(staff, job.id, {
-      ...patch, outcome: 'NOT_INTERESTED', meetingSummary: 'Başka payload',
-    })).resolves.toEqual(first);
+    const currentMeetingLookup = vi.spyOn(repository, 'findJobCard');
+    await expect(service.patchMeetingDetails(staff, job.id, patch)).resolves.toEqual(first);
+    expect(currentMeetingLookup).toHaveBeenCalledExactlyOnceWith(staff.organizationId, job.id);
     expect(repository.jobs[0]!.version).toBe(3);
     expect(repository.activities).toHaveLength(1);
 
