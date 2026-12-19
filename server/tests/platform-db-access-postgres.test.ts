@@ -1,4 +1,4 @@
-import { hostProfileDigest, migrationIdentity, sha256, verifyStartup, type HostRecord } from '../src/db/eng-gates.js';
+import { hostProfileDigest, migrationIdentity, sha256, verifyRebind, verifyStartup, type HostRecord } from '../src/db/eng-gates.js';
 import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -1392,6 +1392,26 @@ esac
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       };
       await verifyStartup({ kind: 'v5b', record }, runtime, env, expectedVersions);
+      const active = { kind: 'v5b', record } as const;
+      const pending = { kind: 'v5b', record: { ...record, status: 'pending' } } as const;
+      await verifyRebind(active, runtime, env, expectedVersions);
+      await expect(verifyRebind(pending, runtime, env, expectedVersions, randomUUID()))
+        .rejects.toThrow('PLATFORM_ACCESS_REBIND_MISMATCH');
+      await expect(verifyRebind(active, runtime, env, expectedVersions, record.invocationId))
+        .rejects.toThrow('PLATFORM_ACCESS_REBIND_MISMATCH');
+      const worker = await runtime.connect();
+      try {
+        await expect(verifyRebind(active, runtime, env, expectedVersions))
+          .rejects.toThrow('PLATFORM_ACCESS_SESSIONS_PRESENT');
+      } finally { worker.release(true); }
+      const prefix = expectedVersions.slice(0, -1);
+      const previous = { ...pending.record, ledgerHead: prefix.at(-1)!, ledgerDigest: sha256(JSON.stringify(prefix)) };
+      await expect(verifyRebind({ kind: 'v5b', record: previous }, runtime, env, expectedVersions, record.invocationId))
+        .resolves.toMatchObject({ migrationsApplied: 1, ledgerHead: record.ledgerHead, ledgerDigest: record.ledgerDigest });
+      await expect(verifyRebind({ kind: 'v5b', record: { ...previous, ledgerDigest: record.ledgerDigest } },
+        runtime, env, expectedVersions, record.invocationId)).rejects.toThrow('PLATFORM_ACCESS_REBIND_MISMATCH');
+      await expect(verifyRebind(pending, runtime, env, expectedVersions, record.invocationId))
+        .resolves.toMatchObject({ migrationsApplied: 0, databaseIdentity: record.databaseIdentity });
       for (const changes of [{ databaseIdentity: identity }, { ledgerDigest: '0'.repeat(64) },
         { hostProfileDigest: '0'.repeat(64) }, { ledgerHead: '086_wrong' }]) {
         await expect(verifyStartup({ kind: 'v5b', record: { ...record, ...changes } }, runtime, env, expectedVersions))

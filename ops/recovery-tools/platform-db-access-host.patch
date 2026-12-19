@@ -1,5 +1,5 @@
 diff --git a/ops/scripts/deploy-production-host.sh b/ops/scripts/deploy-production-host.sh
-index 72dd0afd..f1d4f7a8 100755
+index 72dd0afd..a92efd89 100755
 --- a/ops/scripts/deploy-production-host.sh
 +++ b/ops/scripts/deploy-production-host.sh
 @@ -54,0 +55,3 @@ readonly SERVICE_USER="servora-med"
@@ -28,7 +28,7 @@ index 72dd0afd..f1d4f7a8 100755
 -    shift 2
 +    if [[ "$3" == 1 ]]; then export SERVORA_REQUIRE_PLATFORM_ACCESS=1; fi
 +    shift 3
-@@ -693 +707,61 @@ run_release_node() {
+@@ -693 +707,87 @@ run_release_node() {
 -  ' -- "$APP_ENV_FILE" "$SAFE_PATH" "$NODE_BIN" "$@" 9>&-
 +  ' -- "$APP_ENV_FILE" "$SAFE_PATH" "$platform_schema_gate" "$NODE_BIN" "$@" 9>&-
 +}
@@ -37,12 +37,38 @@ index 72dd0afd..f1d4f7a8 100755
 +  [[ -e "$1/$PLATFORM_ACCESS_MARKER" || -L "$1/$PLATFORM_ACCESS_MARKER" ]]
 +}
 +
++# Source-only building block for the locked V5b transition. Never substitute
++# the app login for the independent People archive identity.
++v5b_stop_and_probe() {
++  local current="$1" unit load state rc
++  local -a installed=()
++  for unit in servora-med-backup.timer servora-med-people-archive.timer \
++      servora-med-backup.service servora-med-people-archive.service \
++      servora-med-backup-worker.service "$SERVICE"; do
++    rc=0
++    load="$(systemctl show "$unit" --property=LoadState --value)" || rc=$?
++    if [[ "$load" == not-found && "$unit" != "$SERVICE" && ( "$rc" == 0 || "$rc" == 4 ) ]]; then
++      continue
++    fi
++    [[ "$rc" == 0 && "$load" == loaded ]] || return 1
++    installed+=("$unit")
++  done
++  for unit in "${installed[@]}"; do
++    systemctl stop "$unit" || return 1
++  done
++  for unit in "${installed[@]}"; do
++    state="$(systemctl show "$unit" --property=ActiveState --value)" || return 1
++    [[ "$state" == inactive ]] || return 1
++  done
++  run_release_node "$current" "$current/server/dist/db/platform-access-cli.js" rebind-preflight
++}
++
 +verify_platform_access() {
 +  local release="$1" marker="$1/$PLATFORM_ACCESS_MARKER" version
 +  release_has_platform_marker "$release" || return 0
 +  [[ -f "$marker" && ! -L "$marker" ]] || return 1
 +  version="$(cat -- "$marker")" || return 1
-+  [[ "$version" == servora-platform-db-access-v1 || "$version" == servora-platform-db-access-v2 ]] || return 1
++  [[ "$version" == servora-platform-db-access-v1 || "$version" == servora-platform-db-access-v2 || "$version" == servora-platform-db-access-v10 ]] || return 1
 +  run_release_node "$release" "$release/server/dist/db/platform-access-cli.js" verify >/dev/null
 +}
 +
@@ -91,31 +117,31 @@ index 72dd0afd..f1d4f7a8 100755
 +  sudo -u "$MIGRATION_USER" -- /usr/bin/env -i PATH="$SAFE_PATH" NODE_ENV=production \
 +    SERVORA_CONTROLLED_MIGRATION=1 MIGRATION_EXPECTED_IDENTITY="$identity" \
 +    "$NODE_BIN" --env-file="$MIGRATION_ENV_FILE" "$release/server/dist/db/migrate.js" 9>&-
-@@ -1165,0 +1240 @@ rollback_internal() {
+@@ -1165,0 +1266 @@ rollback_internal() {
 +  verify_previous_runtime "$OLD_RELEASE" "$RELEASE_ROOT/$SHA" || fail ROLLBACK_PREVIOUS_RUNTIME_UNVERIFIED
-@@ -1275,0 +1351,2 @@ deploy_phase() {
+@@ -1275,0 +1377,2 @@ deploy_phase() {
 +  require_platform_migration_config "$release" || fail PLATFORM_MIGRATION_CREDENTIAL_UNAVAILABLE
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED
-@@ -1307 +1384 @@ deploy_phase() {
+@@ -1307 +1410 @@ deploy_phase() {
 -  if ! run_release_node "$release" "$release/server/dist/db/migrate.js" \
 +  if ! run_release_migrations "$release" \
-@@ -1315,2 +1392 @@ deploy_phase() {
+@@ -1315,2 +1418 @@ deploy_phase() {
 -      systemctl start "$SERVICE" >/dev/null 2>&1 || true
 -      SERVICE_STOPPED=false
 +      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
-@@ -1332,0 +1409 @@ deploy_phase() {
+@@ -1332,0 +1435 @@ deploy_phase() {
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
-@@ -1354,2 +1431 @@ deploy_phase() {
+@@ -1354,2 +1457 @@ deploy_phase() {
 -      systemctl start "$SERVICE" >/dev/null 2>&1 || true
 -      SERVICE_STOPPED=false
 +      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
-@@ -1511 +1587 @@ r4_deploy_attempt() {
+@@ -1511 +1613 @@ r4_deploy_attempt() {
 -  run_release_node "$release" "$release/server/dist/db/migrate.js" >>"$migration_log" 2>&1 || migration_exit=$?
 +  run_release_migrations "$release" >>"$migration_log" 2>&1 || migration_exit=$?
-@@ -1522,0 +1599 @@ r4_deploy_attempt() {
+@@ -1522,0 +1625 @@ r4_deploy_attempt() {
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_FENCED
 diff --git a/ops/scripts/deployment-controller.mjs b/ops/scripts/deployment-controller.mjs
-index 652ed8ff..c4ec43f5 100644
+index 652ed8ff..c92a6cb4 100644
 --- a/ops/scripts/deployment-controller.mjs
 +++ b/ops/scripts/deployment-controller.mjs
 @@ -2226,0 +2227,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
@@ -132,7 +158,7 @@ index 652ed8ff..c4ec43f5 100644
 -      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production','/usr/bin/node','--env-file='+ENV_FILE,
 -      release+'/server/dist/db/schema-check.js'],
 -      {env:COMMAND_ENV,timeout:120000,stdio:['ignore','ignore','ignore']});
-+    if (platformMarker && !['servora-platform-db-access-v1\n','servora-platform-db-access-v2\n']
++    if (platformMarker && !['servora-platform-db-access-v1\n','servora-platform-db-access-v2\n','servora-platform-db-access-v10\n']
 +      .includes(readFileSync(release+marker,'utf8'))) throw new Error('RECOVERY_PLATFORM_MARKER_UNSUPPORTED');
 +    if (direction === 'old' && existsSync(candidate+marker)) {
 +      const action = platformMarker ? 'verify' : 'verify-legacy-rollback';
@@ -145,3 +171,12 @@ index 652ed8ff..c4ec43f5 100644
 @@ -2655,0 +2669,2 @@ export async function abortAttempt(attemptId) {
 +      runTargetSchemaCheck(context,'old');
 +      await check();
+diff --git a/ops/scripts/bootstrap-fence.mjs b/ops/scripts/bootstrap-fence.mjs
+index aaa29dae..e6c1ade0 100644
+--- a/ops/scripts/bootstrap-fence.mjs
++++ b/ops/scripts/bootstrap-fence.mjs
+@@ -30 +30 @@ export const REQUIRED_MANAGEMENT_FILES = Object.freeze([
+-const NORMAL_OPERATIONS = ['deploy', 'postdeploy', 'rollback'];
++const NORMAL_OPERATIONS = ['deploy', 'postdeploy', 'rollback', 'v5b-rebind-resume', 'v5b-rebind-rollback'];
+@@ -124,0 +125 @@ export function createBootstrapFenceGuard(io) {
++    if (operation.startsWith('v5b-rebind-') && attemptId) fail('OPERATION_INVALID');

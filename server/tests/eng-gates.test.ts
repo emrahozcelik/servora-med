@@ -105,3 +105,15 @@ it.each(['index', 'backup-worker', 'db/schema-check', 'db/migrate'])(
     expect(result.stderr + result.stdout).toContain('ENG_FILE_UNTRUSTED');
   }, 20000,
 );
+
+it.each([
+  ['verify-rebind'],
+  ['verify-rebind', '--attempt-id', record.invocationId],
+  ['rebind-preflight', '--invocation-id', record.invocationId],
+])('rejects invalid rebind arguments before opening a database (%s)', (...args) => {
+  const result = spawnSync(process.execPath, [
+    fileURLToPath(new URL('../dist/db/platform-access-cli.js', import.meta.url)), ...args,
+  ], { env: { NODE_ENV: 'production' }, encoding: 'utf8', timeout: 10000 });
+  expect(result.status).toBe(1);
+  expect(result.stderr.trim()).toBe('PLATFORM_ACCESS_ACTION_INVALID');
+});

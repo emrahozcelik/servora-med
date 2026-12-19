@@ -109,7 +109,7 @@ export async function assertLegacyPlatformRollback(client: QueryClient, database
 }
 
 export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClient> }, env: NodeJS.ProcessEnv,
-  expectedVersions: readonly string[], eng?: { guard: string; identity: string }) {
+  expectedVersions: readonly string[], eng?: { guard: string; identity: string; requireIdle?: boolean }) {
   const roles = readPlatformRoles(env);
   const client = await pool.connect();
   client.on('error', () => undefined);
@@ -117,6 +117,17 @@ export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClien
     await client.query('SET search_path = pg_catalog, public');
     await assertPlatformRuntimeIdentity(client, roles.runtime);
     if (eng) await assertPlatformDatabaseIdentity(client, eng.identity);
+    if (eng?.requireIdle) {
+      // Only inspect columns visible to an ordinary login. A worker can
+      // leave an idle backend, and an archive connection has its own role.
+      const sessions = await client.query(`
+        SELECT 1 FROM pg_catalog.pg_stat_activity
+        WHERE datname = current_database() AND pid <> pg_backend_pid()
+          AND usename IS NOT NULL
+        LIMIT 1
+      `);
+      if (sessions.rows.length) throw new Error('PLATFORM_ACCESS_SESSIONS_PRESENT');
+    }
     await verifyPlatformAccess(client, env.PLATFORM_DB_NAME ?? '', roles, 'active',
       eng ? { kind: 'v5b', guard: eng.guard } : { kind: 'v5a' });
     const { rows } = await client.query<{ version: string }>(

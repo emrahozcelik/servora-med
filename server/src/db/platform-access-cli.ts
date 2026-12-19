@@ -1,5 +1,8 @@
 import { fileURLToPath } from 'node:url';
-import { Client } from 'pg';
+import { Client, Pool } from 'pg';
+
+import { installedRelease } from './eng-host.js';
+import { verifyRebind } from './eng-gates.js';
 
 import { readDatabaseUrl } from '../config.js';
 import { loadMigrationCatalog } from './migration-catalog.js';
@@ -10,11 +13,32 @@ import {
 
 async function main() {
   const action = process.argv[2];
-  if (process.argv.length !== 3 || !['verify-v5b-roles', 'provision', 'bootstrap', 'inspect-cluster', 'inspect', 'configure', 'verify', 'verify-legacy-rollback', 'connection-id'].includes(action ?? '')) {
-    throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
-  }
   if (process.env.PLATFORM_MIGRATOR_PASSWORD !== undefined || process.env.PLATFORM_RUNTIME_PASSWORD !== undefined) {
     throw new Error('PLATFORM_ACCESS_LOGIN_PASSWORD_NOT_ACCEPTED');
+  }
+  if (action === 'rebind-preflight' || action === 'verify-rebind') {
+    const preflight = action === 'rebind-preflight';
+    if (preflight ? process.argv.length !== 3
+      : process.argv.length !== 5 || process.argv[3] !== '--invocation-id' || !process.argv[4]) {
+      throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
+    }
+    const purpose = preflight ? 'runtime' : 'migration';
+    const release = installedRelease(purpose);
+    const catalog = await loadMigrationCatalog(fileURLToPath(new URL('./migrations/', import.meta.url)));
+    const pool = new Pool({ connectionString: readDatabaseUrl(process.env.DATABASE_URL),
+      max: 1, connectionTimeoutMillis: 5_000 });
+    try {
+      const evidence = await verifyRebind(release, pool, process.env,
+        catalog.entries.map(entry => entry.version), process.argv[4]);
+      if (JSON.stringify(installedRelease(purpose)) !== JSON.stringify(release)) {
+        throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
+      }
+      console.log(JSON.stringify(evidence));
+    } finally { await pool.end(); }
+    return;
+  }
+  if (process.argv.length !== 3 || !['verify-v5b-roles', 'provision', 'bootstrap', 'inspect-cluster', 'inspect', 'configure', 'verify', 'verify-legacy-rollback', 'connection-id'].includes(action ?? '')) {
+    throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
   }
   if (action === 'verify-legacy-rollback') {
     const client = new Client({ connectionString: readDatabaseUrl(process.env.DATABASE_URL), connectionTimeoutMillis: 5_000 });

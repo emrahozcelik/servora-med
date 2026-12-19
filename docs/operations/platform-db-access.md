@@ -327,15 +327,38 @@ release also needs a preapproved `PLATFORM_LEGACY_RUNTIME_ROLE` and its
 observed legacy database ownership and DML rights. If it uses a changed ACL
 or if identity is uncertain, keep the service fenced. The existing B1-02
 and OPS-DEPLOY-002 host tool bytes and attestations stay pinned to their historical versions. Generate the new reviewed host candidates
-in a separate output directory to reproduce the historical V1/V2 tests:
+in a separate output directory for isolated tests:
 
 ```sh
 node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-directory
 (cd /path/to/new-staging-directory && sha256sum -c platform-host.sha256)
 ```
 
-The staging tool checks the exact old inputs and resulting helper and R4
-controller hashes. V3, V4 and V5 activation each require a reviewed helper, host
+The staging tool checks the exact inputs and output hashes of the helper,
+R4 controller and bootstrap fence. The candidate retains the V1/V2 checks
+and recognizes V10. The staged fence treats `v5b-rebind-resume` and
+`v5b-rebind-rollback` as normal operations and rejects attempt IDs for them.
+This admission check alone cannot authorize a transition.
+
+### ENG-3c preflight (isolated candidate only)
+
+The candidate's `v5b_stop_and_probe` checks unit availability before stopping
+the backup and People archive timers, both oneshots, the backup worker and the
+API. Only an explicitly absent optional unit can be skipped. Every installed
+unit must report inactive before the runtime login probes the current active
+release. People archive keeps its own credentials. Neither probe grants any
+role membership or reads archive credentials.
+
+The read-only `rebind-preflight` and `verify-rebind --invocation-id <UUIDv4>`
+actions check the installed V5b profile, database identity, other sessions
+on the target database, grants and ordered ledger on one backend. The second
+action requires a pending operation and checks its pre-migration prefix against
+the candidate catalog. Both return evidence only. Normal startup still rejects
+pending records. The stop and probe functions are staged for testing only.
+They must be integrated with the locked, persistent transition and recovery
+procedure before any host rollout.
+
+V3, V4 and V5 activation each require a reviewed helper, host
 rehearsal and authorization. The existing 079/080 R4 guard requirement is a
 separate release precondition. See the [production deployment policy](production-deployment.md#migration-rollback-and-backup-policy).
 

@@ -5,6 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import { fenceFixture, ID } from './bootstrap-fence-fixture.mjs';
 
 import { stagePlatformDbAccessHost } from '../recovery-tools/stage-platform-db-access-host.mjs';
 
@@ -130,7 +131,67 @@ test('R4 checks the old runtime or the marked target before permitting a start',
     sandbox.runTargetSchemaCheck(context);
     assert.ok(calls.at(-1).includes('SERVORA_REQUIRE_PLATFORM_ACCESS=1'));
     assert.ok(calls.at(-1).at(-1).includes('/'+candidate+'/'));
+    markers.set(candidate, 'servora-platform-db-access-v10\n');
+    sandbox.runTargetSchemaCheck(context);
+    assert.ok(calls.at(-1).includes('SERVORA_REQUIRE_PLATFORM_ACCESS=1'));
     markers.set(old, 'unrecognized\n');
     assert.throws(() => sandbox.runTargetSchemaCheck(context, 'old'), /RECOVERY_SCHEMA_CHECK_FAILED/);
+  } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
+test('V5b candidate stops timers and all installed DB clients before the session probe', async () => {
+  const parent = mkdtempSync(path.join(tmpdir(), 'platform-stop-'));
+  try {
+    const output = stagePlatformDbAccessHost(path.join(parent, 'candidate'));
+    const helper = path.join(output, 'ops/scripts/deploy-production-host.sh');
+    const probe = (scenario) => execFileSync('/bin/bash', ['-c', `
+      source "$1"
+      systemctl() {
+        local unit="$2"
+        case "$1" in
+          stop)
+            echo "stop $unit"
+            [[ "$scenario:$unit" != stop-failed:servora-med-backup-worker.service ]] ;;
+          show)
+            if [[ "$scenario" == unavailable ]]; then return 1; fi
+            if [[ "$scenario:$unit" == missing:servora-med.service ||
+                  "$scenario:$unit" == optional:servora-med-people-archive.timer ]]; then
+              echo not-found
+            elif [[ "$3" == --property=LoadState ]]; then echo loaded
+            elif [[ "$scenario:$unit" == stuck:servora-med-people-archive.service ]]; then echo active
+            else echo inactive; fi ;;
+          *) return 1 ;;
+        esac
+      }
+      run_release_node() {
+        echo "probe $3"
+        [[ "$scenario" != session ]]
+      }
+      if v5b_stop_and_probe /fixture; then echo READY; else echo STOP; fi
+    `, 'fixture', helper], { encoding: 'utf8', env: { ...process.env, scenario } }).trim().split('\n');
+    assert.deepEqual(probe('installed'), [
+      'stop servora-med-backup.timer', 'stop servora-med-people-archive.timer',
+      'stop servora-med-backup.service', 'stop servora-med-people-archive.service',
+      'stop servora-med-backup-worker.service', 'stop servora-med.service',
+      'probe rebind-preflight', 'READY',
+    ]);
+    const optional = probe('optional');
+    assert.equal(optional.at(-1), 'READY');
+    assert.ok(!optional.includes('stop servora-med-people-archive.timer'));
+    for (const scenario of ['unavailable', 'missing', 'stuck', 'stop-failed']) {
+      const lines = probe(scenario);
+      assert.equal(lines.at(-1), 'STOP');
+      assert.ok(!lines.includes('probe rebind-preflight'));
+    }
+    assert.equal(probe('session').at(-1), 'STOP');
+    const fence = await import(path.join(output, 'ops/scripts/bootstrap-fence.mjs'));
+    for (const operation of ['v5b-rebind-resume', 'v5b-rebind-rollback']) {
+      const fixture = fenceFixture(fence.REQUIRED_MANAGEMENT_FILES);
+      const guard = fence.createBootstrapFenceGuard(fixture.io);
+      assert.throws(() => guard(operation), /BOOTSTRAP_FENCE_CLOSED/);
+      fixture.releaseFence();
+      assert.equal(guard(operation).state, 'RELEASED');
+      assert.throws(() => guard(operation, ID), /OPERATION_INVALID/);
+    }
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });

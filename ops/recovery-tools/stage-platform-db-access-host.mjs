@@ -8,14 +8,19 @@ import { fileURLToPath } from 'node:url';
 
 const tools = [
   {
+    path: 'ops/scripts/bootstrap-fence.mjs', mode: 0o644,
+    source: '7142119e49d25b8b28050dab9251879353ad4da40b37292556272f860d682926',
+    candidate: 'a2a132d04093f25804e2072f54fa307b2d74172865c37ec819a061048a64e460',
+  },
+  {
     path: 'ops/scripts/deploy-production-host.sh', mode: 0o755,
     source: '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483',
-    candidate: 'ec7c2920fde48c2e3974c422e09369931e3e71808cd52b6598221ad07694ea50',
+    candidate: '3048b539ef4f450441ca9416f1539470fd4fb07f75c9fd28ac6f714ceca83d1c',
   },
   {
     path: 'ops/scripts/deployment-controller.mjs', mode: 0o644,
     source: '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d',
-    candidate: 'dd0c963bf334f444a82237a0d86257b281efe2cf074aeb6ce5e7ee7435e56465',
+    candidate: 'bbd692caad243a761fc09f8fa83060f29e10af2309fdc3676878b7cb0a108fba',
   },
 ];
 

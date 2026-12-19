@@ -97,6 +97,33 @@ export async function verifyStartup(release: Release, pool: Pool, env: NodeJS.Pr
   await verifyPlatformRuntime(pool, env, versions, { guard: env.DB_GUARD_ROLE ?? '', identity: record.databaseIdentity });
 }
 
+// Only the rebind probe can verify a pending record. Its ledger may be a
+// prefix from before migration, but the live ledger must equal the full catalog.
+export async function verifyRebind(release: Release, pool: Pool, env: NodeJS.ProcessEnv,
+  versions: string[], invocationId?: string) {
+  if (release.kind !== 'v5b' || versions.at(-1) !== PLATFORM_ACCESS_V10_HEAD) {
+    throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
+  }
+  const { record } = release;
+  const count = versions.indexOf(record.ledgerHead) + 1;
+  const preflight = invocationId === undefined;
+  if (!count || (!preflight && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(invocationId))
+    || record.hostProfileDigest !== hostProfileDigest(env)
+    || record.ledgerDigest !== sha256(JSON.stringify(versions.slice(0, count)))
+    || (preflight ? record.status !== 'active' || count !== versions.length
+      : record.status !== 'pending' || record.invocationId !== invocationId)) {
+    throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
+  }
+  await verifyPlatformRuntime(pool, env, versions, {
+    guard: env.DB_GUARD_ROLE ?? '', identity: record.databaseIdentity, requireIdle: true,
+  });
+  return {
+    databaseIdentity: record.databaseIdentity, ledgerHead: versions.at(-1),
+    ledgerDigest: sha256(JSON.stringify(versions)), migrationsApplied: versions.length - count,
+    releaseSha: record.releaseSha, invocationId: record.invocationId,
+  };
+}
+
 export function assertBackupFormat(release: Release) {
   if (release.kind === 'v5b') throw new Error('ENG_BACKUP_FORMAT_2_REQUIRED');
 }
