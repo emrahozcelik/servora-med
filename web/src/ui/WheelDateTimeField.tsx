@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
+import { ENLARGED_TEXT_ROOT_THRESHOLD_PX } from '../shell/mobile-nav-layout';
 import { restoreFocus, trapTabKey } from './antd/overlay-focus';
 import { lockBodyScroll } from './scroll-lock';
 import { useNarrowShell } from './useResponsive';
@@ -132,6 +133,15 @@ type WheelSheetProps = {
 
 type WheelResolver = () => string | null;
 
+/** Same root-font threshold the mobile shell uses for enlarged text. */
+function rootTextScaled(): boolean {
+  if (typeof document === 'undefined' || !document.documentElement) return false;
+  const rootFontPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return Number.isFinite(rootFontPx)
+    && rootFontPx > 0
+    && rootFontPx > ENLARGED_TEXT_ROOT_THRESHOLD_PX;
+}
+
 function WheelSheet({
   mode,
   title,
@@ -165,10 +175,40 @@ function WheelSheet({
   const [draft, setDraft] = useState<WheelSelection>(() => (
     initialWheelSelection(mode, value, context)
   ));
+  const [textScaled, setTextScaled] = useState<boolean>(() => rootTextScaled());
 
   useEffect(() => {
     onCancelRef.current = onCancel;
   });
+
+  // Text scaling can change while the sheet is open (browser text zoom, font
+  // load, root `font-size` change). Re-read the root font on resize, font load
+  // and size changes of the root or the sheet panel.
+  useEffect(() => {
+    const sync = () => {
+      const next = rootTextScaled();
+      setTextScaled((previous) => (previous === next ? previous : next));
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    const fonts = document.fonts;
+    if (fonts && typeof fonts.addEventListener === 'function') {
+      fonts.addEventListener('loadingdone', sync);
+    }
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(sync);
+      observer.observe(document.documentElement);
+      if (panelRef.current) observer.observe(panelRef.current);
+    }
+    return () => {
+      window.removeEventListener('resize', sync);
+      if (fonts && typeof fonts.removeEventListener === 'function') {
+        fonts.removeEventListener('loadingdone', sync);
+      }
+      observer?.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -235,6 +275,7 @@ function WheelSheet({
       <div
         ref={panelRef}
         className="wheel-sheet"
+        data-text-scaled={textScaled ? 'true' : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

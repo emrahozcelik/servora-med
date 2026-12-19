@@ -86,6 +86,77 @@ describe('Sonuçlandırma incelemesi',()=>{
     frame!(0);
     expect(scroll).not.toHaveBeenCalled();
   });
+  it('ignores in-flow shell bars and reveals the wrapping label above a focused textarea', async () => {
+    const originalHeight = window.innerHeight;
+    try {
+      host.className = 'authenticated-shell authenticated-shell--mobile authenticated-shell--mobile-in-flow';
+      await render(base);
+      await click('Teslimat sonucunu personelden iste');
+
+      const header = document.createElement('header');
+      header.className = 'mobile-top-bar';
+      host.prepend(header);
+      const nav = document.createElement('nav');
+      nav.className = 'mobile-bottom-nav';
+      host.append(nav);
+      header.getBoundingClientRect = () => new DOMRect(0, 0, 320, 61);
+      nav.getBoundingClientRect = () => new DOMRect(0, 163, 320, 62);
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 225 });
+
+      const area = host.querySelector('textarea')!;
+      const label = area.closest('label')!;
+      expect(label).not.toBeNull();
+      label.getBoundingClientRect = () => new DOMRect(0, 400, 280, 90);
+      area.getBoundingClientRect = () => new DOMRect(0, 440, 280, 60);
+
+      const scroll = vi.fn();
+      vi.stubGlobal('scrollBy', scroll);
+      let frame: FrameRequestCallback;
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frame = callback; return 1; });
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+      area.focus();
+      window.dispatchEvent(new Event('resize'));
+      frame!(0);
+
+      // In-flow bars (header 61, nav top 163) scroll with the page and are
+      // ignored: the 90px label fits the 4..221 band and its bottom (490)
+      // scrolls into view by 269px (fixed chrome would have produced 331px).
+      expect(scroll).toHaveBeenCalledWith({ top: 269, behavior: 'instant' });
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+  it('falls back to the focused control when its wrapping label reports zero height', async () => {
+    const originalHeight = window.innerHeight;
+    try {
+      await render(base);
+      await click('Teslimat sonucunu personelden iste');
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 225 });
+
+      const area = host.querySelector('textarea')!;
+      const label = area.closest('label')!;
+      expect(label).not.toBeNull();
+      label.getBoundingClientRect = () => new DOMRect(0, 400, 280, 0);
+      area.getBoundingClientRect = () => new DOMRect(0, 400, 280, 60);
+
+      const scroll = vi.fn();
+      vi.stubGlobal('scrollBy', scroll);
+      let frame: FrameRequestCallback;
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frame = callback; return 1; });
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+      area.focus();
+      window.dispatchEvent(new Event('resize'));
+      frame!(0);
+
+      // A zero-height hidden or display:contents label must not skip revealing
+      // the focused control (band 4..221, control bottom 460 → 239px).
+      expect(scroll).toHaveBeenCalledWith({ top: 239, behavior: 'instant' });
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
   it('does not probe an old server or offer a stale decision',async()=>{
     const {fetch}=await render(base,{...job,outcomeReader:undefined});
     expect(fetch).not.toHaveBeenCalled();

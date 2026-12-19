@@ -1,8 +1,10 @@
 /*
  * Wheel date/time picker (compact viewports).
  *
- * Wheel rows stay 44px tall. A symmetric inset keeps any row centered at
- * `scrollTop = index * 44` as the number of visible rows changes.
+ * Wheel rows scale with `--wheel-item-height` (`44px` at 100% text, `88px` at
+ * 200%). A symmetric inset keeps any row centered at
+ * `scrollTop = index * itemHeight` as the visible row count changes: 5 rows at
+ * 100% text, 3 rows at enlarged text, and 1 row on short viewports.
  */
 
 .wheel-field-label {
@@ -74,7 +76,8 @@
 }
 
 .wheel-sheet {
-  --wheel-selection-inset: 88px;
+  --wheel-item-height: max(44px, var(--control-height, 2.75rem));
+  --wheel-selection-inset: calc(2 * var(--wheel-item-height));
   --wheel-fade-size: 52px;
   position: relative;
   z-index: 1;
@@ -86,6 +89,17 @@
   border-radius: 0.9rem 0.9rem 0 0;
   background: var(--paper);
   box-shadow: var(--shadow-overlay);
+}
+
+/* Enlarged text: 88px rows in a 3-row column (88 + 88 + 88 = 264px) on tall
+   viewports; the column collapses to 1 row at max-height: 400px / 256px. The
+   sheet itself scrolls so the header and actions stay reachable on short
+   screens. */
+.wheel-sheet[data-text-scaled='true'] {
+  --wheel-selection-inset: var(--wheel-item-height);
+  --wheel-fade-size: calc(0.6 * var(--wheel-item-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .wheel-sheet-header {
@@ -145,6 +159,13 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 
+/* Enlarged text wraps long Gün labels onto two lines ("Cumartesi 16 Oca 2027"
+   needs ~163px for "16 Oca 2027"), so give the day track more width; Saat and
+   Dakika only hold two digits and keep ample room. */
+.wheel-sheet[data-text-scaled='true'] .wheel-sheet-wheels[data-wheel-mode='datetime'] {
+  grid-template-columns: minmax(0, 2.8fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
 .wheel-sheet-wheels[data-wheel-mode='date'] {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1fr);
 }
@@ -172,7 +193,7 @@
 
 .wheel-column {
   position: relative;
-  height: calc(2 * var(--wheel-selection-inset) + 44px);
+  height: calc(2 * var(--wheel-selection-inset) + var(--wheel-item-height));
   min-width: 0;
   border-radius: var(--radius-control);
 }
@@ -199,8 +220,8 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: var(--wheel-item-height);
+  min-height: var(--wheel-item-height);
   padding: 0 0.2rem;
   background: transparent;
   color: var(--muted);
@@ -215,6 +236,16 @@
   user-select: none;
   scroll-snap-align: center;
   scroll-snap-stop: normal;
+}
+
+/* Enlarged text rows are 88px tall, enough for two centered lines, so long
+   day labels wrap instead of ellipsizing while the row box stays unchanged. */
+.wheel-sheet[data-text-scaled='true'] .wheel-column-item {
+  padding: 0 0.125rem;
+  line-height: 1.12;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: break-word;
 }
 
 .wheel-column-item:hover:not([data-wheel-disabled='true']) {
@@ -236,7 +267,7 @@
   z-index: 0;
   inset-inline: 0;
   top: var(--wheel-selection-inset);
-  height: 44px;
+  height: var(--wheel-item-height);
   border-radius: var(--radius-control);
   background: var(--accent-soft);
   pointer-events: none;
@@ -263,15 +294,21 @@
 
 @media (max-height: 400px) {
   .wheel-sheet {
-    --wheel-selection-inset: 44px;
+    --wheel-selection-inset: var(--wheel-item-height);
     --wheel-fade-size: 28px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+
+  .wheel-sheet[data-text-scaled='true'] {
+    --wheel-selection-inset: 0px;
+    --wheel-fade-size: 0px;
+  }
 }
 
 @media (max-height: 256px) {
-  .wheel-sheet {
+  .wheel-sheet,
+  .wheel-sheet[data-text-scaled='true'] {
     --wheel-selection-inset: 0px;
     --wheel-fade-size: 0px;
   }

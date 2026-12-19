@@ -1,24 +1,42 @@
 // React 19 callback ref. Reflow can move an already focused control off screen
 // without another focus event. Keep scrolling local to the active surface.
+const FLOW_POSITIONS = new Set(['relative', 'static']);
+
 export function keepOutcomeFocusVisible(region: HTMLElement | null) {
   if (!region) return;
   let frame = 0;
+  // A bar that is relative/static (including a data-tall header) or sits in the
+  // critical-short in-flow shell scrolls with the document and cannot occlude a
+  // target. jsdom reports an empty computed position unless inline style is set,
+  // so a bar is treated as fixed chrome unless in-flow is proven.
+  function scrollsWithPage(bar: Element | null | undefined) {
+    if (!bar) return true;
+    if (bar.hasAttribute('data-tall')) return true;
+    return FLOW_POSITIONS.has(window.getComputedStyle(bar).position);
+  }
   function reveal() {
     const control = document.activeElement;
     if (!(control instanceof HTMLElement) || !region?.contains(control)) return;
     const dialog = control.closest<HTMLElement>('[role="dialog"]');
     const shell = control.closest('.authenticated-shell');
     const bounds = dialog?.getBoundingClientRect();
+    const inFlowShell = shell?.classList.contains('authenticated-shell--mobile-in-flow') === true;
     const header = shell?.querySelector('.mobile-top-bar, .desktop-shell-topbar');
     const nav = shell?.querySelector('.mobile-bottom-nav');
-    const top = Math.max(0, bounds?.top ?? header?.getBoundingClientRect().bottom ?? 0) + 4;
-    const bottom = Math.min(window.innerHeight, bounds?.bottom ?? nav?.getBoundingClientRect().top ?? window.innerHeight) - 4;
+    const pinnedHeader = !inFlowShell && !scrollsWithPage(header) ? header : null;
+    const pinnedNav = !inFlowShell && !scrollsWithPage(nav) ? nav : null;
+    const top = Math.max(0, bounds?.top ?? pinnedHeader?.getBoundingClientRect().bottom ?? 0) + 4;
+    const bottom = Math.min(window.innerHeight, bounds?.bottom ?? pinnedNav?.getBoundingClientRect().top ?? window.innerHeight) - 4;
     if (bottom <= top) return;
 
-    // The radio's visible focus outline surrounds its label. Prefer the input
-    // itself when the full label cannot fit between the bars.
-    const label = control.closest('.manager-recovery-decision-row')?.getBoundingClientRect();
-    const rect = label && label.height <= bottom - top ? label : control.getBoundingClientRect();
+    // The radio's visible focus outline surrounds its label, and a wrapping
+    // <label> carries the heading above its textarea/input/select. Prefer that
+    // whole block while it fits between the bars; when it is taller than the
+    // band keep the focused control itself visible/centered.
+    const wrappingLabel = control.closest('.manager-recovery-decision-row, label')?.getBoundingClientRect();
+    const rect = wrappingLabel && wrappingLabel.height > 0 && wrappingLabel.height <= bottom - top
+      ? wrappingLabel
+      : control.getBoundingClientRect();
     if (!rect.height) return;
     let delta = 0;
     if (rect.height > bottom - top) {

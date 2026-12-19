@@ -4364,10 +4364,11 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
   gap: 0.5rem;
   min-width: 0;
 }
-/* Narrow shells keep the presets in one scroll-snap row instead of wrapping
-   into extra height (owner: the schedule block must stay compact). */
+/* Narrow shells stay a single scroll-snap row instead of wrapping into extra
+   height (owner: the schedule block must stay compact). Standalone chips
+   (for example the revision deadline presets) keep wrapping from the base rule. */
 @media (width < 64rem) {
-  .schedule-quick-chips {
+  .schedule-quick-chips-shell .schedule-quick-chips {
     flex-wrap: nowrap;
     padding: 0 0 0.2rem;
     overflow-x: auto;
@@ -4384,6 +4385,7 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
   justify-content: center;
   flex: 0 0 auto;
   min-height: var(--control-height);
+  max-width: 100%;
   padding: 0.4rem 0.85rem;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-chip);
@@ -4392,6 +4394,7 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
   font-size: 0.8125rem;
   font-weight: 620;
   line-height: 1.25;
+  white-space: normal;
   scroll-snap-align: start;
 }
 .schedule-quick-chip:hover:not(:disabled) {
@@ -8041,6 +8044,26 @@ html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .peopl
 html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekly-editor-actions) {
   scroll-padding-top: 0px;
   scroll-padding-bottom: 0px;
+}
+/* UI-009 C3.3: under critical-short in-flow geometry both bars scroll with the
+   document, so fixed-bar clearance (4.5rem/6.5rem) would hide a focused
+   control's wrapping <label> heading or overshoot the 320x225 band. Keep
+   2.75rem as heading clearance above the focused control (it scales with the
+   root font, not a fixed bar height) and drop the fixed bottom-nav clearance. */
+.authenticated-shell--mobile-in-flow .shell-content :is(input, select, textarea) {
+  scroll-margin-top: 2.75rem;
+}
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekly-report-removal :is(textarea, input, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekly-report-removal .form-actions,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .delivery-actual-time-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .delivery-actual-time-form .meeting-actual-at-row,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .delivery-actual-time-form .review-buttons,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .product-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .product-form .form-actions,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .people-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .people-form .form-actions {
+  scroll-margin-top: 2.75rem;
+  scroll-margin-bottom: 0.5rem;
 }
 .authenticated-shell--mobile .weekly-report-editor :is(textarea, input, button):not(.weekly-editor-actions *) {
   scroll-margin-bottom: var(--weekly-editor-actions-height, 0px);
