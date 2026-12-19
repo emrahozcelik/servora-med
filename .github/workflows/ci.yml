@@ -86,7 +86,7 @@ jobs:
             --workdir /source --env MOD008_ISOLATED_TEST=1 \
             node:22-bookworm node --test ops/tests/host-readiness-linux.test.mjs
       - name: Platform DB access host candidate contracts
-        run: node --test ../ops/tests/platform-db-access-deploy.test.mjs
+        run: node --test ../ops/tests/platform-db-access-deploy.test.mjs ../ops/tests/v5b-rebind.test.mjs
       - name: Installed OLD cutover identity and admission separation
         run: node --test ../ops/tests/installed-old-cutover-attestation.test.mjs ../ops/tests/cutover-attestation-host.test.mjs ../ops/tests/cutover-attestation-faults.test.mjs ../ops/tests/cutover-attestation-cli.test.mjs
       - name: Bootstrap transition isolated Linux acceptance

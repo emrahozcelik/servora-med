@@ -108,8 +108,25 @@ export async function assertLegacyPlatformRollback(client: QueryClient, database
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_LEGACY_ROLLBACK_UNVERIFIED');
 }
 
+// R4 already holds the migration lock on a second, live backend. Its own
+// QUIESCENCE check excludes that PID. Never exempt a client by name alone.
+export async function assertRebindIdle(client: QueryClient, heldGuard = false) {
+  const result = await client.query(`
+    SELECT 1 FROM pg_catalog.pg_stat_activity a
+    WHERE a.datname = current_database() AND a.pid <> pg_backend_pid()
+      AND ($1::boolean AND a.usename = current_user
+        AND a.application_name = 'servora-med-recovery-guard' AND EXISTS (
+          SELECT 1 FROM pg_catalog.pg_locks l JOIN pg_catalog.pg_database d ON d.oid = l.database
+          WHERE d.datname = current_database() AND l.pid = a.pid AND l.locktype = 'advisory'
+            AND l.classid = 0 AND l.objid = $2 AND l.objsubid = 1 AND l.granted AND l.mode = 'ExclusiveLock')) IS NOT TRUE
+    UNION ALL SELECT 1 FROM pg_catalog.pg_prepared_xacts WHERE database = current_database()
+    LIMIT 1
+  `, [heldGuard, MIGRATION_ADVISORY_LOCK_KEY]);
+  if (result.rows.length) throw new Error('PLATFORM_ACCESS_SESSIONS_PRESENT');
+}
+
 export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClient> }, env: NodeJS.ProcessEnv,
-  expectedVersions: readonly string[], eng?: { guard: string; identity: string; requireIdle?: boolean }) {
+  expectedVersions: readonly string[], eng?: { guard: string; identity: string; requireIdle?: boolean; heldGuard?: boolean }) {
   const roles = readPlatformRoles(env);
   const client = await pool.connect();
   client.on('error', () => undefined);
@@ -117,17 +134,7 @@ export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClien
     await client.query('SET search_path = pg_catalog, public');
     await assertPlatformRuntimeIdentity(client, roles.runtime);
     if (eng) await assertPlatformDatabaseIdentity(client, eng.identity);
-    if (eng?.requireIdle) {
-      // Only inspect columns visible to an ordinary login. A worker can
-      // leave an idle backend, and an archive connection has its own role.
-      const sessions = await client.query(`
-        SELECT 1 FROM pg_catalog.pg_stat_activity
-        WHERE datname = current_database() AND pid <> pg_backend_pid()
-          AND usename IS NOT NULL
-        LIMIT 1
-      `);
-      if (sessions.rows.length) throw new Error('PLATFORM_ACCESS_SESSIONS_PRESENT');
-    }
+    if (eng?.requireIdle) await assertRebindIdle(client, eng.heldGuard);
     await verifyPlatformAccess(client, env.PLATFORM_DB_NAME ?? '', roles, 'active',
       eng ? { kind: 'v5b', guard: eng.guard } : { kind: 'v5a' });
     const { rows } = await client.query<{ version: string }>(

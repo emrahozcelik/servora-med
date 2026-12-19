@@ -13,7 +13,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { PostgresMigrationStore } from '../src/db/index.js';
+import { MIGRATION_ADVISORY_LOCK_KEY, PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import { transferEngGuardOwnership, assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, platformContractHead, platformContractMarker, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
@@ -1404,6 +1404,33 @@ esac
         await expect(verifyRebind(active, runtime, env, expectedVersions))
           .rejects.toThrow('PLATFORM_ACCESS_SESSIONS_PRESENT');
       } finally { worker.release(true); }
+      const snapshot = (held: boolean) => exec(process.execPath, [path.join(dist, 'platform-access-cli.js'), 'rebind-snapshot'], {
+        env: { ...env, DATABASE_URL: url(engUpgrade, roles.runtime), SERVORA_REBIND_HELD_GUARD: held ? '1' : '0' },
+      });
+      const measured = JSON.parse((await snapshot(false)).stdout);
+      expect(measured).toEqual({ databaseIdentity: record.databaseIdentity, versions: expectedVersions });
+      const child = fileURLToPath(new URL('../../ops/tests/v5b-rebind-fixture.mjs', import.meta.url));
+      const restartDir = await mkdtemp(path.join(root, 'pg14b-restart-'));
+      await writeFile(path.join(restartDir, 'old.json'), JSON.stringify({ ...record, artifactSha256: '1'.repeat(64) }));
+      const runChild = (...args: string[]) => exec(process.execPath, [child, restartDir, ...args], {
+        env: { ...env, DATABASE_URL: url(engUpgrade, roles.runtime), PG14B_SNAPSHOT: '1' },
+      });
+      await expect(runChild('begin', 'PROFILE_ACTIVATED')).rejects.toMatchObject({ signal: 'SIGKILL' });
+      const guard = new Client({ connectionString: url(engUpgrade, roles.runtime),
+        application_name: 'servora-med-recovery-guard' });
+      await guard.connect();
+      try {
+        await expect(runChild('recover')).rejects.toThrow('PLATFORM_ACCESS_SESSIONS_PRESENT');
+        await expect(snapshot(true)).rejects.toThrow('PLATFORM_ACCESS_SESSIONS_PRESENT');
+        await guard.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
+        await expect(snapshot(false)).rejects.toThrow('PLATFORM_ACCESS_SESSIONS_PRESENT');
+        expect(JSON.parse((await snapshot(true)).stdout)).toEqual(measured);
+        await verifyRebind(pending, runtime, env, expectedVersions, record.invocationId, true);
+      } finally { await guard.end(); }
+      await runChild('recover');
+      const recovered = JSON.parse(await readFile(path.join(restartDir, 'observations.json'), 'utf8'));
+      expect(recovered).toMatchObject({ running: true, calls: 1, link: 'b'.repeat(40),
+        profile: { status: 'active', databaseIdentity: record.databaseIdentity, ledgerDigest: record.ledgerDigest } });
       const prefix = expectedVersions.slice(0, -1);
       const previous = { ...pending.record, ledgerHead: prefix.at(-1)!, ledgerDigest: sha256(JSON.stringify(prefix)) };
       await expect(verifyRebind({ kind: 'v5b', record: previous }, runtime, env, expectedVersions, record.invocationId))
@@ -1430,7 +1457,7 @@ esac
       await expect(runMigrations({ migrationsDirectory: migrations, store: stale, requireOrderedPrefix: true }))
         .rejects.toThrow('PROFILE_CHANGED');
     } finally { await Promise.all([runtime.end(), migrator.end()]); }
-  });
+  }, 60_000);
 
   it('PG14b canonical V5b grants match fresh migration after pg_restore and REASSIGN OWNED', async () => {
     const dump = path.join(root, 'v5b.dump');

@@ -6,21 +6,27 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const rebindPin = '28c1dc2385ecff61b66f1095f804e377f4d4d3cd23867c7f08b048005d89b1be';
 const tools = [
+  {
+    path: 'ops/scripts/bootstrap-fence.sh', mode: 0o755,
+    source: 'ffa7f31281f70a8c770eb54e2e59bf5e81929e8db5b62e03bbad086c5d8781df',
+    candidate: '66a2d37c68e6e209861f0212f859d718bae97b64adbef009c28ae0ecbbdaeaf3',
+  },
   {
     path: 'ops/scripts/bootstrap-fence.mjs', mode: 0o644,
     source: '7142119e49d25b8b28050dab9251879353ad4da40b37292556272f860d682926',
-    candidate: 'a2a132d04093f25804e2072f54fa307b2d74172865c37ec819a061048a64e460',
+    candidate: '4c4ff6cf0161cf55cf0a253a2be09380030855c47c00ded8826e5cdac71e3725',
   },
   {
     path: 'ops/scripts/deploy-production-host.sh', mode: 0o755,
     source: '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483',
-    candidate: '3048b539ef4f450441ca9416f1539470fd4fb07f75c9fd28ac6f714ceca83d1c',
+    candidate: '0adfd1968dc40326dd102c5cf528c81fbe054607664b5612ac358dfe38012156',
   },
   {
     path: 'ops/scripts/deployment-controller.mjs', mode: 0o644,
     source: '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d',
-    candidate: 'bbd692caad243a761fc09f8fa83060f29e10af2309fdc3676878b7cb0a108fba',
+    candidate: 'd3383fcb3a4e66d13683b74a8b2c9c4f1dff4b0867e274ac79146d912a2f92ec',
   },
 ];
 
@@ -51,7 +57,12 @@ export function stagePlatformDbAccessHost(output) {
       throw new Error(`PLATFORM_HOST_CANDIDATE_MISMATCH: ${tool.path}`);
     }
   }
+  const rebind = readFileSync(new URL('./v5b-rebind.mjs', import.meta.url));
+  if (digest(rebind) !== rebindPin) throw new Error('PLATFORM_REBIND_SOURCE_MISMATCH');
+  const rebindPath = 'ops/scripts/v5b-rebind.mjs';
+  writeFileSync(path.join(directory, rebindPath), rebind, { mode: 0o644, flag: 'wx' });
   writeFileSync(path.join(directory, 'platform-host.sha256'),
+    rebindPin + '  ' + rebindPath + '\n' +
     tools.map(({ candidate, path: file }) => `${candidate}  ${file}\n`).join(''), { mode: 0o600, flag: 'wx' });
   return directory;
 }

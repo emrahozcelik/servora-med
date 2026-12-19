@@ -100,7 +100,7 @@ export async function verifyStartup(release: Release, pool: Pool, env: NodeJS.Pr
 // Only the rebind probe can verify a pending record. Its ledger may be a
 // prefix from before migration, but the live ledger must equal the full catalog.
 export async function verifyRebind(release: Release, pool: Pool, env: NodeJS.ProcessEnv,
-  versions: string[], invocationId?: string) {
+  versions: string[], invocationId?: string, heldGuard = false) {
   if (release.kind !== 'v5b' || versions.at(-1) !== PLATFORM_ACCESS_V10_HEAD) {
     throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
   }
@@ -115,7 +115,7 @@ export async function verifyRebind(release: Release, pool: Pool, env: NodeJS.Pro
     throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
   }
   await verifyPlatformRuntime(pool, env, versions, {
-    guard: env.DB_GUARD_ROLE ?? '', identity: record.databaseIdentity, requireIdle: true,
+    guard: env.DB_GUARD_ROLE ?? '', identity: record.databaseIdentity, requireIdle: true, heldGuard,
   });
   return {
     databaseIdentity: record.databaseIdentity, ledgerHead: versions.at(-1),

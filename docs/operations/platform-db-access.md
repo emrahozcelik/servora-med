@@ -340,23 +340,66 @@ and recognizes V10. The staged fence treats `v5b-rebind-resume` and
 `v5b-rebind-rollback` as normal operations and rejects attempt IDs for them.
 This admission check alone cannot authorize a transition.
 
-### ENG-3c preflight (isolated candidate only)
+### ENG-3c rebind and recovery (isolated candidate only)
 
-The candidate's `v5b_stop_and_probe` checks unit availability before stopping
-the backup and People archive timers, both oneshots, the backup worker and the
-API. Only an explicitly absent optional unit can be skipped. Every installed
-unit must report inactive before the runtime login probes the current active
-release. People archive keeps its own credentials. Neither probe grants any
-role membership or reads archive credentials.
+The staging manifest includes the rebind coordinator and the shell wrapper
+pinned to the candidate bootstrap fence. The release package excludes these
+recovery tools. The installed helper, service units and production manifest
+are unchanged. Never replace the installed helper or bypass its source hash
+check to exercise this candidate.
 
-The read-only `rebind-preflight` and `verify-rebind --invocation-id <UUIDv4>`
-actions check the installed V5b profile, database identity, other sessions
-on the target database, grants and ordered ledger on one backend. The second
-action requires a pending operation and checks its pre-migration prefix against
-the candidate catalog. Both return evidence only. Normal startup still rejects
-pending records. The stop and probe functions are staged for testing only.
-They must be integrated with the locked, persistent transition and recovery
-procedure before any host rollout.
+For an already bound V5b host the candidate holds the host lock, retains the
+predeploy backup and checks migration authorization. It stops the backup
+and People archive timers, both oneshots, the backup worker and the API.
+An absent optional unit is allowed. An unreadable unit, a lingering backend,
+a prepared transaction or a service that fails to stop blocks the operation.
+People archive keeps its own credentials. Release probes run as the API user,
+and only the isolated migration user reads the migration environment.
+
+The root-owned, mode 0600 journal is
+`/var/lib/servora-med/deploy/v5b-rebind-transaction.json`. The coordinator
+writes a temporary file, syncs it, replaces the journal and syncs its parent.
+It preserves the original public profile, service inventory, business counts,
+target identity and ordered history across restarts. A checksum rejects torn
+or modified content. Trust comes from root ownership and protected paths.
+The coordinator archives the previous profile before replacing it.
+
+| Durable stage | Evidence required to advance |
+| --- | --- |
+| STARTED | Existing active profile, old pointer and environment, stopped units and measured pre-migration ledger |
+| PENDING_WRITTEN | Candidate profile bound to the invocation and physical DB |
+| MIGRATED | Exact ordered target ledger, measured delta and unchanged business counts |
+| REBIND_VERIFIED | Pending invocation, role scope, active ACL digest and physical identity verified |
+| PROFILE_ACTIVATED | Active profile visible, then environment alignment and normal schema check |
+| SCHEMA_CHECK_PASSED | State persisted and current link switched atomically |
+| POINTER_SWITCHED | API start, health, release identity and previously active worker and timers |
+| COMPLETED | Archive the transaction and retire the temporary restart policy |
+
+An open journal blocks ordinary deploy, postdeploy and rollback. Do not
+delete it, clear the profile or restart a writer to resolve a failure. The
+following recovery forms are for the separately approved candidate only.
+
+- `--phase v5b-rebind-resume --invocation-id <UUID> --sha <candidate>`
+  remeasures the profile, environment, link, ledger, DB and inactive units.
+  The active profile may already have been written while the pointer is still
+  old. The normal schema check runs again before activation.
+- `--phase v5b-rebind-rollback --invocation-id <UUID> --sha <old>`
+  requires the exact original ledger and the original reviewed V5b release.
+  It rebinds that profile through pending and active. A later browser-smoke
+  rollback also requires a recorded zero delta and matching live evidence.
+- An advanced ledger forbids return to OLD. R4 forward recovery retains its
+  own admission, exact target, advisory lock, start budget and health gates.
+  A matching approved attempt may take over an interrupted ordinary upgrade
+  only at the exact advanced target. The R4 verification path never runs SQL
+  migrations. Its second connection must hold the migration advisory lock
+  and pass the guard's independent quiescence check. An attempt ID cannot
+  substitute for a normal rebind invocation.
+
+The isolated tests interrupt the coordinator in separate processes, including
+after profile activation and after the schema check, and use PG17 to exercise
+the idle-session and lock checks. The systemd and pointer ports are simulated.
+Production installation, manifest rotation, service policy rehearsal and
+any future migration touching guard ownership require separate review.
 
 V3, V4 and V5 activation each require a reviewed helper, host
 rehearsal and authorization. The existing 079/080 R4 guard requirement is a

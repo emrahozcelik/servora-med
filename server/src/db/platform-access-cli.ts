@@ -7,7 +7,7 @@ import { verifyRebind } from './eng-gates.js';
 import { readDatabaseUrl } from '../config.js';
 import { loadMigrationCatalog } from './migration-catalog.js';
 import {
-  assertLegacyPlatformRollback, assertPlatformDatabaseIdentity, assertPlatformRuntimeIdentity, configurePlatformAccess, inspectPlatformAccess, platformDatabaseIdentity, platformIdentifier,
+  assertLegacyPlatformRollback, assertRebindIdle, assertPlatformDatabaseIdentity, assertPlatformRuntimeIdentity, configurePlatformAccess, inspectPlatformAccess, platformDatabaseIdentity, platformIdentifier,
   platformContractHead, readPlatformRoles, verifyPlatformAccess, verifyPlatformRoleContract, verifyV5bRoleContract,
 } from './platform-access.js';
 
@@ -15,6 +15,23 @@ async function main() {
   const action = process.argv[2];
   if (process.env.PLATFORM_MIGRATOR_PASSWORD !== undefined || process.env.PLATFORM_RUNTIME_PASSWORD !== undefined) {
     throw new Error('PLATFORM_ACCESS_LOGIN_PASSWORD_NOT_ACCEPTED');
+  }
+  const heldGuard = process.env.SERVORA_REBIND_HELD_GUARD === '1';
+  if (action === 'rebind-snapshot' && process.argv.length === 3) {
+    const client = new Client({ connectionString: readDatabaseUrl(process.env.DATABASE_URL), connectionTimeoutMillis: 5_000 });
+    client.on('error', () => undefined);
+    try {
+      await client.connect();
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      await client.query('SET LOCAL search_path = pg_catalog');
+      await assertPlatformRuntimeIdentity(client, readPlatformRoles(process.env).runtime);
+      await assertRebindIdle(client, heldGuard);
+      const databaseIdentity = await platformDatabaseIdentity(client);
+      const { rows } = await client.query<{version: string}>('SELECT version FROM public.schema_migrations ORDER BY version');
+      await client.query('COMMIT');
+      console.log(JSON.stringify({ databaseIdentity, versions: rows.map(row => row.version) }));
+    } finally { await client.end(); }
+    return;
   }
   if (action === 'rebind-preflight' || action === 'verify-rebind') {
     const preflight = action === 'rebind-preflight';
@@ -29,7 +46,7 @@ async function main() {
       max: 1, connectionTimeoutMillis: 5_000 });
     try {
       const evidence = await verifyRebind(release, pool, process.env,
-        catalog.entries.map(entry => entry.version), process.argv[4]);
+        catalog.entries.map(entry => entry.version), process.argv[4], heldGuard);
       if (JSON.stringify(installedRelease(purpose)) !== JSON.stringify(release)) {
         throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
       }

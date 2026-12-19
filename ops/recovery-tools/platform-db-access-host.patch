@@ -1,34 +1,50 @@
 diff --git a/ops/scripts/deploy-production-host.sh b/ops/scripts/deploy-production-host.sh
-index 72dd0afd..a92efd89 100755
+index 72dd0afd..1d1b2816 100755
 --- a/ops/scripts/deploy-production-host.sh
 +++ b/ops/scripts/deploy-production-host.sh
 @@ -54,0 +55,3 @@ readonly SERVICE_USER="servora-med"
 +readonly MIGRATION_USER="servora-med-migrate"
 +readonly MIGRATION_ENV_FILE="/etc/servora-med/servora-med-migration.env"
 +readonly PLATFORM_ACCESS_MARKER="server/dist/db/platform-db-access.version"
-@@ -204 +207,4 @@ on_error() {
+@@ -63,0 +67,4 @@ readonly RELEASE_IDENTITY_V1_SENTINEL='RELEASE_IDENTITY_V1'
++readonly V5B_TX="$STATE_DIR/v5b-rebind-transaction.json"
++readonly V5B_PROFILE="/var/lib/servora-med-platform/profile.json"
++readonly V5B_DEFINITION="server/dist/db/platform-db-access-profile.json"
++INVOCATION_ID=""
+@@ -91,0 +99,2 @@ Usage:
++  deploy-production-host.sh --phase v5b-rebind-resume --invocation-id UUID --sha CANDIDATE_SHA
++  deploy-production-host.sh --phase v5b-rebind-rollback --invocation-id UUID --sha OLD_SHA
+@@ -202 +211 @@ on_error() {
+-  if [[ "$R4_ACTIVE" == false && "$SERVICE_STOPPED" == true && "$MIGRATIONS_APPLIED" -eq 0 && -n "$OLD_RELEASE" ]]; then
++  if [[ ! -e "$V5B_TX" && ! -L "$V5B_TX" && ! -e "$V5B_PROFILE" && ! -L "$V5B_PROFILE" && "$R4_ACTIVE" == false && "$SERVICE_STOPPED" == true && "$MIGRATIONS_APPLIED" -eq 0 && -n "$OLD_RELEASE" ]]; then
+@@ -204 +213,4 @@ on_error() {
 -      atomic_switch "$OLD_RELEASE" >/dev/null 2>&1 || true
 +      if ! atomic_switch "$OLD_RELEASE" >/dev/null 2>&1; then
 +        echo "PRODUCTION_DEPLOYMENT_FAILED phase=${PHASE:-UNKNOWN} sha=${SHA:-UNKNOWN} reason=PREVIOUS_POINTER_RESTORE_FAILED" >&2
 +        exit "$code"
 +      fi
-@@ -217 +223,4 @@ on_error() {
+@@ -217 +229,4 @@ on_error() {
 -    systemctl start "$SERVICE" >/dev/null 2>&1 || true
 +    if ! restart_previous_if_compatible "$RELEASE_ROOT/$SHA"; then
 +      echo "PRODUCTION_DEPLOYMENT_FAILED phase=${PHASE:-UNKNOWN} sha=${SHA:-UNKNOWN} reason=PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED" >&2
 +      exit "$code"
 +    fi
-@@ -678,0 +688 @@ run_release_node() {
+@@ -579,0 +595,4 @@ set_release_permissions() {
++  if [[ -f "$release/$PLATFORM_ACCESS_MARKER" ]]; then
++    setfacl -m "u:$MIGRATION_USER:--x" "$release"
++    setfacl -R -P -m "u:$MIGRATION_USER:rX" "$release/server"
++  fi
+@@ -678,0 +698 @@ run_release_node() {
 +  local release="$1" platform_schema_gate=0
-@@ -679,0 +690,3 @@ run_release_node() {
+@@ -679,0 +700,3 @@ run_release_node() {
 +  if [[ "$1" == "$release/server/dist/db/schema-check.js" ]] && release_has_platform_marker "$release"; then
 +    platform_schema_gate=1
 +  fi
-@@ -691 +704,2 @@ run_release_node() {
+@@ -691 +714,2 @@ run_release_node() {
 -    shift 2
 +    if [[ "$3" == 1 ]]; then export SERVORA_REQUIRE_PLATFORM_ACCESS=1; fi
 +    shift 3
-@@ -693 +707,87 @@ run_release_node() {
+@@ -693 +717,108 @@ run_release_node() {
 -  ' -- "$APP_ENV_FILE" "$SAFE_PATH" "$NODE_BIN" "$@" 9>&-
 +  ' -- "$APP_ENV_FILE" "$SAFE_PATH" "$platform_schema_gate" "$NODE_BIN" "$@" 9>&-
 +}
@@ -101,7 +117,28 @@ index 72dd0afd..a92efd89 100755
 +  id "$MIGRATION_USER" >/dev/null 2>&1 || return 1
 +  [[ "$(id -u "$MIGRATION_USER")" != 0 && "$(id -u "$MIGRATION_USER")" != "$(id -u "$SERVICE_USER")" ]] || return 1
 +  if sudo -u "$SERVICE_USER" -- test -r "$MIGRATION_ENV_FILE"; then return 1; fi
++  sudo -u "$MIGRATION_USER" -- test ! -r "$APP_ENV_FILE" || return 1
++  sudo -u "$MIGRATION_USER" -- test -r "$release/server/dist/db/migrate.js" || return 1
 +  sudo -u "$MIGRATION_USER" -- test -r "$MIGRATION_ENV_FILE"
++}
++
++v5b_present() {
++  [[ -e "$V5B_PROFILE" || -L "$V5B_PROFILE" ]]
++}
++
++v5b_transition() {
++  local tool=/usr/local/libexec/servora-med/v5b-rebind.mjs
++  [[ "$(realpath -e "$tool")" == "$tool" && "$(stat -c '%U:%G:%a:%h' "$tool")" == root:root:644:1 ]] \
++    || fail V5B_TOOL_UNTRUSTED
++  env -i PATH="$SAFE_PATH" "$NODE_BIN" "$tool" "$@" || fail V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED
++}
++
++v5b_migrate() {
++  local release="$RELEASE_ROOT/$1"
++  require_platform_migration_config "$release" || return 1
++  sudo -u "$MIGRATION_USER" -- /usr/bin/env -i PATH="$SAFE_PATH" NODE_ENV=production \
++    SERVORA_CONTROLLED_MIGRATION=1 SERVORA_RELEASE_SHA="$1" MIGRATION_EXPECTED_INVOCATION_ID="$2" \
++    MIGRATION_EXPECTED_IDENTITY="$3" "$NODE_BIN" --env-file="$MIGRATION_ENV_FILE" "$release/server/dist/db/migrate.js" 9>&-
 +}
 +
 +run_release_migrations() {
@@ -117,31 +154,84 @@ index 72dd0afd..a92efd89 100755
 +  sudo -u "$MIGRATION_USER" -- /usr/bin/env -i PATH="$SAFE_PATH" NODE_ENV=production \
 +    SERVORA_CONTROLLED_MIGRATION=1 MIGRATION_EXPECTED_IDENTITY="$identity" \
 +    "$NODE_BIN" --env-file="$MIGRATION_ENV_FILE" "$release/server/dist/db/migrate.js" 9>&-
-@@ -1165,0 +1266 @@ rollback_internal() {
+@@ -1165,0 +1297 @@ rollback_internal() {
 +  verify_previous_runtime "$OLD_RELEASE" "$RELEASE_ROOT/$SHA" || fail ROLLBACK_PREVIOUS_RUNTIME_UNVERIFIED
-@@ -1275,0 +1377,2 @@ deploy_phase() {
+@@ -1275,0 +1408,7 @@ deploy_phase() {
 +  require_platform_migration_config "$release" || fail PLATFORM_MIGRATION_CREDENTIAL_UNAVAILABLE
-+  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED
-@@ -1307 +1410 @@ deploy_phase() {
++  if v5b_present || [[ -e "$OLD_RELEASE/$V5B_DEFINITION" || -L "$OLD_RELEASE/$V5B_DEFINITION" || -e "$release/$V5B_DEFINITION" || -L "$release/$V5B_DEFINITION" ]]; then
++    [[ -f "$release/$V5B_DEFINITION" && ! -L "$release/$V5B_DEFINITION" ]] || fail V5B_PROFILE_REQUIRED
++    v5b_transition check "$(basename -- "$OLD_RELEASE")"
++  else
++    verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED
++  fi
+@@ -1301,0 +1441,4 @@ deploy_phase() {
++  if v5b_present; then
++    v5b_transition deploy "$SHA" "" "$ARTIFACT_SHA" "$FQDN" "$ALLOW_MIGRATIONS"
++    return
++  fi
+@@ -1307 +1450 @@ deploy_phase() {
 -  if ! run_release_node "$release" "$release/server/dist/db/migrate.js" \
 +  if ! run_release_migrations "$release" \
-@@ -1315,2 +1418 @@ deploy_phase() {
+@@ -1315,2 +1458 @@ deploy_phase() {
 -      systemctl start "$SERVICE" >/dev/null 2>&1 || true
 -      SERVICE_STOPPED=false
 +      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
-@@ -1332,0 +1435 @@ deploy_phase() {
+@@ -1332,0 +1475 @@ deploy_phase() {
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
-@@ -1354,2 +1457 @@ deploy_phase() {
+@@ -1354,2 +1497 @@ deploy_phase() {
 -      systemctl start "$SERVICE" >/dev/null 2>&1 || true
 -      SERVICE_STOPPED=false
 +      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
-@@ -1511 +1613 @@ r4_deploy_attempt() {
+@@ -1500,0 +1643,5 @@ r4_deploy_attempt() {
++  local rebind=""
++  if v5b_present; then
++    rebind="$(v5b_transition r4-begin "$SHA" "$ATTEMPT_ID" "$ARTIFACT_SHA" "$FQDN" true)"
++    [[ "$rebind" =~ ^[a-f0-9-]{36}:[0-9]+:[0-9]+$ ]] || fail V5B_REBIND_INVALID
++  fi
+@@ -1511 +1658,5 @@ r4_deploy_attempt() {
 -  run_release_node "$release" "$release/server/dist/db/migrate.js" >>"$migration_log" 2>&1 || migration_exit=$?
-+  run_release_migrations "$release" >>"$migration_log" 2>&1 || migration_exit=$?
-@@ -1522,0 +1625 @@ r4_deploy_attempt() {
-+  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_FENCED
++  if [[ -n "$rebind" ]]; then
++    v5b_migrate "$SHA" "${rebind%%:*}" "${rebind#*:}" >>"$migration_log" 2>&1 || migration_exit=$?
++  else
++    run_release_migrations "$release" >>"$migration_log" 2>&1 || migration_exit=$?
++  fi
+@@ -1522,0 +1674 @@ r4_deploy_attempt() {
++  if ! v5b_present; then verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_FENCED; fi
+@@ -1544,0 +1697 @@ postdeploy_phase() {
++  if v5b_present || [[ -e "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" || -L "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" ]]; then v5b_transition check "$SHA"; fi
+@@ -1624,0 +1778,5 @@ rollback_phase() {
++  if v5b_present || [[ -e "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" || -L "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" ]]; then
++    [[ "$OLD_RELEASE" == "$RELEASE_ROOT/"* ]] || fail OLD_RELEASE_INVALID
++    v5b_transition post-rollback "$SHA" "${OLD_RELEASE##*/}" "$MIGRATIONS_APPLIED" "$FQDN" false
++    return
++  fi
+@@ -1644,0 +1803 @@ while [[ "$#" -gt 0 ]]; do
++    --invocation-id) INVOCATION_ID="${2:-}"; shift 2 ;;
+@@ -1668 +1827 @@ case "$PHASE" in
+-  deploy|postdeploy|rollback|forward-recovery|pre-migration-abort|attempt-preflight) bootstrap_management_guard ;;
++  deploy|postdeploy|rollback|v5b-rebind-resume|v5b-rebind-rollback|forward-recovery|pre-migration-abort|attempt-preflight) bootstrap_management_guard ;;
+@@ -1672 +1831 @@ case "$PHASE" in
+-  deploy|postdeploy|rollback|forward-recovery|pre-migration-abort|attempt-preflight) acquire_host_lock ;;
++  deploy|postdeploy|rollback|v5b-rebind-resume|v5b-rebind-rollback|forward-recovery|pre-migration-abort|attempt-preflight) acquire_host_lock ;;
+@@ -1676,0 +1836,7 @@ bootstrap_management_guard
++if [[ "$PHASE" != v5b-rebind-* && -n "$INVOCATION_ID" ]]; then fail UNEXPECTED_INVOCATION_ID; fi
++if [[ -e "$V5B_TX" || -L "$V5B_TX" ]]; then
++  case "$PHASE" in
++    v5b-rebind-resume|v5b-rebind-rollback|forward-recovery) ;;
++    *) fail V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED ;;
++  esac
++fi
+@@ -1677,0 +1844,8 @@ case "$PHASE" in
++  v5b-rebind-resume|v5b-rebind-rollback)
++    [[ -z "$ATTEMPT_ID$ARTIFACT$ARTIFACT_SHA$FQDN" && -n "$INVOCATION_ID" ]] || fail RECOVERY_ARGUMENTS_INVALID
++    require_commands
++    validate_sha
++    assert_env_contract
++    servora_assert_no_pending_attempt
++    v5b_transition "${PHASE#v5b-rebind-}" "$SHA" "$INVOCATION_ID"
++    ;;
 diff --git a/ops/scripts/deployment-controller.mjs b/ops/scripts/deployment-controller.mjs
-index 652ed8ff..c92a6cb4 100644
+index 652ed8ff..34d9d7d0 100644
 --- a/ops/scripts/deployment-controller.mjs
 +++ b/ops/scripts/deployment-controller.mjs
 @@ -2226,0 +2227,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
@@ -165,18 +255,51 @@ index 652ed8ff..c92a6cb4 100644
 +      run(candidate+'/server/dist/db/platform-access-cli.js', [], [action]);
 +    }
 +    run(release+'/server/dist/db/schema-check.js', platformEnv);
-@@ -2311,0 +2323,2 @@ export async function recoverAttempt(attemptId) {
+@@ -2237,0 +2249,12 @@ export function runTargetSchemaCheck(context, direction = 'target') {
++function rebindForward(context, action) {
++  const a = context.approval;
++  const tx = '/var/lib/servora-med/deploy/v5b-rebind-transaction.json';
++  const marked = existsSync('/opt/servora-med/releases/'+a.releaseSha+'/server/dist/db/platform-db-access-profile.json');
++  if (!marked && !existsSync(tx) && !existsSync('/var/lib/servora-med-platform/profile.json')) return;
++  if (!marked) throw new Error('V5B_PROFILE_REQUIRED');
++  execFileSync('/usr/bin/node',[INSTALLED+'/v5b-rebind.mjs',action,a.releaseSha,a.attemptId,a.artifactSha256,
++    a.oldReleaseSha, context.profile.databaseIdentity.clusterId+':'+context.profile.databaseIdentity.databaseOid,
++    digest(Buffer.from(JSON.stringify(a.oldCatalog.map(entry=>entry.version))))],
++    {env:COMMAND_ENV,timeout:120000,stdio:['ignore','pipe','pipe']});
++}
++
+@@ -2260 +2283 @@ export async function recoverAttempt(attemptId) {
+-  return withGuard(context,'target',async (check,counts) => {
++  return withGuard(context,'target',async (check,counts,quiescence) => {
+@@ -2277,0 +2301 @@ export async function recoverAttempt(attemptId) {
++        if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) rebindForward(context,'r4-complete');
+@@ -2305,0 +2330,3 @@ export async function recoverAttempt(attemptId) {
++    if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) await quiescence();
++    rebindForward(context,'r4-verify');
++    await check();
+@@ -2311,0 +2339,2 @@ export async function recoverAttempt(attemptId) {
 +    runTargetSchemaCheck(context);
 +    await check();
-@@ -2655,0 +2669,2 @@ export async function abortAttempt(attemptId) {
+@@ -2330,0 +2360 @@ export async function recoverAttempt(attemptId) {
++      rebindForward(context,'r4-complete');
+@@ -2655,0 +2686,2 @@ export async function abortAttempt(attemptId) {
 +      runTargetSchemaCheck(context,'old');
 +      await check();
 diff --git a/ops/scripts/bootstrap-fence.mjs b/ops/scripts/bootstrap-fence.mjs
-index aaa29dae..e6c1ade0 100644
+index aaa29dae..856f7887 100644
 --- a/ops/scripts/bootstrap-fence.mjs
 +++ b/ops/scripts/bootstrap-fence.mjs
-@@ -30 +30 @@ export const REQUIRED_MANAGEMENT_FILES = Object.freeze([
+@@ -26,0 +27 @@ export const REQUIRED_MANAGEMENT_FILES = Object.freeze([
++  ['v5b-rebind.mjs', 0o644],
+@@ -30 +31 @@ export const REQUIRED_MANAGEMENT_FILES = Object.freeze([
 -const NORMAL_OPERATIONS = ['deploy', 'postdeploy', 'rollback'];
 +const NORMAL_OPERATIONS = ['deploy', 'postdeploy', 'rollback', 'v5b-rebind-resume', 'v5b-rebind-rollback'];
-@@ -124,0 +125 @@ export function createBootstrapFenceGuard(io) {
+@@ -124,0 +126 @@ export function createBootstrapFenceGuard(io) {
 +    if (operation.startsWith('v5b-rebind-') && attemptId) fail('OPERATION_INVALID');
+diff --git a/ops/scripts/bootstrap-fence.sh b/ops/scripts/bootstrap-fence.sh
+index 06ab17dd..78454225 100755
+--- a/ops/scripts/bootstrap-fence.sh
++++ b/ops/scripts/bootstrap-fence.sh
+@@ -22 +22 @@ trusted_file "$module" 644
+-[[ "$(sha256sum "$module" | awk '{print $1}')" == 7142119e49d25b8b28050dab9251879353ad4da40b37292556272f860d682926 ]] || fail
++[[ "$(sha256sum "$module" | awk '{print $1}')" == 4c4ff6cf0161cf55cf0a253a2be09380030855c47c00ded8826e5cdac71e3725 ]] || fail

@@ -5,6 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 import { fenceFixture, ID } from './bootstrap-fence-fixture.mjs';
 
 import { stagePlatformDbAccessHost } from '../recovery-tools/stage-platform-db-access-host.mjs';
@@ -184,6 +185,17 @@ test('V5b candidate stops timers and all installed DB clients before the session
       assert.ok(!lines.includes('probe rebind-preflight'));
     }
     assert.equal(probe('session').at(-1), 'STOP');
+    const scripts = path.join(output, 'ops/scripts');
+    const wrapper = readFileSync(path.join(scripts, 'bootstrap-fence.sh'), 'utf8');
+    const hash = createHash('sha256').update(readFileSync(path.join(scripts, 'bootstrap-fence.mjs'))).digest('hex');
+    assert.ok(wrapper.includes('== ' + hash + ' ]]'));
+    assert.equal(readFileSync(path.join(scripts,'v5b-rebind.mjs'),'utf8'),
+      readFileSync(new URL('../recovery-tools/v5b-rebind.mjs',import.meta.url),'utf8'));
+    const staged = readFileSync(helper,'utf8');
+    assert.match(staged, /v5b_transition deploy[\s\S]*return[\s\S]*run_release_migrations/);
+    assert.match(staged, /if \[\[ -e "\$V5B_TX"[\s\S]*V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED[\s\S]*rollback_phase/);
+    const controller = readFileSync(path.join(scripts,'deployment-controller.mjs'),'utf8');
+    assert.match(controller,/await quiescence\(\);\s*rebindForward\(context,'r4-verify'\);[\s\S]*record\('HEALTH_PASSED'\);\s*rebindForward\(context,'r4-complete'\)/);
     const fence = await import(path.join(output, 'ops/scripts/bootstrap-fence.mjs'));
     for (const operation of ['v5b-rebind-resume', 'v5b-rebind-rollback']) {
       const fixture = fenceFixture(fence.REQUIRED_MANAGEMENT_FILES);

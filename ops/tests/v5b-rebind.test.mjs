@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync, readdirSync, statSync, writeFileSync, unlinkSync, chmodSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { fixture, old, next, id, start } from './v5b-rebind-fixture.mjs';
+
+for (const stage of ['STARTED','PENDING_WRITTEN','MIGRATED','REBIND_VERIFIED','PROFILE_ACTIVATED',
+  'SCHEMA_CHECK_PASSED','POINTER_SWITCHED','COMPLETED']) {
+  test('restart after '+stage+' revalidates and completes the original operation', t => {
+    const {host,run,file,read,recovery}=fixture(t);
+    assert.throws(()=>run(start,stage),/CRASH/);
+    assert.equal(statSync(file).mode & 0o777,0o600);
+    assert.equal(read().stage,stage);
+    assert.equal(host.running,false);
+    assert.throws(()=>run(start),/INCOMPLETE/);
+    assert.throws(()=>run({...recovery(), invocationId:id}),/INCOMPLETE/);
+    assert.throws(()=>run({...recovery(), sha:old}),/INCOMPLETE/);
+    run(recovery());
+    assert.equal(host.link,next); assert.equal(host.running,true);
+    assert.equal(host.restored,true); assert.equal(host.calls,1);
+    assert.throws(read,/ENOENT/);
+    assert.equal(readdirSync(host.dir).length,1);
+  });
+}
+test('schema failure never restarts OLD and permits explicit zero-delta rollback',t=>{
+  const {host,run,read,recovery}=fixture(t);
+  host.failSchema=true;
+  assert.throws(()=>run(start),/SCHEMA/);
+  assert.equal(read().stage,'PROFILE_ACTIVATED');
+  assert.equal(host.link,old); assert.equal(host.profile.releaseSha,next);
+  assert.throws(()=>run({...start, action:'post-rollback', old}),/INCOMPLETE/);
+  host.failSchema=false;
+  run(recovery(true));
+  assert.equal(host.profile.releaseSha,old); assert.equal(host.env,old);
+  assert.equal(host.running,true);
+});
+test('advanced history blocks rollback even when interrupted before MIGRATED',t=>{
+  const {host,run,recovery}=fixture(t,true);
+  assert.throws(()=>run(start,'PENDING_WRITTEN'),/CRASH/);
+  host.versions=host.release(next).versions;
+  assert.throws(()=>run(recovery(true)),/FORWARD/);
+  assert.equal(host.running,false);
+  run(recovery());
+  assert.equal(host.profile.ledgerHead,'002_next');
+});
+test('stuck service, live session, link, environment, database and profile conflicts stop recovery',t=>{
+  const {host,run,recovery,read,file}=fixture(t);
+  assert.throws(()=>run(start,'SCHEMA_CHECK_PASSED'),/CRASH/);
+  for (const [key,value] of Object.entries({ stuck:true,session:true,link:'c'.repeat(40),env:old,
+    profile:{...host.profile,databaseIdentity:'9:9'},versions:[] })) {
+    const prev=host[key]; host[key]=value;
+    assert.throws(()=>run(recovery())); assert.equal(host.running,false); host[key]=prev;
+  }
+  const args=recovery();
+  writeFileSync(file,JSON.stringify({...read(),preMigrationLedgerDigest:null}));
+  assert.throws(()=>run(args));
+  writeFileSync(file,'{');
+  assert.throws(()=>run(args)); assert.equal(host.running,false);
+});
+test('health failure stops the API and preserves the transaction',t=>{
+  const {host,run,read,recovery}=fixture(t);
+  host.failHealth=true;
+  assert.throws(()=>run(start),/HEALTH/);
+  assert.equal(host.running,false); assert.equal(read().stage,'POINTER_SWITCHED');
+  host.failHealth=false; run(recovery(true)); assert.equal(host.link,old);
+});
+test('R4 requires the bound attempt, exact target and a successful health checkpoint',t=>{
+  const {host,run,read}=fixture(t,true);
+  run({...start,action:'r4-begin',attempt:id});
+  assert.equal(read().stage,'PENDING_WRITTEN');
+  const forward={...start,action:'r4-verify',attempt:id};
+  assert.throws(()=>run(forward));
+  host.versions=host.release(next).versions;
+  assert.throws(()=>run({...forward,attempt:'invalid'}));
+  run(forward);
+  assert.equal(host.running,false); assert.equal(host.link,old);
+  assert.throws(()=>run({...forward,action:'r4-complete'}));
+  host.link=next;
+  run({...forward,action:'r4-complete'});
+  assert.throws(read,/ENOENT/);
+});
+
+for (const stage of ['PROFILE_ACTIVATED','SCHEMA_CHECK_PASSED']) {
+  test('new process resumes after SIGKILL at '+stage,t=>{
+    const {host,read}=fixture(t);
+    const child = fileURLToPath(new URL('./v5b-rebind-fixture.mjs',import.meta.url));
+    const killed=spawnSync(process.execPath,[child,host.dir,'begin',stage]);
+    assert.equal(killed.signal,'SIGKILL');
+    const tx=read();
+    assert.equal(tx.stage,stage);
+    const resumed=spawnSync(process.execPath,[child,host.dir,'recover']);
+    assert.equal(resumed.status,0,resumed.stderr.toString());
+    const final=JSON.parse(readFileSync(join(host.dir,'observations.json'),'utf8'));
+    assert.equal(final.profile.invocationId,tx.invocationId);
+    assert.equal(final.link,next);
+    assert.equal(final.running,true);
+    assert.throws(read,/ENOENT/);
+  });
+}
+
+test('missing or writable transaction cannot authorize a restart',t=>{
+  const {run,host,recovery,file}=fixture(t);
+  assert.throws(()=>run(start,'STARTED'),/CRASH/);
+  const args=recovery();
+  chmodSync(file,0o660);
+  assert.throws(()=>run(args));
+  unlinkSync(file);
+  assert.throws(()=>run(args));
+  assert.equal(host.running,false);
+});
+
+test('post-activation rollback checks delta, active identity and old release before deciding',t=>{
+  const {run,host}=fixture(t);
+  run(start);
+  const back={...start,action:'post-rollback',old,delta:0};
+  assert.throws(()=>run({...back,delta:1}));
+  host.link=old;
+  assert.throws(()=>run(back));
+  host.link=next;
+  run(back);
+  assert.equal(host.link,old);
+  assert.equal(host.profile.releaseSha,old);
+  assert.equal(host.calls,1);
+  assert.equal(run(back),'ROLLBACK=NOT_REQUIRED');
+});
+
+test('active write before checkpoint is recognized without a second migration',t=>{
+  const {host,run,recovery,read}=fixture(t);
+  const write=host.write;
+  host.write=function(record) {
+    write.call(this,record);
+    if (record.status==='active') throw Error('POWER_LOSS');
+  };
+  assert.throws(()=>run(start),/POWER_LOSS/);
+  assert.equal(read().stage,'REBIND_VERIFIED');
+  assert.equal(host.profile.status,'active');
+  host.write=write;
+  run(recovery());
+  assert.equal(host.calls,1);
+  assert.equal(host.running,true);
+});
+
+test('an admitted R4 attempt can take over only an exact, advanced, matching transition',t=>{
+  const {host,run,read,recovery}=fixture(t,true);
+  assert.throws(()=>run(start,'MIGRATED'),/CRASH/);
+  const resume=recovery();
+  const forward={...start,action:'r4-verify',attempt:id,old,
+    preDigest:read().preMigrationLedgerDigest,databaseIdentity:host.profile.databaseIdentity};
+  for (const change of [{old:next},{preDigest:'d'.repeat(64)},{databaseIdentity:'1:1'},{artifact:'e'.repeat(64)}]) {
+    assert.throws(()=>run({...forward,...change}),/INCOMPLETE/);
+    assert.equal(read().attempt,null);
+  }
+  run(forward);
+  assert.equal(read().attempt,id);
+  assert.throws(()=>run(resume),/INCOMPLETE/);
+  assert.equal(host.calls,1);
+  host.link=next;
+  run({...forward,action:'r4-complete'});
+  assert.throws(read,/ENOENT/);
+});
+
+test('unapproved migrations and changed business invariants cannot activate a profile',t=>{
+  const {host,run,read}=fixture(t,true);
+  assert.throws(()=>run({...start,allow:false}),/INCOMPLETE/);
+  assert.throws(read,/ENOENT/);
+  const snapshot=host.snapshot;
+  host.snapshot=function() {
+    const result=snapshot.call(this);
+    if (this.calls) result.counts[1]++;
+    return result;
+  };
+  assert.throws(()=>run(start),/INCOMPLETE/);
+  assert.equal(host.running,false);
+  assert.equal(host.profile.status,'pending');
+});
+
+test('missing rollback release, artifact drift and pending invocation drift fail closed',t=>{
+  const {host,run,recovery}=fixture(t);
+  assert.throws(()=>run(start,'PENDING_WRITTEN'),/CRASH/);
+  const rollback=recovery(true);
+  const release=host.release;
+  host.release=sha=>sha===old?null:release(sha);
+  assert.throws(()=>run(rollback));
+  host.release=()=>({...release(next),artifact:'b'.repeat(64)});
+  assert.throws(()=>run(rollback));
+  host.release=release;
+  host.profile.invocationId=id;
+  assert.throws(()=>run(rollback));
+  assert.equal(host.running,false);
+});
