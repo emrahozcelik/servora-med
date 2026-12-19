@@ -31,6 +31,11 @@ function parseObject(raw: string): Record<string, unknown> {
   throw new Error('ENG_PROFILE_INVALID');
 }
 
+export function parseProfileDefinition(raw: string) {
+  if (!isDeepStrictEqual(parseObject(raw), engProfileV1)) throw new Error('ENG_PROFILE_REQUIRED');
+  return engProfileV1;
+}
+
 export function parseHostRecord(raw: string): HostRecord {
   const data = parseObject(raw);
   if (Object.keys(data).length !== Object.keys(fields).length + 1
@@ -50,9 +55,8 @@ export function resolveRelease(files: ReleaseFiles, purpose: 'runtime' | 'migrat
   if (marker !== PLATFORM_ACCESS_V10 + '\n' || !installedSha || !sha.test(installedSha)
     || (releaseSha !== undefined && releaseSha !== installedSha)) throw new Error('ENG_RELEASE_INVALID');
   if (definition === undefined && host === undefined) return { kind: 'v5a' };
-  if (!definition || !host || !isDeepStrictEqual(parseObject(definition), engProfileV1)) {
-    throw new Error('ENG_PROFILE_REQUIRED');
-  }
+  if (!definition || !host) throw new Error('ENG_PROFILE_REQUIRED');
+  parseProfileDefinition(definition);
   const record = parseHostRecord(host);
   if (record.releaseSha !== installedSha || releaseSha !== installedSha
     || record.status !== (purpose === 'migration' ? 'pending' : 'active')) throw new Error('ENG_HOST_RECORD_MISMATCH');
@@ -124,6 +128,17 @@ export async function verifyRebind(release: Release, pool: Pool, env: NodeJS.Pro
   };
 }
 
-export function assertBackupFormat(release: Release) {
-  if (release.kind === 'v5b') throw new Error('ENG_BACKUP_FORMAT_2_REQUIRED');
+// Only these three public fields travel with the archive. Never serialize
+// the live host record, role identities or target-specific proof.
+export const archiveProfile = Object.freeze({
+  profileName: engProfileV1.profileName,
+  profileVersion: engProfileV1.profileVersion,
+  activeAclDigest: engProfileV1.activeAclDigest,
+});
+
+export function backupFormat(release: Release) {
+  if (release.kind !== 'v5b') return { formatVersion: 1 } as const;
+  const record = parseHostRecord(JSON.stringify(release.record));
+  if (record.status !== 'active') throw new Error('ENG_HOST_RECORD_MISMATCH');
+  return { formatVersion: 2, platformProfile: archiveProfile, gitCommit: record.releaseSha } as const;
 }

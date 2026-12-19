@@ -272,7 +272,7 @@ the evidence directory, syncs a temporary file, renames it and syncs its parent.
 | --- | --- | --- |
 | Unmarked, no profile, no record | Legacy checks and format 1 | Legacy URL or complete controlled identity |
 | V10 only, no record | Verify V5a roles and ledger, format 1 | Isolated controlled migration |
-| V10 and reviewed profile | Matching active record, physical DB, ledger, role scope and effective ACL. Worker stops before claiming work until format 2 ships | Isolated controlled migration with matching pending record and invocation |
+| V10 and reviewed profile | Matching active record, physical DB, ledger, role scope and effective ACL. An enabled worker produces a format 2 archive bound to that release | Isolated controlled migration with matching pending record and invocation |
 
 Other combinations fail closed. A disabled worker claims no work. Marked
 migration runs as `servora-med-migrate` with no runtime URL, with
@@ -283,7 +283,9 @@ and `MIGRATION_EXPECTED_IDENTITY`. V5b alone requires
 the host record and the installed directory under `/opt/servora-med/releases`.
 The runner rechecks admission after acquiring the advisory lock. Controlled
 history must be an ordered prefix. The application writer remains disabled.
-Host orchestration, rebind and format 2 remain separate work.
+For V5b backups, BR7 restores only to the same verified release and keeps
+the target fenced. The pending record is restore evidence, not host activation.
+See the [BR7 restore contract](backup-recovery/br7-restore-cli.md#verified-release-catalog-r1r3).
 
 The disposable PG14b installation test first verifies that the existing
 `root:servora-med` release permissions block the migration account. It then

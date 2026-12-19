@@ -1,5 +1,6 @@
 import { assertRestoredDeliveryMarkers } from '../../job-cards/repository.js';
 import { isOutcomeHead, resealRestoredGuards } from '../../../db/outcome-access.js';
+import type { AccessProfile } from '../../../db/eng-profile.js';
 import { ENG_HEAD } from '../../../db/eng-access.js';
 import {
   assertRestoredMeetingHistory,
@@ -10,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
 import { Pool, type PoolClient } from 'pg';
 import {
-  configurePlatformAccess, FENCED_RESTORE_INVOCATION_PREFIX, verifyPlatformRoleContract, type PlatformRoles,
+  configurePlatformAccess, FENCED_RESTORE_INVOCATION_PREFIX, verifyPlatformRoleContract, verifyV5bRoleContract, type PlatformRoles,
 } from '../../../db/platform-access.js';
 import type { MigrationCatalog } from '../../../db/migration-catalog.js';
 import { assertExactRecoveryHistory, assertExactRecoveryVersions } from '../../../db/recovery-catalog.js';
@@ -345,6 +346,7 @@ export async function restoreDumpIntoNewDatabase(input: {
   pgRestoreBin?: string;
   keepFailedTarget?: boolean;
   platformRoles?: PlatformRoles;
+  profile?: AccessProfile;
   accessAdminDatabaseUrl?: string;
   invocationId?: string;
   signal?: AbortSignal;
@@ -361,10 +363,14 @@ export async function restoreDumpIntoNewDatabase(input: {
     try {
       if (input.platformRoles) {
         assertPlatformRestoreAdmin(input.adminDatabaseUrl, input.accessAdminDatabaseUrl, input.platformRoles);
-        await verifyPlatformRoleContract(creator, input.platformRoles);
+        if (input.profile?.kind === 'v5b') {
+          await verifyV5bRoleContract(creator, input.platformRoles, input.profile.guard);
+        } else {
+          await verifyPlatformRoleContract(creator, input.platformRoles);
+        }
       }
       if (input.accessAdminDatabaseUrl) {
-        await assertRestoreClusters(creator, input.accessAdminDatabaseUrl);
+        await assertRestoreClusters(creator, input.accessAdminDatabaseUrl, input.profile?.kind === 'v5b');
       }
       if (await readTargetBinding(creator, input.targetDatabase)) {
         throw new RestorePostgresError('target database already exists; overwrite is forbidden');
@@ -406,10 +412,16 @@ export async function restoreDumpIntoNewDatabase(input: {
   }
 }
 
-async function assertRestoreClusters(creator: CatalogClient, accessAdminDatabaseUrl: string) {
+async function assertRestoreClusters(creator: CatalogClient, accessAdminDatabaseUrl: string, requireSuperuser: boolean) {
   const pool = new Pool({ connectionString: maintenanceDatabaseUrl(accessAdminDatabaseUrl), max: 1, connectionTimeoutMillis: 5_000 });
   const sql = `SELECT ${clusterIdentifierSql} AS identity`;
   try {
+    if (requireSuperuser) {
+      const admin = await pool.query('SELECT rolsuper FROM pg_roles WHERE rolname=current_user');
+      if (admin.rows[0]?.rolsuper !== true) {
+        throw new RestorePostgresError('V5b seal requires a separate superuser', 'RESTORE_INTEGRITY_FAILED');
+      }
+    }
     const expected = await creator.query<{ identity: string }>(sql);
     const actual = await pool.query<{ identity: string }>(sql);
     if (!expected.rows[0]?.identity || expected.rows[0].identity !== actual.rows[0]?.identity) {
@@ -440,6 +452,7 @@ export function assertPlatformRestoreAdmin(restoreUrl: string, accessAdminUrl: s
 
 export async function sealRestoredPlatformAccess(
   target: NewTargetRestoreResult, accessAdminUrl: string, roles: PlatformRoles, catalog: MigrationCatalog,
+  profile?: AccessProfile,
 ) {
   assertPlatformRestoreAdmin(target.targetDatabaseUrl, accessAdminUrl, roles);
   try {
@@ -447,7 +460,7 @@ export async function sealRestoredPlatformAccess(
       await configurePlatformAccess(client, {
         database: target.targetDatabase,
         previousOwner: decodeURIComponent(new URL(target.targetDatabaseUrl).username),
-        roles, expectedIdentity: target.binding.identity, expectedRestoreInvocation: target.binding.invocation,
+        roles, profile, expectedIdentity: target.binding.identity, expectedRestoreInvocation: target.binding.invocation,
         expectedVersions: catalog.entries.map(({ version }) => version),
       });
     });

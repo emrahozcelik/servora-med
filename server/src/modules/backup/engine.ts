@@ -1,3 +1,4 @@
+import { archiveProfile, backupFormat, type Release } from '../../db/eng-gates.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
@@ -51,6 +52,12 @@ export type BackupManifestV1 = {
   checksums: { file: 'checksums.sha256' };
 };
 
+export type BackupManifest = BackupManifestV1 | (Omit<BackupManifestV1, 'formatVersion' | 'application'> & {
+  formatVersion: 2;
+  platformProfile: typeof archiveProfile;
+  application: { applicationVersion: string; gitCommit: string };
+});
+
 export type LocalBackupResult =
   | {
     outcome: 'packaged';
@@ -58,7 +65,7 @@ export type LocalBackupResult =
     workspacePath: string;
     packagePath: string;
     packageBytes: number;
-    manifest: BackupManifestV1;
+    manifest: BackupManifest;
   }
   | {
     outcome: 'failed';
@@ -188,6 +195,7 @@ export type LocalBackupEngineOptions = {
   tempRoot: string;
   filesRoot: string | null;
   now?: () => Date;
+  release?: Release;
   application?: { applicationVersion: string; gitCommit: string | null };
   /** BR5 keeps retryable preflight failures RUNNING at the same phase. */
   deferRetryableFailures?: boolean;
@@ -203,7 +211,7 @@ type PreflightMetadata = {
  * BR2 LOCAL BACKUP ENGINE.
  *
  * PostgreSQL source → isolated workspace → pg_dump (-Fc) → optional files
- * archive (tar+zstd) → manifest V1 → checksums.sha256 → plaintext package
+ * archive (tar+zstd) → manifest → checksums.sha256 → plaintext package
  * (<run-id>.sbk.tar). Stops at the PACKAGE phase: the run stays RUNNING,
  * never SUCCESS, with no verified_at and no canonical sha256. Encryption,
  * upload, remote verification, and the state-machine CLEANUP phase belong to
@@ -214,10 +222,12 @@ type PreflightMetadata = {
  */
 export class LocalBackupEngine {
   private readonly now: () => Date;
+  private readonly format: ReturnType<typeof backupFormat>;
   private readonly application: { applicationVersion: string; gitCommit: string | null };
 
   constructor(private readonly options: LocalBackupEngineOptions) {
     this.now = options.now ?? (() => new Date());
+    this.format = backupFormat(options.release ?? { kind: 'legacy' });
     this.application = options.application
       ?? { applicationVersion: readPackageVersion(), gitCommit: null };
   }
@@ -302,12 +312,15 @@ export class LocalBackupEngine {
         bytes: number;
         sha256: string;
       };
-      const manifest: BackupManifestV1 = {
+      const manifest: BackupManifest = {
         format: 'servora-backup',
-        formatVersion: 1,
+        ...(this.format.formatVersion === 2 ? {
+          formatVersion: 2 as const,
+          platformProfile: this.format.platformProfile,
+          application: { ...this.application, gitCommit: this.format.gitCommit },
+        } : { formatVersion: 1 as const, application: this.application }),
         backupId: run.id,
         createdAt: this.now().toISOString(),
-        application: this.application,
         backupScope: run.scope,
         origin: run.origin,
         retentionClass: run.retentionClass,
@@ -321,10 +334,11 @@ export class LocalBackupEngine {
         contents: { database: databaseComponent, files: filesComponent },
         checksums: { file: 'checksums.sha256' },
       };
+      const manifestBytes = JSON.stringify(manifest);
       try {
         await writeFile(
           path.join(paths.payloadPath, 'manifest.json'),
-          JSON.stringify(manifest),
+          manifestBytes,
           { mode: 0o600 },
         );
       } catch {
@@ -336,6 +350,9 @@ export class LocalBackupEngine {
       // manifest already exists at this point.
       await service.advancePhase(runId, 'CHECKSUM', filesArchiveRequired);
       const lines = [`${databaseComponent.sha256}  database.dump`];
+      if (manifest.formatVersion === 2) {
+        lines.push(`${createHash('sha256').update(manifestBytes).digest('hex')}  manifest.json`);
+      }
       if (filesComponent) lines.push(`${filesComponent.sha256}  files.tar.zst`);
       try {
         await writeFile(
@@ -561,7 +578,7 @@ export class LocalBackupEngine {
  * be present. Exported for direct negative testing. */
 export async function validateManifestComponents(
   payloadPath: string,
-  manifest: BackupManifestV1,
+  manifest: BackupManifest,
 ): Promise<void> {
   const expected = [
     manifest.contents.database,

@@ -145,6 +145,16 @@ Reconciled semantics (external review of PR #189; recorded here explicitly):
 - The two concepts are never conflated; the manifest's own v1 compatibility
   rule (additive optional fields tolerated) covers the extra field.
 
+### Format 2 for an active V5b source
+
+Legacy and V5a preparation continue to produce format 1, without a
+`platformProfile`. A worker admitted for an active V5b release produces
+format 2 with the exact release commit in `application.gitCommit`. Its
+`platformProfile` includes only `profileName`, `profileVersion` and the
+canonical `activeAclDigest`; host and database identities stay out of the
+archive. Format 2 adds a checksum of the exact stored `manifest.json` bytes
+to the sidecar. It does not change the outer encrypted-object layout.
+
 ### Forbidden manifest content
 
 The manifest travels inside the encrypted archive, but it is treated as
@@ -169,7 +179,7 @@ Three distinct integrity artifacts; do not merge them:
 
 | Layer | Covers | Producer | Verifier |
 |-------|--------|----------|----------|
-| Component checksums (`checksums.sha256` inside the archive) | plaintext components (`database.dump`, `files.tar.zst`) | worker, before encryption | restore CLI after decrypt (steps 5–7 of the restore flow) |
+| Component checksums (`checksums.sha256` inside the archive) | plaintext components (`database.dump`, optional `files.tar.zst`, and in format 2 the exact `manifest.json` bytes) | worker, before encryption | restore CLI after decrypt (steps 5–7 of the restore flow) |
 | Canonical encrypted-object checksum (`backup_runs.sha256`) | the whole encrypted `.sbk.age` object | worker, at REMOTE_VERIFY | worker (remote stream), reverify requests, restore CLI step 3 |
 | Expected-checksum metadata (R2 object custom metadata, §3.1) | DB-independent record of the canonical encrypted SHA-256 (+ backup id, format version) | worker, at upload | worker REMOTE_VERIFY, reverify, restore CLI step 3 — works without `backup_runs` |
 
@@ -178,6 +188,7 @@ by `ops/scripts/backup-postgres.sh` (exactly two spaces, newline-terminated):
 
 ```text
 <hex64-sha256>  database.dump
+<hex64-sha256>  manifest.json        # format 2 only
 <hex64-sha256>  files.tar.zst        # only when present
 ```
 

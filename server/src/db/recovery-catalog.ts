@@ -4,7 +4,8 @@ import path from 'node:path';
 import type { Pool } from 'pg';
 import { compareMigrationState, loadMigrationCatalog, type MigrationCatalog } from './migration-catalog.js';
 
-import { PLATFORM_ACCESS_MARKER, platformContractHead } from './platform-access.js';
+import { parseProfileDefinition, PROFILE_FILE } from './eng-gates.js';
+import { PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_MARKER, platformContractHead } from './platform-access.js';
 
 export function assertRecoveryTestContext(databaseUrl: string): void {
   const url = new URL(databaseUrl);
@@ -39,6 +40,7 @@ const LEGACY_PLACEHOLDER_MANIFEST_LINE =
  */
 export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<{
   releaseSha: string; artifactSha256: string; catalog: MigrationCatalog; platformAccess: boolean;
+  profile?: ReturnType<typeof parseProfileDefinition>;
 }> {
   if (!/^[0-9a-f]{40}$/.test(releaseSha)) throw new Error('RECOVERY_RELEASE_INVALID');
   let releasesRoot = '/opt/servora-med/releases';
@@ -93,6 +95,27 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
       throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
     }
   }
+  // Restore authenticates the selected release independently of any live
+  // host profile. A missing definition must not downgrade a bound release.
+  const profileFile = './server/dist/db/' + PROFILE_FILE;
+  const profilePath = path.join(release, profileFile);
+  const profileLines = content.filter(line => line.split(' ')[1] === profileFile);
+  const info = await lstat(profilePath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  let profile: ReturnType<typeof parseProfileDefinition> | undefined;
+  if (info || profileLines.length) {
+    if (!info || platformHead !== PLATFORM_ACCESS_V10_HEAD || profileLines.length !== 1
+      || info.size > 8192 || ![0o640, 0o644].includes(info.mode & 0o7777)) {
+      throw new Error('RECOVERY_PROFILE_BINDING_INVALID');
+    }
+    await protectedEntry(profilePath, false);
+    const bytes = await readFile(profilePath);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    if (profileLines[0] !== `f ${profileFile} ${digest}`) throw new Error('RECOVERY_PROFILE_BINDING_INVALID');
+    profile = parseProfileDefinition(bytes.toString('utf8'));
+  }
   let legacyPlaceholderBound = false;
   for (const line of content) {
     if (!line.includes('./server/dist/db/migrations/')) continue;
@@ -126,7 +149,7 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
   if (platformHead !== undefined && catalog.head.version !== platformHead) {
     throw new Error('RECOVERY_PLATFORM_ACCESS_BINDING_INVALID');
   }
-  return { releaseSha, artifactSha256: artifactSha256.trim(), catalog, platformAccess: markerPresent };
+  return { releaseSha, artifactSha256: artifactSha256.trim(), catalog, platformAccess: markerPresent, profile };
 }
 
 export function assertExactRecoveryVersions(versions: readonly string[], catalog: MigrationCatalog, expectedHead: string): string {
