@@ -10,6 +10,7 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | --- | --- |
 | Engineering discipline and repository discovery | [AGENTS.md](../AGENTS.md) |
 | Accepted product and architecture decisions | [DECISIONS.md](../DECISIONS.md) |
+| Evidence-backed delivery status and pending acceptance of tracked decisions | [Decision tracking](decision-tracking/README.md) and [register](decision-tracking/REGISTER.md); this is not another product-policy authority |
 | Product scope and workflows | [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) |
 | Product name and long-term vision | DECISIONS.md PROD-001 and the [OPNEX vision reference](product/opnex-vision.md) (strategy context, not scope) |
 | OPNEX product, architecture and research reference | [Knowledge base](research/README.md) (non-authoritative; research and navigation only) |
