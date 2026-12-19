@@ -96,7 +96,7 @@ export function journal(dir, uid = 0) {
 function checkTx(tx) {
   const preparing = tx.stage === 'PREPARING';
   requireProof((preparing || stages.includes(tx.stage)) && uuid.test(tx.invocationId) && sha.test(tx.oldReleaseSha)
-    && sha.test(tx.candidateReleaseSha) && tx.oldReleaseSha !== tx.candidateReleaseSha
+    && sha.test(tx.candidateReleaseSha)
     && tx.oldTargetLink === releases+'/'+tx.oldReleaseSha && tx.expectedTargetLink === releases+'/'+tx.candidateReleaseSha
     && tx.oldEnvReleaseSha === tx.oldReleaseSha && hash.test(tx.candidateArtifactSha256)
     && hash.test(tx.preMigrationLedgerDigest) && version.test(tx.preMigrationLedgerHead)
@@ -108,6 +108,14 @@ function checkTx(tx) {
     && tx.units.includes('servora-med.service') && (preparing
       ? tx.counts === null && !tx.rollback
       : Array.isArray(tx.counts) && tx.counts.length === 7 && tx.counts.every(n=>Number.isSafeInteger(n) && n>=0)));
+  if (tx.oldReleaseSha === tx.candidateReleaseSha) {
+    // A normal rerun may refresh the invocation, never the artifact or ledger.
+    requireProof(!tx.post && tx.attempt === null && tx.predeployBackup === undefined
+      && tx.candidateArtifactSha256 === tx.original.artifactSha256
+      && (tx.migrationsApplied === null || (tx.migrationsApplied === 0
+        && tx.postMigrationLedgerDigest === tx.preMigrationLedgerDigest
+        && tx.postMigrationLedgerHead === tx.preMigrationLedgerHead)));
+  }
   if (tx.attempt && tx.rollback) {
     requireProof(tx.abortStart === 'reserved' || (tx.abortStart === 'issued'
       && stages.indexOf(tx.stage) >= stages.indexOf('SCHEMA_CHECK_PASSED')));
@@ -206,7 +214,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     requireProof(link === env && link === profile.releaseSha && profile.status === 'active' && sha.test(link));
     const post = action === 'post-rollback';
     if (post) {
-      requireProof(request.delta === 0 && sha.test(request.old) && request.old !== requested);
+      requireProof(request.delta === 0 && sha.test(request.old));
       if (link === request.old) {
         host.schema(link);
         return 'ROLLBACK=NOT_REQUIRED';
@@ -216,7 +224,8 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     const next = post ? request.old : requested;
     const candidate = host.release(next);
     const previous = host.release(link);
-    requireProof(link !== next && previous.artifact === profile.artifactSha256
+    requireProof((link !== next || (action === 'deploy' && equal(previous,candidate)))
+      && previous.artifact === profile.artifactSha256
       && (post || candidate.artifact === request.artifact)
       && (post ? equal(previous.versions,candidate.versions) : equal(previous.versions,candidate.versions.slice(0,previous.versions.length)))
       && (request.allow || equal(previous.versions,candidate.versions)));
@@ -280,7 +289,15 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     if (tx.stage === 'COMPLETED') save('POINTER_SWITCHED');
     return;
   }
-  if (tx.stage === 'COMPLETED') {
+  // A crash can leave a live API or a partially restored unit set before
+  // COMPLETED. Only the original direction can adopt the running process.
+  const switched = !r4 && tx.stage === 'POINTER_SWITCHED';
+  if (switched) {
+    requireProof(equal(host.inventory().units,tx.units));
+    if (rollback && tx.migrationsApplied !== 0) throw new Error('V5B_FORWARD_RECOVERY_REQUIRED');
+  }
+  const adopt = switched && rollback === tx.rollback && host.active();
+  if (tx.stage === 'COMPLETED' || adopt) {
     // COMPLETED records past health. A new boot may have lost both permits.
     // Never move the pointer, migrate again or spend an R4 start here.
     requireProof(r4 ? action === (tx.rollback ? 'r4-abort-complete' : 'r4-complete')
@@ -288,7 +305,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     if (!r4) {
       const target = tx.rollback ? old : next;
       requireProof(equal(host.inventory().units,tx.units));
-      if (!host.active()) {
+      if (!adopt && !host.active()) {
         host.stop();
         host.idle(tx.units);
         host.preflight(target);
@@ -304,8 +321,10 @@ export function rebind(host, log, request, checkpoint = () => {}) {
       }
       if (!host.restoredUnits(tx.restart)) host.restore(tx.units,tx.restart,tx);
     }
+    if (adopt) save('COMPLETED');
     return finish();
   }
+  if (switched) host.stop();
   if (tx.stage === 'PREPARING') {
     requireProof(begin || rollback || action === 'resume');
     requireProof(equal(host.inventory().units,tx.units));

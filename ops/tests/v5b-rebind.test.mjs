@@ -82,14 +82,14 @@ test('R4 requires the bound attempt, exact target and a successful health checkp
   assert.throws(read,/ENOENT/);
 });
 
-for (const stage of ['PREPARING','PROFILE_ACTIVATED','SCHEMA_CHECK_PASSED','COMPLETED']) {
+for (const stage of ['PREPARING','PROFILE_ACTIVATED','SCHEMA_CHECK_PASSED','API_LAUNCHED','COMPLETED']) {
   test('new process resumes after SIGKILL at '+stage,t=>{
     const {host,read}=fixture(t);
     const child = fileURLToPath(new URL('./v5b-rebind-fixture.mjs',import.meta.url));
     const killed=spawnSync(process.execPath,[child,host.dir,'begin',stage]);
     assert.equal(killed.signal,'SIGKILL');
     const tx=read();
-    assert.equal(tx.stage,stage);
+    assert.equal(tx.stage,stage==='API_LAUNCHED'?'POINTER_SWITCHED':stage);
     if (stage==='COMPLETED') {
       const path=join(host.dir,'observations.json');
       const state=JSON.parse(readFileSync(path,'utf8'));
@@ -373,4 +373,84 @@ test('COMPLETED rechecks live health before cleanup even when the process is act
   host.failHealth=true;
   assert.throws(()=>run(recovery()),/HEALTH/);
   assert.equal(read().stage,'COMPLETED');
+});
+
+test('live API before COMPLETED requires health and restores missing workers without relaunch',t=>{
+  const {run,host,read,recovery}=fixture(t);
+  host.units.push('servora-med-backup-worker.service');
+  host.restart=host.units.slice(1);
+  assert.throws(()=>run(start,'POINTER_SWITCHED'),/CRASH/);
+  host.launch(next);
+  host.launch=host.stop=()=>assert.fail('unexpected restart');
+  host.failHealth=true;
+  assert.throws(()=>run(recovery()),/HEALTH/);
+  assert.equal(read().stage,'POINTER_SWITCHED');
+  assert.equal(host.restored,undefined);
+  host.failHealth=false;
+  run(recovery());
+  assert.equal(host.restored,true);
+  assert.throws(read,/ENOENT/);
+});
+
+test('live API before COMPLETED permits explicit rollback only before ledger advance',t=>{
+  for (const advanced of [false,true]) {
+    const {run,host,read,recovery}=fixture(t,advanced);
+    assert.throws(()=>run(start,'POINTER_SWITCHED'),/CRASH/);
+    host.launch(next);
+    if (advanced) {
+      assert.throws(()=>run(recovery(true)),/FORWARD_RECOVERY_REQUIRED/);
+      assert.equal(host.link,next);
+      assert.equal(host.running,true);
+    } else {
+      assert.throws(()=>run(recovery(true),'POINTER_SWITCHED'),/CRASH/);
+      host.launch(old);
+      host.launch=()=>assert.fail('duplicate OLD launch');
+      run(recovery(true));
+      assert.equal(host.link,old);
+      assert.throws(read,/ENOENT/);
+    }
+  }
+});
+
+test('same SHA redeploy restarts the verified release and supports post-smoke rollback',t=>{
+  const {run,host,read}=fixture(t);
+  const retry={...start,sha:old,allow:false};
+  host.running=true;
+  const result=run(retry);
+  assert.equal(result.oldReleaseSha,old);
+  assert.equal(result.candidateReleaseSha,old);
+  assert.equal(result.migrationsApplied,0);
+  assert.equal(host.calls,1);
+  assert.equal(host.running,true);
+  assert.notEqual(host.profile.invocationId,id);
+  assert.equal(host.profile.invocationId,result.invocationId);
+  assert.equal(run({...retry,action:'post-rollback',old,delta:0}),'ROLLBACK=NOT_REQUIRED');
+  assert.throws(()=>run({...retry,action:'post-rollback',old,delta:1}),/INCOMPLETE/);
+  assert.throws(read,/ENOENT/);
+});
+
+test('same SHA recovery binds the exact invocation and does not replay migrations',t=>{
+  for (const rollback of [false,true]) {
+    const {run,host,read,recovery}=fixture(t);
+    assert.throws(()=>run({...start,sha:old},'PROFILE_ACTIVATED'),/CRASH/);
+    const request={...recovery(rollback),sha:old};
+    assert.throws(()=>run({...request,invocationId:id}),/INCOMPLETE/);
+    run(request);
+    assert.equal(host.calls,1);
+    assert.equal(host.link,old);
+    assert.equal(host.running,true);
+    assert.throws(read,/ENOENT/);
+  }
+});
+
+test('same SHA cannot change artifacts, claim R4 or bypass ledger checks',t=>{
+  const {run,read,host}=fixture(t);
+  const retry={...start,sha:old};
+  assert.throws(()=>run({...retry,artifact:'d'.repeat(64)}),/INCOMPLETE/);
+  assert.throws(()=>run({...retry,action:'r4-begin',attempt:id}),/INCOMPLETE/);
+  assert.throws(read,/ENOENT/);
+  host.versions=['001_other'];
+  assert.throws(()=>run(retry),/INCOMPLETE/);
+  assert.equal(host.calls,0);
+  assert.equal(host.running,false);
 });

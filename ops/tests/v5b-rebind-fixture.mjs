@@ -91,6 +91,14 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     host.release = () => ({artifact,versions:host.versions});
     host.snapshot = () => ({...measure(),counts:[1,2,3,4,5,6,7]});
   }
+  if (phase === 'begin' && stage === 'API_LAUNCHED') {
+    const launch = host.launch.bind(host);
+    host.launch = (...args) => {
+      launch(...args);
+      writeFileSync(observations,JSON.stringify(host));
+      process.kill(process.pid,'SIGKILL');
+    };
+  }
   rebind(host,journal(dir,process.getuid()),phase === 'recover' ? recovery() : start, current=>{
     if (current===stage) {
       writeFileSync(observations,JSON.stringify(host));

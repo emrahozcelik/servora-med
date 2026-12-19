@@ -391,6 +391,12 @@ The coordinator archives the previous profile before replacing it.
 | POINTER_SWITCHED | API start, health, release identity and previously active worker and timers |
 | COMPLETED | Remove temporary policy, reload systemd and only then archive the transaction |
 
+A normal same-SHA rerun takes a fresh predeploy backup and creates a new
+invocation for the byte-identical release. The artifact and ledger must
+match the active profile. The recorded migration delta must be zero.
+After a failed browser smoke check the original release is already current,
+so the rollback check verifies its schema and reports ROLLBACK=NOT_REQUIRED.
+
 An open journal blocks ordinary deploy, postdeploy and rollback. Do not
 delete it, clear the profile or restart a writer to resolve a failure. The
 following recovery forms are for the separately approved candidate only.
@@ -399,6 +405,11 @@ following recovery forms are for the separately approved candidate only.
   remeasures the profile, environment, link, ledger, DB and inactive units.
   The active profile may already have been written while the pointer is still
   old. The normal schema check runs again before activation.
+  If the API started before COMPLETED was recorded, retry the same direction
+  at POINTER_SWITCHED. The coordinator checks schema, health, release identity
+  and stable PID before restoring missing workers or timers. A failed check
+  leaves the journal open. A switch to rollback after a recorded migration
+  is rejected before stopping the live API.
 - `--phase v5b-rebind-rollback --invocation-id <UUID> --sha <old>`
   requires the exact original ledger and the original reviewed V5b release.
   It rebinds that profile through pending and active. A later browser-smoke
