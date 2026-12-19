@@ -54,16 +54,19 @@ function read(file, mode, uid = 0) {
   requireProof(stat.isFile() && stat.uid === uid && stat.nlink === 1 && (stat.mode & 0o7777) === mode);
   return fs.readFileSync(file,'utf8');
 }
+export function parseRebindJournal(raw) {
+  const {checksum: sum,...tx} = JSON.parse(raw);
+  requireProof(sum === digest(tx) && raw === JSON.stringify({...tx,checksum:sum})+'\n');
+  checkTx(tx);
+  return tx;
+}
 export function journal(dir, uid = 0) {
   const file = join(dir,filename);
   trusted(dir,uid);
   return {
     load() {
       if (!fs.lstatSync(file,{throwIfNoEntry:false})) return null;
-      const raw = read(file,0o600,uid);
-      const {checksum: sum,...tx} = JSON.parse(raw);
-      requireProof(sum === digest(tx) && raw === JSON.stringify({...tx,checksum:sum})+'\n');
-      return tx;
+      return parseRebindJournal(read(file,0o600,uid));
     },
     save(tx) {
       atomic(file, JSON.stringify({...tx,checksum:digest(tx)})+'\n',0o600);

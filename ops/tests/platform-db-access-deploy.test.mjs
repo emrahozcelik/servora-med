@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -202,7 +202,15 @@ test('V5b candidate stops timers and all installed DB clients before the session
     assert.ok(wrapper.includes('== ' + hash + ' ]]'));
     assert.equal(readFileSync(path.join(scripts,'v5b-rebind.mjs'),'utf8'),
       readFileSync(new URL('../recovery-tools/v5b-rebind.mjs',import.meta.url),'utf8'));
+    // Import the exact candidate with its unchanged installed dependencies.
+    for (const name of ['deployment-attempt','deployment-db-guard','migration-reconciliation',
+      'trusted-time','historical-recovery-evidence']) {
+      copyFileSync(new URL('../scripts/'+name+'.mjs',import.meta.url),path.join(scripts,name+'.mjs'));
+    }
+    const candidateModule=await import(path.join(scripts,'deployment-controller.mjs'));
+    assert.equal(typeof candidateModule.currentAttempt,'function');
     const staged = readFileSync(helper,'utf8');
+    assert.match(staged,/for file in deployment-controller.*v5b-rebind\.mjs; do/);
     assert.match(staged, /v5b_transition deploy[\s\S]*return[\s\S]*run_release_migrations/);
     assert.match(staged, /if \[\[ -e "\$V5B_TX"[\s\S]*V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED[\s\S]*rollback_phase/);
     const controller = readFileSync(path.join(scripts,'deployment-controller.mjs'),'utf8');
@@ -260,4 +268,176 @@ test('staged controller resumes ABORT_INTENT once or adopts a proven healthy OLD
       ? ['stop','r4-abort','schema','reset-failed','r4-abort-issue','permit','start'] : ['schema']),
       'ABORTED','r4-abort-complete','COMPLETED_ABORT']);
   }
+});
+
+// Run the staged admission chain, including trustedFile and the actual systemctl
+// parser. Fixture boundaries are OS I/O, approval/checkpoint persistence,
+// sealed releases and the database guard. No host profile check is stubbed.
+async function controllerProfile(t, stage, takeover=false) {
+  const parent=mkdtempSync(path.join(tmpdir(),'r4-profile-'));
+  t.after(()=>rmSync(parent,{recursive:true,force:true}));
+  const scripts=path.join(stagePlatformDbAccessHost(path.join(parent,'candidate')),'ops/scripts');
+  const source=readFileSync(path.join(scripts,'deployment-controller.mjs'),'utf8');
+  const {fixture,id,old,next,start}=await import('./v5b-rebind-fixture.mjs');
+  const {unitPolicy,parseRebindJournal}=await import(path.join(scripts,'v5b-rebind.mjs'));
+  const {run,host,file}=fixture(t,true);
+  const begin={...start,action:'r4-begin',attempt:id};
+  if (takeover) assert.throws(()=>run(start,'MIGRATED'),/CRASH/);
+  else if (stage==='PREPARING') assert.throws(()=>run(begin,stage),/CRASH/);
+  else {
+    run(begin);
+    if (stage==='COMPLETED') {
+      host.versions=host.release(next).versions;
+      run({...begin,action:'r4-verify'});
+      host.link=next;
+      assert.throws(()=>run({...begin,action:'r4-complete'},stage),/CRASH/);
+    }
+  }
+  const root='/var/lib/servora-med/deploy';
+  const tx=root+'/v5b-rebind-transaction.json';
+  const base='/etc/systemd/system/servora-med.service';
+  const r4=base+'.d/90-servora-recovery.conf', v5b=base+'.d/91-servora-rebind.conf';
+  const api=unitPolicy('servora-med.service');
+  const files=new Map([[tx,readFileSync(file,'utf8')],[v5b,api]]);
+  if (!takeover) files.set(r4,'[Service]\nRestart=no\n');
+  const env='/etc/servora-med/servora-med.env';
+  const digest=value=>createHash('sha256').update(value).digest('hex');
+  const context={approval:{attemptId:id,releaseSha:next,oldReleaseSha:old,artifactSha256:start.artifact,
+    oldCatalog:[{version:'001_first'}],allowForwardRecovery:true},approvalSha256:'a'.repeat(64)};
+  const profile={machineId:'machine',contracts:new Proxy({}, {get:()=>digest('sealed')}),
+    envBaselineSha256:digest(''),databaseIdentity:{clusterId:'123',databaseOid:'456'}};
+  const owner={attemptId:id,approvalSha256:context.approvalSha256};
+  const barrier={...owner};
+  const counts={organizations:1,admins:2,staff:3,customers:4,products:5,jobs:6,demo_data:7};
+  const props={User:'servora-med',Group:'servora-med',WorkingDirectory:'/opt/servora-med/current/server',
+    FragmentPath:base,EnvironmentFiles:env+' (ignore_errors=no)',NeedDaemonReload:'no',Restart:'no',
+    ExecStart:'{ path=/usr/bin/node ; argv[]=/usr/bin/node dist/index.js ; ignore_errors=no ; pid=1 }',
+    DropInPaths:takeover?v5b:r4+' '+v5b};
+  const modes=new Map();
+  const checkpoint={phase:stage==='COMPLETED'?'HEALTH_PASSED':'FENCED'};
+  const box={Buffer,ENV_FILE:env,STATE_ROOT:root,INSTALLED:'/usr/local/libexec/servora-med',
+    COMMAND_ENV:{},digest,unitPolicy,parseRebindJournal,constants:{O_RDONLY:0,O_NOFOLLOW:1},
+    realpathSync:p=>p,openSync:p=>p,closeSync:()=>{},
+    lstatSync:p=>{
+      if (!files.has(p) && (p.endsWith('.conf') || p===tx)) throw Object.assign(Error(),{code:'ENOENT'});
+      return {uid:0,mode:0o755,isDirectory:()=>true,isSymbolicLink:()=>false};
+    },
+    fstatSync:p=>({uid:0,gid:0,nlink:1,isFile:()=>true,mode:modes.get(p) ??
+      (files.has(p)?0o600:p===env?0o640:p.endsWith('/node') || p.endsWith('/deploy-production-host')?0o755:0o644)}),
+    readFileSync:p=>p==='/etc/machine-id'?'machine':Buffer.from(p===env?
+      'HEALTH_SCHEMA_VERSION=001_first\nSERVORA_RELEASE_SHA='+old+'\n':files.get(p)??'sealed'),
+    execFileSync:(cmd,args)=>{
+      assert.equal(cmd,'/usr/bin/systemctl');assert.equal(args[0],'show');
+      return Object.entries(props).map(([k,v])=>k+'='+v).join('\n');
+    },
+    readRootApproval:()=>context,readRootProfile:()=>profile,readProtectedRecord:p=>({record:p.endsWith("activation.block")?barrier:owner}),
+    readLatestCheckpoint:()=>({record:checkpoint}),
+    advanceAttempt:(_,ctx,event)=>({phase:event.kind}),
+    verifyAttemptRelease:()=>{},assertRetainedBackups:()=>{},assertStoppedWriters:()=>{},
+    withGuard:(_,direction,run)=>{assert.equal(direction,'old');return run(()=>{},()=>counts,()=>{});},
+    appendRootCheckpoint:(_,next)=>next,
+  };
+  const section=(a,b)=>{
+    const i=source.indexOf(a),j=source.indexOf(b,i+1);
+    assert.ok(i>=0 && j>i,a);
+    return source.slice(i,j).replace(/^export /gm,'');
+  };
+  vm.runInNewContext([
+    section('function existsSync(', 'function flushDirectory('),
+    section('export function currentAttempt(', 'function writeAttemptBarrier('),
+    section('function assertBarrier(', 'export function alignAttemptPointer('),
+    section('function trustedFile(', 'export function alignIdentityEnvironment('),
+    section('function systemctl(', '/** Private temporary names'),
+    section('export async function recordFreshMigrationIntent(', 'function assertApprovedPointer('),
+  ].join('\n'),box);
+  const intent=()=>box.recordFreshMigrationIntent(id,{...counts,demoData:counts.demo_data});
+  return {verify:()=>box.currentAttempt(id),intent,checkpoint,files,tx,r4,v5b,props,owner,barrier,modes,profile,context};
+}
+
+test('staged migration-intent revalidates the live rebind policy before checkpointing',async t=>{
+  const {intent,files,v5b}=await controllerProfile(t,'PENDING_WRITTEN');
+  assert.equal((await intent()).phase,'MIGRATION_INTENT');
+  files.set(v5b,'[Service]\nRestart=no\n');
+  await assert.rejects(intent(),/RECOVERY_SERVICE_CONTRACT_MISMATCH/);
+});
+
+test('staged currentAttempt admits owned 90+91 and matching standalone 91 takeover',async t=>{
+  for (const takeover of [false,true]) {
+    const {verify}=await controllerProfile(t,'PENDING_WRITTEN',takeover);
+    assert.equal(verify().checkpoint.record.phase,'FENCED');
+  }
+});
+
+test('staged controller accepts only the correct publication and cleanup windows',async t=>{
+  const install=await controllerProfile(t,'PREPARING');
+  install.props.DropInPaths=install.r4;
+  assert.throws(install.verify,/CONTRACT_MISMATCH/);
+  install.props.NeedDaemonReload='yes';
+  install.verify();
+  install.files.delete(install.v5b);
+  assert.throws(install.verify,/CONTRACT_MISMATCH/);
+  install.props.NeedDaemonReload='no';
+  install.verify();
+
+  const cleanup=await controllerProfile(t,'COMPLETED');
+  cleanup.files.delete(cleanup.v5b);
+  assert.throws(cleanup.verify,/CONTRACT_MISMATCH/);
+  cleanup.props.NeedDaemonReload='yes';
+  cleanup.verify();
+  cleanup.checkpoint.phase='FENCED';
+  assert.throws(cleanup.verify,/CONTRACT_MISMATCH/);
+  cleanup.checkpoint.phase='HEALTH_PASSED';
+  cleanup.props.DropInPaths=cleanup.r4;
+  cleanup.props.NeedDaemonReload='no';
+  cleanup.verify();
+  cleanup.files.delete(cleanup.tx);
+  cleanup.verify();
+  cleanup.files.delete(cleanup.r4);
+  cleanup.props.DropInPaths='';
+  cleanup.props.Restart='on-failure';
+  cleanup.verify();
+});
+
+test('staged controller rejects unowned, altered, missing or unrelated rebind evidence',async t=>{
+  const {verify,files,tx,r4,v5b,props,owner,barrier,modes,profile,context}=await controllerProfile(t,'PENDING_WRITTEN');
+  for (const [target,key,bad] of [
+    [props,'DropInPaths',r4+' '+v5b+' /tmp/other.conf'],[props,'DropInPaths',v5b+' '+r4],
+    [props,'DropInPaths',v5b],[props,'DropInPaths',r4],[props,'Restart','on-failure'],
+    [props,'NeedDaemonReload','yes'],[props,'User','root'],[owner,'approvalSha256','wrong'],
+    [barrier,'attemptId','wrong'],[context.approval,'attemptId','wrong'],
+    [context.approval,'artifactSha256','0'.repeat(64)],[context.approval,'releaseSha','c'.repeat(40)],
+    [context.approval,'oldReleaseSha','d'.repeat(40)],[context.approval,'oldCatalog',[]],
+    [profile.databaseIdentity,'databaseOid','999'],
+  ]) {
+    const saved=target[key];
+    target[key]=bad;
+    assert.throws(verify,/RECOVERY_/,key);
+    target[key]=saved;
+  }
+  for (const file of [tx,r4,v5b]) {
+    const saved=files.get(file);
+    modes.set(file,0o644);
+    assert.throws(verify,/UNTRUSTED/);
+    modes.delete(file);
+    files.set(file,saved+' ');
+    assert.throws(verify,/MISMATCH|INCOMPLETE/);
+    files.delete(file);
+    props.NeedDaemonReload='yes';
+    assert.throws(verify,/MISMATCH/);
+    props.NeedDaemonReload='no';
+    files.set(file,saved);
+  }
+  verify();
+});
+
+test('standalone 91 requires the exact forward takeover and tolerates pending 90 install',async t=>{
+  const {verify,context,files,r4,props}=await controllerProfile(t,'MIGRATED',true);
+  context.approval.allowForwardRecovery=false;
+  assert.throws(verify,/CONTRACT_MISMATCH/);
+  context.approval.allowForwardRecovery=true;
+  files.set(r4,'[Service]\nRestart=no\n');
+  props.NeedDaemonReload='yes';
+  verify();
+  files.set(r4,'[Service]\nRestart=always\n');
+  assert.throws(verify,/CONTRACT_MISMATCH/);
 });

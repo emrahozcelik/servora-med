@@ -356,6 +356,15 @@ a prepared transaction or a service that fails to stop blocks the operation.
 People archive keeps its own credentials. Release probes run as the API user,
 and only the isolated migration user reads the migration environment.
 
+During R4 admission the controller checks the exact systemd drop-in list and
+the protected files on disk. It accepts `91-servora-rebind.conf` alongside
+`90-servora-recovery.conf` only with a matching journal, approval, owner and
+activation barrier. A standalone rebind policy may be inspected for matching
+forward takeover. The guarded database check still has to prove the advanced
+target. A pending reload of the rebind policy is allowed only while installing
+during PREPARING or removing after verified health at COMPLETED. The controller
+does not reload systemd during this read-only check.
+
 The root-owned, mode 0600 journal is
 `/var/lib/servora-med/deploy/v5b-rebind-transaction.json`. The coordinator
 writes a temporary file, syncs it, replaces the journal and syncs its parent.

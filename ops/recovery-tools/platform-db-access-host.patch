@@ -1,5 +1,5 @@
 diff --git a/ops/scripts/deploy-production-host.sh b/ops/scripts/deploy-production-host.sh
-index 72dd0afd..422ed1a1 100755
+index 72dd0afd..9a36f428 100755
 --- a/ops/scripts/deploy-production-host.sh
 +++ b/ops/scripts/deploy-production-host.sh
 @@ -54,0 +55,3 @@ readonly SERVICE_USER="servora-med"
@@ -14,6 +14,9 @@ index 72dd0afd..422ed1a1 100755
 @@ -91,0 +99,2 @@ Usage:
 +  deploy-production-host.sh --phase v5b-rebind-resume --invocation-id UUID --sha CANDIDATE_SHA
 +  deploy-production-host.sh --phase v5b-rebind-rollback --invocation-id UUID --sha OLD_SHA
+@@ -102 +111 @@ r4_controller() {
+-  for file in deployment-controller.mjs deployment-attempt.mjs deployment-db-guard.mjs migration-reconciliation.mjs trusted-time.mjs historical-recovery-evidence.mjs; do
++  for file in deployment-controller.mjs deployment-attempt.mjs deployment-db-guard.mjs migration-reconciliation.mjs trusted-time.mjs historical-recovery-evidence.mjs v5b-rebind.mjs; do
 @@ -202 +211 @@ on_error() {
 -  if [[ "$R4_ACTIVE" == false && "$SERVICE_STOPPED" == true && "$MIGRATIONS_APPLIED" -eq 0 && -n "$OLD_RELEASE" ]]; then
 +  if [[ ! -e "$V5B_TX" && ! -L "$V5B_TX" && ! -e "$V5B_PROFILE" && ! -L "$V5B_PROFILE" && "$R4_ACTIVE" == false && "$SERVICE_STOPPED" == true && "$MIGRATIONS_APPLIED" -eq 0 && -n "$OLD_RELEASE" ]]; then
@@ -231,10 +234,74 @@ index 72dd0afd..422ed1a1 100755
 +    v5b_transition "${PHASE#v5b-rebind-}" "$SHA" "$INVOCATION_ID"
 +    ;;
 diff --git a/ops/scripts/deployment-controller.mjs b/ops/scripts/deployment-controller.mjs
-index 652ed8ff..5468faf1 100644
+index 652ed8ff..78d0bf70 100644
 --- a/ops/scripts/deployment-controller.mjs
 +++ b/ops/scripts/deployment-controller.mjs
-@@ -2226,0 +2227,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+@@ -1,0 +2 @@
++import { parseRebindJournal, unitPolicy } from './v5b-rebind.mjs';
+@@ -1740,0 +1742,45 @@ function trustedFile(path, mode, gid = 0) {
++// Validate the exact loaded set and its on-disk counterpart independently.
++// Verification is read-only. Only the owner may finish a pending reload.
++function verifyRebindDropIn(properties, policy, profile, context) {
++  const path = '/etc/systemd/system/servora-med.service.d/91-servora-rebind.conf';
++  const file = STATE_ROOT+'/v5b-rebind-transaction.json';
++  const paths = properties.DropInPaths;
++  const loaded = paths === path || paths === policy+' '+path;
++  const installed = existsSync(path);
++  const reject = () => { throw new Error('RECOVERY_SERVICE_CONTRACT_MISMATCH'); };
++  if (!['',policy,path,policy+' '+path].includes(paths)) reject();
++  if (!existsSync(file)) {
++    if (loaded || installed) reject();
++    return false;
++  }
++  const tx = parseRebindJournal(trustedFile(file,0o600).toString('utf8'));
++  const a = context.approval;
++  const db = profile.databaseIdentity;
++  if (tx.post || tx.oldReleaseSha !== a.oldReleaseSha || tx.candidateReleaseSha !== a.releaseSha
++    || tx.candidateArtifactSha256 !== a.artifactSha256
++    || tx.original.databaseIdentity !== db.clusterId+':'+db.databaseOid
++    || tx.preMigrationLedgerDigest !== digest(JSON.stringify(a.oldCatalog.map(entry=>entry.version)))) reject();
++  if (installed && trustedFile(path,0o600).toString('utf8') !== unitPolicy('servora-med.service')) reject();
++  if (tx.attempt === null) {
++    // An ordinary interrupted upgrade can only be inspected for forward
++    // takeover. The guarded DB check must still prove the exact advanced ledger.
++    if (!a.allowForwardRecovery || tx.rollback || !loaded || !installed
++      || ['PREPARING','STARTED','COMPLETED'].includes(tx.stage)) reject();
++    return false;
++  }
++  if (tx.attempt !== a.attemptId || !existsSync(policy)
++    || (paths !== policy && paths !== policy+' '+path)) reject();
++  const active = readProtectedRecord(STATE_ROOT+'/active.json').record;
++  if (Object.keys(active).length !== 2 || active.attemptId !== a.attemptId
++    || active.approvalSha256 !== context.approvalSha256) throw new Error('RECOVERY_OTHER_ATTEMPT_ACTIVE');
++  assertBarrier(context);
++  if (loaded && installed) return false;
++  const phase = readLatestCheckpoint(a.attemptId).record.phase;
++  const installing = tx.stage === 'PREPARING' && phase === 'FENCED' && !loaded;
++  const removing = tx.stage === 'COMPLETED' && phase === (tx.rollback ? 'ABORTED' : 'HEALTH_PASSED') && !installed;
++  if (!installing && !removing) reject();
++  if (loaded === installed) return false;
++  if (properties.NeedDaemonReload !== 'yes') reject();
++  return true;
++}
++
+@@ -1763,0 +1810,2 @@ function verifyHostProfile(profile, context) {
++  const pendingRebindReload = verifyRebindDropIn(properties,policy,profile,context);
++  const recoveryLoaded = properties.DropInPaths.split(' ').includes(policy);
+@@ -1778,2 +1826 @@ function verifyHostProfile(profile, context) {
+-  if (properties.NeedDaemonReload === 'yes' && properties.DropInPaths === ''
+-    && properties.Restart === 'on-failure' && existsSync(policy)) {
++  if (properties.NeedDaemonReload === 'yes' && !recoveryLoaded && existsSync(policy)) {
+@@ -1803 +1850 @@ function verifyHostProfile(profile, context) {
+-    || (properties.NeedDaemonReload !== 'no' && !pendingHandoffReload && !pendingPolicyInstall)
++    || (properties.NeedDaemonReload !== 'no' && !pendingHandoffReload && !pendingPolicyInstall && !pendingRebindReload)
+@@ -1805 +1852 @@ function verifyHostProfile(profile, context) {
+-    || !['',policy].includes(properties.DropInPaths)
++    || (existsSync(policy) !== recoveryLoaded && !pendingHandoffReload && !pendingPolicyInstall)
+@@ -1809 +1856 @@ function verifyHostProfile(profile, context) {
+-  if (properties.DropInPaths && !pendingHandoffReload && trustedFile(policy,0o600).toString('utf8') !== '[Service]\nRestart=no\n') {
++  if (recoveryLoaded && !pendingHandoffReload && trustedFile(policy,0o600).toString('utf8') !== '[Service]\nRestart=no\n') {
+@@ -2226,0 +2274,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
 +  const candidate = '/opt/servora-med/releases/'+context.approval.releaseSha;
 +  const marker = '/server/dist/db/platform-db-access.version';
 +  const platformMarker = existsSync(release+marker);
@@ -243,7 +310,7 @@ index 652ed8ff..5468faf1 100644
 +    ['-u','servora-med','--','/usr/bin/env','-i','PATH='+COMMAND_ENV.PATH,'NODE_ENV=production',
 +      ...environment,'/usr/bin/node','--env-file='+ENV_FILE,script,...args],
 +    {env:COMMAND_ENV,timeout:120000,stdio:['ignore','ignore','ignore']});
-@@ -2228,4 +2236,11 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+@@ -2228,4 +2283,11 @@ export function runTargetSchemaCheck(context, direction = 'target') {
 -    execFileSync('/usr/bin/sudo',['-u','servora-med','--','/usr/bin/env','-i',
 -      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production','/usr/bin/node','--env-file='+ENV_FILE,
 -      release+'/server/dist/db/schema-check.js'],
@@ -259,7 +326,7 @@ index 652ed8ff..5468faf1 100644
 +      run(candidate+'/server/dist/db/platform-access-cli.js', [], [action]);
 +    }
 +    run(release+'/server/dist/db/schema-check.js', platformEnv);
-@@ -2237,0 +2253,12 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+@@ -2237,0 +2300,12 @@ export function runTargetSchemaCheck(context, direction = 'target') {
 +function rebindAttempt(context, action) {
 +  const a = context.approval;
 +  const tx = '/var/lib/servora-med/deploy/v5b-rebind-transaction.json';
@@ -272,40 +339,40 @@ index 652ed8ff..5468faf1 100644
 +    {env:COMMAND_ENV,timeout:120000,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 +}
 +
-@@ -2260 +2287 @@ export async function recoverAttempt(attemptId) {
+@@ -2260 +2334 @@ export async function recoverAttempt(attemptId) {
 -  return withGuard(context,'target',async (check,counts) => {
 +  return withGuard(context,'target',async (check,counts,quiescence) => {
-@@ -2277,0 +2305 @@ export async function recoverAttempt(attemptId) {
+@@ -2277,0 +2352 @@ export async function recoverAttempt(attemptId) {
 +        if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) rebindAttempt(context,'r4-complete');
-@@ -2305,0 +2334,3 @@ export async function recoverAttempt(attemptId) {
+@@ -2305,0 +2381,3 @@ export async function recoverAttempt(attemptId) {
 +    if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) await quiescence();
 +    rebindAttempt(context,'r4-verify');
 +    await check();
-@@ -2311,0 +2343,2 @@ export async function recoverAttempt(attemptId) {
+@@ -2311,0 +2390,2 @@ export async function recoverAttempt(attemptId) {
 +    runTargetSchemaCheck(context);
 +    await check();
-@@ -2331 +2363,0 @@ export async function recoverAttempt(attemptId) {
+@@ -2331 +2410,0 @@ export async function recoverAttempt(attemptId) {
 -      return 'FORWARD_RECOVERY=HEALTH_PASSED_PENDING_ACCEPTANCE';
-@@ -2340,0 +2373,3 @@ export async function recoverAttempt(attemptId) {
+@@ -2340,0 +2420,3 @@ export async function recoverAttempt(attemptId) {
 +    // A failed policy cleanup after durable health is not a failed start.
 +    rebindAttempt(context,'r4-complete');
 +    return 'FORWARD_RECOVERY=HEALTH_PASSED_PENDING_ACCEPTANCE';
-@@ -2380,0 +2416,3 @@ async function completeAcceptedHandoff(context) {
+@@ -2380,0 +2463,3 @@ async function completeAcceptedHandoff(context) {
 +    if (direction === 'old' && existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) {
 +      rebindAttempt(context,'r4-abort-complete');
 +    }
-@@ -2632,0 +2671,4 @@ export async function abortAttempt(attemptId) {
+@@ -2632,0 +2718,4 @@ export async function abortAttempt(attemptId) {
 +  const retry = context.checkpoint.record.phase === 'ABORT_INTENT';
 +  const hasRebind = existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json');
 +  if (retry && (!hasRebind || context.checkpoint.record.abortStarts !== 1
 +      || context.checkpoint.record.lastStart !== 'intent')) throw new Error('PRE_MIGRATION_ABORT_NOT_AUTHORIZED');
-@@ -2634 +2676 @@ export async function abortAttempt(attemptId) {
+@@ -2634 +2723 @@ export async function abortAttempt(attemptId) {
 -    || !['ADMITTED','BACKED_UP','FENCED','MIGRATION_INTENT','ABORTED'].includes(context.checkpoint.record.phase)) {
 +    || !['ADMITTED','BACKED_UP','FENCED','MIGRATION_INTENT','ABORT_INTENT','ABORTED'].includes(context.checkpoint.record.phase)) {
-@@ -2642 +2684 @@ export async function abortAttempt(attemptId) {
+@@ -2642 +2731 @@ export async function abortAttempt(attemptId) {
 -  return withGuard(context,'old',async check => {
 +  return withGuard(context,'old',async (check,counts,quiescence) => {
-@@ -2646 +2688,12 @@ export async function abortAttempt(attemptId) {
+@@ -2646 +2735,12 @@ export async function abortAttempt(attemptId) {
 -    if (context.checkpoint.record.phase !== 'ABORTED') {
 +    if (retry) assertBarrier(context);
 +    const start = retry ? rebindAttempt(context,'r4-abort-state') : null;
@@ -319,7 +386,7 @@ index 652ed8ff..5468faf1 100644
 +      if (assertProcessAndHealth(context,'old') !== pid) throw new Error('RECOVERY_PROCESS_CHANGED');
 +      checkpointAttempt(attemptId,'ABORTED');
 +    } else {
-@@ -2653 +2706,7 @@ export async function abortAttempt(attemptId) {
+@@ -2653 +2753,7 @@ export async function abortAttempt(attemptId) {
 -      checkpointAttempt(attemptId,'ABORT_INTENT');
 +      if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) {
 +        await check();
@@ -328,16 +395,16 @@ index 652ed8ff..5468faf1 100644
 +        await check();
 +      }
 +      if (!retry) checkpointAttempt(attemptId,'ABORT_INTENT');
-@@ -2655,0 +2715,2 @@ export async function abortAttempt(attemptId) {
+@@ -2655,0 +2762,2 @@ export async function abortAttempt(attemptId) {
 +      runTargetSchemaCheck(context,'old');
 +      await check();
-@@ -2656,0 +2718,2 @@ export async function abortAttempt(attemptId) {
+@@ -2656,0 +2765,2 @@ export async function abortAttempt(attemptId) {
 +        systemctl('reset-failed','servora-med.service');
 +        if (hasRebind) rebindAttempt(context,'r4-abort-issue');
-@@ -2658 +2721 @@ export async function abortAttempt(attemptId) {
+@@ -2658 +2768 @@ export async function abortAttempt(attemptId) {
 -        systemctl('reset-failed','servora-med.service'); systemctl('start','servora-med.service');
 +        systemctl('start','servora-med.service');
-@@ -2672,0 +2736 @@ export async function abortAttempt(attemptId) {
+@@ -2672,0 +2783 @@ export async function abortAttempt(attemptId) {
 +    if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) rebindAttempt(context,'r4-abort-complete');
 diff --git a/ops/scripts/bootstrap-fence.mjs b/ops/scripts/bootstrap-fence.mjs
 index aaa29dae..856f7887 100644
