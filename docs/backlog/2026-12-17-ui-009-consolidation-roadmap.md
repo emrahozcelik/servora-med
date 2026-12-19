@@ -1,10 +1,10 @@
 # UI-009 Standartlaştırma Değerlendirmesi ve Ortaklaştırma Yol Haritası
 
-17 Aralık 2026 · Taban `main` SHA `1b1b13b` · Durum: **Öneri / İnceleme Revizyonu (Dokümantasyon — uygulama, politika ve karar değişiklikleri ayrı onay gerektirir; Production HOLD)**
+17 Aralık 2026 · Taban `main` SHA `1b1b13b` · Durum: **Tarihsel değerlendirme tabanı — 1–7. adımlar 18–19 Aralık'ta `main`'e birleşti (güncel durum: [UI-009 program yol haritası](2026-12-12-ui-009-standardization-roadmap.md))**
 
 [UI-009 program yol haritası](2026-12-12-ui-009-standardization-roadmap.md) · [DESIGN.md](../../DESIGN.md) · [DECISIONS.md](../../DECISIONS.md) · [P-06.5 kanıtı](../evidence/ui-009-p065/README.md) · [Görsel inceleme akışı](../ui/visual-review-workflow.md)
 
-**18 Aralık teslim kaydı.** Aşağıdaki değerlendirme 17 Aralık tabanını korur. [P-13](2026-12-16-ui-009-p13-rhythm.md) üç pilotta kapandı. [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-evidence-ba340c6) P-13 ve [7. adım](../evidence/ui-009-step7/README.md) için indirilebilir ZIP dosyalarını içerir. Güncel kapsam ve açık istisnalar [program kaydında](2026-12-12-ui-009-standardization-roadmap.md) izlenir.
+**19 Aralık kapanış kaydı.** Aşağıdaki değerlendirme 17 Aralık (`1b1b13b`) ölçüm tabanını korur. K-1..K-5 kararları ve 1–7. uygulama adımları `#742`–`#746` ve `#749`–`#754` PR'larıyla (ek olarak [P-13](2026-12-16-ui-009-p13-rhythm.md) `#740`, taslak koruması `#758`, [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-evidence-ba340c6) `#759` ve A/B/C3 düzeltmeleri `#769`/`#771`/`#775`) `main`'e birleşti. Güncel kapsam, canlı yayın kayıtları (`74b95e5`) ve açık istisnalar (`#679`, P-12 F39/F40, fiziksel cihaz/AT) [program kaydında](2026-12-12-ui-009-standardization-roadmap.md) izlenir.
 
 ## 1. Amaç ve ölçüm tabanı
 
