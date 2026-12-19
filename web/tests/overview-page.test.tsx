@@ -171,11 +171,24 @@ describe('OverviewPage', () => {
     expect(empty).not.toContain('iş onay bekliyor');
   });
 
-  it('renders OperationalCards for recent completed work', async () => {
-    const html = await render(staffOverview);
-    expect(html).toContain('Ürün teslimi');
-    expect(html).toContain('Klinik A');
-    expect(html).toContain('Ayşe Personel');
+  it('shows the assignee avatar and name before the customer for recent completed work', async () => {
+    const job = staffOverview.recentCompletedWork[0]!;
+    const html = await render({
+      ...staffOverview,
+      recentCompletedWork: [
+        { ...job, avatar: { userId: 'staff-1', version: 'abc' } },
+        { ...job, id: 'j-unassigned', assigneeName: null, customerName: null },
+      ],
+    });
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const rows = page.querySelectorAll('[aria-labelledby="recent-work-title"] .overview-row');
+    expect(rows[0].querySelector('a')?.textContent).toBe('Ürün teslimi');
+    const meta = rows[0].querySelector('.overview-row-meta')!;
+    expect(meta.firstElementChild?.querySelector('img')?.getAttribute('src')).toBe('/api/users/staff-1/avatar?v=abc');
+    expect(meta.firstChild).toBe(meta.firstElementChild);
+    expect(meta.textContent).toBe('Ayşe Personel · Klinik A');
+    expect(rows[1].querySelector('.inline-avatar')).toBeNull();
+    expect(rows[1].querySelector('.overview-row-meta')?.textContent).toBe('Atanmamış · Müşteri bağlantısı yok');
   });
 
   it('renders canonical Turkish work-type labels without raw enums', async () => {
