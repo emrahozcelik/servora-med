@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { paths } from '../paths';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
-import { RecordDescriptions } from '../ui/antd';
+import { RecordDescriptions } from '../ui/antd/RecordDescriptions';
 import { jobCardStatusLabel } from './job-labels';
 import { getSaleCreateContext, listRelatedSales, type SaleContact, type SaleDetails } from './sale-api';
 

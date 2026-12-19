@@ -21,7 +21,8 @@ import {
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { DrawerCloseButton } from '../ui/DrawerCloseButton';
 import { SessionReadError } from '../ui/SessionReadError';
-import { CompactConfirmationAction, ResultState } from '../ui/antd';
+import { CompactConfirmationAction } from '../ui/antd/CompactConfirmationAction';
+import { ResultState } from '../ui/antd/ResultState';
 import { focusMovedToUpperModal, restoreFocus, trapTabKey } from '../ui/antd/overlay-focus';
 import { useWebPush } from '../web-push/WebPushProvider';
 

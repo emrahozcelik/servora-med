@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '../services/api';
-import {
-  ActivityTimeline,
-  type ActivityTimelineItem,
-  type ActivityTimelineTone,
-} from '../ui/antd';
+import { ActivityTimeline, type ActivityTimelineItem, type ActivityTimelineTone } from '../ui/antd/ActivityTimeline';
 import { ResultState } from '../ui/antd/ResultState';
 import type { SignalGlyphName } from '../ui/signal-icons';
 import {

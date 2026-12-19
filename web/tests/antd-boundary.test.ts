@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -137,6 +137,34 @@ describe('Ant Design ownership boundary', () => {
     expect(indexSource).toContain(
       "export { ResponsiveFormDrawer } from './ResponsiveFormDrawer';",
     );
+  });
+
+  it('prevents production modules from importing the ui/antd barrel so heavy adapters stay route-split', async () => {
+    const sourceFiles = await listSourceFiles(sourceRoot);
+    const relativeImport = /\b(?:from\s+|import\s*\(\s*|import\s+)["'](\.[^"']+)["']/g;
+    const barrelTargets = new Set([
+      ownedBoundaryRoot,
+      join(ownedBoundaryRoot, 'index'),
+      join(ownedBoundaryRoot, 'index.ts'),
+      join(ownedBoundaryRoot, 'index.tsx'),
+    ]);
+    const violations: string[] = [];
+
+    for (const path of sourceFiles) {
+      if (isInsideOwnedBoundary(path)) {
+        continue;
+      }
+      const source = await readFile(path, 'utf8');
+      for (const match of source.matchAll(relativeImport)) {
+        const resolved = resolve(dirname(path), match[1]);
+        if (barrelTargets.has(resolved)) {
+          violations.push(relative(sourceRoot, path));
+          break;
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 
   it('keeps servoraVisualTokens imports inside ui/antd only', async () => {

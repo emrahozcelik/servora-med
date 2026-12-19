@@ -773,6 +773,10 @@ routes, panels and filters.
 
 Ant Design is an implementation resource, not the visual source of truth. Feature modules express Servora domain concepts; adapters own Ant imports, semantic slot styling, theme mapping, responsive behavior, and accessibility fixes.
 
+**Native-first preference (flexible guideline, not a blanket ban):** For new modules and new surfaces, prefer native HTML elements paired with canonical OPNEX tokens and owned primitives under `web/src/ui/` (such as `OperationalTable`, `ListSearch`, `FilterSheet`, `WheelDateTimeField`, `StatusChip`, `PriorityChip`, `PageHeader`, `PhoneInput`, `PasswordInput`) whenever they cover the interaction cleanly. This keeps bundle size small and gives direct control over mobile layout, keyboard focus, and 200% text reflow. Existing accepted Ant adapters remain supported and require no mass migration. When a new surface genuinely benefits from a complex reviewed Ant adapter (for example multi-column sorting, a calendar grid, or an existing dialog/feedback owner), reusing `web/src/ui/antd/<Adapter>` is permitted without extra bureaucracy—prefer keeping heavy adapters inside lazy-loaded routes.
+
+**Direct adapter subpath imports (no barrel leakage):** Production modules under `web/src/` must import the exact adapter file (for example `../ui/antd/ResultState` or `../ui/antd/ServoraTable`) rather than the `ui/antd` barrel (`../ui/antd`). Barrel re-exports pull unrelated heavy adapters (`ServoraTable`, `ServoraCalendar`, `ServoraSelect`) into the initial entry preload graph; the [import boundary](web/tests/antd-boundary.test.ts) enforces direct subpath imports in production code.
+
 **Reuse or extend existing adapters before adding new wrappers:**
 
 ```text

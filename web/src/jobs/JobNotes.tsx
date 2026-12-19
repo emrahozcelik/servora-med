@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError } from '../services/api';
-import { EmptyState, LoadingSkeleton, ResultState } from '../ui/antd';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { ResultState } from '../ui/antd/ResultState';
 import { ProgressiveCounter } from '../ui/ProgressiveCounter';
 import {
   addJobCardNote,

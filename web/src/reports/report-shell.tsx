@@ -4,7 +4,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { HorizontalControlStrip } from '../ui/HorizontalControlStrip';
 import { PageHeader } from '../ui/PageHeader';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
-import { EmptyState, IconSegmented, LoadingSkeleton, ResultState } from '../ui/antd';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { IconSegmented } from '../ui/antd/IconSegmented';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { ResultState } from '../ui/antd/ResultState';
 import { resolveDatePreset, type ReportDatePreset } from './report-range';
 import { reportSectionHref, type ReportRangeContext } from './report-navigation';
 

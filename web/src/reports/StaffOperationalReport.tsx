@@ -11,7 +11,9 @@ import {
   type OperationalTableColumn,
   type OperationalTableRow,
 } from '../ui/OperationalTable';
-import { EmptyState, LoadingSkeleton, ResultState } from '../ui/antd';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { ResultState } from '../ui/antd/ResultState';
 import { SegmentedDistributionBar, TrendBars } from './report-charts';
 import {
   getOwnStaffReport,

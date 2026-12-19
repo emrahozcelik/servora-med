@@ -55,11 +55,8 @@ import {
   isWorkweekPeriod,
 } from '../ui/calendar-date';
 import { ResultState } from '../ui/antd/ResultState';
-import {
-  RecordDescriptions,
-  WorkflowSteps,
-  type RecordDescriptionItem,
-} from '../ui/antd';
+import { RecordDescriptions, type RecordDescriptionItem } from '../ui/antd/RecordDescriptions';
+import { WorkflowSteps } from '../ui/antd/WorkflowSteps';
 import {
   downloadWeeklyReportSubmissionPdf,
   getWeeklyReport,

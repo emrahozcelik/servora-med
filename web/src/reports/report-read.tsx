@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../services/api';
-import { ResultState } from '../ui/antd';
+import { ResultState } from '../ui/antd/ResultState';
 import { SessionReadError } from '../ui/SessionReadError';
 
 export type ReportAccess = 401 | 403 | null;
