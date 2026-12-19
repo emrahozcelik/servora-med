@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { paths } from '../paths';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
-import { OperationalCard, RecordDescriptions } from '../ui/antd';
+import { OperationalCard } from '../ui/antd/OperationalCard';
+import { RecordDescriptions } from '../ui/antd/RecordDescriptions';
 import { SignalGlyph } from '../ui/signal-icons';
 import { jobCardStatusLabel, jobTypeLabels } from './job-labels';
 import { PastMeetingPendingBadge } from './PastMeetingPendingBadge';

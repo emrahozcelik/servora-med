@@ -6,7 +6,7 @@ import { listStaff, type StaffProfile } from './services/people-api';
 import { createRequestGate } from './services/request-gate';
 import { PageHeader } from './ui/PageHeader';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
-import { ServoraSelect } from './ui/antd';
+import { ServoraSelect } from './ui/antd/ServoraSelect';
 import {
   addCalendarDays,
   formatCalendarDayWithWeekday,

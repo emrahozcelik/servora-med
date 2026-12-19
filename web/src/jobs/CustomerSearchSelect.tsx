@@ -6,7 +6,7 @@ import { createRequestGate } from '../services/request-gate';
 import { formatTrPhone } from '../ui/phone';
 import { SEARCH_DEBOUNCE_MS } from '../ui/live-search';
 import { SignalGlyph } from '../ui/signal-icons';
-import { ServoraSelect } from '../ui/antd';
+import { ServoraSelect } from '../ui/antd/ServoraSelect';
 
 /** Bounded remote page: the selector never loads the full customer catalog. */
 export const CUSTOMER_SEARCH_PAGE_SIZE = 20;

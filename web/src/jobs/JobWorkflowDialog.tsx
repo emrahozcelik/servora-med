@@ -1,6 +1,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react';
 
-import { ConfirmationAction, ReasonDialog } from '../ui/antd';
+import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
+import { ReasonDialog } from '../ui/antd/ReasonDialog';
 import { SignalGlyph } from '../ui/signal-icons';
 import {
   saleDeliveryApproveCopy,

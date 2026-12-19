@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 import type { JobMembership } from './job-search';
 import type { CurrentUser } from '../services/api';
-import { EmptyState, LoadingSkeleton, ResultState, ServoraListPagination } from '../ui/antd';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { ResultState } from '../ui/antd/ResultState';
+import { ServoraListPagination } from '../ui/antd/ServoraPagination';
 import type { JobCardListItem, Paginated } from './jobs-api';
 import { JobRow, type JobCommandIntent } from './JobRow';
 

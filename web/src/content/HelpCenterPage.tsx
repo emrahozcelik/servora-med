@@ -2,7 +2,10 @@ import { ListSearch } from '../ui/ListFilters';
 import { useMemo, useState } from 'react';
 import type { CurrentUser } from '../services/api';
 import { PageHeader } from '../ui/PageHeader';
-import { ContentCollapse, EmptyState, OperationalCard, RecordDescriptions } from '../ui/antd';
+import { ContentCollapse } from '../ui/antd/ContentCollapse';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { OperationalCard } from '../ui/antd/OperationalCard';
+import { RecordDescriptions } from '../ui/antd/RecordDescriptions';
 import { helpArticles } from './workspace-content';
 
 const ALL_CATEGORIES = 'Tümü';

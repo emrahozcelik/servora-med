@@ -15,7 +15,7 @@ import { CustomerSearchSelect } from './jobs/CustomerSearchSelect';
 import { SaleContactSelect } from './jobs/SaleContactSelect';
 import { PageHeader } from './ui/PageHeader';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
-import { RecordDescriptions } from './ui/antd';
+import { RecordDescriptions } from './ui/antd/RecordDescriptions';
 import { loadSaleProducts } from './jobs/sale-form';
 import { paths } from './paths';
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';

@@ -13,10 +13,7 @@ import { useSearchParams } from 'react-router-dom';
 import { jobTypeLabels } from '../jobs/job-labels';
 import { paths } from '../paths';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
-import {
-  StaffPerformanceTable,
-  type StaffPerformanceTableRecord,
-} from '../ui/antd';
+import { StaffPerformanceTable, type StaffPerformanceTableRecord } from '../ui/antd/StaffPerformanceTable';
 import {
   formatRefreshTime,
   resolveDatePreset,

@@ -184,7 +184,9 @@ import { StatusChip } from './ui/StatusChip';
 import { PageHeader } from './ui/PageHeader';
 import { formatCalendarDay } from './ui/calendar-date';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
-import { LoadingSkeleton, RecordDescriptions, WorkflowSteps, type RecordDescriptionItem } from './ui/antd';
+import { LoadingSkeleton } from './ui/antd/LoadingSkeleton';
+import { RecordDescriptions, type RecordDescriptionItem } from './ui/antd/RecordDescriptions';
+import { WorkflowSteps } from './ui/antd/WorkflowSteps';
 import {
   FollowUpBadge,
   FollowUpBreadcrumb,

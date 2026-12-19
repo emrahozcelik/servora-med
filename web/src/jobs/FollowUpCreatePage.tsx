@@ -3,7 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError, type CurrentUser } from '../services/api';
 import { listStaff, type StaffProfile } from '../services/people-api';
-import { LoadingSkeleton, RecordDescriptions, ResultState } from '../ui/antd';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { RecordDescriptions } from '../ui/antd/RecordDescriptions';
+import { ResultState } from '../ui/antd/ResultState';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { counterState } from '../ui/counter-policy';
 import { ProgressiveCounter } from '../ui/ProgressiveCounter';

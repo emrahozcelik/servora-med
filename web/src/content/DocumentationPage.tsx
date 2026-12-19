@@ -3,8 +3,11 @@ import { useCallback, useMemo, useState } from 'react';
 import type { CurrentUser } from '../services/api';
 import { PageHeader } from '../ui/PageHeader';
 import { PressedFilterStrip } from '../ui/PressedFilterStrip';
-import { ContentCollapse, ContentAnchor, EmptyState, OperationalCard } from '../ui/antd';
-import type { ContentAnchorItem } from '../ui/antd';
+import { ContentCollapse } from '../ui/antd/ContentCollapse';
+import { ContentAnchor } from '../ui/antd/ContentAnchor';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { OperationalCard } from '../ui/antd/OperationalCard';
+import type { ContentAnchorItem } from '../ui/antd/ContentAnchor';
 import { productDocumentation, type WorkspaceContent } from './workspace-content';
 
 const ALL_CATEGORIES = 'Tümü';

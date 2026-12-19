@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, type CurrentUser } from '../services/api';
 import { listStaff } from '../services/people-api';
 import { viewerKey } from '../services/viewer-key';
-import { ServoraSelect } from '../ui/antd';
+import { ServoraSelect } from '../ui/antd/ServoraSelect';
 import { SignalGlyph } from '../ui/signal-icons';
 
 type Props = {
