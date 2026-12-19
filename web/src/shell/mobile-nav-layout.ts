@@ -115,8 +115,11 @@ export function evaluateMobileShellLayout(
   const totalFixedChrome = fixedTop + fixedBottom;
   const usableHeight = input.viewportHeight - totalFixedChrome;
   const chromeRatio = totalFixedChrome / Math.max(1, input.viewportHeight);
-  const enterMinUsablePx = Math.max(96, 4.5 * rootFontPx);
-  const exitMinUsablePx = Math.max(128, 5.5 * rootFontPx);
+  // Both bars in flow also cover critically short viewports at normal text
+  // (e.g. 320x225 at 16px: 103px usable < 128px; chrome ratio 0.542). The
+  // 128/160px floors leave the 200% text thresholds (144/176px) unchanged.
+  const enterMinUsablePx = Math.max(128, 4.5 * rootFontPx);
+  const exitMinUsablePx = Math.max(160, 5.5 * rootFontPx);
 
   const barsInFlow = !input.previousBarsInFlow
     ? usableHeight < enterMinUsablePx || chromeRatio > SHORT_CHROME_ENTER_MAX_RATIO

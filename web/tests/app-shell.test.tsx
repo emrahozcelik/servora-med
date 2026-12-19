@@ -1045,6 +1045,72 @@ describe('responsive authenticated AppShell', () => {
     }
   });
 
+  it('puts both bars in flow with zero height vars at 320x225 normal text, moves Menu to top, and restores focus on resize to 320x568', async () => {
+    const managerFull: CurrentUser = {
+      ...manager,
+      capabilities: { overviewDashboard: true, calendar: true, messaging: false },
+    };
+    const originalFontSize = document.documentElement.style.fontSize;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    let currentWidth = 320;
+    let currentHeight = 225;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('mobile-top-bar')) {
+        return { top: 0, bottom: 61, left: 0, right: currentWidth, width: currentWidth, height: 61, x: 0, y: 0, toJSON() {} } as DOMRect;
+      }
+      if (this.classList.contains('mobile-bottom-nav')) {
+        return { top: currentHeight - 62, bottom: currentHeight, left: 0, right: currentWidth, width: currentWidth, height: 62, x: 0, y: currentHeight - 62, toJSON() {} } as DOMRect;
+      }
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    });
+
+    const bottomLabels = () => Array.from(
+      container.querySelectorAll<HTMLElement>('.mobile-bottom-nav-label, .new-job-menu-trigger-label'),
+      (node) => node.textContent,
+    );
+
+    try {
+      document.documentElement.style.fontSize = '16px';
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: currentWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await render(managerFull, false, '/jobs');
+
+      const shell = container.querySelector('.authenticated-shell--mobile')!;
+      expect(shell.className).toContain('authenticated-shell--mobile-in-flow');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('0px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('0px');
+
+      // Single Menu trigger lives in the top bar; the bottom bar keeps its four links.
+      const triggers = container.querySelectorAll<HTMLButtonElement>('[aria-controls="app-navigation-drawer"]');
+      expect(triggers).toHaveLength(1);
+      const topTrigger = triggers[0]!;
+      expect(topTrigger.closest('.mobile-top-bar')).not.toBeNull();
+      expect(container.querySelector('.mobile-bottom-nav [aria-controls="app-navigation-drawer"]')).toBeNull();
+      expect(bottomLabels()).toEqual(['Bakış', 'İşler', 'Yeni iş', 'Takvim']);
+
+      // 320x568 is back on the normal fixed/sticky shell: bars publish their measured heights and focus returns to the bottom Menu.
+      topTrigger.focus();
+      expect(document.activeElement).toBe(topTrigger);
+      currentHeight = 568;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: currentHeight });
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+
+      expect(shell.className).not.toContain('authenticated-shell--mobile-in-flow');
+      const bottomTrigger = container.querySelector<HTMLButtonElement>('.mobile-bottom-nav [aria-controls="app-navigation-drawer"]')!;
+      expect(bottomTrigger).not.toBeNull();
+      expect(document.activeElement).toBe(bottomTrigger);
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-top-height')).toBe('61px');
+      expect(document.documentElement.style.getPropertyValue('--shell-mobile-bottom-height')).toBe('62px');
+      expect(bottomLabels()).toEqual(['Bakış', 'İşler', 'Yeni iş', 'Takvim', 'Menü']);
+    } finally {
+      rectSpy.mockRestore();
+      document.documentElement.style.fontSize = originalFontSize;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
+    }
+  });
+
   it('recovers 4 bottom-nav slots at 390@32 after transient font-swap overflow settles via loadingdone', async () => {
     const managerFull: CurrentUser = {
       ...manager,
@@ -1215,6 +1281,15 @@ describe('responsive authenticated AppShell', () => {
     expect(css).toMatch(
       /html:has\(\.authenticated-shell--mobile\.authenticated-shell--mobile-in-flow\)[\s\S]*\{[^}]*scroll-padding-top:\s*0px;[^}]*scroll-padding-bottom:\s*0px;/s,
     );
+    // Critical-short in-flow: form controls keep one in-flow bar of clearance
+    // above (2.75rem), and the fixed-form rules drop their 6.5rem bottom margin.
+    expect(css).toMatch(
+      /\.authenticated-shell--mobile-in-flow \.shell-content :is\(input, select, textarea\)\s*\{[^}]*scroll-margin-top:\s*2\.75rem;/s,
+    );
+    const inFlowFormBlock = /\.authenticated-shell--mobile\.authenticated-shell--mobile-in-flow \.weekly-report-removal :is\(textarea, input, button, a\),[\s\S]*?\{[^}]*scroll-margin-top:\s*2\.75rem;\s*scroll-margin-bottom:\s*0\.5rem;\s*\}/.exec(css)?.[0] ?? '';
+    expect(inFlowFormBlock).toContain('.delivery-actual-time-form');
+    expect(inFlowFormBlock).toContain('.product-form');
+    expect(inFlowFormBlock).toContain('.people-form');
   });
 
   async function withResponsiveGeometry(

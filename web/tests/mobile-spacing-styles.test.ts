@@ -91,6 +91,31 @@ describe('mobile spacing styles (owner audit 2026-11-25)', () => {
     expect(spacingPx(ruleBody('.schedule-quick-chips'), 'gap')).toBeGreaterThanOrEqual(8);
   });
 
+  it('wraps standalone quick chips while keeping shelled chips a horizontal strip when narrow', () => {
+    const base = ruleBody('.schedule-quick-chips');
+    expect(base).toMatch(/display:\s*flex/);
+    expect(base).toMatch(/flex-wrap:\s*wrap/);
+    expect(spacingPx(base, 'gap')).toBeGreaterThanOrEqual(8);
+
+    const narrow = blockContaining('@media (width < 64rem)', '.schedule-quick-chips-shell .schedule-quick-chips');
+    expect(narrow).toMatch(/\.schedule-quick-chips-shell\s+\.schedule-quick-chips\s*\{[^}]*flex-wrap:\s*nowrap[^}]*overflow-x:\s*auto/s);
+    expect(narrow).toMatch(/\.schedule-quick-chips-shell\s+\.schedule-quick-chips\s*\{[^}]*scroll-snap-type:\s*x/s);
+
+    // The narrow horizontal strip must not apply to an unwrapped chip row.
+    const selectors = Array.from(narrow.matchAll(/([^{}]+)\{/g), (match) => match[1] ?? '');
+    const unwrapped = selectors.some((selector) => selector
+      .split(',')
+      .some((part) => part.trim() === '.schedule-quick-chips'));
+    expect(unwrapped).toBe(false);
+  });
+
+  it('keeps a chip from overflowing its container when text is enlarged', () => {
+    const chip = ruleBody('.schedule-quick-chip');
+    expect(chip).toMatch(/min-height:\s*var\(--control-height\)/);
+    expect(chip).toMatch(/max-width:\s*100%/);
+    expect(chip).toMatch(/white-space:\s*normal/);
+  });
+
   it('keeps the customer report filters unclipped at 390px', () => {
     // Desktop keeps the four-column layout with the second-row placement.
     const base = ruleBody('.report-filters-wide--customer');

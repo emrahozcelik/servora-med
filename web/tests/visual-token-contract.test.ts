@@ -212,9 +212,11 @@ const inheritedFrom = new Map([
   ['.conversation-row', '.messaging-sidebar'],
   ['.conversation-actions', '.messaging-sidebar'],
   ['.wheel-column', '.wheel-sheet'],
+  ['.wheel-column-item', '.wheel-sheet'],
   ['.wheel-column-scroller', '.wheel-sheet'],
   ['.wheel-column-highlight', '.wheel-sheet'],
   ['.wheel-column-fade', '.wheel-sheet'],
+  ['.wheel-sheet[data-text-scaled=\'true\']', '.wheel-sheet'],
 ]);
 
 function unresolvedVariables(files: Map<string, string>): string[] {

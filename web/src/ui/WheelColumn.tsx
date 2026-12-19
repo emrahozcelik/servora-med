@@ -2,9 +2,38 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 import type { WheelOption } from './wheel-datetime';
 
-const ITEM_HEIGHT = 44;
-const VISIBLE_ROWS = 5;
+const DEFAULT_ITEM_HEIGHT = 44;
+const DEFAULT_VISIBLE_ROWS = 5;
 const SETTLE_TIMEOUT_MS = 140;
+
+/**
+ * Rendered row height. Follows `--wheel-item-height` (44px at 100% text,
+ * 88px at 200%) from the real row box first, then the resolved custom
+ * property, then the 44px baseline used without layout (jsdom).
+ */
+function readItemHeight(scroller: HTMLElement | null): number {
+  if (!scroller) return DEFAULT_ITEM_HEIGHT;
+  const rendered = scroller
+    .querySelector<HTMLElement>('.wheel-column-item')
+    ?.getBoundingClientRect().height;
+  if (rendered !== undefined && Number.isFinite(rendered) && rendered > 0) return rendered;
+  const declared = Number.parseFloat(
+    getComputedStyle(scroller).getPropertyValue('--wheel-item-height'),
+  );
+  if (Number.isFinite(declared) && declared > 0) return declared;
+  return DEFAULT_ITEM_HEIGHT;
+}
+
+/**
+ * Rows that fit the visible column: 5 at 100% text, 3 when enlarged text
+ * grows the rows to 88px in a 264px column, 1 on short viewports.
+ */
+function readVisibleRows(scroller: HTMLElement | null, itemHeight: number): number {
+  if (scroller && scroller.clientHeight > 0 && itemHeight > 0) {
+    return Math.max(1, Math.round(scroller.clientHeight / itemHeight));
+  }
+  return DEFAULT_VISIBLE_ROWS;
+}
 
 export type WheelColumnProps = {
   /** Accessible column name, e.g. `Saat`. */
@@ -115,6 +144,8 @@ export function WheelColumn({
   const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
   const selectedOption = options[selectedIndex];
   const allDisabled = options.length === 0 || options.every((option) => option.disabled);
+  const selectedIndexRef = useRef(selectedIndex);
+  selectedIndexRef.current = selectedIndex;
 
   function clearSettleTimer(): void {
     if (settleTimerRef.current) {
@@ -145,7 +176,8 @@ export function WheelColumn({
       animatingToRef.current = null;
       animationRetriesRef.current = 0;
     }
-    const rawIndex = clampIndex(Math.round(scroller.scrollTop / ITEM_HEIGHT), options.length);
+    const itemHeight = readItemHeight(scroller);
+    const rawIndex = clampIndex(Math.round(scroller.scrollTop / itemHeight), options.length);
     const index = nearestEnabledIndex(options, rawIndex);
     const option = options[index];
     if (!option) return;
@@ -155,7 +187,7 @@ export function WheelColumn({
       onChange(option.value);
       return;
     }
-    const alignedTop = index * ITEM_HEIGHT;
+    const alignedTop = index * itemHeight;
     if (Math.abs(scroller.scrollTop - alignedTop) > 2) {
       scrollColumnTo(scroller, alignedTop, true);
     }
@@ -170,7 +202,8 @@ export function WheelColumn({
     if (pendingValueRef.current !== null) return pendingValueRef.current;
     const scroller = scrollerRef.current;
     if (!scroller) return null;
-    const rawIndex = clampIndex(Math.round(scroller.scrollTop / ITEM_HEIGHT), options.length);
+    const itemHeight = readItemHeight(scroller);
+    const rawIndex = clampIndex(Math.round(scroller.scrollTop / itemHeight), options.length);
     const index = nearestEnabledIndex(options, rawIndex);
     return options[index]?.value ?? null;
   };
@@ -199,13 +232,45 @@ export function WheelColumn({
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    const target = selectedIndex * ITEM_HEIGHT;
+    const target = selectedIndex * readItemHeight(scroller);
     if (Math.abs(scroller.scrollTop - target) <= 2) return;
     animatingToRef.current = target;
     animationRetriesRef.current = 0;
     scrollColumnTo(scroller, target, animateNextRef.current);
     animateNextRef.current = false;
   }, [selectedIndex]);
+
+  // Row height can change while the wheel is open (text zoom, font load, short
+  // viewport). Re-anchor the same selected row to the new offset without
+  // changing the value or emitting a change.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    let lastItemHeight = readItemHeight(scroller);
+    const realign = () => {
+      const nextItemHeight = readItemHeight(scroller);
+      if (!Number.isFinite(nextItemHeight) || nextItemHeight <= 0) return;
+      if (Math.abs(nextItemHeight - lastItemHeight) <= 0.5) return;
+      lastItemHeight = nextItemHeight;
+      animatingToRef.current = null;
+      animationRetriesRef.current = 0;
+      const target = selectedIndexRef.current * nextItemHeight;
+      if (Math.abs(scroller.scrollTop - target) <= 2) return;
+      scrollColumnTo(scroller, target, false);
+    };
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(realign);
+      observer.observe(scroller);
+      const firstItem = scroller.querySelector<HTMLElement>('.wheel-column-item');
+      if (firstItem) observer.observe(firstItem);
+    }
+    window.addEventListener('resize', realign);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', realign);
+    };
+  }, []);
 
   function releaseAnimation(): void {
     animatingToRef.current = null;
@@ -225,6 +290,7 @@ export function WheelColumn({
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     if (disabled || allDisabled) return;
     let next = selectedIndex;
+    const visibleRows = readVisibleRows(scrollerRef.current, readItemHeight(scrollerRef.current));
     switch (event.key) {
       case 'ArrowUp':
         next = stepEnabledIndex(options, selectedIndex, 1);
@@ -233,10 +299,10 @@ export function WheelColumn({
         next = stepEnabledIndex(options, selectedIndex, -1);
         break;
       case 'PageUp':
-        next = stepEnabledIndex(options, selectedIndex, VISIBLE_ROWS);
+        next = stepEnabledIndex(options, selectedIndex, visibleRows);
         break;
       case 'PageDown':
-        next = stepEnabledIndex(options, selectedIndex, -VISIBLE_ROWS);
+        next = stepEnabledIndex(options, selectedIndex, -visibleRows);
         break;
       case 'Home':
         next = firstEnabledIndex(options);

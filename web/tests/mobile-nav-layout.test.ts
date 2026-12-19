@@ -303,4 +303,77 @@ describe('evaluateMobileShellLayout', () => {
       expect(next.barsInFlow).toBe(fromFixed.barsInFlow);
     }
   });
+
+  it('enters in-flow at 320x225 16px, holds a hysteresis band, and keeps normal and landscape viewports fixed', () => {
+    const critical320x225 = evaluateMobileShellLayout(baseInput({
+      viewportWidth: 320,
+      viewportHeight: 225,
+      rootFontPx: 16,
+      topBarHeight: 61,
+      bottomNavHeight: 62,
+      availableNavWidthPx: 308.8,
+      navGapPx: 0,
+    }));
+    expect(critical320x225).toEqual({
+      slotCap: 5,
+      barsInFlow: true,
+      textScaled: false,
+      tallHeader: false,
+    });
+
+    // Hysteresis band (exit >= 160px usable, i.e. height >= 282px): holding the
+    // previous in-flow state never flips back and forth at a static height.
+    const at = (height: number, previousBarsInFlow: boolean) => evaluateMobileShellLayout(baseInput({
+      viewportWidth: 320,
+      viewportHeight: height,
+      rootFontPx: 16,
+      topBarHeight: 61,
+      bottomNavHeight: 62,
+      availableNavWidthPx: 308.8,
+      navGapPx: 0,
+      previousBarsInFlow,
+    }));
+
+    // 320x260 stays in-flow when it was already in flow, but a fresh entry at
+    // 320x260 stays fixed (usable 138px >= 128px enter floor).
+    expect(at(260, true).barsInFlow).toBe(true);
+    expect(at(260, false).barsInFlow).toBe(false);
+
+    let previous = at(225, false).barsInFlow;
+    expect(previous).toBe(true);
+    const settled: boolean[] = [previous];
+    for (const height of [240, 255, 270, 285, 300, 320]) {
+      const first = at(height, previous);
+      const second = at(height, first.barsInFlow);
+      expect(second.barsInFlow).toBe(first.barsInFlow);
+      previous = second.barsInFlow;
+      settled.push(previous);
+    }
+    expect(settled).toEqual([true, true, true, true, false, false, false]);
+
+    // Clean recovery from in-flow at 320x320 and 320x568, and fixed at 390x540.
+    expect(at(320, true).barsInFlow).toBe(false);
+    expect(at(568, true).barsInFlow).toBe(false);
+    expect(at(568, false).barsInFlow).toBe(false);
+    expect(evaluateMobileShellLayout(baseInput({
+      viewportWidth: 390,
+      viewportHeight: 540,
+      rootFontPx: 16,
+      topBarHeight: 61,
+      bottomNavHeight: 62,
+      availableNavWidthPx: 378.8,
+      navGapPx: 2.4,
+    })).barsInFlow).toBe(false);
+
+    // Landscape phone 667x375 at normal text stays fixed.
+    expect(evaluateMobileShellLayout(baseInput({
+      viewportWidth: 667,
+      viewportHeight: 375,
+      rootFontPx: 16,
+      topBarHeight: 61,
+      bottomNavHeight: 62,
+      availableNavWidthPx: 655.8,
+      navGapPx: 2.4,
+    })).barsInFlow).toBe(false);
+  });
 });
