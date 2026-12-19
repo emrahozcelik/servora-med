@@ -1,20 +1,61 @@
 import { fileURLToPath } from 'node:url';
-import { Client } from 'pg';
+import { Client, Pool } from 'pg';
+
+import { installedRelease } from './eng-host.js';
+import { verifyRebind } from './eng-gates.js';
 
 import { readDatabaseUrl } from '../config.js';
 import { loadMigrationCatalog } from './migration-catalog.js';
 import {
-  assertLegacyPlatformRollback, assertPlatformDatabaseIdentity, assertPlatformRuntimeIdentity, configurePlatformAccess, inspectPlatformAccess, platformDatabaseIdentity, platformIdentifier,
+  assertLegacyPlatformRollback, assertRebindIdle, assertPlatformDatabaseIdentity, assertPlatformRuntimeIdentity, configurePlatformAccess, inspectPlatformAccess, platformDatabaseIdentity, platformIdentifier,
   platformContractHead, readPlatformRoles, verifyPlatformAccess, verifyPlatformRoleContract, verifyV5bRoleContract,
 } from './platform-access.js';
 
 async function main() {
   const action = process.argv[2];
-  if (process.argv.length !== 3 || !['verify-v5b-roles', 'provision', 'bootstrap', 'inspect-cluster', 'inspect', 'configure', 'verify', 'verify-legacy-rollback', 'connection-id'].includes(action ?? '')) {
-    throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
-  }
   if (process.env.PLATFORM_MIGRATOR_PASSWORD !== undefined || process.env.PLATFORM_RUNTIME_PASSWORD !== undefined) {
     throw new Error('PLATFORM_ACCESS_LOGIN_PASSWORD_NOT_ACCEPTED');
+  }
+  const heldGuard = process.env.SERVORA_REBIND_HELD_GUARD === '1';
+  if (action === 'rebind-snapshot' && process.argv.length === 3) {
+    const client = new Client({ connectionString: readDatabaseUrl(process.env.DATABASE_URL), connectionTimeoutMillis: 5_000 });
+    client.on('error', () => undefined);
+    try {
+      await client.connect();
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      await client.query('SET LOCAL search_path = pg_catalog');
+      await assertPlatformRuntimeIdentity(client, readPlatformRoles(process.env).runtime);
+      await assertRebindIdle(client, heldGuard);
+      const databaseIdentity = await platformDatabaseIdentity(client);
+      const { rows } = await client.query<{version: string}>('SELECT version FROM public.schema_migrations ORDER BY version');
+      await client.query('COMMIT');
+      console.log(JSON.stringify({ databaseIdentity, versions: rows.map(row => row.version) }));
+    } finally { await client.end(); }
+    return;
+  }
+  if (action === 'rebind-preflight' || action === 'verify-rebind') {
+    const preflight = action === 'rebind-preflight';
+    if (preflight ? process.argv.length !== 3
+      : process.argv.length !== 5 || process.argv[3] !== '--invocation-id' || !process.argv[4]) {
+      throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
+    }
+    const purpose = preflight ? 'runtime' : 'migration';
+    const release = installedRelease(purpose);
+    const catalog = await loadMigrationCatalog(fileURLToPath(new URL('./migrations/', import.meta.url)));
+    const pool = new Pool({ connectionString: readDatabaseUrl(process.env.DATABASE_URL),
+      max: 1, connectionTimeoutMillis: 5_000 });
+    try {
+      const evidence = await verifyRebind(release, pool, process.env,
+        catalog.entries.map(entry => entry.version), process.argv[4], heldGuard);
+      if (JSON.stringify(installedRelease(purpose)) !== JSON.stringify(release)) {
+        throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
+      }
+      console.log(JSON.stringify(evidence));
+    } finally { await pool.end(); }
+    return;
+  }
+  if (process.argv.length !== 3 || !['verify-v5b-roles', 'provision', 'bootstrap', 'inspect-cluster', 'inspect', 'configure', 'verify', 'verify-legacy-rollback', 'connection-id'].includes(action ?? '')) {
+    throw new Error('PLATFORM_ACCESS_ACTION_INVALID');
   }
   if (action === 'verify-legacy-rollback') {
     const client = new Client({ connectionString: readDatabaseUrl(process.env.DATABASE_URL), connectionTimeoutMillis: 5_000 });

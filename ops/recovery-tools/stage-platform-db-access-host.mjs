@@ -6,16 +6,28 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const evidencePin = 'a4a5c59ce8c50ee05317f83a875a937bbcfb3175d48562f571069a1ea31cab5a';
+const rebindPin = '309a450add792a0e69af9c4878695a69cfccd4e07872beb547ede0ca930ca971';
 const tools = [
+  {
+    path: 'ops/scripts/bootstrap-fence.sh', mode: 0o755,
+    source: 'ffa7f31281f70a8c770eb54e2e59bf5e81929e8db5b62e03bbad086c5d8781df',
+    candidate: '3af5037cf6c72b100ee0b0f740bfdfd6371f03254122031d002dbd9d0d3c0ecb',
+  },
+  {
+    path: 'ops/scripts/bootstrap-fence.mjs', mode: 0o644,
+    source: '7142119e49d25b8b28050dab9251879353ad4da40b37292556272f860d682926',
+    candidate: '4b495f062b1f9023c6702166ec166cc9b7fcaa59182ad80b36330418741ba98a',
+  },
   {
     path: 'ops/scripts/deploy-production-host.sh', mode: 0o755,
     source: '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483',
-    candidate: 'ec7c2920fde48c2e3974c422e09369931e3e71808cd52b6598221ad07694ea50',
+    candidate: 'bdd60118c0be6d421c1e8d7461865a8fc1f250e14e87c847ed995655ec3caa8f',
   },
   {
     path: 'ops/scripts/deployment-controller.mjs', mode: 0o644,
     source: '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d',
-    candidate: 'dd0c963bf334f444a82237a0d86257b281efe2cf074aeb6ce5e7ee7435e56465',
+    candidate: '9f0ad728fc4d32dc58604bc76fd98e4b27c5caea665d939b044fea293816f07b',
   },
 ];
 
@@ -46,8 +58,15 @@ export function stagePlatformDbAccessHost(output) {
       throw new Error(`PLATFORM_HOST_CANDIDATE_MISMATCH: ${tool.path}`);
     }
   }
-  writeFileSync(path.join(directory, 'platform-host.sha256'),
-    tools.map(({ candidate, path: file }) => `${candidate}  ${file}\n`).join(''), { mode: 0o600, flag: 'wx' });
+  const manifest = tools.map(({ candidate, path: file }) => candidate + '  ' + file);
+  for (const [name,pin] of [['host-evidence.mjs',evidencePin],['v5b-rebind.mjs',rebindPin]]) {
+    const bytes = readFileSync(new URL('./'+name,import.meta.url));
+    if (digest(bytes) !== pin) throw new Error('PLATFORM_HOST_SOURCE_MISMATCH: '+name);
+    const file = 'ops/scripts/'+name;
+    writeFileSync(path.join(directory,file),bytes,{mode:0o644,flag:'wx'});
+    manifest.push(pin+'  '+file);
+  }
+  writeFileSync(path.join(directory, 'platform-host.sha256'),manifest.join('\n')+'\n',{mode:0o600,flag:'wx'});
   return directory;
 }
 

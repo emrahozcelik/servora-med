@@ -327,15 +327,155 @@ release also needs a preapproved `PLATFORM_LEGACY_RUNTIME_ROLE` and its
 observed legacy database ownership and DML rights. If it uses a changed ACL
 or if identity is uncertain, keep the service fenced. The existing B1-02
 and OPS-DEPLOY-002 host tool bytes and attestations stay pinned to their historical versions. Generate the new reviewed host candidates
-in a separate output directory to reproduce the historical V1/V2 tests:
+in a separate output directory for isolated tests:
 
 ```sh
 node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-directory
 (cd /path/to/new-staging-directory && sha256sum -c platform-host.sha256)
 ```
 
-The staging tool checks the exact old inputs and resulting helper and R4
-controller hashes. V3, V4 and V5 activation each require a reviewed helper, host
+The staging tool checks the exact inputs and output hashes of the helper,
+R4 controller and bootstrap fence. The candidate retains the V1/V2 checks
+and recognizes V10. The staged fence treats `v5b-rebind-resume` and
+`v5b-rebind-rollback` as normal operations and rejects attempt IDs for them.
+This admission check alone cannot authorize a transition.
+
+### ENG-3c rebind and recovery (isolated candidate only)
+
+The staging manifest includes the rebind coordinator and the shell wrapper
+pinned to the candidate bootstrap fence. The release package excludes these
+recovery tools. The installed helper, service units and production manifest
+are unchanged. Never replace the installed helper or bypass its source hash
+check to exercise this candidate.
+
+Under OPS-DEPLOY-002 normal deployment remains a single operation. It uses
+the shared shell function `retain_release_artifact` and the backup sealer in
+`host-evidence.mjs` directly. Neither requires an R4 attempt ID or recovery
+grant. The bootstrap fence, trusted clock, protected storage and pending
+owner checks still apply. Only authorized recovery invokes the R4 controller.
+
+For an already bound V5b host the candidate holds the host lock, retains the
+predeploy backup and checks migration authorization. It stops the backup
+and People archive timers, both oneshots, the backup worker and the API.
+An absent optional unit is allowed. An unreadable unit, a lingering backend,
+a prepared transaction or a service that fails to stop blocks the operation.
+People archive keeps its own credentials. Release probes run as the API user,
+and only the isolated migration user reads the migration environment.
+
+During R4 admission the controller checks the exact systemd drop-in list and
+the protected files on disk. It accepts `91-servora-rebind.conf` alongside
+`90-servora-recovery.conf` only with a matching journal, approval, owner and
+activation barrier. A standalone rebind policy may be inspected for matching
+forward takeover. The guarded database check still has to prove the advanced
+target. A pending reload of the rebind policy is allowed only while installing
+during PREPARING or removing after verified health at COMPLETED. The controller
+does not reload systemd during this read-only check.
+
+The root-owned, mode 0600 journal is
+`/var/lib/servora-med/deploy/v5b-rebind-transaction.json`. The coordinator
+writes a temporary file, syncs it, replaces the journal and syncs its parent.
+It preserves the original public profile, service inventory, business counts,
+target identity and ordered history across restarts. A checksum rejects torn
+or modified content. Trust comes from root ownership and protected paths.
+The coordinator archives the previous profile before replacing it.
+
+| Durable stage | Evidence required to advance |
+| --- | --- |
+| PREPARING | Original profile, release identities and initial restart list synced before rebind changes systemd policy or stops units |
+| STARTED | Existing active profile, old pointer and environment, stopped units and measured pre-migration ledger |
+| PENDING_WRITTEN | Candidate profile bound to the invocation and physical DB |
+| MIGRATED | Exact ordered target ledger, measured delta and unchanged business counts |
+| REBIND_VERIFIED | Pending invocation, role scope, active ACL digest and physical identity verified |
+| PROFILE_ACTIVATED | Active profile visible, then environment alignment and normal schema check |
+| SCHEMA_CHECK_PASSED | State persisted and current link switched atomically |
+| POINTER_SWITCHED | API start, health, release identity and previously active worker and timers |
+| COMPLETED | Remove temporary policy, reload systemd and only then archive the transaction |
+
+A normal same-SHA rerun takes a fresh predeploy backup and creates a new
+invocation for the byte-identical release. The artifact and ledger must
+match the active profile. The recorded migration delta must be zero.
+After a failed browser smoke check the original release is already current,
+so the rollback check verifies its schema and reports ROLLBACK=NOT_REQUIRED.
+
+An open journal blocks ordinary deploy, postdeploy and rollback. Do not
+delete it, clear the profile or restart a writer to resolve a failure. The
+following recovery forms are for the separately approved candidate only.
+
+- `--phase v5b-rebind-resume --invocation-id <UUID> --sha <candidate>`
+  remeasures the profile, environment, link, ledger, DB and inactive units.
+  The active profile may already have been written while the pointer is still
+  old. The normal schema check runs again before activation.
+  If the API started before COMPLETED was recorded, retry the same direction
+  at POINTER_SWITCHED. The coordinator checks schema, health, release identity
+  and stable PID before restoring missing workers or timers. A failed check
+  leaves the journal open. A switch to rollback after a recorded migration
+  is rejected before stopping the live API.
+  During ordinary recovery at POINTER_SWITCHED, the API may already have
+  committed business data. After a reboot, resume verifies the physical DB,
+  ordered ledger and recorded migration delta without requiring the original
+  row counts. For zero-delta rollback the coordinator stops writers and
+  saves fresh counts alongside the original counts. These fresh counts must
+  stay unchanged throughout rollback, including retries before activation.
+  Migration and R4 checks still require their original counts.
+- `--phase v5b-rebind-rollback --invocation-id <UUID> --sha <old>`
+  requires the exact original ledger and the original reviewed V5b release.
+  It rebinds that profile through pending and active. A later browser-smoke
+  rollback also requires a recorded zero delta and matching live evidence.
+- During PREPARING, recovery checks the original inventory and repeats the
+  stop and idle checks before recording counts. It preserves the initial
+  restart list even when some services have already stopped.
+- For an admitted R4 attempt, use `--phase pre-migration-abort --attempt-id <UUID>`
+  only with abort authorization and an exact OLD ledger. The controller
+  verifies the attempt, artifact, old release, database and ledger before
+  rebinding OLD. V5b uses the OLD release's own schema and profile checks.
+  With an open V5b journal, an interrupted ABORT_INTENT can reuse the
+  reservation while `abortStart` is `reserved`. The controller persists
+  `issued` before granting the sole start permit. After that point it can
+  only adopt a healthy OLD process with a stable PID. If no such process
+  can be proven, keep the barrier in place and escalate for operator review.
+- The rebind drop-in requires a volatile API permit in addition to the
+  existing R4 conditions. Workers and timers have a separate permit issued
+  after API health. If an auxiliary start fails after R4 health acceptance,
+  retry the same recovery direction. The controller rechecks the API and
+  retries the missing units without stopping the healthy process.
+- At COMPLETED, retry the same recovery direction. Ordinary recovery checks
+  the service inventory and schema again. If the API is down after reboot,
+  it stops writers, verifies the physical database and committed ledger,
+  starts the recorded release and restores previously active units. It
+  checks health, release identity, stable PID and unit state before archival.
+  A live healthy API is preserved. R4 retains its own start budget.
+- If R4 records HEALTH_LOST before cleanup and enters START_FAILED, retry
+  with the same approved attempt only while a start remains under maxStarts.
+  Under the activation barrier, `r4-rearm` checks ownership and binding,
+  stops auxiliary writers and restores the rebind drop-in if removed.
+  An archived journal can reopen only for the matching active invocation.
+  Repeat `r4-verify` and the schema check before a new START_INTENT.
+  An exhausted budget keeps the operation blocked.
+- An advanced ledger forbids return to OLD. R4 forward recovery retains its
+  own admission, exact target, advisory lock, start budget and health gates.
+  Before a normal V5b upgrade, retain the candidate archive and seal the
+  verified predeploy dump under the rebind invocation ID. Both approved
+  release archives or the applicable approved OLD evidence must be available.
+  For an interrupted ordinary migration, use the separately approved
+  `--phase forward-recovery --attempt-id <UUID>` with a fresh R4 grant
+  covering the same releases, database, artifact and catalogs. No attempt ID
+  is added to the normal workflow. The controller checks the exact advanced
+  target, idle units, original counts and sealed backup before admitting the
+  owner. It imports that backup and baseline into the checkpoint chain and
+  establishes the barrier. Retry the same attempt after interruption.
+  Missing evidence, partial history or a different active owner blocks
+  takeover. Never supply a new dump as the pre-migration receipt.
+  The R4 verification path never runs SQL migrations. Its second connection must hold the migration advisory lock
+  and pass the guard's independent quiescence check. An attempt ID cannot
+  substitute for a normal rebind invocation.
+
+The isolated tests interrupt the coordinator in separate processes, including
+after profile activation and after the schema check, and use PG17 to exercise
+the idle-session and lock checks. The systemd and pointer ports are simulated.
+Production installation, manifest rotation, service policy rehearsal and
+any future migration touching guard ownership require separate review.
+
+V3, V4 and V5 activation each require a reviewed helper, host
 rehearsal and authorization. The existing 079/080 R4 guard requirement is a
 separate release precondition. See the [production deployment policy](production-deployment.md#migration-rollback-and-backup-policy).
 
