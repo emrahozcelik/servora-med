@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { engProfileV1 } from '../src/db/eng-acl-digest.js';
 import { PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD } from '../src/db/platform-access.js';
-import { parseHostRecord, resolveRelease, migrationIdentity, assertBackupFormat } from '../src/db/eng-gates.js';
+import { parseHostRecord, resolveRelease, migrationIdentity, backupFormat } from '../src/db/eng-gates.js';
 
 const { fencedAclDigest, ...profile } = engProfileV1;
 const sha = 'a'.repeat(40);
@@ -34,9 +34,10 @@ describe('PG14b startup and migration', () => {
     expect(legacy.kind).toBe('legacy');
     expect(prep.kind).toBe('v5a');
     expect(active.kind).toBe('v5b');
-    assertBackupFormat(legacy);
-    assertBackupFormat(prep);
-    expect(() => assertBackupFormat(active)).toThrow('FORMAT_2');
+    expect(backupFormat(legacy)).toEqual({ formatVersion: 1 });
+    expect(backupFormat(prep)).toEqual({ formatVersion: 1 });
+    expect(backupFormat(active)).toEqual({ formatVersion: 2, platformProfile: profile, gitCommit: sha });
+    expect(() => backupFormat(pending)).toThrow('ENG_HOST_RECORD_MISMATCH');
   });
 
   it('refuses invalid combinations without downgrade', () => {

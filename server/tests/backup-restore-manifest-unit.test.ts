@@ -3,6 +3,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import { engProfileV1 } from '../src/db/eng-acl-digest.js';
 import { parseRestoreManifest } from '../src/modules/backup/restore/manifest.js';
 import { inspectPackageArchive, parseChecksumSidecar, validateArchiveMemberName } from '../src/modules/backup/restore/archive.js';
 
@@ -42,8 +43,26 @@ describe('BR7 restore manifest contract', () => {
   });
 
   it('fails closed for a future manifest format before restore work', () => {
-    expect(() => parseRestoreManifest({ ...validManifest(), formatVersion: 2 }))
+    expect(() => parseRestoreManifest({ ...validManifest(), formatVersion: 3 }))
       .toThrow(/newer than this restore tool/);
+  });
+
+  it('requires exact V5b profile, commit and manifest checksum membership for format 2', () => {
+    const { fencedAclDigest, ...platformProfile } = engProfileV1;
+    const v2 = { ...validManifest(), formatVersion: 2, platformProfile,
+      application: { applicationVersion: '1', gitCommit: 'e'.repeat(40) } };
+    expect(parseRestoreManifest(v2)).toMatchObject({ formatVersion: 2, platformProfile });
+    for (const change of [{ platformProfile: null }, { platformProfile: engProfileV1 },
+      { platformProfile: { ...platformProfile, activeAclDigest: fencedAclDigest } },
+      { application: validManifest().application }, { formatVersion: 1 }]) {
+      expect(() => parseRestoreManifest({ ...v2, ...change })).toThrow();
+    }
+    const components = 'a'.repeat(64) + '  database.dump\n';
+    const manifest = 'b'.repeat(64) + '  manifest.json\n';
+    expect(parseChecksumSidecar(components + manifest, false, 2)['manifest.json']).toBe('b'.repeat(64));
+    expect(() => parseChecksumSidecar(components, false, 2)).toThrow();
+    expect(() => parseChecksumSidecar(components + manifest + manifest, false, 2)).toThrow();
+    expect(() => parseChecksumSidecar(components + manifest, false, 1)).toThrow();
   });
 
   it('accepts only the flat package members in the checksum sidecar', () => {

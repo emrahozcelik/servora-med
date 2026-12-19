@@ -1,9 +1,10 @@
-import { hostProfileDigest, migrationIdentity, sha256, verifyRebind, verifyStartup, type HostRecord } from '../src/db/eng-gates.js';
+import * as engHost from '../src/db/eng-host.js';
+import { resolveRelease, type Release, hostProfileDigest, migrationIdentity, sha256, verifyRebind, verifyStartup, type HostRecord } from '../src/db/eng-gates.js';
 import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,12 +16,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MIGRATION_ADVISORY_LOCK_KEY, PostgresMigrationStore } from '../src/db/index.js';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
+import { loadInstalledRecoveryCatalog } from '../src/db/recovery-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import { transferEngGuardOwnership, assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, platformContractHead, platformContractMarker, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { checkDatabaseSchemaCompatibility } from '../src/db/schema-compatibility.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
-import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
-import { BackupService } from '../src/modules/backup/service.js';
+import { PostgresBackupRepository, presentRun } from '../src/modules/backup/repository.js';
+import { BackupService, type BackupServiceTransitionPrimitives } from '../src/modules/backup/service.js';
+import { LeaseBoundBackupService } from '../src/modules/backup/worker.js';
 import * as restorePostgres from '../src/modules/backup/restore/postgres.js';
 import { cleanFailedRestoreTarget, postgresConnectionEnv, restoreDumpIntoNewDatabase, withBoundRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
@@ -78,6 +81,7 @@ const failedConsumerTarget = `plat_consumer_failure_${suffix}`;
 const abortedStreamTarget = `plat_stream_abort_${suffix}`;
 const killedStreamTarget = `plat_stream_kill_${suffix}`;
 const engLoader = `plat_eng_loader_${suffix}`;
+const engRehearsal = `plat_eng_rehearsal_${suffix}`;
 const engRoundtrip = `plat_eng_roundtrip_${suffix}`;
 const engFenced = `plat_eng_fenced_${suffix}`;
 const engUpgrade = `plat_eng_upgrade_${suffix}`;
@@ -205,7 +209,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
           v2Restored, unmarked079, unmarked080, v3Restored, v4Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget,
-          engUpgrade, engFenced, engRoundtrip, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
+          engUpgrade, engFenced, engRoundtrip, engRehearsal, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
           engChangedConstraint, engSlotMismatch, engChangedColumn, engHistorySemantics, engSuperuserLoader]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
@@ -598,28 +602,52 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
   }, 35_000);
 
-  async function makePackage(source: URL, releaseSha: string | null) {
+  async function makePackage(source: URL, releaseSha: string | null, release?: Release, scheduled = false) {
     const runtime = new Pool({ connectionString: source.toString() });
     try {
-      const organization = (await runtime.query<{ id: string }>('SELECT id FROM organizations ORDER BY created_at LIMIT 1')).rows[0]!;
-      const user = (await runtime.query<{ id: string }>(
-        `INSERT INTO users (organization_id, name, email, password_hash, role)
-         VALUES ($1, 'Platform Admin', $2, 'synthetic-hash', 'ADMIN') RETURNING id`,
-        [organization.id, `${randomUUID()}@platform.invalid`],
-      )).rows[0]!;
       const repository = new PostgresBackupRepository(runtime);
       const backup = new BackupService(repository);
-      const request = await backup.requestManualBackup({
-        id: user.id, organizationId: organization.id, name: 'Platform Admin', email: 'platform@fixture.invalid',
-        role: 'ADMIN', mustChangePassword: false, isActive: true, version: 1,
-      }, { clientActionId: randomUUID(), scope: 'DATABASE' });
+      let service: BackupServiceTransitionPrimitives = backup;
+      let runId: string;
+      if (scheduled) {
+        const now = new Date();
+        const localDate = now.toISOString().slice(0, 10);
+        const request = await repository.enqueueScheduledRun({
+          id: randomUUID(), scope: 'DATABASE', retentionClass: 'DAILY', createdAt: now,
+          slotKey: `fixture:${localDate}`, localDate, scheduledFor: now,
+        });
+        if (request.kind !== 'created') throw new Error(`Scheduled fixture backup was ${request.kind}`);
+        expect(request.run.formatVersion).toBe(1);
+        runId = request.run.id;
+        const token = randomUUID();
+        const claim = await repository.claimNextRun(now, token, new Date(now.getTime() + 60_000));
+        expect(claim?.run.id).toBe(runId);
+        service = new LeaseBoundBackupService(backup, token);
+      } else {
+        const organization = (await runtime.query<{ id: string }>('SELECT id FROM organizations ORDER BY created_at LIMIT 1')).rows[0]!;
+        const user = (await runtime.query<{ id: string }>(
+          `INSERT INTO users (organization_id, name, email, password_hash, role)
+           VALUES ($1, 'Platform Admin', $2, 'synthetic-hash', 'ADMIN') RETURNING id`,
+          [organization.id, `${randomUUID()}@platform.invalid`],
+        )).rows[0]!;
+        const request = await backup.requestManualBackup({
+          id: user.id, organizationId: organization.id, name: 'Platform Admin', email: 'platform@fixture.invalid',
+          role: 'ADMIN', mustChangePassword: false, isActive: true, version: 1,
+        }, { clientActionId: randomUUID(), scope: 'DATABASE' });
+        expect(request.formatVersion).toBe(1);
+        runId = request.id;
+      }
       const packaged = await new LocalBackupEngine({
-        repository, service: backup, pool: runtime, databaseUrl: source.toString(),
+        repository, service, pool: runtime, databaseUrl: source.toString(),
         tempRoot: path.join(root, 'packages'), filesRoot: null,
-        application: { applicationVersion: 'platform-test', gitCommit: releaseSha },
-      }).buildLocalBackup(request.id);
+        release, application: { applicationVersion: 'platform-test', gitCommit: releaseSha },
+      }).buildLocalBackup(runId);
       if (packaged.outcome !== 'packaged') throw new Error(`Fixture backup failed: ${packaged.failureCode}`);
-      await backup.markFailed(request.id, 'R2_UPLOAD_FAILED', 'Synthetic local restore fixture ends before remote upload');
+      const stored = await repository.findRunById(runId);
+      expect(stored).toMatchObject({ origin: scheduled ? 'SCHEDULED' : 'MANUAL',
+        phase: 'PACKAGE', formatVersion: packaged.manifest.formatVersion });
+      expect(presentRun(stored!).formatVersion).toBe(packaged.manifest.formatVersion);
+      await service.markFailed(runId, 'R2_UPLOAD_FAILED', 'Synthetic local restore fixture ends before remote upload');
       checkpoints.set(packaged.packagePath, await peopleCheckpointFixture(runtime, root));
       return packaged.packagePath;
     } finally {
@@ -1500,25 +1528,142 @@ esac
     }
   }, 60_000);
 
+  it('PG12a produces V5b format 2 and seals the exact restore without activating the target', async () => {
+    const source = new URL(url(engUpgrade, roles.runtime));
+    const releaseSha = 'e5'.repeat(20);
+    const releases = path.join(root, 'releases');
+    const catalog = await loadMigrationCatalog(migrations);
+    const directory = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
+    const definition = JSON.stringify(engProfileV1);
+    const content = path.join(releases, releaseSha, '.servora-release-content.sha256');
+    const profile = path.join(directory, '..', 'platform-db-access-profile.json');
+    await writeFile(profile, definition, { mode: 0o644 });
+    await chmod(profile, 0o644);
+    await writeFile(content, (await readFile(content, 'utf8'))
+      + `f ./server/dist/db/platform-db-access-profile.json ${sha256(definition)}\n`);
+    expect((await loadInstalledRecoveryCatalog(releaseSha)).profile).toEqual(engProfileV1);
+    vi.stubEnv('DB_GUARD_ROLE', guardRole);
+    const env = { ...roleEnv, DB_GUARD_ROLE: guardRole, PLATFORM_DB_NAME: engUpgrade };
+    const pool = new Pool({ connectionString: source.toString() });
+    let release: Release;
+    try {
+      const now = new Date().toISOString();
+      const host = JSON.stringify({
+        profileName: engProfileV1.profileName, profileVersion: 1, activeAclDigest: engProfileV1.activeAclDigest,
+        status: 'active', databaseIdentity: await platformDatabaseIdentity(pool), releaseSha,
+        invocationId: randomUUID(), artifactSha256: 'b'.repeat(64), hostProfileDigest: hostProfileDigest(env),
+        ledgerHead: PLATFORM_ACCESS_V10_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
+        createdAt: now, updatedAt: now,
+      });
+      release = resolveRelease({ definition, marker: PLATFORM_ACCESS_V10 + '\n', releaseSha, installedSha: releaseSha, host });
+      await verifyStartup(release, pool, env, expectedVersions);
+    } finally { await pool.end(); }
+    const archiveOrId = await makePackage(source, null, release);
+    const manifest = JSON.parse((await exec('tar', ['-xOf', archiveOrId, 'manifest.json'])).stdout);
+    expect(manifest).toMatchObject({ formatVersion: 2, application: { gitCommit: releaseSha },
+      platformProfile: { profileVersion: 1, activeAclDigest: engProfileV1.activeAclDigest } });
+    const scheduledArchive = await makePackage(source, null, release, true);
+    expect(JSON.parse((await exec('tar', ['-xOf', scheduledArchive, 'manifest.json'])).stdout))
+      .toMatchObject({ origin: 'SCHEDULED', formatVersion: 2, application: { gitCommit: releaseSha } });
+    const evidenceDirectory = path.join(root, 'eng-restore-evidence', 'v5b');
+    const options = {
+      ...checkpoints.get(archiveOrId), releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
+      platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
+      workspaceRoot: path.join(root, 'workspace'), evidenceDirectory,
+    };
+    const input = { archiveOrId, targetDatabase: engRoundtrip, mode: 'DISASTER_RECOVERY' as const,
+      acknowledgeDestructiveRestore: true };
+    // Change one property at a time and recompute the sidecar except for the
+    // checksum case. A metadata failure must leave the target name unused.
+    const unpack = await mkdtemp(path.join(root, 'v5b-repack-'));
+    await exec('tar', ['-xf', archiveOrId, '-C', unpack]);
+    const sidecar = await readFile(path.join(unpack, 'checksums.sha256'), 'utf8');
+    const components = sidecar.replace(/^[a-f0-9]{64}  manifest\.json\n/m, '');
+    const rewrites = [
+      ['missing profile', { platformProfile: undefined }, 'RESTORE_INTEGRITY_FAILED'],
+      ['wrong commit', { application: { ...manifest.application, gitCommit: 'c'.repeat(40) } }, 'RESTORE_INTEGRITY_FAILED'],
+      ['downgrade', { formatVersion: 1, platformProfile: undefined }, 'RESTORE_FORMAT_UNSUPPORTED'],
+      ['checksum', { application: { ...manifest.application, applicationVersion: 'mutated' } }, 'RESTORE_CHECKSUM_FAILED'],
+    ] as const;
+    for (const [label, change, code] of rewrites) {
+      const bytes = JSON.stringify({ ...manifest, ...change });
+      await writeFile(path.join(unpack, 'manifest.json'), bytes);
+      await writeFile(path.join(unpack, 'checksums.sha256'), label === 'checksum' ? sidecar
+        : label === 'downgrade' ? components : components + sha256(bytes) + '  manifest.json\n');
+      const altered = path.join(root, randomUUID() + '.sbk.tar');
+      await exec('tar', ['-cf', altered, '-C', unpack, 'manifest.json', 'database.dump', 'checksums.sha256']);
+      await expect(new RestoreService(options).restore({ ...input, archiveOrId: altered }), label)
+        .rejects.toMatchObject({ code });
+    }
+    for (const marked of [false, true]) {
+      const other = (marked ? 'd2' : 'd3').repeat(20);
+      createRecoveryReleaseFixture(releases, other, catalog.entries, marked);
+      await expect(new RestoreService({ ...options, releaseSha: other }).restore(input))
+        .rejects.toMatchObject({ code: 'RESTORE_FORMAT_UNSUPPORTED' });
+    }
+    await writeFile(profile, definition + ' ');
+    await expect(new RestoreService(options).restore(input)).rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
+    await writeFile(profile, definition);
+    expect((await cluster.query('SELECT 1 FROM pg_database WHERE datname=$1', [engRoundtrip])).rowCount).toBe(0);
+    const writeLive = vi.spyOn(engHost, 'writeHostRecord').mockImplementation(() => { throw Error('live write'); });
+    const readLive = vi.spyOn(engHost, 'installedRelease').mockImplementation(() => { throw Error('live read'); });
+    try {
+      const rehearsal = await new RestoreService({ ...options, controlDatabaseUrl: url(clean, roles.runtime) })
+        .restore({ ...input, targetDatabase: engRehearsal, mode: 'REHEARSAL' });
+      await expectSealedFence(engRehearsal);
+      await onDatabase(clean, roles.runtime, async client => {
+        const journal = await client.query('SELECT verification_result FROM restore_runs WHERE id=$1',
+          [rehearsal.restoreRunId]);
+        expect(journal.rows[0].verification_result.pendingProfile).toEqual(rehearsal.evidence.pendingProfile);
+        expect(rehearsal.evidence.pendingProfile?.databaseIdentity).toBe(rehearsal.evidence.targetIdentity);
+      });
+      const result = await new RestoreService(options).restore(input);
+      expect(result.evidence).toMatchObject({ runtimeAccess: 'FENCED', pendingProfile: {
+        status: 'pending', invocationId: result.restoreRunId, databaseIdentity: result.evidence.targetIdentity,
+        fencedAclDigest: engProfileV1.fencedAclDigest, rolsuper: true, sourceProfile: manifest.platformProfile,
+      } });
+      await expectSealedFence(engRoundtrip);
+      await onDatabase(engRoundtrip, undefined, async (client) => {
+        await verifyPlatformAccess(client, engRoundtrip, roles, 'restore-fenced', { kind: 'v5b', guard: guardRole });
+        expect(await platformDatabaseIdentity(client)).toBe(result.evidence.targetIdentity);
+      });
+      expect(JSON.parse(await readFile(path.join(evidenceDirectory, result.restoreRunId + '.json'), 'utf8')).evidence)
+        .toEqual(result.evidence);
+      expect(writeLive).not.toHaveBeenCalled();
+      expect(readLive).not.toHaveBeenCalled();
+    } finally {
+      writeLive.mockRestore();
+      readLive.mockRestore();
+    }
+  }, 60_000);
+
   it('restores exact unmarked and V10-marked BR7 releases and reseals ENG guards and slots', async () => {
     const catalog = await loadMigrationCatalog(migrations);
     expect(catalog.entries.at(-1)?.version).toBe(PLATFORM_ACCESS_V10_HEAD);
     const source = new URL(url(clean, roles.runtime));
     const seeded = await onDatabase(clean, undefined, seedEngOpenSubmission);
-    // One package restored under two release SHAs: leave its commit unbound like the 078–081 cases.
-    const archiveOrId = await makePackage(source, null);
     const releases = path.join(root, 'releases');
     const unmarkedSha = 'a1'.repeat(20);
     const markedSha = 'b2'.repeat(20);
     createRecoveryReleaseFixture(releases, unmarkedSha, catalog.entries);
     createRecoveryReleaseFixture(releases, markedSha, catalog.entries, true);
 
+    async function formatOnePackage(release: Release, releaseSha: string) {
+      const file = await makePackage(source, releaseSha, release);
+      const manifest = JSON.parse((await exec('tar', ['-xOf', file, 'manifest.json'])).stdout);
+      expect(manifest).toMatchObject({ formatVersion: 1, application: { gitCommit: releaseSha } });
+      expect(manifest).not.toHaveProperty('platformProfile');
+      return file;
+    }
+    // Each installation produces its own archive; unlike the older compatibility
+    // fixtures, both packages are bound to the exact release used to restore them.
+    const unmarkedArchive = await formatOnePackage(resolveRelease({}), unmarkedSha);
     const unmarkedResult = await new RestoreService({
-      ...checkpoints.get(archiveOrId),
+      ...checkpoints.get(unmarkedArchive),
       releaseSha: unmarkedSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
       productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
       evidenceDirectory: path.join(root, 'eng-restore-evidence', 'unmarked'),
-    }).restore({ archiveOrId, targetDatabase: engUnmarked, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+    }).restore({ archiveOrId: unmarkedArchive, targetDatabase: engUnmarked, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
     expect(unmarkedResult.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V10_HEAD);
     expect(unmarkedResult.evidence.platformAccess).toBeUndefined();
     await onDatabase(engUnmarked, undefined, async (client) => {
@@ -1532,12 +1677,15 @@ esac
     // transfer isolated from this finished fixture (078–081 precedent).
     await cluster.query(`DROP DATABASE ${engUnmarked}`);
 
+    const markedArchive = await formatOnePackage(resolveRelease({
+      marker: PLATFORM_ACCESS_V10 + '\n', installedSha: markedSha, releaseSha: markedSha,
+    }), markedSha);
     const markedResult = await new RestoreService({
-      ...checkpoints.get(archiveOrId),
+      ...checkpoints.get(markedArchive),
       releaseSha: markedSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
       platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: source.toString(),
       workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'eng-restore-evidence', 'marked'),
-    }).restore({ archiveOrId, targetDatabase: engMarked, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+    }).restore({ archiveOrId: markedArchive, targetDatabase: engMarked, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
     expect(markedResult).toMatchObject({ outcome: 'READY_FOR_CUTOVER', evidence: {
       schemaVersion: PLATFORM_ACCESS_V10_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
     } });

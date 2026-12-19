@@ -303,7 +303,7 @@ export interface BackupRepository {
   getStorageState(): Promise<BackupStorageState | null>;
   recordStorageConnectionTest(ok: boolean, testedAt: Date): Promise<void>;
   startRun(id: string, startedAt: Date, leaseToken?: string): Promise<BackupRun | null>;
-  advancePhase(id: string, fromPhase: NonNullable<BackupRun['phase']>, toPhase: NonNullable<BackupRun['phase']>, leaseToken?: string): Promise<BackupRun | null>;
+  advancePhase(id: string, fromPhase: NonNullable<BackupRun['phase']>, toPhase: NonNullable<BackupRun['phase']>, leaseToken?: string, manifestFormatVersion?: 1 | 2): Promise<BackupRun | null>;
   markFailed(id: string, failureCode: BackupFailureCode, failureSummary: string, completedAt: Date, leaseToken?: string, systemAudit?: BackupFailureTransitionAudit): Promise<BackupRun | null>;
   markCancelled(id: string, completedAt: Date, leaseToken?: string): Promise<BackupRun | null>;
   recordVerification(id: string, input: { remoteKey: string; sizeBytes: number; sha256: string }, leaseToken?: string): Promise<BackupRun | null>;
@@ -597,14 +597,17 @@ export class PostgresBackupRepository implements BackupWorkerRepository {
     fromPhase: NonNullable<BackupRun['phase']>,
     toPhase: NonNullable<BackupRun['phase']>,
     leaseToken?: string,
+    manifestFormatVersion?: 1 | 2,
   ) {
     const result = await this.pool.query<BackupRunRow>(
       `UPDATE backup_runs
-          SET phase = $3
+          SET phase = $3, format_version = COALESCE($5::integer, format_version)
         WHERE id = $1 AND status = 'RUNNING' AND phase = $2
           AND ($4::uuid IS NULL OR (lease_token = $4 AND lease_until > CURRENT_TIMESTAMP))
+          AND ($5::integer IS NULL OR ($2 = 'MANIFEST' AND $3 = 'CHECKSUM'
+            AND $5::integer IN (1, 2) AND ($4::uuid IS NOT NULL OR lease_token IS NULL)))
         RETURNING ${RUN_COLUMNS}`,
-      [id, fromPhase, toPhase, leaseToken ?? null],
+      [id, fromPhase, toPhase, leaseToken ?? null, manifestFormatVersion ?? null],
     );
     return result.rows[0] ? mapRun(result.rows[0]) : null;
   }

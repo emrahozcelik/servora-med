@@ -36,6 +36,7 @@ export type BackupPipelineOptions = {
   recipient: string;
   storage: RemoteBackupEngineOptions['storage'];
   instanceId: string;
+  release?: LocalBackupEngineOptions['release'];
   application?: LocalBackupEngineOptions['application'];
 };
 
@@ -139,6 +140,7 @@ export function createBackupPipelineExecutor(options: BackupPipelineOptions) {
       tempRoot: options.tempRoot,
       filesRoot: options.filesRoot,
       application: options.application,
+      release: options.release,
       deferRetryableFailures: true,
     });
     const encryptionEngine = new LocalEncryptionEngine({

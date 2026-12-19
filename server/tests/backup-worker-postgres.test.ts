@@ -108,6 +108,32 @@ describe.skipIf(!databaseUrl)('BR5 backup worker PostgreSQL concurrency', () => 
     );
   });
 
+  it('persists the manifest version only on the correct phase edge and lease', async () => {
+    const runId = randomUUID();
+    const token = randomUUID();
+    const now = new Date();
+    await pool.query(
+      `INSERT INTO backup_runs (id, status, phase, origin, scope, retention_class, created_at,
+                                started_at, lease_token, lease_until, heartbeat_at)
+       VALUES ($1, 'RUNNING', 'MANIFEST', 'SCHEDULED', 'DATABASE', 'DAILY', $2, $2, $3, $4, $2)`,
+      [runId, now, token, new Date(now.getTime() + 60_000)],
+    );
+    try {
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'CHECKSUM', randomUUID(), 2)).resolves.toBeNull();
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'CHECKSUM', undefined, 2)).resolves.toBeNull();
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'PACKAGE', token, 2)).resolves.toBeNull();
+      await expect(repository.findRunById(runId)).resolves.toMatchObject({ phase: 'MANIFEST', formatVersion: 1 });
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'CHECKSUM', token, 2)).resolves.toMatchObject({
+        phase: 'CHECKSUM', formatVersion: 2,
+      });
+      await expect(repository.advancePhase(runId, 'CHECKSUM', 'PACKAGE', token)).resolves.toMatchObject({
+        phase: 'PACKAGE', formatVersion: 2,
+      });
+    } finally {
+      await pool.query('DELETE FROM backup_runs WHERE id = $1', [runId]);
+    }
+  });
+
   it('fences every lease-bound mutation after the lease expires', async () => {
     const runId = randomUUID();
     const staleToken = randomUUID();

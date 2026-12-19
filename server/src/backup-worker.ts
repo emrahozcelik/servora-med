@@ -1,5 +1,5 @@
 import { installedRelease } from './db/eng-host.js';
-import { verifyStartup, assertBackupFormat } from './db/eng-gates.js';
+import { verifyStartup } from './db/eng-gates.js';
 import { loadMigrationCatalog } from './db/migration-catalog.js';
 import { getMigrationsDirectory } from './db/schema-compatibility.js';
 import { createBackupPipelineExecutor } from './modules/backup/pipeline.js';
@@ -51,7 +51,6 @@ export async function main(): Promise<void> {
     try {
       const catalog = await loadMigrationCatalog(getMigrationsDirectory());
       await verifyStartup(release, database.pool, process.env, catalog.entries.map(entry => entry.version));
-      assertBackupFormat(release);
     } catch (error) {
       await closeDatabase(database);
       throw error;
@@ -86,6 +85,7 @@ export async function main(): Promise<void> {
     heartbeatIntervalMs: config.backupWorker.heartbeatIntervalMs,
     pollIntervalMs: config.backupWorker.pollIntervalMs,
     executeRun: createBackupPipelineExecutor({
+      release,
       repository,
       pool: database.pool,
       service,

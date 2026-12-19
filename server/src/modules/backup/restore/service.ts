@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,9 @@ import { Pool } from 'pg';
 import { readPlatformRoles, verifyPlatformAccess } from '../../../db/platform-access.js';
 import { loadInstalledRecoveryCatalog } from '../../../db/recovery-catalog.js';
 
-import { hashFile } from '../engine.js';
+import type { AccessProfile } from '../../../db/eng-profile.js';
+import type { archiveProfile } from '../../../db/eng-gates.js';
+import { hashFile, type BackupManifest } from '../engine.js';
 import {
   PostgresBackupRepository,
   type BackupRepository,
@@ -21,7 +23,7 @@ import {
 } from './archive.js';
 import { decryptAgeArchive, resolveOperatorIdentity } from './decrypt.js';
 import { withTargetRestoreAdvisoryLock } from './locking.js';
-import { parseRestoreManifest, type RestoreManifestV1 } from './manifest.js';
+import { parseRestoreManifest } from './manifest.js';
 import {
   assertPlatformRestoreAdmin,
   inspectPgDumpArchive,
@@ -86,7 +88,7 @@ export type RestoreServiceOptions = {
 type PreparedPackage = {
   workspace: RestoreWorkspace;
   descriptor: RemoteBackupDescriptor | null;
-  manifest: RestoreManifestV1;
+  manifest: BackupManifest;
   componentEvidence: {
     database: { bytes: number; sha256: string };
     files: { bytes: number; sha256: string } | null;
@@ -100,7 +102,7 @@ type SafeRestoreEvidence = {
   releaseArtifactSha256: string;
   backupId: string;
   remoteKey: string | null;
-  scope: RestoreManifestV1['backupScope'];
+  scope: BackupManifest['backupScope'];
   schemaVersion: string;
   pgRestoreVersion: string;
   databaseBytes: number;
@@ -114,6 +116,14 @@ type SafeRestoreEvidence = {
   fullDataRestored: boolean;
   platformAccess?: 'VERIFIED';
   runtimeAccess?: 'FENCED';
+  pendingProfile?: {
+    status: 'pending';
+    invocationId: string;
+    databaseIdentity: string;
+    sourceProfile: typeof archiveProfile;
+    fencedAclDigest: string;
+    rolsuper: true;
+  };
   targetIdentity: string;
 };
 
@@ -151,7 +161,7 @@ function persistedFailureCode(error: unknown): UpdateRestoreRunInput['failureCod
   return 'RESTORE_INTEGRITY_FAILED';
 }
 
-function safeManifestProjection(manifest: RestoreManifestV1) {
+function safeManifestProjection(manifest: BackupManifest) {
   return {
     backupId: manifest.backupId,
     createdAt: manifest.createdAt,
@@ -306,7 +316,8 @@ export class RestoreService {
       // Materialize metadata first. Component extraction happens only after
       // the manifest has fixed the allowlist and size/checksum expectations.
       await extractPackageMember(workspace.plaintextPath, 'manifest.json', workspace.manifestPath, undefined, this.options.signal);
-      const manifestRaw = JSON.parse(await readFile(workspace.manifestPath, 'utf8')) as unknown;
+      const manifestBytes = await readFile(workspace.manifestPath);
+      const manifestRaw = JSON.parse(manifestBytes.toString('utf8')) as unknown;
       const manifest = parseRestoreManifest(manifestRaw);
       if (descriptor && manifest.backupId !== descriptor.backupId) {
         throw new RestoreOperationError('manifest backup id does not match the remote object', 'RESTORE_MANIFEST_INVALID');
@@ -316,7 +327,13 @@ export class RestoreService {
         throw new RestoreOperationError('files archive presence does not match the manifest', 'RESTORE_MANIFEST_INVALID');
       }
       await extractPackageMember(workspace.plaintextPath, 'checksums.sha256', workspace.checksumPath, undefined, this.options.signal);
-      const sidecar = parseChecksumSidecar(await readFile(workspace.checksumPath, 'utf8'), filesExpected);
+      const sidecar = parseChecksumSidecar(
+        await readFile(workspace.checksumPath, 'utf8'), filesExpected, manifest.formatVersion,
+      );
+      if (manifest.formatVersion === 2
+        && createHash('sha256').update(manifestBytes).digest('hex') !== sidecar['manifest.json']) {
+        throw new RestoreOperationError('manifest checksum mismatch', 'RESTORE_CHECKSUM_FAILED');
+      }
       await extractPackageMember(
         workspace.plaintextPath,
         'database.dump',
@@ -384,6 +401,12 @@ export class RestoreService {
       // The caller selects an already installed, verified release. Read-only
       // inspect/verify remain usable for older backups without enabling restore.
       const release = await loadInstalledRecoveryCatalog(this.options.releaseSha ?? '');
+      if (Boolean(release.profile) !== (prepared.manifest.formatVersion === 2)) {
+        throw new RestoreOperationError('backup format does not match the selected release', 'RESTORE_FORMAT_UNSUPPORTED');
+      }
+      const profile: AccessProfile = release.profile
+        ? { kind: 'v5b', guard: process.env.DB_GUARD_ROLE ?? '' }
+        : { kind: 'v5a' };
       if (release.catalog.head?.version !== prepared.manifest.database.schemaVersion
         || (prepared.manifest.application.gitCommit !== null
           && prepared.manifest.application.gitCommit !== release.releaseSha)) {
@@ -410,7 +433,7 @@ export class RestoreService {
         sourceServerVersion: prepared.manifest.database.serverVersion,
         productionDatabaseUrl: this.options.productionDatabaseUrl,
         keepFailedTarget: input.keepFailedTarget,
-        platformRoles: platformRoles ?? undefined,
+        platformRoles: platformRoles ?? undefined, profile,
         accessAdminDatabaseUrl: platformAccessAdmin,
         invocationId: runId,
         signal: this.options.signal,
@@ -436,10 +459,10 @@ export class RestoreService {
       checkSignal(this.options.signal);
       if (platformRoles) {
         const { binding, targetDatabase } = target;
-        await sealRestoredPlatformAccess(target, platformAccessAdmin!, platformRoles, release.catalog);
+        await sealRestoredPlatformAccess(target, platformAccessAdmin!, platformRoles, release.catalog, profile);
         checkSignal(this.options.signal);
         await withBoundRestoreTarget(targetDatabaseUrl(platformAccessAdmin!, targetDatabase), binding,
-          (client) => verifyPlatformAccess(client, targetDatabase, platformRoles, 'restore-fenced'));
+          (client) => verifyPlatformAccess(client, targetDatabase, platformRoles, 'restore-fenced', profile));
       }
       const evidence: SafeRestoreEvidence = {
         releaseSha: release.releaseSha,
@@ -459,6 +482,15 @@ export class RestoreService {
         activeRestoreRuns: databaseEvidence.activeRestoreRuns,
         workerStateRows: databaseEvidence.workerStateRows,
         fullDataRestored,
+        // Both the seal and the final bound verification checked the fenced
+        // digest. The descriptor belongs to BR7 evidence, never the live host.
+        ...(release.profile && prepared.manifest.formatVersion === 2 ? {
+          pendingProfile: {
+            status: 'pending' as const, invocationId: runId, databaseIdentity: target.binding.identity,
+            sourceProfile: prepared.manifest.platformProfile,
+            fencedAclDigest: release.profile.fencedAclDigest, rolsuper: true as const,
+          },
+        } : {}),
         ...(platformRoles ? { platformAccess: 'VERIFIED' as const, runtimeAccess: 'FENCED' as const } : {}),
       };
       checkSignal(this.options.signal);

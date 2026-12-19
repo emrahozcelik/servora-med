@@ -113,7 +113,7 @@ export type ManualBackupRequestInput = {
 
 export type BackupServiceTransitionPrimitives = {
   startRun(id: string, leaseToken?: string): Promise<BackupRun>;
-  advancePhase(id: string, toPhase: NonNullable<BackupRun['phase']>, filesArchiveRequired: boolean, leaseToken?: string): Promise<BackupRun>;
+  advancePhase(id: string, toPhase: NonNullable<BackupRun['phase']>, filesArchiveRequired: boolean, leaseToken?: string, manifestFormatVersion?: 1 | 2): Promise<BackupRun>;
   markFailed(id: string, failureCode: BackupFailureCode, failureSummary: string, leaseToken?: string, systemAudit?: BackupFailureTransitionAudit): Promise<BackupRun>;
   markCancelled(id: string, leaseToken?: string): Promise<BackupRun>;
   recordVerification(id: string, input: { remoteKey: string; sizeBytes: number; sha256: string }, leaseToken?: string): Promise<BackupRun>;
@@ -318,11 +318,11 @@ export class BackupService implements BackupServiceTransitionPrimitives {
     return updated;
   }
 
-  async advancePhase(id: string, toPhase: NonNullable<BackupRun['phase']>, filesArchiveRequired: boolean, leaseToken?: string): Promise<BackupRun> {
+  async advancePhase(id: string, toPhase: NonNullable<BackupRun['phase']>, filesArchiveRequired: boolean, leaseToken?: string, manifestFormatVersion?: 1 | 2): Promise<BackupRun> {
     const run = await this.requireRun(id);
     if (run.status !== 'RUNNING' || run.phase === null) throw invalidTransition();
     if (!phaseTransitionValid(run.phase, toPhase, { filesArchiveRequired })) throw invalidTransition();
-    const updated = await this.repository.advancePhase(id, run.phase, toPhase, leaseToken);
+    const updated = await this.repository.advancePhase(id, run.phase, toPhase, leaseToken, manifestFormatVersion);
     if (!updated) throw invalidTransition();
     return updated;
   }

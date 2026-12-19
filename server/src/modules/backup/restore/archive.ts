@@ -31,9 +31,11 @@ function allowedMember(name: string): name is PackageMember {
 export function parseChecksumSidecar(
   content: string,
   filesIncluded: boolean,
+  formatVersion: 1 | 2 = 1,
 ): Record<string, string> {
   if (!content.endsWith('\n')) throw new RestoreArchiveError('checksum sidecar must end with newline');
   const expected = new Set(['database.dump', ...(filesIncluded ? ['files.tar.zst'] : [])]);
+  if (formatVersion === 2) expected.add('manifest.json');
   const result: Record<string, string> = {};
   for (const line of content.split('\n').slice(0, -1)) {
     const match = /^([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(line);

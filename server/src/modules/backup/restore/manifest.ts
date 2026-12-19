@@ -1,42 +1,21 @@
+import { isDeepStrictEqual } from 'node:util';
+import { archiveProfile } from '../../../db/eng-gates.js';
+import type { BackupManifest, BackupManifestV1 } from '../engine.js';
 import {
   BACKUP_ORIGINS,
   BACKUP_RETENTION_CLASSES,
   BACKUP_SCOPES,
-  type BackupOrigin,
-  type BackupRetentionClass,
-  type BackupScope,
 } from '../types.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/;
 
-export type RestoreManifestV1 = {
-  format: 'servora-backup';
-  formatVersion: 1;
-  backupId: string;
-  createdAt: string;
-  application: { applicationVersion: string; gitCommit: string | null };
-  backupScope: BackupScope;
-  origin: BackupOrigin;
-  retentionClass: BackupRetentionClass;
-  database: {
-    engine: 'postgresql';
-    serverVersion: string;
-    dumpVersion: string;
-    dumpToolVersion: string;
-    schemaVersion: string;
-  };
-  contents: {
-    database: { file: 'database.dump'; bytes: number; sha256: string };
-    files: { file: 'files.tar.zst'; bytes: number; sha256: string } | null;
-  };
-  checksums: { file: 'checksums.sha256' };
-};
+export type RestoreManifestV1 = BackupManifestV1;
 
 export class RestoreManifestError extends Error {
   constructor(
     message: string,
-    readonly code: 'RESTORE_MANIFEST_INVALID' | 'RESTORE_FORMAT_UNSUPPORTED' = 'RESTORE_MANIFEST_INVALID',
+    readonly code: 'RESTORE_MANIFEST_INVALID' | 'RESTORE_INTEGRITY_FAILED' | 'RESTORE_FORMAT_UNSUPPORTED' = 'RESTORE_MANIFEST_INVALID',
   ) {
     super(message);
     this.name = 'RestoreManifestError';
@@ -99,16 +78,16 @@ function component<T extends 'database.dump' | 'files.tar.zst'>(
  * restore pipeline.  A future format is rejected before any archive or
  * database operation is attempted.
  */
-export function parseRestoreManifest(value: unknown): RestoreManifestV1 {
+export function parseRestoreManifest(value: unknown): BackupManifest {
   const row = object(value, 'manifest');
   if (row.format !== 'servora-backup') throw new RestoreManifestError('manifest format is invalid');
   if (typeof row.formatVersion !== 'number' || !Number.isInteger(row.formatVersion)) {
     throw new RestoreManifestError('manifest formatVersion is invalid');
   }
-  if (row.formatVersion > 1) {
+  if (row.formatVersion > 2) {
     throw new RestoreManifestError('manifest formatVersion is newer than this restore tool', 'RESTORE_FORMAT_UNSUPPORTED');
   }
-  if (row.formatVersion !== 1) throw new RestoreManifestError('manifest formatVersion is unsupported');
+  if (row.formatVersion < 1) throw new RestoreManifestError('manifest formatVersion is unsupported');
 
   if (typeof row.backupId !== 'string' || !UUID.test(row.backupId)) {
     throw new RestoreManifestError('manifest backupId must be a UUID');
@@ -118,6 +97,14 @@ export function parseRestoreManifest(value: unknown): RestoreManifestV1 {
 
   const application = object(row.application, 'manifest.application');
   const gitCommit = application.gitCommit;
+  if (row.formatVersion === 2) {
+    if (!isDeepStrictEqual(row.platformProfile, archiveProfile)
+      || typeof gitCommit !== 'string' || !/^[a-f0-9]{40}$/.test(gitCommit)) {
+      throw new RestoreManifestError('invalid V5b backup identity', 'RESTORE_INTEGRITY_FAILED');
+    }
+  } else if ('platformProfile' in row) {
+    throw new RestoreManifestError('unexpected profile in format 1', 'RESTORE_FORMAT_UNSUPPORTED');
+  }
   if (gitCommit !== null && (typeof gitCommit !== 'string' || gitCommit.length === 0)) {
     throw new RestoreManifestError('manifest.application.gitCommit is invalid');
   }
@@ -132,15 +119,14 @@ export function parseRestoreManifest(value: unknown): RestoreManifestV1 {
     ? null
     : component(contents.files, 'files.tar.zst', 'manifest.contents.files');
 
+  const applicationVersion = text(application.applicationVersion, 'manifest.application.applicationVersion');
   return {
     format: 'servora-backup',
-    formatVersion: 1,
+    ...(row.formatVersion === 2 && typeof gitCommit === 'string'
+      ? { formatVersion: 2 as const, platformProfile: archiveProfile, application: { applicationVersion, gitCommit } }
+      : { formatVersion: 1 as const, application: { applicationVersion, gitCommit } }),
     backupId: row.backupId.toLowerCase(),
     createdAt,
-    application: {
-      applicationVersion: text(application.applicationVersion, 'manifest.application.applicationVersion'),
-      gitCommit,
-    },
     backupScope: enumValue(row.backupScope, BACKUP_SCOPES, 'manifest.backupScope'),
     origin: enumValue(row.origin, BACKUP_ORIGINS, 'manifest.origin'),
     retentionClass: enumValue(row.retentionClass, BACKUP_RETENTION_CLASSES, 'manifest.retentionClass'),
