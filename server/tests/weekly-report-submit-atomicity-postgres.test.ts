@@ -289,4 +289,35 @@ describe.skipIf(!databaseUrl)('weekly report atomic submission (PostgreSQL)', ()
       )).rejects.toMatchObject({ code: 'WEEKLY_REPORT_DRAFT_LOCKED' });
     });
   });
+
+  it('keeps weekly content scoped to its owner and readable by management after deactivation', async () => {
+    await withSchema(async (pool) => {
+      const org = await insertOrg(pool);
+      const ownerId = await insertUser(pool, org, 'STAFF');
+      const owner = actor(org, ownerId, 'STAFF');
+      const other = actor(org, await insertUser(pool, org, 'STAFF'), 'STAFF');
+      const manager = actor(org, await insertUser(pool, org, 'MANAGER'), 'MANAGER');
+      const service = buildService(pool);
+      const { jobCardId, reportId } = await prepareSubmittable(pool, service, org, ownerId);
+      const submitted = await submit(service, org, ownerId, jobCardId, 2);
+      await service.approve(manager, jobCardId, { clientActionId: randomUUID(), expectedVersion: submitted.version });
+
+      expect(await service.getWeeklyReport(owner, jobCardId)).toMatchObject({ id: reportId, staffUserId: ownerId });
+      const ownerHistory = await service.listWeeklyReportSubmissions(owner, jobCardId);
+      expect(ownerHistory.map((entry) => entry.seqNo)).toEqual([1]);
+      const ownerPdf = await service.weeklyReportSubmissionPdf(owner, jobCardId, 1);
+      expect(ownerPdf.buffer.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+      const notFound = { code: 'WEEKLY_REPORT_NOT_FOUND', statusCode: 404 };
+      await expect(service.getWeeklyReport(other, jobCardId)).rejects.toMatchObject(notFound);
+      await expect(service.listWeeklyReportSubmissions(other, jobCardId)).rejects.toMatchObject(notFound);
+      await expect(service.weeklyReportSubmissionPdf(other, jobCardId, 1)).rejects.toMatchObject(notFound);
+
+      await pool.query('UPDATE users SET is_active = FALSE WHERE organization_id = $1 AND id = $2', [org, ownerId]);
+      expect(await service.getWeeklyReport(manager, jobCardId)).toMatchObject({ id: reportId, staffUserId: ownerId });
+      expect(await service.listWeeklyReportSubmissions(manager, jobCardId)).toEqual(ownerHistory);
+      const managerPdf = await service.weeklyReportSubmissionPdf(manager, jobCardId, 1);
+      expect(managerPdf.buffer.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    });
+  });
 });
