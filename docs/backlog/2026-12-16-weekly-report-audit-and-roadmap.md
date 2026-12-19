@@ -115,6 +115,8 @@ Her çalışmada tarih, adım, durum, main ve dal SHA’ları, kanıt bağlantı
 
 **19 Aralık · WR02 eşzamanlılık kaydı.** `02021b89` test tabanında, ilgili JobCard ve test kaynakları güncel `df0783af` ile eşit. İzole PostgreSQL 17’de iki yeni final SELECT senaryosu 2/2: gerçek revizyon kapanıştan önce/sonra, bağımsız bağlantıyla commit sırası, aynı gönderim isteğinin tekrarı. Ürün kodu ve #519 değişmedi. Sıradaki ayrı kabul: özgün rapor sahibi ve iş kartının atananı birbiriyle uyuşmadığında ayrıntı/geçmiş/PDF erişimi personel için kapalı kalmalı; yetkili yöneticinin geçerli eski kayıt erişimi korunmalı. Bu bir kaynak sözleşmesi bulgusu; canlıda olay doğrulanmadı. Çapraz hafta birleşik akış ve gerçek eksik iş vakası açık.
 
+**19 Aralık · WR03 sahiplik koruması adayı.** Ayrıntı, gönderim geçmişi ve PDF için personel yalnız özgün sahibi olduğu ve kendisine atanmış raporu okuyabilir. Tutarsız sahiplikte mevcut genel bulunamadı yanıtı; veri onarımı yok. Aynı kurumun yetkili yöneticisinin geçerli pasif personel geçmişi korunur. Astra Max sözleşmeyi inceledi; yalıtılmış aday derlendi ve bağımsız altı test dosyasında 96/96 geçti. Yama inceleme için, uygulama deposuna uygulanmadı. #519, yayın ve WR01 üretim ayrı; gerçek eksik iş vakasının kök nedeni hâlâ doğrulanmadı.
+
 ## Kaynak oturum dizini
 
 Kullanıcının aktardığı 25 oturumluk arşiv özeti esas alındı. Sayılar bağlantılı PR’ları, tarihler konuşmaları gösterir. Arşiv başlıkları bir kararın tek başına uygulandığı anlamına gelmez.
