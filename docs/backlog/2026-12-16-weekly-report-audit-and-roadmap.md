@@ -63,12 +63,12 @@ S = saklı frozen_source_work; E = kaynak iş listesi okunurken uygunluğu kanı
 
 İş türüne göre planlanan, fiilî, sisteme girilen, personelin tamamladığı, yöneticinin onayladığı ve raporun gönderildiği anları kurum saatine çevirin. Gönderimden sonra eklenen iş, yanlış seçilen dönem, pazar boşluğu, farklı atama, geri dönen durum, tarih değişikliği ve yalnız gösterim sorunlarını ayrı sınıflayın. Karşılaştırma için personel ve hafta bazında tamamlanan, onaylanan, raporda bulunan ve açıklanamayan işleri sayın.
 
-Aşağıdaki sentetik matrisle başlayın; izole PostgreSQL 17 ve uygulama testleri NOT_RUN. Yönetici adına işlem, devir, pasif personel ve iki kurum için sahiplik/erişim kontrolleri korunur. PM/V3 geç kayıt ile fiilî teslim/görüşme zamanı ayrı olgulardır. Gerçek vaka veya canlı sonuç çıkarılmaz.
+Aşağıdaki tarihli matris kural örneğidir. İzole PostgreSQL 17 temel koşusu ve gerçek DB saatli aynı-hafta regresyonu çalıştırıldı; sabit tarihli birleşik vaka ve eşzamanlı kabul henüz NOT_RUN. Yönetici adına işlem, devir, pasif personel ve iki kurum için sahiplik/erişim kontrolleri korunur. PM/V3 geç kayıt ile fiilî teslim/görüşme zamanı ayrı olgulardır. Gerçek vaka veya canlı sonuç çıkarılmaz.
 
-**WR02 ilk sentetik örnek: masa başı hesap 4/4, uygulama/PG17 NOT_RUN.** Europe/Istanbul. 7–12 Aralık raporu Cuma 11 Aralık 16.00'da R0/#1: J1 ve J8 aynı kurum/personelde onay bekliyor. J1 cumartesi onaylanır. J2 cumartesi 23.59.59; J3 pazar 00.00; J4 pazartesi 00.00. J8 revizyon sonrası pazartesi 09.00'da tekrar gönderilir. J9 fiilen 11 Aralık'ta, sistemde pazartesi 10.00'da onaya gönderilir. Farklı kurum/personel ve WEEKLY_REPORT negatif kontrolleri.
+**WR02 tarihli örnek: masa başı hesap 4/4; bu tarihli birleşik vaka PG17’de NOT_RUN.** Europe/Istanbul. 7–12 Aralık raporu Cuma 11 Aralık 16.00'da R0/#1: J1 ve J8 aynı kurum/personelde onay bekliyor. J1 cumartesi onaylanır. J2 cumartesi 23.59.59; J3 pazar 00.00; J4 pazartesi 00.00. J8 revizyon sonrası pazartesi 09.00'da tekrar gönderilir. J9 fiilen 11 Aralık'ta, sistemde pazartesi 10.00'da onaya gönderilir. Farklı kurum/personel ve WEEKLY_REPORT negatif kontrolleri.
 
 - Beklenen: R0/#1 = J1, J8; R0/#2 (14 Aralık 12.00) = J1, J2; R1/#1 (14–19 Aralık) = J4, J8, J9. Ayrı eski yedi günlük dönemde J3 de dahil (J1, J2, J3). Önceki R0/#1 saklı kalır; J8'in iki ayrı sürümde görünmesi tek kopyada mükerrer değildir.
-- İzole PG17'de sonraki adım: 049 rezervasyonu ile kaynak SELECT arasına deterministik bariyer; uygun kaynak SELECT öncesi commit edilirse dahil, sonrası hariç. 16.00 rezervasyon, 16.01 kaynak commit, 16.02 SELECT örneğini ve ters sırayı ölçün. Eski vakada görünürlük kanıtlanamazsa UNKNOWN.
+- İzole PG17 eşzamanlılık kontrolü henüz yapılmadı. Bariyer, ilk hazırlık sorgusunda değil, dondurulmuş listeyi oluşturan son kaynak SELECT’te kurulur. Kaynak commit’i SELECT’ten önce ise yeni durum, sonra ise SELECT anında görülen durum beklenir. Bağımsız bağlantıyla sıra doğrulanır. Deterministik bariyer kullanın; dakika/sabit bekleme kullanmayın ve 049’un 60 saniyelik rezervasyon süresini değiştirmeyin. Tarihsel görünürlük kanıtlanamıyorsa UNKNOWN.
 - Sonra aynı seqNo için saklı kayıt, yetkili API, ekran ve PDF; sırayı ve mükerrer satırları ayrı kontrol edin. Yetki ve eski istemci projeksiyonu farkını, PDF'deki canlı görünen adı ve gerçek kaynak satırı farkını ayırın.
 
 **Acceptance criteria** — Reproduce each confirmed defect with a failing test. Separate expected differences, product choices and missing evidence. Identify the affected layer and quantify period shifts.
@@ -111,7 +111,7 @@ Her çalışmada tarih, adım, durum, main ve dal SHA’ları, kanıt bağlantı
 
 **16 Aralık başlangıç kaydı** — WR01 açık. 12 Aralık incelemesinde üretim verisi doğrulanamadı. [#519](https://github.com/emrahozcelik/servora-med/pull/519) açık ve yeniden entegrasyon bekliyor. İlk teslim, erişim kapsamı ve tekrarlanabilir karşılaştırma yöntemidir.
 
-**19 Aralık çalışma kaydı.** Kaynak sözleşmesi doğrulandı; WR01 üretim BLOCKED, gerçek adet/kök neden bilinmiyor. WR02 ilk üyelik hesabı 4/4, uygulama/PG17 NOT_RUN. #519 kodu bu turda değişmez; merge/production ayrı.
+**19 Aralık · WR02 ilk koşu.** `main` `02021b89`: izole Node 22 / PostgreSQL 17’de mevcut dört alan testi 28/28. Gerçek DB saati ve 049 rezervasyon kayıtlarıyla çalışan yeni aynı-hafta regresyonu eklendiği geçici test kopyasında 29/29; ilk gönderim sabit, sonraki tamamlanma ve revizyonlu yeniden gönderim ikinci kopyada tekil. Test yaması inceleme için teslim edildi; ana dal ve #519 değişmedi. Çapraz hafta birleşik vaka, eşzamanlı final SELECT ve legacy sahiplik uyuşmazlığında yetkili okuma kabulü açık. WR01 üretim BLOCKED; gerçek adet/kök neden bilinmiyor.
 
 ## Kaynak oturum dizini
 
