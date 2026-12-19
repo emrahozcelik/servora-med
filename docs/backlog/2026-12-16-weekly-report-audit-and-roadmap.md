@@ -1,8 +1,8 @@
 # Weekly report history, reconciliation and integration plan
 
-16 Aralık 2026 · OPNEX / SERVORA-MED · WEEKLY_REPORT
+16 Aralık 2026 · OPNEX / SERVORA-MED · WEEKLY_REPORT · 19 Aralık 2026 revizyonu
 
-**İlk iş, raporda görünmeyen işleri açıklamak.** 12 Aralık’ta bildirilen vakada üretim verisi karşılaştırılamadı. Eksik iş sayısı ve kök neden bilinmiyor. Önce rapor gönderildiği anda hangi işlerin listeye girmesi gerektiğini sınayın. Ardından varsa düzeltmeyi ayrı teslim edin ve [#519](https://github.com/emrahozcelik/servora-med/pull/519)’u güncel kodla birleştirmeye hazırlayın.
+**İlk iş, raporda görünmeyen işleri açıklamak.** 12 Aralık vakasında üretim verisi karşılaştırılamadı; adet ve kök neden bilinmiyor. WR01 üretim okuması yetkili erişim olmadan BLOCKED. WR02 sentetik kabul planıyla başlar; doğrulanan kusur varsa WR03 ayrı, #519 ayrıştırması WR04 olarak ayrı ilerler.
 
 Bu kayıt çalışma planıdır. Mevcut sözleşmeler geçerlidir. Tarih ölçütünü değiştirme, eski raporları yeniden hesaplama, üretime yazma, merge veya deploy işlemi bu belgeyle onaylanmaz.
 
@@ -16,7 +16,7 @@ Bu kayıt çalışma planıdır. Mevcut sözleşmeler geçerlidir. Tarih ölçü
 
 **Sahiplik.** Haftalık raporun sahibi yeniden atama veya işten ayrılma yoluyla değiştirilemez. Ayrılmayı engelleyen raporlar gerekçeli sonuçlandırma bağlantılarıyla gösterilir. REPORT-002 kapsamında üretken iş tamamlandığı andaki atanana aittir. Ayşe adına yönetici gönderirse iş Ayşe’nindir. İş Mehmet’e devredildikten sonra tamamlanırsa Mehmet’indir. Gönderen denetim kaydında ayrıca izlenir. Haftalık sorgunun okuduğu assigned_to değerinin tarihsel atamayı temsil ettiğini olaylarla doğrulayın.
 
-**Gönderim ve geçmiş.** SUBMIT_FOR_APPROVAL sırasında aynı kurum ve personelin, rapor dönemindeki staff_completed_at değerine sahip WAITING_APPROVAL veya COMPLETED işleri seçilir. WEEKLY_REPORT hariçtir. Sıralama tamamlanma zamanı ve iş kimliğidir. İş geçişi, etkinlik ve weekly_report_submissions kaydı aynı işlemde tamamlanır. Her gönderimin frozen_source_work kopyası korunur. Yeniden gönderimler ayrı değerlendirilir. Müşteri adı veya iş durumu sonradan değişse bile önceki PDF ve geçmiş değişmez.
+**Gönderim ve geçmiş.** SUBMIT_FOR_APPROVAL sırasında aynı kurum ve personelin, saklı rapor dönemindeki staff_completed_at değerine sahip WAITING_APPROVAL veya COMPLETED işleri seçilir. WEEKLY_REPORT hariçtir. Sıralama tamamlanma zamanı ve iş kimliğidir. Geçiş, etkinlik ve weekly_report_submissions aynı işlemde yazılır. frozen_source_work, form ve cevaplar her seqNo için saklıdır. Sonradan değişen işlerden tekrar üretilmez. PDF bu içeriği kullanır; gönderenin görünen adı canlı çözülebildiğinden dosyanın bayt bayt değişmezliği varsayılmaz.
 
 **Kaldırma.** Yönetimin normal iptali veya tek başına geçersiz kılma haftayı açmaz. Aynı kurumun aktif ADMIN kullanıcısı gerekçeli kaldırma yapabilir. Kaldırma bilgisi personel ve hafta için yeni bağımsız rapora izin verir. Önceki iş kartı geçersiz kalır. Taslak, gönderimler, PDF, etkinlikler ve kaynak işler korunur.
 
@@ -37,7 +37,7 @@ Tarihler arşivdeki görüşme dönemlerini ve doğrulanan PR’ları birlikte g
 - **26–27 Kasım · Modülerleştirme.** [#519](https://github.com/emrahozcelik/servora-med/pull/519) açıldı. Arşivde atomik taslak paketi için 60 test ve 75,9 saniyelik yerel ölçüm var. Bu tarihsel ölçüm güncel performans eşiği değildir.
 - **2–11 Aralık · Sahiplik ve UI-009.** REPORT-002 yeniden teyit edildi. [#635](https://github.com/emrahozcelik/servora-med/pull/635) F31 kaldırma önizlemesinde “Vazgeç → Devam et” sırasını ve mobil odağı düzeltti. Son kırmızı eylem “Raporu kaldır ve haftayı aç” olarak kaldı. [#614](https://github.com/emrahozcelik/servora-med/pull/614) kaldırma testinde gerçek sahip kilidini izledi. [#664](https://github.com/emrahozcelik/servora-med/pull/664) F32 düzenleyici eylemlerini AppShell’in ölçülen alanına uyarladı ve P-14’ü korudu.
 - **10–14 Aralık · Gecikmiş operasyonlar.** 4 Aralık’taki erteleme talebinin gözden kaçması, 6 Aralık’taki görüşmenin 10 Aralık’ta açık kalması üzerine [#658](https://github.com/emrahozcelik/servora-med/pull/658), [#661](https://github.com/emrahozcelik/servora-med/pull/661) ve [#662](https://github.com/emrahozcelik/servora-med/pull/662) ile PM yolu ele alındı. PM/V3 vakaları dönem incelemesine dahil edilecek.
-- **12–16 Aralık · Doğruluk ve taslak güvenliği.** 12 Aralık’ta salt okunur üretim erişimi sağlanamadı. [#711](https://github.com/emrahozcelik/servora-med/pull/711) ortak ayrılma korumasını ziyaret pilotuyla sundu. Haftalık form faz 4 kapsamında bekliyor. 16 Aralık’ta [#519](https://github.com/emrahozcelik/servora-med/pull/519) için üç dosyada çakışma doğrulandı.
+- **12–16 Aralık · Doğruluk ve taslak güvenliği.** 12 Aralık’ta üretim veritabanında salt okunur inceleme yapılamadı. [#711](https://github.com/emrahozcelik/servora-med/pull/711) ortak korumayı sundu. [#714](https://github.com/emrahozcelik/servora-med/pull/714) mevcut rapor taslağını, [#715](https://github.com/emrahozcelik/servora-med/pull/715) oluşturma ekranını koruyor; ikisi ana dalda. 16 Aralık’ta #519 için görülen üç çakışma tarihsel kayıttır.
 
 ## Açık sorular ve öneriler
 
@@ -53,9 +53,9 @@ Sırayla ilerleyin. Önce güncel main SHA’sını, açık PR’ları, AGENTS.m
 
 ### WR01 · Reconcile production submissions
 
-Yetkili salt okunur bağlantıyla tutarlı bir okuma anında tüm erişilebilir kurumları birbirinden yalıtın. Kurum, personel, dönem, rapor kimliği ve gönderim sırasını birlikte kullanın. Taslakları, kaldırılmış ve aynı haftaya yeniden açılmış raporları ayrı sınıflayın. Bağlantı yoksa engeli bildirin, sentetik testler ve sorgu hazırlığıyla ilerleyin. Üretim sonucu uydurmayın.
+İlk gerçek karşılaştırma, ayrıca yetkilendirilmiş sınırlı salt okunur erişim varsa, etkilendiği bildirilen bir kurum/personel/hafta/rapor/seqNo örneğiyle başlar. Taslak, kaldırılmış, yeniden açılmış ve yeniden gönderilmiş raporları ayrı tutun. Daha geniş okuma varsaymayın. Erişim yoksa WR01 üretim BLOCKED; yerel sentetik protokolle ilerleyin.
 
-Her gönderim için S dondurulmuş iş kimlikleri, E gönderim anında uygun olduğu kanıtlanan işler, C günümüzde aynı filtreye uyan işler olsun. E’yi atama, durum, tamamlanma ve olay geçmişinden kurun. Eksiği E − S, fazlayı S − E olarak inceleyin. C − S yalnız araştırma adayıdır. Her iki yönde de geçmişi kanıtlanamayanları ayırın. Tekrarlanan satırları küme karşılaştırmasından önce sayın. Dondurulmuş veri, API, ekran ve PDF’yi aynı gönderim için karşılaştırın.
+S = saklı frozen_source_work; E = kaynak iş listesi okunurken uygunluğu kanıtlanabilen işler. S ve E farkında beklenen dışarıda kalma, doğrulanmış fark ve UNKNOWN ayrılır; bugünkü liste yalnız ipucu. submitted_at, 049 rezervasyonunun iş zamanıdır; liste finalizasyon işleminde daha sonra okunur ve sorguda submitted_at üst sınırı yok. Arada gerçekleşen iş için işlem görünürlüğü kanıtlanamazsa UNKNOWN; tek başına tarih hatayı kanıtlamaz. Tekrarları kümeden önce sayın. Aynı seqNo için saklı kayıt/API/ekran/PDF karşılaştırın, yetki ve eski istemci görünüm farklarını ayırın.
 
 **Acceptance criteria** — Report coverage, counts by cause, duplicate rows, missing and extra IDs, unknown history and reproducible anonymized examples. No production writes, personal details, credentials or raw exports in shared artifacts.
 
@@ -63,7 +63,13 @@ Her gönderim için S dondurulmuş iş kimlikleri, E gönderim anında uygun old
 
 İş türüne göre planlanan, fiilî, sisteme girilen, personelin tamamladığı, yöneticinin onayladığı ve raporun gönderildiği anları kurum saatine çevirin. Gönderimden sonra eklenen iş, yanlış seçilen dönem, pazar boşluğu, farklı atama, geri dönen durum, tarih değişikliği ve yalnız gösterim sorunlarını ayrı sınıflayın. Karşılaştırma için personel ve hafta bazında tamamlanan, onaylanan, raporda bulunan ve açıklanamayan işleri sayın.
 
-PostgreSQL 17 üzerinde iki kurum, yönetici adına gönderim, devir, pasif personel, cumartesi son anı, pazar ve pazartesi 00.00, eski yedi gün, erken gönderim, düzeltme ve yeniden gönderimi sınayın. PM/V3 için çoklu ret sonrası gerçek teslimat, ödeme yapılmış fakat teslim zamanı belirsiz iş ve yeniden planlanmış görüşmeyi ekleyin. Arşiv örneğiyle sentetik örneği ayrı etiketleyin.
+Aşağıdaki sentetik matrisle başlayın; izole PostgreSQL 17 ve uygulama testleri NOT_RUN. Yönetici adına işlem, devir, pasif personel ve iki kurum için sahiplik/erişim kontrolleri korunur. PM/V3 geç kayıt ile fiilî teslim/görüşme zamanı ayrı olgulardır. Gerçek vaka veya canlı sonuç çıkarılmaz.
+
+**WR02 ilk sentetik örnek: masa başı hesap 4/4, uygulama/PG17 NOT_RUN.** Europe/Istanbul. 7–12 Aralık raporu Cuma 11 Aralık 16.00'da R0/#1: J1 ve J8 aynı kurum/personelde onay bekliyor. J1 cumartesi onaylanır. J2 cumartesi 23.59.59; J3 pazar 00.00; J4 pazartesi 00.00. J8 revizyon sonrası pazartesi 09.00'da tekrar gönderilir. J9 fiilen 11 Aralık'ta, sistemde pazartesi 10.00'da onaya gönderilir. Farklı kurum/personel ve WEEKLY_REPORT negatif kontrolleri.
+
+- Beklenen: R0/#1 = J1, J8; R0/#2 (14 Aralık 12.00) = J1, J2; R1/#1 (14–19 Aralık) = J4, J8, J9. Ayrı eski yedi günlük dönemde J3 de dahil (J1, J2, J3). Önceki R0/#1 saklı kalır; J8'in iki ayrı sürümde görünmesi tek kopyada mükerrer değildir.
+- İzole PG17'de sonraki adım: 049 rezervasyonu ile kaynak SELECT arasına deterministik bariyer; uygun kaynak SELECT öncesi commit edilirse dahil, sonrası hariç. 16.00 rezervasyon, 16.01 kaynak commit, 16.02 SELECT örneğini ve ters sırayı ölçün. Eski vakada görünürlük kanıtlanamazsa UNKNOWN.
+- Sonra aynı seqNo için saklı kayıt, yetkili API, ekran ve PDF; sırayı ve mükerrer satırları ayrı kontrol edin. Yetki ve eski istemci projeksiyonu farkını, PDF'deki canlı görünen adı ve gerçek kaynak satırı farkını ayırın.
 
 **Acceptance criteria** — Reproduce each confirmed defect with a failing test. Separate expected differences, product choices and missing evidence. Identify the affected layer and quantify period shifts.
 
@@ -75,7 +81,7 @@ Sözleşme ihlali doğrulanırsa en küçük düzeltmeyi ayrı PR’da yapın. �
 
 ### WR04 · Integrate existing PR #519
 
-16 Aralık karşılaştırmasında main a730569, dal refactor/weekly-report-submission, son commit 1f141cc. Dal 9 commit ileride, 622 gerideydi. 34 dosya, 2110 ekleme ve 1467 silme vardı. [Eski CI](https://github.com/emrahozcelik/servora-med/actions/runs/46903563755) sekiz başarılı iş ve atlanan release-package içeriyor. Önceki inceleme f9e6ea0 içindi. PR açıklamasındaki 449 odaklı test ve yerel trust kaynaklı yanlış parola testi sorunu eski kanıttır.
+19 Aralık karşılaştırması: main 02021b89, #519 head 1f141cc; 9 ileride / 867 geride, 34 dosya, açık ve birleştirilebilir değil. Eski CI ve 449 odaklı test tarihsel. Birleşik ağacı güncel ana dalda doğrulamadan yeni kabul saymayın.
 
 Açık PR’ın güncel durumunu yeniden okuyun. Mevcut dalı ve başkalarının değişikliklerini koruyun. Güncel main’i dala alın. Toplu olarak tek tarafı seçmeyin. Çakışmaları yeniden hesaplayın ve aşağıdaki üç alanı özellikle denetleyin.
 
@@ -85,11 +91,11 @@ Açık PR’ın güncel durumunu yeniden okuyun. Mevcut dalı ve başkalarının
 
 Oluşturma, toplu talep, taslak, hazırlık, kaynak liste, gönderim kopyası, detay, profil geçmişi, PDF ve kaldırma weekly-reports alanına taşınır. People geçmişi WeeklyReportHistoryReadPort kullanır. Yaşam döngüsü, geçersiz kılma, satır kilidi ve geçiş ile etkinliği gönderimle tek işlemde tutan sınır JobCard çekirdeğinde kalır. Dokuz rotanın /api/job-cards adresleri, yanıt yetenekleri, rol, kurum, parola değişikliği ve eski satış kontrolleri korunur.
 
-**Acceptance criteria** — Verify both builds, PostgreSQL and HTTP suites, nine route contracts, rollback after snapshot insert, concurrent draft and removal, inactive staff history, legacy PDF access, lifecycle timestamps, field verification, outcomes and intervention reports. Check the reference clock in tests and document any remaining two-way imports. Attach exact-head CI and independent review before recommending merge.
+**Acceptance criteria** — Exact-head build, PostgreSQL 17/HTTP, dokuz rota, rollback, gönderme/kaldırma/oluşturma eşzamanlılığı ve People/PM/V3 kanıtı. Referans, tekli ve toplu talep aynı enjekte edilebilir saat kaynağını kullanır; cuma/pazar/pazartesi kurum saati sınırları HTTP testine girer. Mevcut users-first kilit sırası ve kilit gözlemi korunur; kaldırma belgesindeki FOR SHARE ile çalışma zamanındaki FOR NO KEY UPDATE farkını belgeleyin, bu kayıtla kilidi değiştirmeyin. Bağımsız inceleme ve exact-head CI olmadan merge önermeyin.
 
-### WR05 · Protect weekly forms and verify UI
+### WR05 · Verify existing form protection and UI
 
-[#711](https://github.com/emrahozcelik/servora-med/pull/711) sonrasındaki uygulamayı kontrol edin. Eksikse ortak korumayı ayrı PR’da haftalık oluşturma ve düzenleme akışlarına bağlayın. periodStart veya staffUserId değişimi, geri/ileri, çıkış ve kayıt değişimini sınayın. Kaydedilmemiş taslakta onay isteyin. Kayıt sürerken veya sonuç bilinmezken kayıpsız çıkış varsaymayın. Sistem yönlendirmeleri ve yetki kaybı sözleşmesini koruyun.
+[#714](https://github.com/emrahozcelik/servora-med/pull/714) ve [#715](https://github.com/emrahozcelik/servora-med/pull/715) korumalarını yeniden yazmayın. Mevcut rapor için iş yolu, oluşturma için yol + periodStart/staffUserId, geri/ileri, yetki kaybı, devam eden kayıt ve belirsiz tekrar koşullarını doğrulayın. F31/F32/P-14 ve son kabul kanıtı korunur.
 
 **Acceptance criteria** — Preserve F31 action order, F32 measured layout, one primary action and P-14. Verify seven AppShell modes, 320/390/1440 widths where applicable, keyboard focus, touch, nested dialogs and stale responses. Attach before and after evidence.
 
@@ -104,6 +110,8 @@ Yerel testler → PR → son commit için CI → bağımsız inceleme → yetkil
 Her çalışmada tarih, adım, durum, main ve dal SHA’ları, kanıt bağlantıları, çalıştırılan komutlar ve sonuçlar, kapsam dışında kalanlar, açık ürün sorusu ve sıradaki tek işi yazın. Üretim karşılaştırmasında kurum ve personel adlarını paylaşmadan kapsamı, gönderim sayısını, beklenen farkları, doğrulanmış kusurları ve bilinmeyenleri bildirin. Eski kaydı silmeden en son durumu üstte özetleyin.
 
 **16 Aralık başlangıç kaydı** — WR01 açık. 12 Aralık incelemesinde üretim verisi doğrulanamadı. [#519](https://github.com/emrahozcelik/servora-med/pull/519) açık ve yeniden entegrasyon bekliyor. İlk teslim, erişim kapsamı ve tekrarlanabilir karşılaştırma yöntemidir.
+
+**19 Aralık çalışma kaydı.** Kaynak sözleşmesi doğrulandı; WR01 üretim BLOCKED, gerçek adet/kök neden bilinmiyor. WR02 ilk üyelik hesabı 4/4, uygulama/PG17 NOT_RUN. #519 kodu bu turda değişmez; merge/production ayrı.
 
 ## Kaynak oturum dizini
 
