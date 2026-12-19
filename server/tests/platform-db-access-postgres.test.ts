@@ -21,8 +21,9 @@ import { runMigrations } from '../src/db/migrate-runner.js';
 import { transferEngGuardOwnership, assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, platformContractHead, platformContractMarker, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { checkDatabaseSchemaCompatibility } from '../src/db/schema-compatibility.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
-import { PostgresBackupRepository } from '../src/modules/backup/repository.js';
-import { BackupService } from '../src/modules/backup/service.js';
+import { PostgresBackupRepository, presentRun } from '../src/modules/backup/repository.js';
+import { BackupService, type BackupServiceTransitionPrimitives } from '../src/modules/backup/service.js';
+import { LeaseBoundBackupService } from '../src/modules/backup/worker.js';
 import * as restorePostgres from '../src/modules/backup/restore/postgres.js';
 import { cleanFailedRestoreTarget, postgresConnectionEnv, restoreDumpIntoNewDatabase, withBoundRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
@@ -601,28 +602,52 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
   }, 35_000);
 
-  async function makePackage(source: URL, releaseSha: string | null, release?: Release) {
+  async function makePackage(source: URL, releaseSha: string | null, release?: Release, scheduled = false) {
     const runtime = new Pool({ connectionString: source.toString() });
     try {
-      const organization = (await runtime.query<{ id: string }>('SELECT id FROM organizations ORDER BY created_at LIMIT 1')).rows[0]!;
-      const user = (await runtime.query<{ id: string }>(
-        `INSERT INTO users (organization_id, name, email, password_hash, role)
-         VALUES ($1, 'Platform Admin', $2, 'synthetic-hash', 'ADMIN') RETURNING id`,
-        [organization.id, `${randomUUID()}@platform.invalid`],
-      )).rows[0]!;
       const repository = new PostgresBackupRepository(runtime);
       const backup = new BackupService(repository);
-      const request = await backup.requestManualBackup({
-        id: user.id, organizationId: organization.id, name: 'Platform Admin', email: 'platform@fixture.invalid',
-        role: 'ADMIN', mustChangePassword: false, isActive: true, version: 1,
-      }, { clientActionId: randomUUID(), scope: 'DATABASE' });
+      let service: BackupServiceTransitionPrimitives = backup;
+      let runId: string;
+      if (scheduled) {
+        const now = new Date();
+        const localDate = now.toISOString().slice(0, 10);
+        const request = await repository.enqueueScheduledRun({
+          id: randomUUID(), scope: 'DATABASE', retentionClass: 'DAILY', createdAt: now,
+          slotKey: `fixture:${localDate}`, localDate, scheduledFor: now,
+        });
+        if (request.kind !== 'created') throw new Error(`Scheduled fixture backup was ${request.kind}`);
+        expect(request.run.formatVersion).toBe(1);
+        runId = request.run.id;
+        const token = randomUUID();
+        const claim = await repository.claimNextRun(now, token, new Date(now.getTime() + 60_000));
+        expect(claim?.run.id).toBe(runId);
+        service = new LeaseBoundBackupService(backup, token);
+      } else {
+        const organization = (await runtime.query<{ id: string }>('SELECT id FROM organizations ORDER BY created_at LIMIT 1')).rows[0]!;
+        const user = (await runtime.query<{ id: string }>(
+          `INSERT INTO users (organization_id, name, email, password_hash, role)
+           VALUES ($1, 'Platform Admin', $2, 'synthetic-hash', 'ADMIN') RETURNING id`,
+          [organization.id, `${randomUUID()}@platform.invalid`],
+        )).rows[0]!;
+        const request = await backup.requestManualBackup({
+          id: user.id, organizationId: organization.id, name: 'Platform Admin', email: 'platform@fixture.invalid',
+          role: 'ADMIN', mustChangePassword: false, isActive: true, version: 1,
+        }, { clientActionId: randomUUID(), scope: 'DATABASE' });
+        expect(request.formatVersion).toBe(1);
+        runId = request.id;
+      }
       const packaged = await new LocalBackupEngine({
-        repository, service: backup, pool: runtime, databaseUrl: source.toString(),
+        repository, service, pool: runtime, databaseUrl: source.toString(),
         tempRoot: path.join(root, 'packages'), filesRoot: null,
         release, application: { applicationVersion: 'platform-test', gitCommit: releaseSha },
-      }).buildLocalBackup(request.id);
+      }).buildLocalBackup(runId);
       if (packaged.outcome !== 'packaged') throw new Error(`Fixture backup failed: ${packaged.failureCode}`);
-      await backup.markFailed(request.id, 'R2_UPLOAD_FAILED', 'Synthetic local restore fixture ends before remote upload');
+      const stored = await repository.findRunById(runId);
+      expect(stored).toMatchObject({ origin: scheduled ? 'SCHEDULED' : 'MANUAL',
+        phase: 'PACKAGE', formatVersion: packaged.manifest.formatVersion });
+      expect(presentRun(stored!).formatVersion).toBe(packaged.manifest.formatVersion);
+      await service.markFailed(runId, 'R2_UPLOAD_FAILED', 'Synthetic local restore fixture ends before remote upload');
       checkpoints.set(packaged.packagePath, await peopleCheckpointFixture(runtime, root));
       return packaged.packagePath;
     } finally {
@@ -1537,6 +1562,9 @@ esac
     const manifest = JSON.parse((await exec('tar', ['-xOf', archiveOrId, 'manifest.json'])).stdout);
     expect(manifest).toMatchObject({ formatVersion: 2, application: { gitCommit: releaseSha },
       platformProfile: { profileVersion: 1, activeAclDigest: engProfileV1.activeAclDigest } });
+    const scheduledArchive = await makePackage(source, null, release, true);
+    expect(JSON.parse((await exec('tar', ['-xOf', scheduledArchive, 'manifest.json'])).stdout))
+      .toMatchObject({ origin: 'SCHEDULED', formatVersion: 2, application: { gitCommit: releaseSha } });
     const evidenceDirectory = path.join(root, 'eng-restore-evidence', 'v5b');
     const options = {
       ...checkpoints.get(archiveOrId), releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),

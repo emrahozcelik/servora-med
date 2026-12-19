@@ -153,7 +153,9 @@ format 2 with the exact release commit in `application.gitCommit`. Its
 `platformProfile` includes only `profileName`, `profileVersion` and the
 canonical `activeAclDigest`; host and database identities stay out of the
 archive. Format 2 adds a checksum of the exact stored `manifest.json` bytes
-to the sidecar. It does not change the outer encrypted-object layout.
+to the sidecar. It does not change the outer encrypted-object layout:
+`servora-format=1` and the `v1/` object key segment identify the storage
+envelope for both inner formats.
 
 ### Forbidden manifest content
 
@@ -181,7 +183,7 @@ Three distinct integrity artifacts; do not merge them:
 |-------|--------|----------|----------|
 | Component checksums (`checksums.sha256` inside the archive) | plaintext components (`database.dump`, optional `files.tar.zst`, and in format 2 the exact `manifest.json` bytes) | worker, before encryption | restore CLI after decrypt (steps 5–7 of the restore flow) |
 | Canonical encrypted-object checksum (`backup_runs.sha256`) | the whole encrypted `.sbk.age` object | worker, at REMOTE_VERIFY | worker (remote stream), reverify requests, restore CLI step 3 |
-| Expected-checksum metadata (R2 object custom metadata, §3.1) | DB-independent record of the canonical encrypted SHA-256 (+ backup id, format version) | worker, at upload | worker REMOTE_VERIFY, reverify, restore CLI step 3 — works without `backup_runs` |
+| Expected-checksum metadata (R2 object custom metadata, §3.1) | DB-independent record of the canonical encrypted SHA-256 (+ backup id, storage envelope version) | worker, at upload | worker REMOTE_VERIFY, reverify, restore CLI step 3 — works without `backup_runs` |
 
 `checksums.sha256` uses the portable sidecar format already established
 by `ops/scripts/backup-postgres.sh` (exactly two spaces, newline-terminated):
@@ -282,7 +284,7 @@ never by customer, organization, user, or medical/business entity names:
 ```text
 production/
   <instance-id>/          # opaque, operator-chosen stable identifier
-    v1/                   # archive format major version
+    v1/                   # encrypted storage envelope version
       daily/
       weekly/
       monthly/

@@ -347,8 +347,9 @@ export class LocalBackupEngine {
 
       // CHECKSUM phase: two spaces, newline-terminated sidecar. Failures in
       // this phase map to their own stable code (CHECKSUM_FAILED) — the
-      // manifest already exists at this point.
-      await service.advancePhase(runId, 'CHECKSUM', filesArchiveRequired);
+      // manifest already exists at this point. Record its version with the
+      // phase transition, never from a queued request or release prediction.
+      await service.advancePhase(runId, 'CHECKSUM', filesArchiveRequired, undefined, manifest.formatVersion);
       const lines = [`${databaseComponent.sha256}  database.dump`];
       if (manifest.formatVersion === 2) {
         lines.push(`${createHash('sha256').update(manifestBytes).digest('hex')}  manifest.json`);
