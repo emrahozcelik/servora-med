@@ -267,9 +267,9 @@ function OverviewContent({
                   <li key={item.id} className="overview-row">
                     <Link className="overview-row-title" to={paths.job(item.id)}>{item.title}</Link>
                     <p className="overview-row-meta">
-                      {item.customerName ?? 'Müşteri bağlantısı yok'} ·{' '}
                       {item.assigneeName && <InlineAvatar name={item.assigneeName} id={item.avatar?.userId} avatarVersion={item.avatar?.version} />}
-                      {item.assigneeName ?? 'Atanmamış'}
+                      {item.assigneeName ?? 'Atanmamış'} ·{' '}
+                      {item.customerName ?? 'Müşteri bağlantısı yok'}
                     </p>
                   </li>
                 ))}
