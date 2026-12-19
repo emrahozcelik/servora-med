@@ -4,6 +4,10 @@
 
 Aynı klinikte implant ve görüntüleme cihazı için bağımsız iki rutin ziyaret yürüyebilir. Birinin takibini kapatmak diğerine dokunmamalı. Üstelik JOB-009 ikamesi, iptal edilen kartla aynı kaynak ziyareti gösterir. Kaynaksız bir FOLLOW_UP yeniden planlandığında bu kaynak ikisinde de boş kalabilir. Bu yüzden müşteri, konu, atanan veya kaynak kartından döngü kimliği hesaplamak yerine değişmez bir UUID ve kanıtlı kart üyeliği önerilir. [Kaynak bağı](../../../server/src/db/migrations/022_job_card_follow_up_links.sql) · [İkame kartının oluşturulması](../../../server/src/modules/job-cards/service.ts#L8116-L8159)
 
+## 13 Aralık eki · Mevcut takip ve zaman tercihi
+
+[ENG-B takip planlama eki](ENG-B-follow-up-planning.md), iş oluşturma sırasında mevcut takibi bulup açık seçimle öne alma, uygun iş türünü seçme ve yeni takip önerisinde personelden zaman/gerekçe alma talebini kaydeder. Bu kapsam AK-03 ve D03-6 içinde tasarlanır. Önerilen ilk uygulama mevcut takip kartı ve döngü kimliğini korur; önceden açılmış bağımsız yan işe otomatik üyelik veya genel PATCH ile amaç dönüşümü vermez. Kendi henüz başlamamış takibini öne alma için önerilen dar personel yetkisi JOB-010'da açıkça ele alınacaktır. Ayrıntılı komut ve tür eşlemesi inceleme taslağıdır; runtime uygulanmış sayılmaz.
+
 ## 1. Fiziksel model önerisi
 
 | Kayıt | Anahtarlar, sahiplik ve doğrulama |
