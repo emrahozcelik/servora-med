@@ -13,7 +13,7 @@ for (const stage of ['STARTED','PENDING_WRITTEN','MIGRATED','REBIND_VERIFIED','P
     assert.throws(()=>run(start,stage),/CRASH/);
     assert.equal(statSync(file).mode & 0o777,0o600);
     assert.equal(read().stage,stage);
-    assert.equal(host.running,false);
+    assert.equal(host.running,stage==='COMPLETED');
     assert.throws(()=>run(start),/INCOMPLETE/);
     assert.throws(()=>run({...recovery(), invocationId:id}),/INCOMPLETE/);
     assert.throws(()=>run({...recovery(), sha:old}),/INCOMPLETE/);
@@ -82,7 +82,7 @@ test('R4 requires the bound attempt, exact target and a successful health checkp
   assert.throws(read,/ENOENT/);
 });
 
-for (const stage of ['PROFILE_ACTIVATED','SCHEMA_CHECK_PASSED']) {
+for (const stage of ['PREPARING','PROFILE_ACTIVATED','SCHEMA_CHECK_PASSED','COMPLETED']) {
   test('new process resumes after SIGKILL at '+stage,t=>{
     const {host,read}=fixture(t);
     const child = fileURLToPath(new URL('./v5b-rebind-fixture.mjs',import.meta.url));
@@ -190,3 +190,85 @@ test('missing rollback release, artifact drift and pending invocation drift fail
   assert.throws(()=>run(rollback));
   assert.equal(host.running,false);
 });
+
+test('R4 abort binds OLD only for the admitted attempt and exact original ledger',t=>{
+  const {host,run,read,recovery}=fixture(t,true);
+  run({...start,action:'r4-begin',attempt:id});
+  const abort={...start,action:'r4-abort',attempt:id,old,
+    databaseIdentity:host.profile.databaseIdentity,preDigest:read().preMigrationLedgerDigest};
+  assert.throws(()=>run(recovery(true)));
+  for (const drift of [{old:next},{preDigest:'0'.repeat(64)},{attempt:read().invocationId},
+    {databaseIdentity:'1:1'},{artifact:'e'.repeat(64)}]) assert.throws(()=>run({...abort,...drift}));
+  host.versions=host.release(next).versions;
+  assert.throws(()=>run(abort),/FORWARD/);
+  host.versions=host.release(old).versions;
+  assert.throws(()=>run(abort,'REBIND_VERIFIED'),/CRASH/);
+  run(abort);
+  assert.equal(host.profile.releaseSha,old);
+  assert.equal(host.profile.status,'active');
+  assert.equal(read().stage,'SCHEMA_CHECK_PASSED');
+  assert.equal(host.calls,0);
+  assert.equal(host.running,false);
+  assert.throws(()=>run({...abort,action:'r4-complete'}));
+  run({...abort,action:'r4-abort-complete'});
+  assert.throws(read,/ENOENT/);
+});
+
+test('preparation survives partial stops and preserves the initial restart inventory',t=>{
+  const {host,run,read,recovery}=fixture(t);
+  host.units.push('servora-med-backup.timer');
+  host.restart=[host.units[1]];
+  const stop=host.stop;
+  host.stop=function(){ this.restart=[]; throw Error('STOP_FAILED'); };
+  assert.throws(()=>run(start),/STOP_FAILED/);
+  assert.equal(read().stage,'PREPARING');
+  assert.deepEqual(read().restart,[host.units[1]]);
+  host.stop=stop;
+  host.session=true;
+  assert.throws(()=>run(recovery()),/BUSY/);
+  assert.equal(read().stage,'PREPARING');
+  host.session=false;
+  run(recovery(true));
+  assert.equal(host.calls,0);
+  assert.equal(host.link,old);
+  assert.equal(host.running,true);
+});
+
+test('cleanup failure retains COMPLETED and retries only cleanup',t=>{
+  const {host,run,read,recovery}=fixture(t);
+  host.cleanup=()=>{throw Error('RELOAD_FAILED');};
+  assert.throws(()=>run(start),/RELOAD_FAILED/);
+  assert.equal(read().stage,'COMPLETED');
+  const args=recovery();
+  for (const key of ['launch','restore','stop','migrate','schema','point']) host[key]=()=>assert.fail(key);
+  host.cleanup=()=>{assert.equal(read().stage,'COMPLETED');};
+  run(args);
+  assert.throws(read,/ENOENT/);
+});
+
+for (const abort of [false,true]) {
+  test('R4 cleanup retry after '+(abort?'abort':'forward recovery')+' preserves the healthy start',t=>{
+    const {host,run,read}=fixture(t,true);
+    const begin={...start,action:'r4-begin',attempt:id};
+    if (abort) assert.throws(()=>run(begin,'PREPARING'),/CRASH/);
+    else {
+      run(begin);
+      host.versions=host.release(next).versions;
+    }
+    const bound={...start,attempt:id,old,databaseIdentity:host.profile.databaseIdentity,
+      preDigest:read().preMigrationLedgerDigest};
+    run({...bound,action:abort?'r4-abort':'r4-verify'});
+    host.link=abort?old:next;
+    host.running=true;
+    const finish={...bound,action:abort?'r4-abort-complete':'r4-complete'};
+    host.cleanup=()=>{throw Error('RELOAD_FAILED');};
+    assert.throws(()=>run(finish),/RELOAD_FAILED/);
+    assert.equal(read().stage,'COMPLETED');
+    assert.equal(host.running,true);
+    host.restore=()=>assert.fail('duplicate restart');
+    host.cleanup=()=>{};
+    run(finish);
+    assert.throws(read,/ENOENT/);
+    assert.equal(host.running,true);
+  });
+}

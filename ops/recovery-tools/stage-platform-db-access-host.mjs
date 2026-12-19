@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const rebindPin = '28c1dc2385ecff61b66f1095f804e377f4d4d3cd23867c7f08b048005d89b1be';
+const rebindPin = '7efd53bb22b73b003b6444dd68d0a73c6e98d55de98fa09ebb2f55e41fa22b1f';
 const tools = [
   {
     path: 'ops/scripts/bootstrap-fence.sh', mode: 0o755,
@@ -21,12 +21,12 @@ const tools = [
   {
     path: 'ops/scripts/deploy-production-host.sh', mode: 0o755,
     source: '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483',
-    candidate: '0adfd1968dc40326dd102c5cf528c81fbe054607664b5612ac358dfe38012156',
+    candidate: '52a984d42ec46f9951598de0fe9e1de5c7eb78f73645f759834a6d118a5bb627',
   },
   {
     path: 'ops/scripts/deployment-controller.mjs', mode: 0o644,
     source: '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d',
-    candidate: 'd3383fcb3a4e66d13683b74a8b2c9c4f1dff4b0867e274ac79146d912a2f92ec',
+    candidate: '5f67891d2df2ef0a6f5e2dba26ef4e3229cf60651142fb6d3a0976e2f706d101',
   },
 ];
 

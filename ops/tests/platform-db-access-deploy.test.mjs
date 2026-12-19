@@ -195,7 +195,9 @@ test('V5b candidate stops timers and all installed DB clients before the session
     assert.match(staged, /v5b_transition deploy[\s\S]*return[\s\S]*run_release_migrations/);
     assert.match(staged, /if \[\[ -e "\$V5B_TX"[\s\S]*V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED[\s\S]*rollback_phase/);
     const controller = readFileSync(path.join(scripts,'deployment-controller.mjs'),'utf8');
-    assert.match(controller,/await quiescence\(\);\s*rebindForward\(context,'r4-verify'\);[\s\S]*record\('HEALTH_PASSED'\);\s*rebindForward\(context,'r4-complete'\)/);
+    assert.match(controller,/await quiescence\(\);\s*rebindAttempt\(context,'r4-verify'\);[\s\S]*record\('HEALTH_PASSED'\);[\s\S]*finally[\s\S]*rebindAttempt\(context,'r4-complete'\)/);
+    assert.match(staged,/v5b-rebind-rollback\|forward-recovery\|pre-migration-abort\) ;;/);
+    assert.match(controller,/rebindAttempt\(context,'r4-abort'\);[\s\S]*checkpointAttempt\(attemptId,'ABORT_INTENT'\)[\s\S]*checkpointAttempt\(attemptId,'ABORTED'\)[\s\S]*rebindAttempt\(context,'r4-abort-complete'\);\s*handBackToSystemd/);
     const fence = await import(path.join(output, 'ops/scripts/bootstrap-fence.mjs'));
     for (const operation of ['v5b-rebind-resume', 'v5b-rebind-rollback']) {
       const fixture = fenceFixture(fence.REQUIRED_MANAGEMENT_FILES);

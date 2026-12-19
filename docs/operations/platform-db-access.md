@@ -366,6 +366,7 @@ The coordinator archives the previous profile before replacing it.
 
 | Durable stage | Evidence required to advance |
 | --- | --- |
+| PREPARING | Original profile, release identities and initial restart list synced before rebind changes systemd policy or stops units |
 | STARTED | Existing active profile, old pointer and environment, stopped units and measured pre-migration ledger |
 | PENDING_WRITTEN | Candidate profile bound to the invocation and physical DB |
 | MIGRATED | Exact ordered target ledger, measured delta and unchanged business counts |
@@ -373,7 +374,7 @@ The coordinator archives the previous profile before replacing it.
 | PROFILE_ACTIVATED | Active profile visible, then environment alignment and normal schema check |
 | SCHEMA_CHECK_PASSED | State persisted and current link switched atomically |
 | POINTER_SWITCHED | API start, health, release identity and previously active worker and timers |
-| COMPLETED | Archive the transaction and retire the temporary restart policy |
+| COMPLETED | Remove temporary policy, reload systemd and only then archive the transaction |
 
 An open journal blocks ordinary deploy, postdeploy and rollback. Do not
 delete it, clear the profile or restart a writer to resolve a failure. The
@@ -387,6 +388,15 @@ following recovery forms are for the separately approved candidate only.
   requires the exact original ledger and the original reviewed V5b release.
   It rebinds that profile through pending and active. A later browser-smoke
   rollback also requires a recorded zero delta and matching live evidence.
+- During PREPARING, recovery checks the original inventory and repeats the
+  stop and idle checks before recording counts. It preserves the initial
+  restart list even when some services have already stopped.
+- For an admitted R4 attempt, use `--phase pre-migration-abort --attempt-id <UUID>`
+  only with abort authorization and an exact OLD ledger. The controller
+  verifies the attempt, artifact, old release, database and ledger before
+  rebinding OLD. R4 owns the start permit, health checks and handoff.
+- At COMPLETED, retry the same recovery direction to finish policy cleanup
+  and archival without repeating migration, pointer changes or startup.
 - An advanced ledger forbids return to OLD. R4 forward recovery retains its
   own admission, exact target, advisory lock, start budget and health gates.
   A matching approved attempt may take over an interrupted ordinary upgrade

@@ -27,6 +27,7 @@ export function fixture(t, delta = false, existing) {
       if (this.session || this.running) throw Error('BUSY');
       return { databaseIdentity:target, versions:this.versions, counts:[1,2,3,4,5,6,7] };
     },
+    inventory() { return {units:this.units,restart:this.restart ?? []}; },
     stop() { this.running=false; return this.units; },
     idle() { if (this.running || this.stuck) throw Error('BUSY'); },
     write(record) { this.profile=record; },
@@ -50,6 +51,7 @@ export function fixture(t, delta = false, existing) {
     },
     restore() { this.restored=true; },
     preflight() {},
+    cleanup() {},
   };
   const file = join(dir,'v5b-rebind-transaction.json');
   const run = (args, crash) => rebind(host, journal(dir, process.getuid()), args, stage => {
