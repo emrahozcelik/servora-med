@@ -32,8 +32,11 @@ and withdrawal, held-slot resolution, result entry, approval and history.
 [MOD-011](mod-011-core-admission.md) tracks the application of these
 criteria to the current writer, recovery cases and rollback target.
 
-Review these conditions before changing the controls or their defaults.
-This release keeps both operator actions and all stored decisions intact.
+These criteria governed the transition from MOD-009, which retained both
+operator actions and all stored decisions. The existing production
+installation completed [MOD-011](mod-011-core-admission.md#production-closeout--2026-12-14)
+on 2026-12-14. Keep the criteria for other supported pre-bridge installations
+and recovery assessment; they do not authorize reopening retired controls.
 
 1. Establish the Core defaults for new installations and the transition
    for restored ones. Inventory both decisions and the effective V3

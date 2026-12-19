@@ -4,11 +4,14 @@
 · [MOD-009 criteria](mod-009-core-admission.md#retirement-criteria)
 · [PM](pm-runtime.md) · [V3](../backlog/2026-12-12-outcome-review-v3/runtime.md)
 
-**Step 4 · 2026-12-13.** [#691](https://github.com/emrahozcelik/servora-med/pull/691)
+**CLOSED · 2026-12-14 · Production PASS.** [#691](https://github.com/emrahozcelik/servora-med/pull/691)
 merged at `d3b8b29a` after [PR CI](https://github.com/emrahozcelik/servora-med/actions/runs/49156112643).
-JobCard no longer reads PM/V3 module rows at command time in this candidate.
-Track [main CI and packaging](https://github.com/emrahozcelik/servora-med/actions/runs/49161663842)
-and the Core deployment separately.
+Its [main CI](https://github.com/emrahozcelik/servora-med/actions/runs/49161663842) passed.
+The Core runtime shipped in `a8e849bbcb9c57dc48bbeb010d95dd0a6c68902b`
+after #694, with [exact-main CI and packaging](https://github.com/emrahozcelik/servora-med/actions/runs/49228142787)
+(10/10) and [successful Production Deploy](https://github.com/emrahozcelik/servora-med/actions/runs/49232783484)
+on 14 December. JobCard no longer reads PM/V3 module rows at command time.
+Operator mutations remain retired; the startup integrity checks remain active.
 
 The [#689 bridge](https://github.com/emrahozcelik/servora-med/pull/689)
 merged at `5a4b015b`. The [accepted production deployment](https://github.com/emrahozcelik/servora-med/actions/runs/49161014493)
@@ -210,7 +213,7 @@ unresolved, follow [the recovery runbook](r4-forward-recovery.md).
 Never assume automatic recovery, force completion or replay a changed
 request with an existing action ID.
 
-## Evidence and open gates
+## Evidence and release acceptance
 
 - The independent post-merge review found no high-severity regression
   for the existing bridge upgrade. It flagged the fallback timing above
@@ -279,12 +282,30 @@ request with an existing action ID.
   and eligible PM/V3 actions for the actual Core release.
   No host edits, reseal, recovery changes or new activation tools.
 
+### Production closeout · 2026-12-14
+
+The accepted bridge `4d93c075` was replaced by Core release `a8e849bb`
+through the normal Production Deploy workflow, with zero migrations.
+The workflow completed activation, browser smoke, backup and observation.
+The [R4 operation record](https://chatgpt.com/space/page_14bcdbda5044819195c31b11972636ab)
+reports healthy service, unchanged PM v1/V3 v2 history, both prerequisites
+available and no outstanding reservations. Read-only inspection found five
+DIRECT_REPORT and two REQUEST V3 options on seven cards. No PM option appeared
+on the five accepted meetings inspected; the positive PM case was verified
+in isolation. No live job was mutated. The additional BR7 scenarios remain
+isolated evidence, not a live restore or full host rollback rehearsal.
+
+This closes the existing installation transition, not the obligation to
+verify the supported rollback target and prerequisites of future releases.
+The reservation/health timing limitation above remains documented.
+
 ### Reproduce the baseline
 
 Use the [isolated environment](local-test-environment.md) and a checkout
 containing the pinned historical client. Run from the repository root.
 The PG17, mixed-client, BR7, web and operations checks below passed locally
-on 2026-12-13. Final Core and production acceptance remain open.
+on 2026-12-13. Production acceptance was completed on 2026-12-14; these
+commands reproduce isolated baseline checks, not a live deployment or restore.
 
 ```sh
 (cd server && npm run build && BR7_DB_ACCEPTANCE=1 OUTCOME_MIXED_VERSION=1 \
