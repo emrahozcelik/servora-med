@@ -414,13 +414,27 @@ following recovery forms are for the separately approved candidate only.
   after API health. If an auxiliary start fails after R4 health acceptance,
   retry the same recovery direction. The controller rechecks the API and
   retries the missing units without stopping the healthy process.
-- At COMPLETED, retry the same recovery direction to finish policy cleanup
-  and archival without repeating migration, pointer changes or startup.
+- At COMPLETED, retry the same recovery direction. Ordinary recovery checks
+  the service inventory and schema again. If the API is down after reboot,
+  it stops writers, verifies the physical database and committed ledger,
+  starts the recorded release and restores previously active units. It
+  checks health, release identity, stable PID and unit state before archival.
+  A live healthy API is preserved. R4 retains its own start budget.
 - An advanced ledger forbids return to OLD. R4 forward recovery retains its
   own admission, exact target, advisory lock, start budget and health gates.
-  A matching approved attempt may take over an interrupted ordinary upgrade
-  only at the exact advanced target. The R4 verification path never runs SQL
-  migrations. Its second connection must hold the migration advisory lock
+  Before a normal V5b upgrade, retain the candidate archive and seal the
+  verified predeploy dump under the rebind invocation ID. Both approved
+  release archives or the applicable approved OLD evidence must be available.
+  For an interrupted ordinary migration, use the separately approved
+  `--phase forward-recovery --attempt-id <UUID>` with a fresh R4 grant
+  covering the same releases, database, artifact and catalogs. No attempt ID
+  is added to the normal workflow. The controller checks the exact advanced
+  target, idle units, original counts and sealed backup before admitting the
+  owner. It imports that backup and baseline into the checkpoint chain and
+  establishes the barrier. Retry the same attempt after interruption.
+  Missing evidence, partial history or a different active owner blocks
+  takeover. Never supply a new dump as the pre-migration receipt.
+  The R4 verification path never runs SQL migrations. Its second connection must hold the migration advisory lock
   and pass the guard's independent quiescence check. An attempt ID cannot
   substitute for a normal rebind invocation.
 

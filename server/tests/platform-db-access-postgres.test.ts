@@ -1431,6 +1431,17 @@ esac
       const recovered = JSON.parse(await readFile(path.join(restartDir, 'observations.json'), 'utf8'));
       expect(recovered).toMatchObject({ running: true, calls: 1, link: 'b'.repeat(40),
         profile: { status: 'active', databaseIdentity: record.databaseIdentity, ledgerDigest: record.ledgerDigest } });
+      // Lose volatile service state after the final fsync. A fresh process
+      // must measure the live PG17 ledger again before restarting the API.
+      await expect(runChild('begin', 'COMPLETED')).rejects.toMatchObject({ signal: 'SIGKILL' });
+      const observations = path.join(restartDir, 'observations.json');
+      const stopped = JSON.parse(await readFile(observations, 'utf8'));
+      await writeFile(observations, JSON.stringify({ ...stopped, running: false, restored: false }));
+      await runChild('recover');
+      expect(JSON.parse(await readFile(observations, 'utf8'))).toMatchObject({
+        running: true, calls: 1, link: 'b'.repeat(40),
+        profile: { invocationId: stopped.profile.invocationId, databaseIdentity: record.databaseIdentity },
+      });
       const prefix = expectedVersions.slice(0, -1);
       const previous = { ...pending.record, ledgerHead: prefix.at(-1)!, ledgerDigest: sha256(JSON.stringify(prefix)) };
       await expect(verifyRebind({ kind: 'v5b', record: previous }, runtime, env, expectedVersions, record.invocationId))

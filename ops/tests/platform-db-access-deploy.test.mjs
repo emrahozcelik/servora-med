@@ -351,7 +351,7 @@ async function controllerProfile(t, stage, takeover=false) {
     section('export async function recordFreshMigrationIntent(', 'function assertApprovedPointer('),
   ].join('\n'),box);
   const intent=()=>box.recordFreshMigrationIntent(id,{...counts,demoData:counts.demo_data});
-  return {verify:()=>box.currentAttempt(id),intent,checkpoint,files,tx,r4,v5b,props,owner,barrier,modes,profile,context};
+  return {box,section,counts,run,host,file,root,id,verify:()=>box.currentAttempt(id),intent,checkpoint,files,tx,r4,v5b,props,owner,barrier,modes,profile,context};
 }
 
 test('staged migration-intent revalidates the live rebind policy before checkpointing',async t=>{
@@ -440,4 +440,123 @@ test('standalone 91 requires the exact forward takeover and tolerates pending 90
   verify();
   files.set(r4,'[Service]\nRestart=always\n');
   assert.throws(verify,/CONTRACT_MISMATCH/);
+});
+
+// Empty R4 state. Use the staged initialization, owner, checkpoint, barrier,
+// forward controller and rebind functions. Redirect root paths into a private
+// directory and emulate the DB lock, systemd and signed external inputs.
+async function interruptedDeploy(t) {
+  const fs=await import('node:fs');
+  const attempt=await import('../scripts/deployment-attempt.mjs');
+  const {timeEvidenceAt,approvalFixture}=await import('./trusted-time-fixture.mjs');
+  const f=await controllerProfile(t,'MIGRATED',true);
+  const {box,section,host,files,props,run,file,tx,context,root,id,r4,v5b,counts}=f;
+  const local=p=>path.join(host.dir,p.slice(root.length));
+  const disk=p=>p.startsWith(root+'/') && p!==tx;
+  const a=context.approval;
+  const catalog=host.versions.map(version=>({version,sha256:'e'.repeat(64)}));
+  context.approval={...approvalFixture(),...a,oldArtifactSha256:host.profile.artifactSha256,
+    oldCatalog:catalog.slice(0,1),targetCatalog:catalog};
+  const now=timeEvidenceAt(Date.parse('2026-10-12T09:30:00.000Z'));
+  const read=p=>({record:JSON.parse(readFileSync(local(p),'utf8')),sha256:box.digest(readFileSync(local(p)))});
+  const dir=root+'/attempts/'+id;
+  const latest=()=>read(dir+'/'+fs.readdirSync(local(dir)).sort().at(-1));
+  const phases=()=>fs.readdirSync(local(dir)).sort().map(name=>read(dir+'/'+name).record.phase);
+  const {lstatSync,readFileSync:readHost,execFileSync:execute}=box;
+  const backup=root+'/backups/rebind-'+JSON.parse(files.get(tx)).invocationId+'-pre.dump';
+  mkdirSync(local(root+'/backups'),{mode:0o700});
+  writeFileSync(local(backup),JSON.stringify('sealed-predeploy'),{mode:0o600});
+  let interrupt;
+  Object.assign(box,{
+    INITIALIZATIONS:root+'/initializations',PERMIT_FILE:root+'/permit',OPS_R4_002_POLICY:{},
+    constants:fs.constants,process,validateBackupDatabase:()=>{},assertApprovedPointer:()=>{},
+    validateIdentityTuple:()=>{},trustedBackupDirectory:()=>root+'/backups',
+    readProtectedRecord:read,readLatestCheckpoint:latest,
+    initialAttempt:c=>attempt.initialAttempt(c,now),
+    advanceAttempt:(j,c,e)=>attempt.advanceAttempt(j,c,e,now),
+    validateInitialAttemptRecord:attempt.validateInitialAttemptRecord,
+    publishRootAdmissionConfirmation:()=>{},
+    appendRootCheckpoint:(_,record)=>{
+      const name=String(record.sequence).padStart(4,'0')+'.json';
+      writeFileSync(local(dir+'/'+name),JSON.stringify(record),{flag:'wx',mode:0o600});
+      if (interrupt===record.phase) {interrupt=null;throw Error('POWER_LOSS');}
+      return latest();
+    },
+    lstatSync:p=>disk(p)?Object.assign(fs.lstatSync(local(p)),{uid:0,gid:0}):lstatSync(p),
+    mkdirSync:(p,o)=>fs.mkdirSync(local(p),o),readdirSync:p=>fs.readdirSync(local(p)),
+    linkSync:(x,y)=>fs.linkSync(local(x),local(y)),renameSync:(x,y)=>fs.renameSync(local(x),local(y)),
+    unlinkSync:p=>fs.unlinkSync(local(p)),flushDirectory:()=>{},
+    openSync:(p,...args)=>disk(p)?fs.openSync(local(p),...args):p,
+    closeSync:fd=>{if(typeof fd==='number')fs.closeSync(fd);},
+    fstatSync:fd=>typeof fd==='number'?Object.assign(fs.fstatSync(fd),{uid:0,gid:0}):
+      {uid:0,gid:0,nlink:1,isFile:()=>true,mode:files.has(fd)?0o600:fd===box.ENV_FILE?0o640:
+        fd.endsWith('/node')||fd.endsWith('/deploy-production-host')?0o755:0o644},
+    fsyncSync:fs.fsyncSync,writeFileSync:fs.writeFileSync,
+    readFileSync:(fd,...args)=>typeof fd==='number'?fs.readFileSync(fd,...args):readHost(fd,...args),
+    withGuard:(_,direction,op)=>{
+      assert.equal(direction,'target');
+      return op(()=>assert.deepEqual(host.versions,catalog.map(e=>e.version)),()=>counts,()=>host.idle());
+    },
+    execFileSync:(cmd,args)=>{
+      if (cmd==='/usr/bin/pgrep') throw Object.assign(Error('no writers'),{status:1});
+      if (cmd==='/bin/bash') {
+        assert.match(args.at(-1),/r4_suppress_restarts/);
+        files.set(r4,'[Service]\nRestart=no\n');props.DropInPaths=r4+' '+v5b;
+      } else if (cmd==='/usr/bin/node') {
+        const [,action,sha,attempt,artifact,old,databaseIdentity,preDigest]=args;
+        run({action,sha,attempt,artifact,old,databaseIdentity,preDigest});
+        if (fs.existsSync(file)) files.set(tx,readFileSync(file,'utf8'));
+        else {files.delete(tx);files.delete(v5b);props.DropInPaths=r4;}
+      } else if (args[0]==='show' && args.at(-1)==='--value') {
+        return {Restart:'no',MainPID:'0',ActiveState:host.running?'active':'inactive',
+          LoadState:'loaded',UnitFileState:host.workerEnabled?'enabled':'disabled'}[args[3]];
+      }
+      else if (args[0]==='show') return execute(cmd,args);
+      else if (args[0]==='start') host.running=true;
+      return '';
+    },
+    grantStartPermit:()=>assert.equal(latest().record.phase,'START_INTENT'),revokeStartPermit:()=>{},
+    alignAttemptEnvironment:()=>host.align(a.releaseSha),alignAttemptPointer:()=>host.point(a.releaseSha),
+    runTargetSchemaCheck:()=>host.schema(a.releaseSha),assertProcessAndHealth:()=>assert.ok(host.running),
+  });
+  vm.runInNewContext([
+    section('function initializationRecord(', '/** Re-entry into the initial'),
+    section('export function admitAttempt(', 'export function currentAttempt('),
+    section('function writeAttemptBarrier(', 'function assertBarrier('),
+    section('function assertRetainedBackups(', 'function retireCompletedOwner('),
+    section('function assertIdleWriters(', '/** The stopped, owned fence'),
+    section('function rebindAttempt(', 'function handBackToSystemd('),
+  ].join('\n'),box);
+  return {...f,local,backup,phases,recover:phase=>{interrupt=phase;return box.recoverAttempt(id);}};
+}
+
+test('normal COMMIT to R4 starts without an owner and survives checkpoint interruptions',async t=>{
+  const {recover,host,phases,local,root}=await interruptedDeploy(t);
+  for (const name of ['active.json','activation.block','attempts']) assert.throws(()=>readFileSync(local(root+'/'+name)),/ENOENT/);
+  for (const phase of ['BACKED_UP','FENCED','MIGRATION_INTENT','DB_EXACT']) {
+    await assert.rejects(recover(phase),/POWER_LOSS/);
+    assert.equal(phases().at(-1),phase);
+  }
+  assert.match(await recover(),/HEALTH_PASSED_PENDING_ACCEPTANCE/);
+  assert.deepEqual(phases(),['ADMITTED','BACKED_UP','FENCED','MIGRATION_INTENT','DB_EXACT',
+    'ENV_INTENT','ENV_ALIGNED','POINTER_INTENT','POINTER_ALIGNED','START_INTENT','HEALTH_PASSED']);
+  assert.equal(host.calls,1);
+  assert.equal(host.running,true);
+  assert.equal(host.profile.status,'active');
+});
+
+test('forward admission rejects drift before creating any R4 owner',async t=>{
+  const {recover,local,root,context,counts,backup,host}=await interruptedDeploy(t);
+  host.workerEnabled=true;
+  await assert.rejects(recover(),/WRITERS_NOT_QUIESCENT/);
+  host.workerEnabled=false;
+  context.approval.allowPostdeployBackup=false;
+  await assert.rejects(recover(),/NOT_AUTHORIZED/);
+  context.approval.allowPostdeployBackup=true;
+  counts.jobs++;
+  await assert.rejects(recover(),/INVARIANT_CHANGED/);
+  counts.jobs--;
+  writeFileSync(local(backup),'altered');
+  await assert.rejects(recover(),/BACKUP_UNTRUSTED/);
+  assert.throws(()=>readFileSync(local(root+'/active.json')),/ENOENT/);
 });

@@ -27,6 +27,7 @@ export function fixture(t, delta = false, existing) {
       if (this.session || this.running) throw Error('BUSY');
       return { databaseIdentity:target, versions:this.versions, counts:[1,2,3,4,5,6,7] };
     },
+    seal() { return {sha256:digest('sealed-predeploy'),completedAtUTC:'2026-10-12T08:55:00.000Z'}; },
     inventory() { return {units:this.units,restart:this.restart ?? []}; },
     stop() { this.running=false; return this.units; },
     idle() { if (this.running || this.stuck) throw Error('BUSY'); },
@@ -44,6 +45,12 @@ export function fixture(t, delta = false, existing) {
       if (this.failSchema) throw Error('SCHEMA');
     },
     point(sha) { this.link=sha; },
+    active() { return this.running; },
+    restoredUnits(restart) { return !restart.length || this.restored; },
+    health(sha) {
+      assert.equal(this.link,sha);
+      if (!this.running || this.failHealth) throw Error('HEALTH');
+    },
     launch(sha) {
       assert.equal(this.env,sha); assert.equal(this.link,sha);
       this.running=true;

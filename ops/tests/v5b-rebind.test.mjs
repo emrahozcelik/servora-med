@@ -90,6 +90,12 @@ for (const stage of ['PREPARING','PROFILE_ACTIVATED','SCHEMA_CHECK_PASSED','COMP
     assert.equal(killed.signal,'SIGKILL');
     const tx=read();
     assert.equal(tx.stage,stage);
+    if (stage==='COMPLETED') {
+      const path=join(host.dir,'observations.json');
+      const state=JSON.parse(readFileSync(path,'utf8'));
+      // A reboot loses the API, timer states and volatile /run permissions.
+      writeFileSync(path,JSON.stringify({...state,running:false,restored:false}));
+    }
     const resumed=spawnSync(process.execPath,[child,host.dir,'recover']);
     assert.equal(resumed.status,0,resumed.stderr.toString());
     const final=JSON.parse(readFileSync(join(host.dir,'observations.json'),'utf8'));
@@ -241,7 +247,7 @@ test('cleanup failure retains COMPLETED and retries only cleanup',t=>{
   assert.throws(()=>run(start),/RELOAD_FAILED/);
   assert.equal(read().stage,'COMPLETED');
   const args=recovery();
-  for (const key of ['launch','restore','stop','migrate','schema','point']) host[key]=()=>assert.fail(key);
+  for (const key of ['launch','restore','stop','migrate','point']) host[key]=()=>assert.fail(key);
   host.cleanup=()=>{assert.equal(read().stage,'COMPLETED');};
   run(args);
   assert.throws(read,/ENOENT/);
@@ -325,4 +331,42 @@ test('V5b and R4 start gates are independent across reboot and permit windows',a
     const trigger=conditions.filter(c=>c.startsWith('|')).some(c=>passes(c.slice(1)));
     assert.equal(trigger && conditions.filter(c=>!c.startsWith('|')).every(passes),v5b && (!blocked || r4));
   }
+});
+
+test('normal migration retains sealed predeploy evidence before the first stop',t=>{
+  const {host,run,read}=fixture(t,true);
+  host.seal=()=>{throw Error('SEAL_FAILED');};
+  host.stop=()=>assert.fail('stopped before sealing');
+  assert.throws(()=>run(start),/SEAL_FAILED/);
+  assert.throws(read,/ENOENT/);
+});
+
+test('reboot after COMPLETED cannot retire a dead or unverified API',t=>{
+  const {host,run,read,recovery}=fixture(t);
+  host.units.push('servora-med-backup.timer');
+  host.restart=[host.units[1]];
+  assert.throws(()=>run(start,'COMPLETED'),/CRASH/);
+  const args=recovery();
+  host.running=false;
+  host.restored=false;
+  host.session=true;
+  assert.throws(()=>run(args),/BUSY/);
+  host.session=false;
+  host.failHealth=true;
+  assert.throws(()=>run(args),/HEALTH/);
+  assert.equal(read().stage,'COMPLETED');
+  host.failHealth=false;
+  run(args);
+  assert.equal(host.running,true);
+  assert.equal(host.restored,true);
+  assert.equal(host.calls,1);
+  assert.throws(read,/ENOENT/);
+});
+
+test('COMPLETED rechecks live health before cleanup even when the process is active',t=>{
+  const {host,run,read,recovery}=fixture(t);
+  assert.throws(()=>run(start,'COMPLETED'),/CRASH/);
+  host.failHealth=true;
+  assert.throws(()=>run(recovery()),/HEALTH/);
+  assert.equal(read().stage,'COMPLETED');
 });

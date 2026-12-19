@@ -1,5 +1,5 @@
 diff --git a/ops/scripts/deploy-production-host.sh b/ops/scripts/deploy-production-host.sh
-index 72dd0afd..9a36f428 100755
+index 72dd0afd..f6509039 100755
 --- a/ops/scripts/deploy-production-host.sh
 +++ b/ops/scripts/deploy-production-host.sh
 @@ -54,0 +55,3 @@ readonly SERVICE_USER="servora-med"
@@ -157,9 +157,14 @@ index 72dd0afd..9a36f428 100755
 +  sudo -u "$MIGRATION_USER" -- /usr/bin/env -i PATH="$SAFE_PATH" NODE_ENV=production \
 +    SERVORA_CONTROLLED_MIGRATION=1 MIGRATION_EXPECTED_IDENTITY="$identity" \
 +    "$NODE_BIN" --env-file="$MIGRATION_ENV_FILE" "$release/server/dist/db/migrate.js" 9>&-
-@@ -1165,0 +1297 @@ rollback_internal() {
+@@ -1085,0 +1217 @@ run_predeploy_backup() {
++  VERIFIED_PREDEPLOY_START="$backup_start"
+@@ -1165,0 +1298 @@ rollback_internal() {
 +  verify_previous_runtime "$OLD_RELEASE" "$RELEASE_ROOT/$SHA" || fail ROLLBACK_PREVIOUS_RUNTIME_UNVERIFIED
-@@ -1275,0 +1408,7 @@ deploy_phase() {
+@@ -1268 +1401 @@ deploy_phase() {
+-  if [[ -n "$ATTEMPT_ID" ]]; then
++  if [[ -n "$ATTEMPT_ID" ]] || v5b_present; then
+@@ -1275,0 +1409,7 @@ deploy_phase() {
 +  require_platform_migration_config "$release" || fail PLATFORM_MIGRATION_CREDENTIAL_UNAVAILABLE
 +  if v5b_present || [[ -e "$OLD_RELEASE/$V5B_DEFINITION" || -L "$OLD_RELEASE/$V5B_DEFINITION" || -e "$release/$V5B_DEFINITION" || -L "$release/$V5B_DEFINITION" ]]; then
 +    [[ -f "$release/$V5B_DEFINITION" && ! -L "$release/$V5B_DEFINITION" ]] || fail V5B_PROFILE_REQUIRED
@@ -167,56 +172,56 @@ index 72dd0afd..9a36f428 100755
 +  else
 +    verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED
 +  fi
-@@ -1301,0 +1441,4 @@ deploy_phase() {
+@@ -1301,0 +1442,4 @@ deploy_phase() {
 +  if v5b_present; then
-+    v5b_transition deploy "$SHA" "" "$ARTIFACT_SHA" "$FQDN" "$ALLOW_MIGRATIONS"
++    v5b_transition deploy "$SHA" "" "$ARTIFACT_SHA" "$FQDN" "$ALLOW_MIGRATIONS" "$VERIFIED_BACKUP_PATH" "$VERIFIED_PREDEPLOY_START"
 +    return
 +  fi
-@@ -1307 +1450 @@ deploy_phase() {
+@@ -1307 +1451 @@ deploy_phase() {
 -  if ! run_release_node "$release" "$release/server/dist/db/migrate.js" \
 +  if ! run_release_migrations "$release" \
-@@ -1315,2 +1458 @@ deploy_phase() {
+@@ -1315,2 +1459 @@ deploy_phase() {
 -      systemctl start "$SERVICE" >/dev/null 2>&1 || true
 -      SERVICE_STOPPED=false
 +      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
-@@ -1332,0 +1475 @@ deploy_phase() {
+@@ -1332,0 +1476 @@ deploy_phase() {
 +  verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_SERVICE_STOPPED
-@@ -1354,2 +1497 @@ deploy_phase() {
+@@ -1354,2 +1498 @@ deploy_phase() {
 -      systemctl start "$SERVICE" >/dev/null 2>&1 || true
 -      SERVICE_STOPPED=false
 +      restart_previous_if_compatible "$release" || fail PREVIOUS_RUNTIME_UNVERIFIED_SERVICE_STOPPED
-@@ -1500,0 +1643,5 @@ r4_deploy_attempt() {
+@@ -1500,0 +1644,5 @@ r4_deploy_attempt() {
 +  local rebind=""
 +  if v5b_present; then
 +    rebind="$(v5b_transition r4-begin "$SHA" "$ATTEMPT_ID" "$ARTIFACT_SHA" "$FQDN" true)"
 +    [[ "$rebind" =~ ^[a-f0-9-]{36}:[0-9]+:[0-9]+$ ]] || fail V5B_REBIND_INVALID
 +  fi
-@@ -1511 +1658,5 @@ r4_deploy_attempt() {
+@@ -1511 +1659,5 @@ r4_deploy_attempt() {
 -  run_release_node "$release" "$release/server/dist/db/migrate.js" >>"$migration_log" 2>&1 || migration_exit=$?
 +  if [[ -n "$rebind" ]]; then
 +    v5b_migrate "$SHA" "${rebind%%:*}" "${rebind#*:}" >>"$migration_log" 2>&1 || migration_exit=$?
 +  else
 +    run_release_migrations "$release" >>"$migration_log" 2>&1 || migration_exit=$?
 +  fi
-@@ -1522,0 +1674 @@ r4_deploy_attempt() {
+@@ -1522,0 +1675 @@ r4_deploy_attempt() {
 +  if ! v5b_present; then verify_platform_access "$release" || fail PLATFORM_DB_ACCESS_UNVERIFIED_FENCED; fi
-@@ -1544,0 +1697 @@ postdeploy_phase() {
+@@ -1544,0 +1698 @@ postdeploy_phase() {
 +  if v5b_present || [[ -e "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" || -L "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" ]]; then v5b_transition check "$SHA"; fi
-@@ -1624,0 +1778,5 @@ rollback_phase() {
+@@ -1624,0 +1779,5 @@ rollback_phase() {
 +  if v5b_present || [[ -e "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" || -L "$RELEASE_ROOT/$SHA/$V5B_DEFINITION" ]]; then
 +    [[ "$OLD_RELEASE" == "$RELEASE_ROOT/"* ]] || fail OLD_RELEASE_INVALID
 +    v5b_transition post-rollback "$SHA" "${OLD_RELEASE##*/}" "$MIGRATIONS_APPLIED" "$FQDN" false
 +    return
 +  fi
-@@ -1644,0 +1803 @@ while [[ "$#" -gt 0 ]]; do
+@@ -1644,0 +1804 @@ while [[ "$#" -gt 0 ]]; do
 +    --invocation-id) INVOCATION_ID="${2:-}"; shift 2 ;;
-@@ -1668 +1827 @@ case "$PHASE" in
+@@ -1668 +1828 @@ case "$PHASE" in
 -  deploy|postdeploy|rollback|forward-recovery|pre-migration-abort|attempt-preflight) bootstrap_management_guard ;;
 +  deploy|postdeploy|rollback|v5b-rebind-resume|v5b-rebind-rollback|forward-recovery|pre-migration-abort|attempt-preflight) bootstrap_management_guard ;;
-@@ -1672 +1831 @@ case "$PHASE" in
+@@ -1672 +1832 @@ case "$PHASE" in
 -  deploy|postdeploy|rollback|forward-recovery|pre-migration-abort|attempt-preflight) acquire_host_lock ;;
 +  deploy|postdeploy|rollback|v5b-rebind-resume|v5b-rebind-rollback|forward-recovery|pre-migration-abort|attempt-preflight) acquire_host_lock ;;
-@@ -1676,0 +1836,7 @@ bootstrap_management_guard
+@@ -1676,0 +1837,7 @@ bootstrap_management_guard
 +if [[ "$PHASE" != v5b-rebind-* && -n "$INVOCATION_ID" ]]; then fail UNEXPECTED_INVOCATION_ID; fi
 +if [[ -e "$V5B_TX" || -L "$V5B_TX" ]]; then
 +  case "$PHASE" in
@@ -224,7 +229,7 @@ index 72dd0afd..9a36f428 100755
 +    *) fail V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED ;;
 +  esac
 +fi
-@@ -1677,0 +1844,8 @@ case "$PHASE" in
+@@ -1677,0 +1845,8 @@ case "$PHASE" in
 +  v5b-rebind-resume|v5b-rebind-rollback)
 +    [[ -z "$ATTEMPT_ID$ARTIFACT$ARTIFACT_SHA$FQDN" && -n "$INVOCATION_ID" ]] || fail RECOVERY_ARGUMENTS_INVALID
 +    require_commands
@@ -234,7 +239,7 @@ index 72dd0afd..9a36f428 100755
 +    v5b_transition "${PHASE#v5b-rebind-}" "$SHA" "$INVOCATION_ID"
 +    ;;
 diff --git a/ops/scripts/deployment-controller.mjs b/ops/scripts/deployment-controller.mjs
-index 652ed8ff..78d0bf70 100644
+index 652ed8ff..63a0bdac 100644
 --- a/ops/scripts/deployment-controller.mjs
 +++ b/ops/scripts/deployment-controller.mjs
 @@ -1,0 +2 @@
@@ -301,7 +306,30 @@ index 652ed8ff..78d0bf70 100644
 @@ -1809 +1856 @@ function verifyHostProfile(profile, context) {
 -  if (properties.DropInPaths && !pendingHandoffReload && trustedFile(policy,0o600).toString('utf8') !== '[Service]\nRestart=no\n') {
 +  if (recoveryLoaded && !pendingHandoffReload && trustedFile(policy,0o600).toString('utf8') !== '[Service]\nRestart=no\n') {
-@@ -2226,0 +2274,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+@@ -1973,0 +2021,10 @@ export function sealBackupReceipt(attemptId, kind, file = null) {
++  const receipt = sealFreshBackup(attemptId,kind,file,Date.parse(context.checkpoint.record.updatedAtUTC)-1000);
++  return checkpointAttempt(attemptId,{kind:kind === 'pre' ? 'PREDEPLOY_BACKUP' : 'POSTDEPLOY_BACKUP_PASSED',receipt});
++}
++
++// Preserve the same immutable archive and observation proof before ordinary
++// migration. An R4 grant issued later must never cause a new post-change dump
++// to be labelled as the pre-migration backup.
++function sealFreshBackup(attemptId,kind,file,earliestMs) {
++  if (!/^\/var\/backups\/servora-med\/servora-med-[0-9]{8}T[0-9]{6}Z\.dump$/.test(file)
++    || !Number.isSafeInteger(earliestMs) || earliestMs <= 0) throw new Error('RECOVERY_BACKUP_UNTRUSTED');
+@@ -1987 +2044 @@ export function sealBackupReceipt(attemptId, kind, file = null) {
+-        || (info.mode & 0o7777) !== 0o600 || info.mtimeMs < Date.parse(context.checkpoint.record.updatedAtUTC)-1000) {
++        || (info.mode & 0o7777) !== 0o600 || info.mtimeMs < earliestMs) {
+@@ -2024,2 +2081 @@ export function sealBackupReceipt(attemptId, kind, file = null) {
+-    return checkpointAttempt(attemptId,{kind:kind === 'pre' ? 'PREDEPLOY_BACKUP' : 'POSTDEPLOY_BACKUP_PASSED',
+-      receipt:{sha256,completedAtUTC:new Date().toISOString()}});
++    return {sha256,completedAtUTC:new Date().toISOString()};
+@@ -2120,0 +2177,4 @@ function assertStoppedWriters(context) {
++  assertIdleWriters();
++}
++
++function assertIdleWriters() {
+@@ -2226,0 +2287,8 @@ export function runTargetSchemaCheck(context, direction = 'target') {
 +  const candidate = '/opt/servora-med/releases/'+context.approval.releaseSha;
 +  const marker = '/server/dist/db/platform-db-access.version';
 +  const platformMarker = existsSync(release+marker);
@@ -310,7 +338,7 @@ index 652ed8ff..78d0bf70 100644
 +    ['-u','servora-med','--','/usr/bin/env','-i','PATH='+COMMAND_ENV.PATH,'NODE_ENV=production',
 +      ...environment,'/usr/bin/node','--env-file='+ENV_FILE,script,...args],
 +    {env:COMMAND_ENV,timeout:120000,stdio:['ignore','ignore','ignore']});
-@@ -2228,4 +2283,11 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+@@ -2228,4 +2296,11 @@ export function runTargetSchemaCheck(context, direction = 'target') {
 -    execFileSync('/usr/bin/sudo',['-u','servora-med','--','/usr/bin/env','-i',
 -      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production','/usr/bin/node','--env-file='+ENV_FILE,
 -      release+'/server/dist/db/schema-check.js'],
@@ -326,7 +354,7 @@ index 652ed8ff..78d0bf70 100644
 +      run(candidate+'/server/dist/db/platform-access-cli.js', [], [action]);
 +    }
 +    run(release+'/server/dist/db/schema-check.js', platformEnv);
-@@ -2237,0 +2300,12 @@ export function runTargetSchemaCheck(context, direction = 'target') {
+@@ -2237,0 +2313,83 @@ export function runTargetSchemaCheck(context, direction = 'target') {
 +function rebindAttempt(context, action) {
 +  const a = context.approval;
 +  const tx = '/var/lib/servora-med/deploy/v5b-rebind-transaction.json';
@@ -339,40 +367,113 @@ index 652ed8ff..78d0bf70 100644
 +    {env:COMMAND_ENV,timeout:120000,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 +}
 +
-@@ -2260 +2334 @@ export async function recoverAttempt(attemptId) {
++// Bootstrap a newly approved forward-only owner from an interrupted normal
++// deploy. Never run the OLD admission probe or execute migrations here.
++async function admitInterruptedRebind(attemptId) {
++  const file = STATE_ROOT+'/v5b-rebind-transaction.json';
++  if (!existsSync(file)) return;
++  const tx = parseRebindJournal(trustedFile(file,0o600).toString('utf8'));
++  if (tx.attempt !== null) return;
++  const context = loadAttempt(attemptId);
++  const a = context.approval;
++  const receipt = tx.predeployBackup;
++  if (!tx.allow || tx.rollback || tx.post || !receipt || !a.allowForwardRecovery
++    || !a.allowMigration || !a.allowPostdeployBackup || a.oldArtifactSha256 !== tx.original.artifactSha256
++    || a.targetCatalog.length <= a.oldCatalog.length || existsSync(PERMIT_FILE)) {
++    throw new Error('RECOVERY_TAKEOVER_NOT_AUTHORIZED');
++  }
++  verifyAttemptRelease(attemptId,'old');
++  verifyAttemptRelease(attemptId,'target');
++  validateBackupDatabase(context.profile);
++  assertApprovedPointer(a);
++  validateIdentityTuple(trustedFile(ENV_FILE,0o640,null).toString('utf8'),a);
++  const directory = trustedBackupDirectory();
++  const source = directory+'/rebind-'+tx.invocationId+'-pre.dump';
++  const target = directory+'/'+attemptId+'-pre.dump';
++  const pending = initializationRecord(context);
++  const active = existsSync(STATE_ROOT+'/active.json');
++  if (existsSync(STATE_ROOT+'/activation.block')) {
++    if (!active || pending) throw new Error('RECOVERY_INITIALIZATION_CONFLICT');
++    assertBarrier(context);
++  }
++  if (!active && !pending && existsSync(target)) throw new Error('RECOVERY_INITIALIZATION_CONFLICT');
++  const retained = existsSync(source) ? source : target;
++  if ((existsSync(source) && existsSync(target)) || digest(trustedFile(retained,0o600)) !== receipt.sha256) {
++    throw new Error('RECOVERY_BACKUP_UNTRUSTED');
++  }
++  // The UID probe must run before withGuard starts its own service-UID child.
++  assertIdleWriters();
++  await withGuard(context,'target',async (check,counts,quiescence)=>{
++    await check();
++    await quiescence();
++    rebindAttempt(context,'r4-probe');
++    const fresh = await counts();
++    const baseline = {};
++    for (const [index,key] of ['organizations','admins','staff','customers','products','jobs','demo_data'].entries()) {
++      if (fresh[key] !== tx.counts[index]) throw new Error('RECOVERY_BUSINESS_DATA_INVARIANT_CHANGED');
++      baseline[key === 'demo_data' ? 'demoData' : key] = tx.counts[index];
++    }
++    await quiescence();
++    await check();
++    if (pending) finishInitialization(context);
++    else if (!active) admitAttempt(attemptId);
++    let record = currentAttempt(attemptId).checkpoint.record;
++    if (record.phase === 'ADMITTED') {
++      if (retained === source) renameSync(source,target);
++      flushDirectory(directory);
++      record = checkpointAttempt(attemptId,{kind:'PREDEPLOY_BACKUP',receipt}).record;
++    }
++    if (record.predeployBackup?.sha256 !== receipt.sha256) throw new Error('RECOVERY_BACKUP_UNTRUSTED');
++    if (record.phase === 'BACKED_UP') {
++      createAttemptBarrier(attemptId);
++      record = checkpointAttempt(attemptId,'FENCED').record;
++    }
++    assertBarrier(context);
++    if (record.phase === 'FENCED') {
++      // Import the durable pre-migration counts, never a synthetic zero delta.
++      record = checkpointAttempt(attemptId,{kind:'MIGRATION_INTENT',baseline}).record;
++    }
++    if (!['MIGRATION_INTENT','DB_EXACT'].includes(record.phase)) throw new Error('ATTEMPT_TRANSITION_INVALID');
++    await check();
++  });
++}
++
+@@ -2238,0 +2397 @@ export async function recoverAttempt(attemptId) {
++  await admitInterruptedRebind(attemptId);
+@@ -2260 +2419 @@ export async function recoverAttempt(attemptId) {
 -  return withGuard(context,'target',async (check,counts) => {
 +  return withGuard(context,'target',async (check,counts,quiescence) => {
-@@ -2277,0 +2352 @@ export async function recoverAttempt(attemptId) {
+@@ -2277,0 +2437 @@ export async function recoverAttempt(attemptId) {
 +        if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) rebindAttempt(context,'r4-complete');
-@@ -2305,0 +2381,3 @@ export async function recoverAttempt(attemptId) {
+@@ -2305,0 +2466,3 @@ export async function recoverAttempt(attemptId) {
 +    if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) await quiescence();
 +    rebindAttempt(context,'r4-verify');
 +    await check();
-@@ -2311,0 +2390,2 @@ export async function recoverAttempt(attemptId) {
+@@ -2311,0 +2475,2 @@ export async function recoverAttempt(attemptId) {
 +    runTargetSchemaCheck(context);
 +    await check();
-@@ -2331 +2410,0 @@ export async function recoverAttempt(attemptId) {
+@@ -2331 +2495,0 @@ export async function recoverAttempt(attemptId) {
 -      return 'FORWARD_RECOVERY=HEALTH_PASSED_PENDING_ACCEPTANCE';
-@@ -2340,0 +2420,3 @@ export async function recoverAttempt(attemptId) {
+@@ -2340,0 +2505,3 @@ export async function recoverAttempt(attemptId) {
 +    // A failed policy cleanup after durable health is not a failed start.
 +    rebindAttempt(context,'r4-complete');
 +    return 'FORWARD_RECOVERY=HEALTH_PASSED_PENDING_ACCEPTANCE';
-@@ -2380,0 +2463,3 @@ async function completeAcceptedHandoff(context) {
+@@ -2380,0 +2548,3 @@ async function completeAcceptedHandoff(context) {
 +    if (direction === 'old' && existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) {
 +      rebindAttempt(context,'r4-abort-complete');
 +    }
-@@ -2632,0 +2718,4 @@ export async function abortAttempt(attemptId) {
+@@ -2632,0 +2803,4 @@ export async function abortAttempt(attemptId) {
 +  const retry = context.checkpoint.record.phase === 'ABORT_INTENT';
 +  const hasRebind = existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json');
 +  if (retry && (!hasRebind || context.checkpoint.record.abortStarts !== 1
 +      || context.checkpoint.record.lastStart !== 'intent')) throw new Error('PRE_MIGRATION_ABORT_NOT_AUTHORIZED');
-@@ -2634 +2723 @@ export async function abortAttempt(attemptId) {
+@@ -2634 +2808 @@ export async function abortAttempt(attemptId) {
 -    || !['ADMITTED','BACKED_UP','FENCED','MIGRATION_INTENT','ABORTED'].includes(context.checkpoint.record.phase)) {
 +    || !['ADMITTED','BACKED_UP','FENCED','MIGRATION_INTENT','ABORT_INTENT','ABORTED'].includes(context.checkpoint.record.phase)) {
-@@ -2642 +2731 @@ export async function abortAttempt(attemptId) {
+@@ -2642 +2816 @@ export async function abortAttempt(attemptId) {
 -  return withGuard(context,'old',async check => {
 +  return withGuard(context,'old',async (check,counts,quiescence) => {
-@@ -2646 +2735,12 @@ export async function abortAttempt(attemptId) {
+@@ -2646 +2820,12 @@ export async function abortAttempt(attemptId) {
 -    if (context.checkpoint.record.phase !== 'ABORTED') {
 +    if (retry) assertBarrier(context);
 +    const start = retry ? rebindAttempt(context,'r4-abort-state') : null;
@@ -386,7 +487,7 @@ index 652ed8ff..78d0bf70 100644
 +      if (assertProcessAndHealth(context,'old') !== pid) throw new Error('RECOVERY_PROCESS_CHANGED');
 +      checkpointAttempt(attemptId,'ABORTED');
 +    } else {
-@@ -2653 +2753,7 @@ export async function abortAttempt(attemptId) {
+@@ -2653 +2838,7 @@ export async function abortAttempt(attemptId) {
 -      checkpointAttempt(attemptId,'ABORT_INTENT');
 +      if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) {
 +        await check();
@@ -395,17 +496,23 @@ index 652ed8ff..78d0bf70 100644
 +        await check();
 +      }
 +      if (!retry) checkpointAttempt(attemptId,'ABORT_INTENT');
-@@ -2655,0 +2762,2 @@ export async function abortAttempt(attemptId) {
+@@ -2655,0 +2847,2 @@ export async function abortAttempt(attemptId) {
 +      runTargetSchemaCheck(context,'old');
 +      await check();
-@@ -2656,0 +2765,2 @@ export async function abortAttempt(attemptId) {
+@@ -2656,0 +2850,2 @@ export async function abortAttempt(attemptId) {
 +        systemctl('reset-failed','servora-med.service');
 +        if (hasRebind) rebindAttempt(context,'r4-abort-issue');
-@@ -2658 +2768 @@ export async function abortAttempt(attemptId) {
+@@ -2658 +2853 @@ export async function abortAttempt(attemptId) {
 -        systemctl('reset-failed','servora-med.service'); systemctl('start','servora-med.service');
 +        systemctl('start','servora-med.service');
-@@ -2672,0 +2783 @@ export async function abortAttempt(attemptId) {
+@@ -2672,0 +2868 @@ export async function abortAttempt(attemptId) {
 +    if (existsSync('/var/lib/servora-med/deploy/v5b-rebind-transaction.json')) rebindAttempt(context,'r4-abort-complete');
+@@ -2684 +2880,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+-    if (command === 'preflight' && extra.length === 0) {
++    if (command === 'seal-rebind' && extra.length === 2 && /^[0-9]{10}$/.test(extra[1])) {
++      const receipt = sealFreshBackup('rebind-'+attemptId,'pre',extra[0],Number(extra[1])*1000);
++      process.stdout.write(JSON.stringify(receipt)+'\n');
++    } else if (command === 'preflight' && extra.length === 0) {
 diff --git a/ops/scripts/bootstrap-fence.mjs b/ops/scripts/bootstrap-fence.mjs
 index aaa29dae..856f7887 100644
 --- a/ops/scripts/bootstrap-fence.mjs

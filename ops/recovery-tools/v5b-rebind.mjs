@@ -100,6 +100,11 @@ function checkTx(tx) {
     requireProof(tx.abortStart === 'reserved' || (tx.abortStart === 'issued'
       && stages.indexOf(tx.stage) >= stages.indexOf('SCHEMA_CHECK_PASSED')));
   } else requireProof(tx.abortStart === undefined);
+  if (tx.predeployBackup !== undefined) {
+    const receipt = tx.predeployBackup;
+    requireProof(tx.allow && !tx.post && receipt && Object.keys(receipt).length === 2
+      && hash.test(receipt.sha256) && new Date(receipt.completedAtUTC).toISOString() === receipt.completedAtUTC);
+  }
   const measured = stages.indexOf(tx.stage) >= 2;
   requireProof(measured
     ? Number.isSafeInteger(tx.migrationsApplied) && tx.migrationsApplied >= 0
@@ -163,7 +168,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   const abort = ['r4-abort','r4-abort-state','r4-abort-issue','r4-abort-complete'].includes(action);
   const rollback = action === 'rollback' || action === 'r4-abort';
   const begin = ['deploy','post-rollback','r4-begin'].includes(action);
-  requireProof(sha.test(requested) && (begin || abort || ['resume','rollback','r4-verify','r4-complete'].includes(action)));
+  requireProof(sha.test(requested) && (begin || abort || ['resume','rollback','r4-probe','r4-verify','r4-complete'].includes(action)));
   let tx = log.load();
   function save(stage) {
     tx.stage = stage;
@@ -173,6 +178,11 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   }
   function finish() {
     host.cleanup(tx.units);
+    if (!r4) {
+      reconcile(tx,host.inspect());
+      host.health(tx.rollback ? tx.oldReleaseSha : tx.candidateReleaseSha,tx);
+      requireProof(host.restoredUnits(tx.restart));
+    }
     log.close(tx);
     return tx;
   }
@@ -203,12 +213,16 @@ export function rebind(host, log, request, checkpoint = () => {}) {
       postMigrationLedgerDigest:null, postMigrationLedgerHead:null, migrationsApplied:null,
       units, restart, original:profile, counts:null, fqdn:request.fqdn, attempt:attempt ?? null,
       allow:!post && request.allow === true, post, rollback:false };
+    if (action === 'deploy' && candidate.versions.length > previous.versions.length) {
+      tx.predeployBackup = host.seal(tx.invocationId,request.backup,request.started);
+      requireProof(tx.predeployBackup);
+    }
     save('PREPARING');
   } else {
     requireProof(tx);
     checkTx(tx);
     requireProof(r4 ? uuid.test(attempt) && tx.candidateArtifactSha256 === request.artifact
-      && (tx.attempt === attempt || (tx.attempt === null && action === 'r4-verify' && !tx.post && !tx.rollback
+      && (tx.attempt === attempt || (tx.attempt === null && ['r4-probe','r4-verify'].includes(action) && !tx.post && !tx.rollback
         && request.old === tx.oldReleaseSha && request.databaseIdentity === tx.original.databaseIdentity
         && request.preDigest === tx.preMigrationLedgerDigest))
       : tx.attempt === null && request.invocationId === tx.invocationId);
@@ -225,6 +239,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   requireProof(candidate.artifact === tx.candidateArtifactSha256 && host.release(old).artifact === tx.original.artifactSha256);
   const observed = host.inspect();
   reconcile(tx,observed);
+  if (action === 'r4-probe') requireProof(tx.attempt === null && tx.predeployBackup);
   if (action === 'r4-abort-state' || action === 'r4-abort-issue') {
     requireProof(tx.rollback && tx.stage === 'SCHEMA_CHECK_PASSED' && tx.migrationsApplied === 0
       && observed.link === old && observed.env === old && ['reserved','issued'].includes(tx.abortStart));
@@ -237,9 +252,29 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   if (action === 'r4-abort') requireProof(!tx.rollback || tx.abortStart === 'reserved');
   if (action === 'r4-abort-complete') requireProof(tx.abortStart === 'issued');
   if (tx.stage === 'COMPLETED') {
-    // A failed reload or crash after health must not replay activation.
+    // COMPLETED records past health. A new boot may have lost both permits.
+    // Never move the pointer, migrate again or spend an R4 start here.
     requireProof(r4 ? action === (tx.rollback ? 'r4-abort-complete' : 'r4-complete')
       : action === (tx.rollback ? 'rollback' : 'resume'));
+    if (!r4) {
+      const target = tx.rollback ? old : next;
+      requireProof(equal(host.inventory().units,tx.units));
+      if (!host.active()) {
+        host.stop();
+        host.idle(tx.units);
+        host.preflight(target);
+        const live = host.snapshot(target);
+        requireProof(live.databaseIdentity === tx.original.databaseIdentity
+          && digest(live.versions) === tx.postMigrationLedgerDigest);
+        host.schema(target);
+        try { host.launch(target,tx); }
+        catch (error) { host.stop(); throw error; }
+      } else {
+        host.schema(target);
+        host.health(target,tx);
+      }
+      if (!host.restoredUnits(tx.restart)) host.restore(tx.units,tx.restart,tx);
+    }
     return finish();
   }
   if (tx.stage === 'PREPARING') {
@@ -262,7 +297,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
       && observed.link === target && observed.env === target);
     save('POINTER_SWITCHED');
   } else {
-    host.idle(tx.units);
+    host.idle(tx.units,action === 'r4-probe');
     const snapshot = host.snapshot(next);
     if (rollback && digest(snapshot.versions) !== tx.preMigrationLedgerDigest) {
       throw new Error('V5B_FORWARD_RECOVERY_REQUIRED');
@@ -272,6 +307,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     // an ordinary interrupted upgrade. It cannot run a migration itself.
     if (r4 && !tx.attempt) {
       requireProof(applied > 0 && equal(snapshot.versions,candidate.versions));
+      if (action === 'r4-probe') return;
       tx.attempt = attempt;
       save(tx.stage);
     }
@@ -462,8 +498,11 @@ function linuxHost(heldGuard) {
       if (current && !heldGuard) shell('v5b_stop_and_probe "$1"',releases+'/'+current);
       else for (const unit of present) system('stop',unit);
     },
-    idle(present) {
-      revokePermits();
+    seal(id,file,started) {
+      return JSON.parse(shell('r4_controller seal-rebind "$1" "$2" "$3"',id,file,started));
+    },
+    idle(present,probeOnly=false) {
+      if (!probeOnly) revokePermits();
       for (const unit of units) {
         if (!present.includes(unit)) { requireProof(property(unit,'LoadState')==='not-found'); continue; }
         requireProof(property(unit,'LoadState')==='loaded' && property(unit,'ActiveState')==='inactive'
@@ -500,6 +539,18 @@ function linuxHost(heldGuard) {
         String(tx.migrationsApplied),rollback?'rolled_back':'not_run',releases+'/'+id);
     },
     permit(tx) { atomic(permit,tx.invocationId+'\n',0o600); },
+    active() {
+      const status = property(service,'ActiveState');
+      requireProof(['active','inactive','failed'].includes(status));
+      return status === 'active';
+    },
+    restoredUnits(restart) { return restart.every(unit=>property(unit,'ActiveState')==='active'); },
+    health(id,tx) {
+      const pid = property(service,'MainPID');
+      requireProof(/^[1-9][0-9]*$/.test(pid) && fs.realpathSync('/proc/'+pid+'/cwd') === releases+'/'+id+'/server');
+      shell('FQDN="$1"; validate_fqdn; assert_service_and_health; verify_release_identity "$2"',tx.fqdn,id);
+      requireProof(property(service,'MainPID') === pid);
+    },
     launch(id,tx) {
       this.permit(tx);
       shell('FQDN="$1"; validate_fqdn; systemctl start "$SERVICE"; assert_service_and_health; verify_release_identity "$2"',tx.fqdn,id);
@@ -525,7 +576,7 @@ function linuxHost(heldGuard) {
   };
 }
 
-function main([action,id,arg,artifact,fqdnValue,allow,preDigest]) {
+function main([action,id,arg,artifact,fqdnValue,allow,preDigest,started]) {
   requireProof(process.getuid()===0 && process.getgid()===0);
   const log = journal(state);
   if (action === 'check') {
@@ -536,8 +587,8 @@ function main([action,id,arg,artifact,fqdnValue,allow,preDigest]) {
     return;
   }
   const r4 = action.startsWith('r4-');
-  const host = linuxHost(action==='r4-verify' || action==='r4-abort');
-  const result = rebind(host,log,{action,sha:id,artifact,fqdn:fqdnValue,allow:allow==='true',
+  const host = linuxHost(action==='r4-probe' || action==='r4-verify' || action==='r4-abort');
+  const result = rebind(host,log,{action,sha:id,artifact,backup:preDigest,started,fqdn:fqdnValue,allow:allow==='true',
     attempt:r4?arg:undefined,invocationId:arg,old:r4?fqdnValue:arg,databaseIdentity:allow,preDigest,delta:action==='post-rollback'?Number(artifact):undefined});
   if (action==='r4-begin') {
     console.log(result+':'+log.load().original.databaseIdentity);
