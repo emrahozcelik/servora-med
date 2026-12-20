@@ -28,7 +28,12 @@ const legacy = {
 } as const;
 const policyVersion = 1;
 
-export function effectPreview(job: Context, d: Draft, meetingAt: string | null,
+export function effectPreview(...args: Parameters<typeof routineEffect>) {
+  const { plan, confirmation } = routineEffect(...args);
+  return { plan, confirmation };
+}
+
+export function routineEffect(job: Context, d: Draft, meetingAt: string | null,
   timezone: string, days: 7 | 14, durationMinutes = canonicalScheduledDurationMs('SALES_MEETING')! / 60000) {
   const utc = (value: string | null) => value === null ? null : new Date(value).toISOString();
   const fixedAt = utc(d.customerConfirmedAt);
@@ -44,7 +49,7 @@ export function effectPreview(job: Context, d: Draft, meetingAt: string | null,
     d.requestedChannel, utc(d.preferredAt), fixedAt, plan.assigneeId, plan.type,
     plan.targetForm, plan.flexibleDays, plan.fixedAt, plan.timezone, plan.durationMinutes,
   ]);
-  return { plan, confirmation: { version: job.version, policyVersion, signature: confirmationDigest(canonicalInput) } };
+  return { canonicalInput, plan, confirmation: { version: job.version, policyVersion, signature: confirmationDigest(canonicalInput) } };
 }
 
 export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft,
@@ -109,8 +114,8 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
   // C owns final plan/source verification and the immutable submission snapshot.
   return {
     version: job.version, policyVersion, cell, fields, preview, confirmed, ready: false,
-    blocker: cell === 'T' ? 'DRAFT_INCOMPLETE_OR_UNSUPPORTED'
-      : preview && !confirmed ? 'CONFIRMATION_REQUIRED' : 'TYPED_SUBMISSION_DISABLED',
+    blocker: (cell === 'T' ? 'DRAFT_INCOMPLETE_OR_UNSUPPORTED'
+      : preview && !confirmed ? 'CONFIRMATION_REQUIRED' : 'TYPED_SUBMISSION_DISABLED') as string | null,
     projection: cell === 'T' ? null : {
       outcome: mapped, unsuccessfulReason: d.notHeldReason as UnsuccessfulVisitReasonCode | null,
     },

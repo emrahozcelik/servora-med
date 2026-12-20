@@ -1,3 +1,4 @@
+import { insertMeetingSubmission, type MeetingSource, type PendingSubmission } from './meeting-submission.js';
 import type { Confirmation, Draft, StoredMeeting } from './meeting-draft.js';
 import {
   type MeetingReadModel,
@@ -1418,6 +1419,7 @@ export type PersistedFollowUpListItem = PersistedJobCardListItem & {
 };
 
 export interface SubmissionReader extends WeeklyReportSubmissionReader {
+  readonly meetingSource?: MeetingSource;
   getSubmissionSale(organizationId: string, jobCardId: string): Promise<SaleSubmissionSnapshot | null>;
   getAssignee(organizationId: string, userId: string): Promise<JobCardAssignee | null>;  getSubmissionCustomer(
     organizationId: string,
@@ -1442,6 +1444,7 @@ import { readFieldVerification, recordFieldVerification, type FieldVerificationI
 export interface JobCardTransaction
   extends SubmissionReader, WeeklyReportSubmissionWriter, WeeklyReportDraftTransaction,
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
+  pendingMeetingSubmission?: PendingSubmission;
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
   readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
   recordFieldVerification?(actor: JobCardActor, id: string,
@@ -3644,6 +3647,7 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
 }
 
 export class PostgresJobCardTransaction implements JobCardTransaction {
+  pendingMeetingSubmission?: PendingSubmission;
   async lockUserForShare(organizationId: string, userId: string) {
     await this.client.query(
       'SELECT id FROM users WHERE organization_id = $1 AND id = $2 FOR SHARE',
@@ -3664,7 +3668,8 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   private readonly notifications: PostgresNotificationTransaction;
   private readonly webPush: PostgresWebPushTransaction;
 
-  constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false) {
+  constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false,
+    readonly meetingSource?: MeetingSource) {
     this.sale = new PostgresSaleTransaction(client);
     this.realtime = new PostgresRealtimeEventTransaction(client);
     this.notifications = new PostgresNotificationTransaction(client);
@@ -5921,6 +5926,7 @@ export function unacceptedPastStartSql(refs: {
 
 export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
+  declare readonly meetingSource?: MeetingSource;
   readonly saleReads: SaleReadPort;
   constructor(private readonly pool: Pool) { this.saleReads = new PostgresSaleReader(pool); }
 
@@ -6097,7 +6103,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   ): Promise<CriticalActionResult<T>> {
     const preventReviewConflict = /^(JOB_ASSIGNMENT_REOFFER|JOB_CHANGE_REQUEST_RESOLVE|JOB_CHANGE_REQUEST_CREATE|DELIVERY_ITEM_CREATE)(:|$)/.test(claim.operationKey);
     return runCriticalAction(this.pool, claim, (client) =>
-      work(new PostgresJobCardTransaction(client, preventReviewConflict)));
+      work(new PostgresJobCardTransaction(client, preventReviewConflict, this.meetingSource)));
   }
 
   /** Completed receipts retain the existing processed_actions authority. */
@@ -6144,7 +6150,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       active = true;
-      const tx = new PostgresJobCardTransaction(client);
+      const tx = new PostgresJobCardTransaction(client, false, this.meetingSource);
       // SALE-002 §4.6 (R19): the whole lock set is taken FOR UPDATE in sorted
       // id order BEFORE the receipt recheck and the reservedAt sample. Locking
       // the anchor alone would invert the order finalization uses (and
@@ -6316,9 +6322,32 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         await client.query('COMMIT'); active = false;
         return { kind:'replay', response:replay.response, realtimeEvents:[] };
       }
-      const tx = new PostgresJobCardTransaction(client);
+      const tx = new PostgresJobCardTransaction(client, false, this.meetingSource);
       if (options.lockUsers) await options.lockUsers(tx);
       if (options.lockReferences) await options.lockReferences(tx);
+      if (this.meetingSource && claim.command === 'SUBMIT_FOR_APPROVAL') {
+        // Read references before card locks. The expected versions below fence
+        // this set against concurrent edits, including changes to sale items.
+        const refs = await client.query(`
+          SELECT j.customer_id, j.contact_id, d.met_contact_id FROM job_cards j
+          JOIN job_card_meeting_details d ON d.organization_id=j.organization_id AND d.job_card_id=j.id
+          WHERE j.organization_id=$1 AND j.id=$2 AND j.type='SALES_MEETING'`,
+        [claim.organizationId, options.jobCardId]);
+        const ref = refs.rows[0];
+        if (ref) {
+          await client.query('SELECT id FROM customers WHERE organization_id=$1 AND id=$2 FOR UPDATE',
+            [claim.organizationId, ref.customer_id]);
+          await client.query(`SELECT id FROM contacts WHERE organization_id=$1 AND customer_id=$2
+            AND id=ANY($3::uuid[]) ORDER BY id FOR SHARE`,
+          [claim.organizationId, ref.customer_id, [ref.contact_id, ref.met_contact_id]]);
+          if (participantJobCardIds.length) {
+            await client.query(`SELECT p.id FROM products p JOIN job_card_sale_items i
+              ON i.product_id=p.id AND i.organization_id=p.organization_id
+              WHERE p.organization_id=$1 AND i.job_card_id=ANY($2::uuid[]) ORDER BY p.id FOR SHARE OF p`,
+            [claim.organizationId, participantJobCardIds]);
+          }
+        }
+      }
       const locked = new Map<string, JobCard>();
       for (const id of lockJobCardIds) {
         const row = await tx.getJobForUpdate(claim.organizationId, id);
@@ -6326,6 +6355,12 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         locked.set(id, row);
       }
       const job = locked.get(options.jobCardId)!;
+      if (this.meetingSource && claim.command !== 'SUBMIT_FOR_APPROVAL' && job.type === 'SALES_MEETING') {
+        const open = await client.query(`SELECT 1 FROM job_card_meeting_details
+          WHERE organization_id=$1 AND job_card_id=$2 AND open_submission_id IS NOT NULL`,
+        [claim.organizationId, job.id]);
+        if (open.rowCount) throw new AppError('INVALID_TRANSITION', 409, 'Açık gönderim kararı gerekli.');
+      }
       const lockedIntent = await client.query<LifecycleIntentRow>(
         `SELECT id,request_hash,expected_version,state,reserved_at,expires_at,failure_code
            FROM job_card_lifecycle_intents
@@ -6341,6 +6376,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         throw new AppError('ACTION_IN_PROGRESS',409,'Aynı işlem halen devam ediyor.');
       }
       if (job.version !== claim.expectedVersion) throw new AppError('VERSION_CONFLICT',409,'JobCard başka bir işlem tarafından güncellendi.');
+      if (row.expected_version !== claim.expectedVersion) throw lifecycleIntentError('VERSION_CONFLICT');
       const intentIds = [reservation.intentId];
       // SALE-002 §4.6: the participant intents are read FOR UPDATE after the
       // anchor, hashed, state-checked and reserved_at-checked exactly like the
@@ -6363,7 +6399,11 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
           if (participant.state === 'FAILED') {
             throw lifecycleIntentError(participant.failure_code ?? 'LIFECYCLE_INTENT_FAILED');
           }
+          if (participant.expected_version !== locked.get(participant.job_card_id)?.version) {
+            throw new AppError('VERSION_CONFLICT', 409, 'Bağlı kart sürümü değişti.');
+          }
           if (participant.state !== 'PENDING'
+            || participant.expires_at.valueOf() !== row.expires_at.valueOf()
             || participant.reserved_at.valueOf() !== reservation.reservedAt.valueOf()) {
             throw new AppError('ACTION_IN_PROGRESS',409,'Aynı işlem halen devam ediyor.');
           }
@@ -6456,6 +6496,11 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         completed_at=date_trunc('milliseconds',statement_timestamp()) WHERE id = ANY($1::uuid[])`, [intentIds]);
       await client.query(`UPDATE processed_actions SET status='completed',status_code=200,
         response_body=$2,completed_at=NOW() WHERE id=$1`,[claimed.rows[0]!.id,result.response]);
+      if (tx.pendingMeetingSubmission) {
+        await insertMeetingSubmission(client, tx.pendingMeetingSubmission, options.jobCardId,
+          claimed.rows[0]!.id, intentIds);
+        await assertUnexpired();
+      }
       committing = true;
       await client.query('COMMIT'); active = false;
       return { kind:'completed',response:result.response,realtimeEvents:result.realtimeEvents };
@@ -7301,7 +7346,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     let rollbackFailed = false;
     try {
       await client.query('BEGIN');
-      const result = await work(new PostgresJobCardTransaction(client));
+      const result = await work(new PostgresJobCardTransaction(client, false, this.meetingSource));
       await client.query('COMMIT');
       return result;
     } catch (error) {
@@ -7450,7 +7495,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   ): Promise<T> {
     const client = await this.pool.connect();
     try {
-      return await read(new PostgresJobCardTransaction(client));
+      return await read(new PostgresJobCardTransaction(client, false, this.meetingSource));
     } finally {
       client.release();
     }

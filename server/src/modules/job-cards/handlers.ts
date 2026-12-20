@@ -364,7 +364,8 @@ export function createJobCardHandlers(service: JobCardService) {
         actor(request),
         request.params.id,
         body(request, JOB_CARD_SUBMIT_FIELDS) as never,
-        { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
+        { meetingContractVersion: queryValue(request.query, 'meetingContractVersion'),
+          includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
       ),
     approve: async (request: FastifyRequest<{ Params: Params }>) =>
       service.approve(actor(request), request.params.id, body(request, JOB_CARD_APPROVE_FIELDS) as never),
