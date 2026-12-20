@@ -3585,7 +3585,7 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
 [data-weekly-report-detail] .workflow-requirements-help {
   overflow-wrap: anywhere;
 }
-[data-weekly-report-detail] .job-detail-workflow-main .review-buttons .compact-button {
+[data-weekly-report-detail] .job-detail-workflow-main .review-buttons > .compact-button {
   min-width: min(7.5rem, 100%);
 }
 .job-detail-work-rail {
