@@ -1,17 +1,17 @@
 # ENG — Yol haritası, karar kaydı ve uygulama handoff
 
-**15 Aralık 2026 · Docs-only · ENG-1 kodlama ve izole test GO.** Bu belge [ENG Space](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5), önceki ENG/Connected Workflows oturumları ve repo sözleşmelerini birleştirir. Space koordinasyon ve tarihli rapor alanıdır; kanonik domain kararları ve uygulama repo belgelerindedir. Dış inceleme için gerekli kapsam Space erişimine bağlı değildir. Bu kayıt yeni ürün kararı, merge, production migration, aktivasyon veya deploy yetkisi değildir. Tarihsel numara/HOLD ifadelerinin güncel karşılığı burada ve [ENG-1 başlangıç planında](ENG-A2.1-uygulama-baslangic-plani.md); kabul edilmiş fiziksel ve iş kuralları korunur.
+**20 Aralık 2026 · ENG-1–3 ve A2.2 hazırlığı ana dalda.** Sıradaki karar [ENG-A2.2-A kapsamı ve kodlama onayı](ENG-A2.2-uygulama-baslangic-plani.md). [ENG Space](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5) koordinasyon kaydıdır. Bu belge merge, migration, dağıtım veya aktivasyon izni vermez.
 
 ## Bağımlılık haritası
 
-**İlk teslim** için [ENG-1 kontrol listesini](ENG-A2.1-uygulama-baslangic-plani.md#5-teslim) kullan. Kodlama ve izole test onayı yalnız ENG-1’i kapsar. Sonraki her dilim için ayrıca karar alınır. Oklar teslim sırasını, kesikli çizgiler paralel çalışmalardan beklenen kararları gösterir.
+Revizyon 2 sırası A · DB koruması ve profil v2 → B · taslak ve teyit → C · gönderim → D · yönetici kararı ve devir → E · bütünleşik testler. Kesikli çizgiler paralel işlerden beklenen kararları gösterir.
 
 ```mermaid
 flowchart TD
-    base["Hazır · ENG-A1, ENG-PRE, #596 ve PM/V3 Core"] --> schema["ENG-1 · Şema ve katalog · GO"]
-    schema --> reader["ENG-2 · Sürümlü okuma ve geri yükleme"]
-    reader --> profile["ENG-3 · V5b profilini izole ortamda doğrula"]
-    profile --> history["ENG-A2.2 · Komutlar ve değişmez geçmiş"]
+    base["Hazır · ENG-A1, ENG-PRE, #596 ve PM/V3 Core"] --> schema["ENG-1 · Şema ve katalog · Tamamlandı"]
+    schema --> reader["ENG-2 · Sürümlü okuma ve geri yükleme tamamlandı"]
+    reader --> profile["ENG-3 · V5b ve BR7 izole kabulü tamamlandı"]
+    profile --> history["ENG-A2.2 · Hazırlık tamamlandı · A için karar bekleniyor"]
     history --> cycle["ENG-B.1 · Rutin ve takip kararları"]
     design["#692 · AK-03 teknik incelemesi"] -.-> cycle
     cycle --> ui["ENG-UI · A Personel → B Yönetici → C Müşteri"]
@@ -25,7 +25,7 @@ flowchart TD
     baseline -.-> pilot["AK-01 ve AK-08 · Ayrı pilot kararı"]
 ```
 
-B1 gözlemi, #692 incelemesi ve genel R4 çalışmaları ENG-1’i bekletmez. Harita korumalı yazımın açılışına kadar olan sırayı gösterir. [OPNEX yol haritası](../2026-12-09-opnex-roadmap/README.md) Faz 3–4 uyarınca, gerekiyorsa uyumlu bir hazırlık sürümü ayrı onayla daha önce yayımlanabilir. Bu sürümde genel form ve korumalı yazım kapalı kalır.
+B1 gözlemi, #692 incelemesi ve genel R4 çalışmaları A2.2 planlamasıyla paralel yürür. Harita korumalı yazımın açılışına kadar olan sırayı gösterir. [OPNEX yol haritası](../2026-12-09-opnex-roadmap/README.md) Faz 3–4 uyarınca, gerekiyorsa uyumlu bir hazırlık sürümü ayrı onayla daha önce yayımlanabilir. Bu sürümde genel form ve korumalı yazım kapalı kalır.
 
 ## 1. Amaç ve ürün ilkeleri
 
@@ -35,19 +35,27 @@ ENG-A görüşme beyanı, gerçekleşme, sonuç, niyet, sürümlü okuma ve değ
 
 ## 2. Güncel taban ve gerçekleşme
 
+[Ana dal e6fd9292](https://github.com/emrahozcelik/servora-med/commit/e6fd929249a164e3d0ba034b7d5212ccab94c405) · [CI](https://github.com/emrahozcelik/servora-med/actions/runs/50542892131) ilk denemede PostgreSQL istemcisi kurulurken durdu. İkinci deneme 20 Aralık 09.09 TSİ’de tamamlandı. 12/12 iş geçti ve aynı commit için yayın paketi üretildi. [Son doğrulanan dağıtım](https://github.com/emrahozcelik/servora-med/actions/runs/50503651399) 19 Aralık’ta `74b95e51` sürümüne yapıldı. #782 ve #785 bu sürümde yok. Son oturumda V5b ve tarihçe yazıcısı kapalıydı. Bu güncellemede canlı sistem sorgulanmadı.
+
+### 14–15 Aralık · B1 ölçümü için tarihsel yayın kaydı
+
 [Main fa96fed346730c41ac6939112733b8d502a67c26](https://github.com/emrahozcelik/servora-med/commit/fa96fed346730c41ac6939112733b8d502a67c26); [main CI 49375656014](https://github.com/emrahozcelik/servora-med/actions/runs/49375656014) 10/10 PASS (platform PG ve release-package dahil). [Deploy 49386191030](https://github.com/emrahozcelik/servora-med/actions/runs/49386191030) 14 Aralık 20:37:54 UTC / 23:37:54 TSİ; aynı SHA, önceki a8e849bb, 3 migration, browser smoke/postdeploy backup/observation PASS. Bu GitHub yayın kanıtı; 15 Aralık ayrıca canlı DB/rol/flag/restore ölçümü yapılmadı.
+
+### 20 Aralık · Teslim durumu
 
 | Dilim | Durum |
 | --- | --- |
 | RESCUE ve bağlı iş temel akışları | Kabul edilmiş mevcut temel (#571/#589 ve hardening). |
 | ENG-A1 | #567 drawer tamamlandı. |
 | ENG-PRE | #584 tekli/çiftli rezervasyon ve özgün replay tamamlandı. |
-| ENG-A2.1 | #578 veri/okuma, #592 rev.3 fiziksel, #658 rev.4, #665 rev.4.6 belgeleri main'de; ENG-1 GO, uygulama PR'ı doğrulanmadı. |
-| ENG-A2.2 | #579 komut tasarımı main'de, uygulama bekliyor. |
+| ENG-A2.1 ve ENG-1 | [#706](https://github.com/emrahozcelik/servora-med/pull/706) ile 087/V10 ana dalda. Fiziksel tasarım #665 Rev.4.6. |
+| ENG-2 | [#723](https://github.com/emrahozcelik/servora-med/pull/723) sürümlü okuma ve [#724](https://github.com/emrahozcelik/servora-med/pull/724) geçmişin geri yükleme kontrolleri tamamlandı. |
+| ENG-3 | [#770](https://github.com/emrahozcelik/servora-med/pull/770) yetkiler, [#772](https://github.com/emrahozcelik/servora-med/pull/772) profil, [#774](https://github.com/emrahozcelik/servora-med/pull/774) geçiş ve [#782](https://github.com/emrahozcelik/servora-med/pull/782) BR7 format 2 kabulü tamamlandı. |
+| ENG-A2.2 | [#785](https://github.com/emrahozcelik/servora-med/pull/785) makbuz yetkisi ve tarihsel V1 süre kuralları tamamlandı. Profil v2 ve yazıcı bekliyor. |
 | ENG-B.1 | #580 tasarım main'de, #692 ek tasarım açık draft. |
 | ENG-UI | #581 handoff main'de, genel ENG formu henüz kabul edilmedi. |
 | BR5 / platform | #596 hazırlık main'de; gerçek split-role ve final operasyon kabulü ayrı. |
-| PM/V3 | 082–086 ve MOD-011 Core main'de; ENG-1 tamamlanmış sayılmaz. |
+| PM/V3 | 082–086 ve MOD-011 Core ana dalda. |
 | ENG-ACCEPT | Bekliyor. |
 
 [Migration kataloğu](../../../server/src/db/migrations) ve [platform-access.ts](../../../server/src/db/platform-access.ts) gerçek kaynak:
@@ -63,9 +71,9 @@ ENG-A görüşme beyanı, gerçekleşme, sonuç, niyet, sürümlü okuma ve değ
 | 084 | V7 | V3 sürekliliği |
 | 085 | V8 | Sonuç geri çekme incelemesi |
 | 086 | V9 | Takip geri çekme |
-| 087 (aday) | V10 (aday) | ENG-1 |
+| 087 | V10 | ENG-1 görüşme geçmişi |
 
-087/V10 rezervasyon değil; kod ve merge öncesi güncel main, exact ledger, marker/head, birleşik guard envanteri, BR7 tekrar doğrulanır. Önceki 079/082/083/084 adayları tarihsel. V5a/V5b tasarım etiketleri (şema kimliği ve ayrı gerçek DB rol/ACL profili), sayısal marker değildir. Eski SQL dosyalarını değiştirme.
+087/V10 mevcut tabandır. Yeni numarayı uygulama gününde katalog ve migration geçmişinden belirle. V5b profil sürümü ile katalog sürümünü ayrı doğrula. Eski SQL dosyalarını değiştirme.
 
 ## 3. Tarihli kararlar ve diğer oturumlarla uzlaştırma
 
@@ -167,10 +175,10 @@ Bu kararlar ENG-1 şemasını genişletmez. İlgili dilimlerdeki kanıtlar ENG-A
 | Sıra | Dilim | Çıkış |
 | --- | --- | --- |
 | 0 | ENG-PRE / #596 / Rev.4.6 | Tamamlanan temel ve tasarım korunur. |
-| 1 | ENG-1 şema + V10 adayı | GO: nullable detay, iki boş history tablosu, FK/CHECK/index/guard, V1–V9 exact uyumluluk ve BR7 legacy seal; writer ve okur değişmez. Mevcut V3 guard altyapısını genişletir; kapsam kararları K-ENG1-1–3. |
-| 2 | ENG-2 sürümlü okur | V1 kayıpsız, V2, UNKNOWN_LEGACY, cursor/role ve runtime/restore. Ayrı GO. Sözleşme ve K-ENG2-1–4: [ENG-2 başlangıç planı](ENG-2-uygulama-baslangic-plani.md); ENG-2a okuyucu, ENG-2b restore. |
-| 3 | ENG-3 V5b | Gerçek role/ACL, guard profili, rebind ve restore negatifleri; ayrı GO, production aktivasyonu değil. Kapsam ve K-ENG3-1–6 önerileri: [ENG-3 başlangıç planı](ENG-3-uygulama-baslangic-plani.md). |
-| 4 | ENG-A2.2 | PATCH/readiness/teyit, 049 single/pair submit, immutable A/B/C, kapanış/replay/offboarding. Writer gerçek güvenlik kapısında, ayrı GO. |
+| 1 | ENG-1 | #706 tamamlandı. K-ENG1-1–3 ve V1–V9 uyumu korunur. |
+| 2 | ENG-2 | #723 ve #724 tamamlandı. [Okuma ve restore sözleşmesi](ENG-2-uygulama-baslangic-plani.md) korunur. |
+| 3 | ENG-3 | #770, #772, #774 ve #782 tamamlandı. [Profil ve geçiş planı](ENG-3-uygulama-baslangic-plani.md) korunur. Aktivasyon ayrı karar. |
+| 4 | ENG-A2.2 | [Revizyon 2 uygulama planı](ENG-A2.2-uygulama-baslangic-plani.md). PATCH/readiness/teyit, 049 single/pair submit, immutable A/B/C, kapanış/replay/offboarding. Writer gerçek güvenlik kapısında, ayrı GO. |
 | 5 | ENG-B.1 / #692 | D03/K3/JOB-008/009/010, UUID/membership, lock/kapsam, tek halef/END/INVALIDATE, ayrı kök; keşif/öne alma/zaman teknik sözleşme ve FP. Ayrı GO. |
 | 6a | ENG-UI-A · Personel | AK-05 kapsamında revizyonda değişen alanı öne çıkar, kayıtlı bağlamı yeniden sorma. Taslak kaydı, güncel öneri, teyit ve gönderim ayrı adımlardır. |
 | 6b | ENG-UI-B · Yönetici | AK-06 kapsamında özgün gönderimi, güncel öneriyi ve kesinleşen etkiyi ayır. Karar önceden seçilmez. Personel değişen planı görür. |
@@ -197,4 +205,4 @@ Kanonik [veri/okuma](ENG-A2.1-veri-ve-okuma.md), [fiziksel PG01–14](ENG-A2.1-f
 
 Her dilim güncel main → sahipli sözleşmeler → küçük PR/izole test → exact-head CI ve bağımsız inceleme → ayrı merge → resulting-main CI/release-package → sonraki dilim kararı. Merge deploy değil. Docs-only [skip ci] tercihi, uygulama CI atlanmaz. Ajan kendi uygulamasını bağımsız kabul edilmiş saymaz. Kalıcı değişen kural sahipli DECISIONS/feature/ops belgesinde, tarihli Space raporu koordinasyon için.
 
-Teslim: dilim/yetki, base/head tam SHA ve PR, dosyalar ve invariantlar, bulgu önem/satır/karşı örnek, RED/GREEN, gerçek PG17/fixture/test counts/skip/todo/retry/NOT RUN, CI job ve UI evidence SHA256, host/restore sınırı, geri dönüş ve gerçek blokaj. Gereksiz hazırlık projesi veya tekrar aynı bilgi talebi yok. Dış incelemeciye teknik içerik repo/PR'da erişilebilir. Şimdilik ENG-1 GO, sonraki dilimler ayrı kabul.
+Teslim: dilim/yetki, base/head tam SHA ve PR, dosyalar ve invariantlar, bulgu önem/satır/karşı örnek, RED/GREEN, gerçek PG17/fixture/test counts/skip/todo/retry/NOT RUN, CI job ve UI evidence SHA256, host/restore sınırı, geri dönüş ve gerçek blokaj. Gereksiz hazırlık projesi veya tekrar aynı bilgi talebi yok. Dış incelemeciye teknik içerik repo/PR'da erişilebilir. A2.2-A kodlama onayı bekliyor.
