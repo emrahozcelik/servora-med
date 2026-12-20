@@ -1,7 +1,9 @@
+import '@fontsource-variable/source-sans-3';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 
+import { UnsavedChangesProvider } from '../src/navigation/unsaved-changes';
 import { AppShell } from '../src/AppShell';
 import { WeeklyReportDetail } from '../src/jobs/WeeklyReportDetail';
 import type { CurrentUser } from '../src/services/api';
@@ -303,14 +305,20 @@ installTransport(state);
 const rootNode = document.getElementById('weekly-detail-root');
 if (rootNode) {
   const user = userFor(role);
-  createRoot(rootNode).render(
-    <ServoraAntProvider>
-      <MemoryRouter initialEntries={[`/jobs/${JOB_ID}`]}>
+  const router = createMemoryRouter([{
+    path: '*',
+    element: (
+      <UnsavedChangesProvider>
         <AppShell user={user} pendingSignOut={false} onSignOut={() => {}}>
           <WeeklyReportDetail jobCardId={JOB_ID} user={user} />
           <ReadySignal />
         </AppShell>
-      </MemoryRouter>
+      </UnsavedChangesProvider>
+    ),
+  }], { initialEntries: [`/jobs/${JOB_ID}`] });
+  createRoot(rootNode).render(
+    <ServoraAntProvider>
+      <RouterProvider router={router} />
     </ServoraAntProvider>,
   );
 }

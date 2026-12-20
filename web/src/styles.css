@@ -3579,6 +3579,15 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
   gap: 0.75rem;
   min-width: 0;
 }
+[data-weekly-report-detail] .job-detail-workflow-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-weekly-report-detail] .workflow-requirements-help {
+  overflow-wrap: anywhere;
+}
+[data-weekly-report-detail] .job-detail-workflow-main .review-buttons > .compact-button {
+  min-width: min(7.5rem, 100%);
+}
 .job-detail-work-rail {
   display: grid;
   gap: 1.15rem;
@@ -8376,6 +8385,18 @@ html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekl
 
 .unsaved-changes-guard > .product-dialog-backdrop.dialog-backdrop {
   z-index: 120;
+  /* Four inline gutters share the space left after reserving 9rem for the title. */
+  padding-inline: clamp(8px, 25vw - 2.25rem, 1rem);
+}
+
+.unsaved-changes-guard .product-dialog {
+  padding-inline: clamp(8px, 25vw - 2.25rem, 1.5rem);
+}
+
+.unsaved-changes-guard .product-dialog h2 {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 
 .manager-recovery-form {
