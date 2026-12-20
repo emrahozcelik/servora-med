@@ -302,22 +302,7 @@ export async function assertRestoredMeetingHistory(client: Queryable, schema = '
   let after = '00000000-0000-0000-0000-000000000000';
   for (;;) {
     const { rows } = await client.query(
-      `SELECT s.*,
-              sa.event_type AS submit_event_type, sa.actor_id AS submit_actor_id, sa.metadata AS submit_metadata,
-              sa.client_action_id AS submit_client_action_id,
-              ${INTENT_JSON('si')} AS submit_intent, ${RECEIPT_JSON('sr')} AS submit_receipt,
-              ${INTENT_JSON('ssi')} AS sale_submit_intent,
-              d.open_submission_id AS detail_open_submission_id,
-              d.current_proposal_activity_id AS detail_tip_activity_id
-         FROM ${s}.job_card_meeting_submissions s
-         LEFT JOIN ${s}.job_card_activity_logs sa
-           ON sa.organization_id = s.organization_id AND sa.job_card_id = s.job_card_id
-          AND sa.id = s.submit_activity_id
-         LEFT JOIN ${s}.job_card_lifecycle_intents si ON si.id = s.submit_intent_id
-         LEFT JOIN ${s}.processed_actions sr ON sr.id = s.submit_receipt_id
-         LEFT JOIN ${s}.job_card_lifecycle_intents ssi ON ssi.id = s.sale_submit_intent_id
-         LEFT JOIN ${s}.job_card_meeting_details d
-           ON d.organization_id = s.organization_id AND d.job_card_id = s.job_card_id
+      `${submissionQuery(s)}
         WHERE s.id > $1::uuid
         ORDER BY s.id
         LIMIT ${PAGE_SIZE}`,
@@ -332,6 +317,38 @@ export async function assertRestoredMeetingHistory(client: Queryable, schema = '
     }
     after = ids[ids.length - 1]!;
   }
+}
+
+function submissionQuery(s: string) {
+  return `SELECT s.*,
+              sa.event_type AS submit_event_type, sa.actor_id AS submit_actor_id, sa.metadata AS submit_metadata,
+              sa.client_action_id AS submit_client_action_id,
+              ${INTENT_JSON('si')} AS submit_intent, ${RECEIPT_JSON('sr')} AS submit_receipt,
+              ${INTENT_JSON('ssi')} AS sale_submit_intent,
+              d.open_submission_id AS detail_open_submission_id,
+              d.current_proposal_activity_id AS detail_tip_activity_id
+         FROM ${s}.job_card_meeting_submissions s
+         LEFT JOIN ${s}.job_card_activity_logs sa
+           ON sa.organization_id = s.organization_id AND sa.job_card_id = s.job_card_id
+          AND sa.id = s.submit_activity_id
+         LEFT JOIN ${s}.job_card_lifecycle_intents si ON si.id = s.submit_intent_id
+         LEFT JOIN ${s}.processed_actions sr ON sr.id = s.submit_receipt_id
+         LEFT JOIN ${s}.job_card_lifecycle_intents ssi ON ssi.id = s.sale_submit_intent_id
+         LEFT JOIN ${s}.job_card_meeting_details d
+           ON d.organization_id = s.organization_id AND d.job_card_id = s.job_card_id`;
+}
+
+// Same operation, confirmation and full-chain proofs as BR7, scoped to the
+// locked visit. Never scan another tenant's history on an application write.
+export async function verifyMeetingCycle(client: Queryable, org: string, visit: string, id: string) {
+  const schema = 'public';
+  const { rows: [row] } = await client.query(`${submissionQuery(schema)}
+    WHERE s.organization_id=$1 AND s.job_card_id=$2 AND s.id=$3`, [org, visit, id]);
+  if (!row) return fail('CURRENT_CYCLE');
+  const resolution = (await loadResolutions(client, schema, [id])).get(id) ?? null;
+  const changes = (await loadChanges(client, schema, [id])).get(id) ?? [];
+  const open = verifySubmissionRow(row, resolution, changes);
+  return open && { ...open, row };
 }
 
 /** Only the operation identity columns; response bodies are never read. */
@@ -474,7 +491,7 @@ async function loadChanges(client: Queryable, s: string, ids: string[]) {
 
 type Rec = Record<string, unknown> | null;
 
-const RESOLUTION_EVENT: Record<string, string> = {
+export const RESOLUTION_EVENT: Record<string, string> = {
   APPROVE: 'JOB_APPROVED',
   REQUEST_REVISION: 'JOB_REVISION_REQUESTED',
   WITHDRAW_FROM_APPROVAL: 'JOB_APPROVAL_WITHDRAWN',
@@ -631,7 +648,7 @@ function verifySubmissionRow(
     tipActivityId: tip,
     changes,
   });
-  if (resolution === null) return;
+  if (resolution === null) return { tip, chain, proposal: tipState(aGroup, chain) };
 
   const evidence = parseOr('RESOLUTION_EVIDENCE', resolution.resolution_metadata);
   const kind = resolution.resolution_kind as string;

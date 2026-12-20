@@ -13,6 +13,7 @@ export type CriticalActionClaim = {
 };
 
 export type CriticalActionWorkResult<T> = Readonly<{
+  afterReceipt?: (receiptId: string) => Promise<void>;
   response: T;
   realtimeEvents: readonly RealtimeEventRecord[];
 }>;
@@ -202,6 +203,7 @@ export async function runCriticalAction<T>(
     if (completed.rowCount !== 1 || !completed.rows[0]) {
       throw new AppError('CRITICAL_ACTION_RECEIPT_INCOMPLETE', 500, 'İşlem makbuzu tamamlanamadı.');
     }
+    await workResult.afterReceipt?.(completed.rows[0].id);
     await client.query('COMMIT');
     return {
       kind: 'completed',

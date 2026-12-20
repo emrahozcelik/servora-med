@@ -535,7 +535,10 @@ export type JobCard = {
   earlyStartAuthorized?: boolean;
 };
 
-export type JobCardInvalidationInput = {
+export type MeetingTarget = { meetingSubmissionId?: string };
+export type MeetingDecision = 'NON_ROUTINE_NO_FOLLOW_UP' | 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED';
+
+export type JobCardInvalidationInput = MeetingTarget & {
   clientActionId: string;
   expectedVersion: number;
   reasonCode: JobCardInvalidationReasonCode;
@@ -1065,7 +1068,8 @@ export const JOB_CARD_SUBMIT_FIELDS = [
   ...JOB_CARD_LIFECYCLE_FIELDS, 'note', 'followUpProposal', 'locationCapture', 'expectedSaleVersion',
 ] as const satisfies readonly (keyof JobCardSubmitInput)[];
 
-export type JobCardApproveInput = JobCardPairLifecycleInput & {
+export type JobCardApproveInput = MeetingTarget & JobCardPairLifecycleInput & {
+  meetingDecision?: MeetingDecision;
   note?: string | null;
   releaseHeldSlot?: true;
   followUp?: ApproveFollowUpInput;
@@ -1074,23 +1078,26 @@ export type JobCardApproveInput = JobCardPairLifecycleInput & {
   fieldVerification?: unknown;
 };
 export const JOB_CARD_APPROVE_FIELDS = [
+  'meetingSubmissionId', 'meetingDecision',
   ...JOB_CARD_LIFECYCLE_FIELDS, 'note', 'releaseHeldSlot', 'followUp', 'expectedSaleVersion', 'delivery', 'fieldVerification',
 ] as const satisfies readonly (keyof JobCardApproveInput)[];
 
-export type JobCardRevisionInput = JobCardPairLifecycleInput & {
+export type JobCardRevisionInput = MeetingTarget & JobCardPairLifecycleInput & {
   revisionReason: string;
   /** OVR-5b §3: optional management correction deadline (ISO instant). */
   correctionDueAt?: string | null;
 };
 export const JOB_CARD_REVISION_FIELDS = [
+  'meetingSubmissionId',
   'clientActionId', 'expectedVersion', 'revisionReason', 'correctionDueAt', 'expectedSaleVersion',
 ] as const satisfies readonly (keyof JobCardRevisionInput)[];
 
-export type JobCardCancelInput = JobCardLifecycleBaseInput & {
+export type JobCardCancelInput = MeetingTarget & JobCardLifecycleBaseInput & {
   cancelReason: string;
   followUpContinuity?: unknown;
 };
 export const JOB_CARD_CANCEL_FIELDS = [
+  'meetingSubmissionId',
   'clientActionId', 'expectedVersion', 'cancelReason', 'followUpContinuity',
 ] as const satisfies readonly (keyof JobCardCancelInput)[];
 
@@ -1518,6 +1525,7 @@ export type OpenSubmissionLateItem = {
 export type PaginatedOverdueIncidentHistory = Paginated<OverdueIncidentHistoryItem>;
 
 export type JobCardMutationReceipt = {
+  meetingResolutionId?: string;
   meetingSubmissionId?: string;
   meetingSaleId?: string;
   jobCardId: string;

@@ -33,6 +33,7 @@ import { PostgresReportReadSnapshot } from '../src/modules/reports/read-snapshot
 import { PeopleService } from '../src/modules/people/service.js';
 import { jpegAvatarBytes } from './avatar-fixtures.js';
 import {
+  computeStaffOffboardingRequestHash,
   PostgresStaffOffboardingService,
   type OffboardingDecisionInput,
   type StaffOffboardingPlan,
@@ -155,13 +156,14 @@ type Fixture = Readonly<{
   }>;
 }>;
 
-async function insertUser(pool: Pool, organizationId: string, role: SafeUser['role'], name: string, isActive = true) {
+async function insertUser(pool: Pool, organizationId: string, role: SafeUser['role'], name: string,
+  isActive = true, id: string = randomUUID()) {
   const row = (await pool.query<SafeUser>(
-    `INSERT INTO users (organization_id, name, email, password_hash, role, is_active)
-     VALUES ($1, $2, $3, 'r4a-test-hash', $4, $5)
+    `INSERT INTO users (organization_id, name, email, password_hash, role, is_active, id)
+     VALUES ($1, $2, $3, 'r4a-test-hash', $4, $5, $6)
      RETURNING id, organization_id AS "organizationId", name, email, role,
        must_change_password AS "mustChangePassword", is_active AS "isActive", version`,
-    [organizationId, name, `${randomUUID()}@r4a.test`, role, isActive],
+    [organizationId, name, `${randomUUID()}@r4a.test`, role, isActive, id],
   )).rows[0]!;
   if (role === 'STAFF') {
     await pool.query(
@@ -795,13 +797,102 @@ describe.skipIf(!databaseUrl)('R4A Staff offboarding on real PostgreSQL', () => 
     });
   });
 
+  it('orders mixed-case UUID locks by value and serializes equivalent retries', async () => {
+    await withFixture(async ({ pool, organizationId, service, disconnectUser }) => {
+      const admin = await insertUser(pool, organizationId, 'ADMIN', 'Middle', true, 'b0000000-0000-4000-8000-000000000000');
+      const target = await insertUser(pool, organizationId, 'STAFF', 'After', true, 'c0000000-0000-4000-8000-000000000000');
+      const replacement = await insertUser(pool, organizationId, 'STAFF', 'Before', true, 'a0000000-0000-4000-8000-000000000000');
+      const jobCardId = await insertJob(pool, { organizationId, assignedTo: target.id, createdBy: admin.id,
+        status: 'IN_PROGRESS', followUpAssignee: target.id });
+      const plan = await service.preview(admin, target.id.toUpperCase());
+      const move = { jobCardId, replacementUserId: replacement.id };
+      const input = decisions(plan, { clientActionId: 'Case-Sensitive-ID', jobDecisions: [move], followUpDecisions: [move] });
+      const mixed = { ...input, jobDecisions: [{ jobCardId: jobCardId.toUpperCase(),
+        replacementUserId: replacement.id.toUpperCase() }] };
+      const blocker = await pool.connect();
+      let outcomes;
+      try {
+        await blocker.query('BEGIN');
+        const { rows: [{ pid }] } = await blocker.query('SELECT pg_backend_pid() AS pid FROM users WHERE id=$1 FOR UPDATE', [admin.id]);
+        const first = service.execute(admin, target.id.toUpperCase(), mixed);
+        const settled = Promise.allSettled([first]);
+        await waitFor(async () => (await pool.query(`SELECT FROM pg_stat_activity
+          WHERE datname=current_database() AND $1=ANY(pg_blocking_pids(pid)) AND query LIKE '%FROM users%FOR SHARE%'`,
+        [pid])).rowCount === 1, 3000, 'mixed-case writer waiting at the admin');
+        // a < b < c. The raw uppercase C would have been locked before b.
+        await expect(pool.query('SELECT id FROM users WHERE id=$1 FOR UPDATE NOWAIT', [replacement.id]))
+          .rejects.toMatchObject({ code: '55P03' });
+        expect((await pool.query('SELECT id FROM users WHERE id=$1 FOR UPDATE NOWAIT', [target.id])).rowCount).toBe(1);
+        const second = service.execute(admin, target.id, input);
+        outcomes = Promise.all([settled, Promise.allSettled([second])]);
+        await waitFor(async () => (await pool.query(`SELECT FROM pg_stat_activity
+          WHERE datname=current_database() AND cardinality(pg_blocking_pids(pid))>0
+            AND query LIKE '%FROM users%ORDER BY id FOR UPDATE%'`)).rowCount === 1, 3000, 'canonical retry waiting on staff');
+      } finally {
+        await blocker.query('ROLLBACK');
+        blocker.release();
+      }
+      const [[first], [second]] = await outcomes;
+      expect(first).toMatchObject({ status: 'fulfilled', value: { targetUserId: target.id } });
+      expect(second).toEqual(first);
+      expect(disconnectUser).toHaveBeenCalledTimes(1);
+      expect((await pool.query(`SELECT operation_key, request_hash FROM processed_actions
+        WHERE user_id=$1 AND client_action_id=$2`, [admin.id, input.clientActionId])).rows).toEqual([{
+        operation_key: `USER_OFFBOARDING:${target.id}`,
+        request_hash: computeStaffOffboardingRequestHash({ ...input, targetUserId: target.id }),
+      }]);
+      expect((await pool.query('SELECT assigned_to, follow_up_proposed_assignee FROM job_cards WHERE id=$1',
+        [jobCardId])).rows).toEqual([{ assigned_to: replacement.id, follow_up_proposed_assignee: replacement.id }]);
+    });
+  }, 20000);
+
+  it('replays the original mixed-case legacy digest without accepting changed decisions', async () => {
+    await withFixture(async f => {
+      const { pool, admin, target, service } = f;
+      const plan = await service.preview(admin, target.id);
+      const input = actualDecisions(f, plan, randomUUID());
+      const original = { ...input, jobDecisions: input.jobDecisions.map(item =>
+        ({ ...item, replacementUserId: item.replacementUserId.toUpperCase() })) };
+      await expect(service.execute(admin, target.id, { ...input, jobDecisions: input.jobDecisions.map(item =>
+        ({ ...item, replacementUserId: 'not-a-uuid' })) })).rejects.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400 });
+      const result = await service.execute(admin, target.id, input);
+      const upper = (id?: string) => id?.toUpperCase();
+      expect(await service.execute(admin, target.id.toUpperCase(), {
+        ...original,
+        calendarDecisions: input.calendarDecisions.map(item => ({
+          calendarEventId: item.calendarEventId.toUpperCase(), replacementUserId: item.replacementUserId.toUpperCase(),
+        })),
+        customerDecisions: input.customerDecisions.map(item => ({
+          ...item, customerId: item.customerId.toUpperCase(), replacementUserId: upper(item.replacementUserId),
+        })),
+        reminderDecisions: input.reminderDecisions.map(item => ({
+          ...item, reminderId: item.reminderId.toUpperCase(), replacementUserId: upper(item.replacementUserId),
+        })),
+        followUpDecisions: input.followUpDecisions.map(item => ({
+          jobCardId: item.jobCardId.toUpperCase(), replacementUserId: item.replacementUserId.toUpperCase(),
+        })),
+      })).toEqual(result);
+      // Reproduce the pre-normalization digest on this unmarked fixture only.
+      const legacyHash = computeStaffOffboardingRequestHash({ ...original, targetUserId: target.id });
+      const key = [admin.id, input.clientActionId, `USER_OFFBOARDING:${target.id}`];
+      await pool.query(`UPDATE processed_actions SET request_hash=$4
+        WHERE user_id=$1 AND client_action_id=$2 AND operation_key=$3`, [...key, legacyHash]);
+      expect(await service.execute(admin, target.id, original)).toEqual(result);
+      await expect(service.execute(admin, target.id, { ...original, reasonCode: 'ROLE_CHANGED' }))
+        .rejects.toMatchObject({ code: 'CLIENT_ACTION_REUSED' });
+      expect((await pool.query(`SELECT request_hash FROM processed_actions
+        WHERE user_id=$1 AND client_action_id=$2 AND operation_key=$3`, key)).rows).toEqual([{ request_hash: legacyHash }]);
+      expect(f.disconnectUser).toHaveBeenCalledTimes(1);
+    });
+  }, 20000);
+
   it('PL-D6 S4 replays a lost offboarding response once across concurrent retries and the 24h boundary', async () => {
     await withFixture(async f => {
       const { pool, admin, target, service, disconnectUser } = f;
       const input = actualDecisions(f, await service.preview(admin, target.id), randomUUID());
       const gate = gatePoolStatements(pool, "UPDATE processed_actions SET status = 'completed'");
       const writer = new PostgresStaffOffboardingService(gate.pool, { disconnectUser }, () => new Date(at));
-      // The original caller loses the result. A retry reaches the uncommitted unique key.
+      // The original caller loses the result. A retry waits for the same ordered users before reading the receipt.
       const first = writer.execute(admin, target.id, input).then(() => undefined);
       const retry = () => service.execute(admin, target.id, input);
       let waiting: ReturnType<typeof retry> | undefined;
@@ -810,10 +901,10 @@ describe.skipIf(!databaseUrl)('R4A Staff offboarding on real PostgreSQL', () => 
         waiting = retry();
         await waitFor(async () => (await pool.query(`
           SELECT 1 FROM pg_stat_activity a JOIN pg_locks l ON l.pid=a.pid
-           WHERE a.datname=current_database() AND l.relation='processed_actions'::regclass
-             AND a.query LIKE '%INSERT INTO processed_actions%'
+           WHERE a.datname=current_database() AND l.relation='users'::regclass
+             AND a.query LIKE '%FROM users%ORDER BY id FOR UPDATE%'
              AND cardinality(pg_blocking_pids(a.pid)) > 0`)).rows.length > 0,
-        3_000, 'retry blocked on the original receipt');
+        3_000, 'retry blocked on the ordered users of the original writer');
       } finally {
         gate.release();
         await Promise.allSettled([first, waiting]);
@@ -1575,8 +1666,10 @@ describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
           expect((await execute(headers)).statusCode).toBe(403);
         }
         expect((await execute(foreign)).statusCode).toBe(404);
-        const result = await execute(owner);
+        const result = await app.inject({ method: 'POST', headers: owner,
+          url: `/api/users/${staff.id.toUpperCase()}/offboarding/execute`, payload });
         expect(result.statusCode).toBe(200);
+        expect((await execute(owner)).json()).toEqual(result.json());
         expect(result.json().status).toBe('OFFBOARDED');
         const detail = await get(owner, `/api/users/${staff.id}`);
         expect(detail.statusCode).toBe(200);

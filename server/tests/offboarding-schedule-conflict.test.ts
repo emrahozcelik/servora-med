@@ -247,18 +247,18 @@ async function addFollowUpProposal(
   );
 }
 
-function isJobCardLockQuery(query: QueryContext, targetUserId: string) {
+function isJobCardLockQuery(query: QueryContext) {
   return query.text.includes('FROM job_cards')
     && query.text.includes('FOR UPDATE')
-    && query.text.includes('ORDER BY id')
-    && query.values[1] === targetUserId;
+    && query.text.includes('ORDER BY id');
 }
 
-function isUnifiedJobCardLockQuery(query: QueryContext) {
-  return query.text.includes('follow_up_proposed_assignee')
-    && query.text.includes('follow_up_proposed_at')
-    && query.text.includes(' OR ')
-    && query.text.includes('FOR UPDATE');
+// The unlocked discovery now unions both responsibilities. Check the actual
+// IDs sent to the ordered lock, not just the text of its filter.
+function isUnifiedJobCardLockQuery(query: QueryContext, jobA: string, jobB: string) {
+  const ids = query.values[1];
+  return query.text.includes('id=ANY($2::uuid[])') && Array.isArray(ids)
+    && ids.length === 2 && ids.includes(jobA) && ids.includes(jobB);
 }
 
 function isFollowUpLockQuery(query: QueryContext, targetUserId: string) {
@@ -1744,11 +1744,11 @@ describe.skipIf(!databaseUrl)('offboarding schedule conflict', () => {
             if (isFollowUpLockQuery(query, target.id)) followUpAttemptA.resolve(undefined);
           },
           after: async (query, result) => {
-            if (!firstLockASeen && isJobCardLockQuery(query, target.id)) {
+            if (!firstLockASeen && isJobCardLockQuery(query)) {
               firstLockASeen = true;
               firstLockA.resolve({
                 processId: query.processId,
-                unified: isUnifiedJobCardLockQuery(query),
+                unified: isUnifiedJobCardLockQuery(query, jobA, jobB),
                 ids: resultRowIds(result),
                 text: query.text,
               });
@@ -1758,22 +1758,22 @@ describe.skipIf(!databaseUrl)('offboarding schedule conflict', () => {
         });
         observePoolQueries(poolB, {
           before: (query) => {
-            if (!firstLockBAttempted && isJobCardLockQuery(query, targetB.id)) {
+            if (!firstLockBAttempted && isJobCardLockQuery(query)) {
               firstLockBAttempted = true;
               firstLockBAttemptedSignal.resolve({
                 processId: query.processId,
-                unified: isUnifiedJobCardLockQuery(query),
+                unified: isUnifiedJobCardLockQuery(query, jobA, jobB),
                 text: query.text,
               });
             }
             if (isFollowUpLockQuery(query, targetB.id)) followUpAttemptB.resolve(undefined);
           },
           after: async (query, result) => {
-            if (!firstLockBReturned && isJobCardLockQuery(query, targetB.id)) {
+            if (!firstLockBReturned && isJobCardLockQuery(query)) {
               firstLockBReturned = true;
               const observation = {
                 processId: query.processId,
-                unified: isUnifiedJobCardLockQuery(query),
+                unified: isUnifiedJobCardLockQuery(query, jobA, jobB),
                 ids: resultRowIds(result),
                 text: query.text,
               };

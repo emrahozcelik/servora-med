@@ -1,3 +1,6 @@
+import type { JobCardMutationReceipt } from './types.js';
+import { RESOLUTION_EVENT } from './meeting-history-restore.js';
+import { prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest } from './meeting-resolution.js';
 import { insertMeetingSubmission, type MeetingSource, type PendingSubmission } from './meeting-submission.js';
 import type { Confirmation, Draft, StoredMeeting } from './meeting-draft.js';
 import {
@@ -1461,6 +1464,8 @@ export interface JobCardTransaction
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   pendingMeetingSubmission?: PendingSubmission;
+  readonly resolutionReceipt?: Pick<JobCardMutationReceipt, 'meetingSubmissionId' | 'meetingResolutionId'>;
+  stageMeetingResolution?(request: ResolutionRequest): Promise<void>;
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
   readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
   recordFieldVerification?(actor: JobCardActor, id: string,
@@ -3664,6 +3669,31 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
 
 export class PostgresJobCardTransaction implements JobCardTransaction {
   pendingMeetingSubmission?: PendingSubmission;
+  pendingResolution?: PendingResolution;
+
+  get resolutionReceipt() {
+    const evidence = this.pendingResolution?.evidence;
+    return evidence && { meetingSubmissionId: evidence.submissionId, meetingResolutionId: evidence.resolutionId };
+  }
+
+  async stageMeetingResolution(request: ResolutionRequest) {
+    if (!this.meetingSource && request.job.type === 'SALES_MEETING' && request.job.status === 'WAITING_APPROVAL') {
+      // A caller without the verified writer must never bypass a marked cycle
+      // by dropping the target. Pre-087 rows have no slot.
+      const marked = await this.client.query(`SELECT 1 FROM job_card_meeting_details d
+        WHERE organization_id=$1 AND job_card_id=$2 AND to_jsonb(d)->>'open_submission_id' IS NOT NULL`,
+      [request.actor.organizationId, request.job.id]);
+      if (marked.rowCount) throw new AppError('INVALID_TRANSITION', 409, 'Açık gönderim kararı gerekli.');
+    }
+    if (!this.meetingSource || request.job.type !== 'SALES_MEETING') {
+      if (request.target || request.decision) throw new AppError('VERSION_CONFLICT', 409, 'Görüşme hedefi geçersiz.');
+      return;
+    }
+    const sender = await this.getAssignee(request.actor.organizationId, request.actor.id);
+    if (!sender?.isActive || sender.role !== request.actor.role) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+    this.pendingResolution = await prepareResolution(this.client, request, this.meetingSource);
+  }
+
   async lockUserForShare(organizationId: string, userId: string) {
     await this.client.query(
       'SELECT id FROM users WHERE organization_id = $1 AND id = $2 FOR SHARE',
@@ -3909,6 +3939,10 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       }
       correction=row;
     }
+    const pending = this.pendingResolution;
+    const resolution = pending && pending.request.job.id === input.jobCardId
+      && input.event === RESOLUTION_EVENT[pending.request.kind] ? pending : undefined;
+    if (resolution) input = { ...input, metadata: { ...input.metadata as object, engHistory: resolution.evidence } };
     const result = await this.client.query<{ id: string; created_at: Date }>(
       `INSERT INTO job_card_activity_logs
          (organization_id, job_card_id, actor_id, event_type, old_value, new_value, metadata, client_action_id)
@@ -3919,6 +3953,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
         correction && change && !change.itemId ? { ...input.metadata as object, priorMeetingAt:change.prior,meetingAt:change.actual } : input.metadata ?? null,
         input.clientActionId ?? null],
     );
+    if (resolution) resolution.activityId = result.rows[0]!.id;
     if (correction && change) {
       await this.client.query(`INSERT INTO job_outcome_corrections
         (organization_id,job_card_id,review_id,job_version,activity_id,revision_id,actor_id,item_id,prior_at,actual_at)
@@ -6148,8 +6183,13 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     ) => Promise<CriticalActionWorkResult<T>>,
   ): Promise<CriticalActionResult<T>> {
     const preventReviewConflict = /^(JOB_ASSIGNMENT_REOFFER|JOB_CHANGE_REQUEST_RESOLVE|JOB_CHANGE_REQUEST_CREATE|DELIVERY_ITEM_CREATE)(:|$)/.test(claim.operationKey);
-    return runCriticalAction(this.pool, claim, (client) =>
-      work(new PostgresJobCardTransaction(client, preventReviewConflict, this.meetingSource)));
+    return runCriticalAction(this.pool, claim, async (client) => {
+      const tx = new PostgresJobCardTransaction(client, preventReviewConflict, this.meetingSource);
+      const result = await work(tx);
+      const pending = tx.pendingResolution;
+      return pending ? { ...result, afterReceipt: (id: string) =>
+        finishResolution(client, pending, id, [], result.response as JobCardMutationReceipt) } : result;
+    });
   }
 
   /** Completed receipts retain the existing processed_actions authority. */
@@ -6389,12 +6429,6 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         locked.set(id, row);
       }
       const job = locked.get(options.jobCardId)!;
-      if (this.meetingSource && claim.command !== 'SUBMIT_FOR_APPROVAL' && job.type === 'SALES_MEETING') {
-        const open = await client.query(`SELECT 1 FROM job_card_meeting_details
-          WHERE organization_id=$1 AND job_card_id=$2 AND open_submission_id IS NOT NULL`,
-        [claim.organizationId, job.id]);
-        if (open.rowCount) throw new AppError('INVALID_TRANSITION', 409, 'Açık gönderim kararı gerekli.');
-      }
       const lockedIntent = await client.query<LifecycleIntentRow>(
         `SELECT id,request_hash,expected_version,state,reserved_at,expires_at,failure_code
            FROM job_card_lifecycle_intents
@@ -6533,6 +6567,11 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       if (tx.pendingMeetingSubmission) {
         await insertMeetingSubmission(client, tx.pendingMeetingSubmission, options.jobCardId,
           claimed.rows[0]!.id, intentIds);
+        await assertUnexpired();
+      }
+      if (tx.pendingResolution) {
+        await finishResolution(client, tx.pendingResolution, claimed.rows[0]!.id, intentIds,
+          result.response as JobCardMutationReceipt);
         await assertUnexpired();
       }
       committing = true;

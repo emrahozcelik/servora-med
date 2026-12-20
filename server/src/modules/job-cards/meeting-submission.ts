@@ -4,7 +4,7 @@ import { AppError } from '../../errors/index.js';
 import type { EngHistorySubmitEvidence } from './meeting-history-evidence.js';
 import type { FollowUpProposalInput, JobCard, JobCardActor } from './types.js';
 import type { StoredMeeting } from './meeting-draft.js';
-import { defaultFollowUpInstructions } from './follow-up-policy.js';
+import { defaultFollowUpInstructions, FOLLOW_UP_MIN_LEAD_MINUTES } from './follow-up-policy.js';
 
 // Server-side evidence only. No production binding until membership and closure
 // writers are available. A FOLLOW_UP label alone never supplies this proof.
@@ -94,7 +94,7 @@ export async function insertMeetingSubmission(client: PoolClient, pending: Pendi
     WHERE j.organization_id=$2 AND j.id=$3 AND j.type='SALES_MEETING'
       AND (m.met_contact_id IS NULL OR c.id IS NOT NULL)
       AND (m.customer_confirmed_at IS NULL OR (m.customer_confirmed_at=j.follow_up_proposed_at
-        AND m.customer_confirmed_at > clock_timestamp()))
+        AND m.customer_confirmed_at >= clock_timestamp() + interval '${FOLLOW_UP_MIN_LEAD_MINUTES} minutes'))
       AND j.status='WAITING_APPROVAL' AND j.version=$15 AND m.open_submission_id IS NULL`,
   [evidence.submissionId, actor.organizationId, visitId, actor.id, evidence.previousJobVersion,
     actor.role, activityId, intentIds[0], receiptId, canonicalInput,
