@@ -6895,6 +6895,9 @@ export class JobCardService {
     definition: LifecycleDefinition) {
     const details = result.meetingDetails;
     if (!details?.draft) return;
+    if (!this.repository.draftWritesEnabled) {
+      throw new AppError('MEETING_NOT_READY', 409, 'Yeni görüşme gönderimleri durduruldu.');
+    }
     const version = parseMeetingContractVersion(definition.meetingContractVersion);
     if (version === 1) {
       assertV1Representable({ ...details.draft, detailFormat: 1,

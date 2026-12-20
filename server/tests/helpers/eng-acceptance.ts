@@ -258,6 +258,36 @@ export async function exerciseAcceptance(db: Pool) {
     throw new Error('No successful control after write faults');
   }
 
+  // An aborted reservation can use the same key. A durable reservation
+  // followed by a definite abort must instead report a stable terminal result.
+  for (const stage of ['reservation', 'finalization']) {
+    const { first } = await prepare(submit, patch, true);
+    const baseline = await effects(db);
+    let injected = false;
+    const interrupted = await send(first, async sql => {
+      const marker = stage === 'reservation' ? 'job_card_lifecycle_intents' : 'job_card_meeting_submissions';
+      if (!injected && sql.includes('INSERT INTO ' + marker)) {
+        injected = true;
+        throw Object.assign(new Error('Synthetic serialization failure'), { code: '40001' });
+      }
+    });
+    expect(injected).toBe(true);
+    expect(await effects(db)).toEqual(baseline);
+    const retry = await send(first);
+    if (stage === 'reservation') {
+      expect(interrupted).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
+      expect(retry).toMatchObject({ status: 200, body: { meetingSubmissionId: expect.any(String) } });
+      expect((await ok(first)).meetingSubmissionId).toBe(retry.body.meetingSubmissionId);
+    } else {
+      for (const result of [interrupted, retry]) {
+        expect(result).toMatchObject({ status: 409, body: { code: 'LIFECYCLE_INTENT_FAILED' } });
+      }
+      expect((await db.query(`SELECT state FROM job_card_lifecycle_intents WHERE client_action_id=$1`,
+        [first.payload!.clientActionId])).rows).toEqual([{ state: 'FAILED' }, { state: 'FAILED' }]);
+      expect(await effects(db)).toEqual(baseline);
+    }
+  }
+
   const pair = await prepare(submit, patch, true);
   const submitted = await atomic(pair.first);
   const approval = { actor: manager, path: `job-cards/${pair.id}/approve`, payload: {
@@ -321,9 +351,21 @@ export async function exerciseAcceptance(db: Pool) {
   expect((await ok(uncertain.first)).meetingResolutionId).toBe(reconciled.body.meetingResolutionId);
   expect(await effects(db)).toEqual(committed);
 
+  for (const name of ['approve', revision, withdraw, 'invalidate', 'cancel']) {
+    const { first, sent } = await prepare(name, name);
+    const legacy = await ok({ ...first, version: '' });
+    expect(legacy).not.toHaveProperty('meetingSubmissionId');
+    expect(legacy).not.toHaveProperty('meetingResolutionId');
+    const after = await effects(db);
+    expect(await ok(first)).toMatchObject({ meetingSubmissionId: sent.meetingSubmissionId,
+      meetingResolutionId: expect.any(String) });
+    expect(await effects(db)).toEqual(after);
+  }
+
   const paused = await prepare(patch, submit);
   const beforeStop = await effects(db);
   expect(await send(paused.first, undefined, false)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+  expect(await send(paused.second, undefined, false)).toMatchObject({ status: 409, body: { code: 'MEETING_NOT_READY' } });
   expect((await send(paused.details, undefined, false)).status).toBe(200);
   expect(await effects(db)).toEqual(beforeStop);
   const open = await prepare('cancel', 'cancel');

@@ -1681,6 +1681,7 @@ esac
         r.follow_up_job_card_id,r.c_scheduled_at,r.c_scheduled_ends_at,
         j.scheduled_at <> r.c_scheduled_at AS moved,
         p.response_body->>'meetingSubmissionId' AS original,
+        q.response_body->>'meetingSubmissionId' AS closing_submission,
         q.response_body->>'meetingResolutionId' AS closed,
         (SELECT array_agg(a.id ORDER BY a.id) FROM job_card_activity_logs a
           WHERE a.job_card_id=s.job_card_id AND a.meeting_proposal_receipt_id IS NOT NULL) AS changes
@@ -1697,6 +1698,7 @@ esac
       expect(row.positions).toBe(19);
       expect(row.minutes).toBe(60);
       expect(row.original).toBe(row.id);
+      expect(row.closing_submission).toBe(row.resolution ? row.id : null);
       expect(row.closed).toBe(row.resolution);
     }
     await peer.query(`CREATE ROLE ${roles.owner} NOLOGIN NOINHERIT; CREATE ROLE ${guardRole} NOLOGIN NOINHERIT`);
@@ -1716,6 +1718,18 @@ esac
       const fault = vi.spyOn(restorePostgres, 'validateRestoredDatabase').mockImplementation(async (...args) => {
         expect(new URL(args[0]).pathname).toBe('/' + bad);
         await onDatabase(bad, undefined, async client => {
+          // V2 receipts must point to this submission as well as this
+          // resolution. Roll each mutation back before the broken-tip check.
+          for (const kind of ['APPROVE', 'INVALIDATE']) {
+            await client.query('BEGIN');
+            try {
+              expect((await client.query(`UPDATE processed_actions SET response_body=
+                jsonb_set(response_body::jsonb, '{meetingSubmissionId}', to_jsonb(gen_random_uuid()))
+                WHERE id=(SELECT resolution_receipt_id FROM job_card_meeting_submission_resolutions
+                  WHERE resolution_kind=$1 LIMIT 1)`, [kind])).rowCount).toBe(1);
+              await expect(assertRestoredMeetingHistory(client)).rejects.toThrow('ENG_RESTORE_SEMANTICS:RESOLUTION_EVIDENCE');
+            } finally { await client.query('ROLLBACK'); }
+          }
           await client.query('ALTER TABLE job_card_meeting_details DISABLE TRIGGER USER');
           expect((await client.query(`UPDATE job_card_meeting_details SET current_proposal_activity_id=NULL
             WHERE open_submission_id IS NOT NULL AND current_proposal_activity_id IS NOT NULL`)).rowCount).toBeGreaterThan(0);
