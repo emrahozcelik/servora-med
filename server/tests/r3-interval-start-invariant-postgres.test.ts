@@ -9,7 +9,7 @@ import {
   hasValidPlannedInterval,
   isPlannedIntervalJobType,
 } from '../src/modules/job-cards/job-card-duration.js';
-import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
+import { PostgresJobCardRepository, PostgresJobCardTransaction } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { readDbBaseline, DAY_MS, HOUR_MS } from './support/db-clock-baseline.js';
 import type { JobCardType } from '../src/modules/job-cards/types.js';
@@ -246,6 +246,35 @@ describe('hasValidPlannedInterval', () => {
 });
 
 describe.skipIf(!databaseUrl)('R3 SM/PD START requires a valid scheduled interval', () => {
+  it('reads the same pre-087 meeting before START with and without a row lock', async () => {
+    await withMigratedDatabase(async (pool) => {
+      const org = await createOrganization(pool);
+      const staff = await createUser(pool, org, 'STAFF');
+      const id = await createAcceptedJob(pool, org, staff, 'SALES_MEETING', {
+        at: '2026-09-09T09:00:00.000Z', endsAt: '2026-09-09T10:00:00.000Z',
+      });
+      await pool.query(
+        `INSERT INTO job_card_meeting_details (organization_id, job_card_id, meeting_summary)
+         VALUES ($1, $2, 'Legacy')`, [org, id],
+      );
+      const expected = {
+        meetingAt: null, outcome: null, unsuccessfulReason: null,
+        meetingSummary: 'Legacy', nextFollowUpAt: null, metContactId: null,
+      };
+      const repo = new PostgresJobCardRepository(pool);
+      expect(await repo.getSubmissionMeetingDetails(org, id)).toStrictEqual(expected);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const tx = new PostgresJobCardTransaction(client);
+        expect(await tx.getSubmissionMeetingDetails(org, id)).toStrictEqual(expected);
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    });
+  });
+
   it.each([
     ['PD canonical 30m', 'PRODUCT_DELIVERY', { at: '2026-09-09T10:00:00.000Z', endsAt: '2026-09-09T10:30:00.000Z' }],
     ['PD noncanonical 50m', 'PRODUCT_DELIVERY', { at: '2026-09-09T10:00:00.000Z', endsAt: '2026-09-09T10:50:00.000Z' }],

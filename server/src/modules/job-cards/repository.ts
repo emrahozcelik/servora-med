@@ -2537,15 +2537,19 @@ type JobActionLocationRow = {
   created_at: Date;
 };
 
-type SubmissionMeetingRow = MeetingDetailsRow & MeetingTypedRow & {
-  confirmed_effect_version: number | null;
-  confirmed_effect_policy_version: number | null;
-  confirmed_effect_signature: string | null;
-  timezone: string;
-};
-const submissionMeetingSql = `SELECT job_card_id, meeting_at, outcome, unsuccessful_reason_code,
-    meeting_summary, next_follow_up_at, met_contact_id, ${MEETING_TYPED_COLUMNS},
-    confirmed_effect_version, confirmed_effect_policy_version, confirmed_effect_signature,
+type SubmissionMeetingRow = MeetingDetailsRow & { timezone: string } & (
+  | { detail_format?: never }
+  | (MeetingTypedRow & {
+    confirmed_effect_version: number | null;
+    confirmed_effect_policy_version: number | null;
+    confirmed_effect_signature: string | null;
+  })
+);
+
+// Pre-087 schemas have no declaration columns. Select the installed row shape
+// in one statement, including under FOR UPDATE. Only the explicit mappers below
+// project values out of the repository.
+const submissionMeetingSql = `SELECT m.*,
     (SELECT timezone FROM organizations WHERE id = $1) AS timezone
   FROM job_card_meeting_details m WHERE organization_id = $1 AND job_card_id = $2`;
 
