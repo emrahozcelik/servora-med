@@ -134,6 +134,12 @@ function queryValue(raw: unknown, key: string): unknown {
   return (raw as Record<string, unknown>)[key];
 }
 
+// Keep the original three-argument dispatch for unversioned clients.
+function closurePresentation(query: unknown): [] | [{ meetingContractVersion: unknown }] {
+  const meetingContractVersion = queryValue(query, 'meetingContractVersion');
+  return meetingContractVersion === undefined ? [] : [{ meetingContractVersion }];
+}
+
 function requireSaleCapability(request: FastifyRequest) {
   if (!saleCapability(request.query)) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
 }
@@ -369,7 +375,7 @@ export function createJobCardHandlers(service: JobCardService) {
       ),
     approve: async (request: FastifyRequest<{ Params: Params }>) =>
       service.approve(actor(request), request.params.id, body(request, JOB_CARD_APPROVE_FIELDS) as never,
-        { meetingContractVersion: queryValue(request.query, 'meetingContractVersion') }),
+        ...closurePresentation(request.query)),
     followUpSuggestion: async (request: FastifyRequest<{ Params: Params }>) => {
       const raw = request.query as Record<string, unknown> | null;
       const at = raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -385,21 +391,21 @@ export function createJobCardHandlers(service: JobCardService) {
       service.availableSlots(actor(request), parseAvailableSlotsInput(request.body)),
     requestRevision: async (request: FastifyRequest<{ Params: Params }>) =>
       service.requestRevision(actor(request), request.params.id, body(request, JOB_CARD_REVISION_FIELDS) as never,
-        { meetingContractVersion: queryValue(request.query, 'meetingContractVersion') }),
+        ...closurePresentation(request.query)),
     withdrawFromApproval: async (request: FastifyRequest<{ Params: Params }>) =>
       service.withdrawFromApproval(actor(request), request.params.id, body(request, [...JOB_CARD_PAIR_VERSION_FIELDS, 'meetingSubmissionId']) as never,
-        { meetingContractVersion: queryValue(request.query, 'meetingContractVersion') }),
+        ...closurePresentation(request.query)),
     resume: async (request: FastifyRequest<{ Params: Params }>) =>
       service.resume(actor(request), request.params.id, body(request, JOB_CARD_PAIR_VERSION_FIELDS) as never),
     cancel: async (request: FastifyRequest<{ Params: Params }>) =>
       service.cancel(actor(request), request.params.id, body(request, JOB_CARD_CANCEL_FIELDS) as never,
-        { meetingContractVersion: queryValue(request.query, 'meetingContractVersion') }),
+        ...closurePresentation(request.query)),
     invalidate: async (request: FastifyRequest<{ Params: Params }>) =>
       service.invalidate(
         actor(request),
         request.params.id,
         parseJobCardInvalidationInput(request.body),
-        { meetingContractVersion: queryValue(request.query, 'meetingContractVersion') },
+        ...closurePresentation(request.query),
       ),
     activity: async (request: FastifyRequest<{ Params: Params }>) => {
       // The paginated `page()` contract rejects unknown query keys, so the
