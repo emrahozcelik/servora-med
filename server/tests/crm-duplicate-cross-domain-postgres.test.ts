@@ -75,8 +75,9 @@ for (const path of paths) for (const order of ['writer-first', 'review-first'] a
       const reviewPool = observedPool(f.pool, async (sql, pid) => {
         if (order === 'review-first' && /FROM contacts[\s\S]*FOR SHARE NOWAIT/.test(sql)) await gate.stop(pid);
       }, reviewTrace);
+      const meetingContacts = /FROM contacts[\s\S]*ORDER BY id FOR SHARE/;
       const writerPool = observedPool(f.pool, async (sql, pid) => {
-        const selected = path === 'meeting' ? /FROM contacts[\s\S]*FOR UPDATE/.test(sql)
+        const selected = path === 'meeting' ? meetingContacts.test(sql)
           : path === 'enrichment' ? /FROM job_cards[\s\S]*FOR SHARE NOWAIT/.test(sql)
           : /FROM customers[\s\S]*FOR UPDATE/.test(sql);
         if (order === 'writer-first' && selected) await gate.stop(pid);
@@ -114,6 +115,14 @@ for (const path of paths) for (const order of ['writer-first', 'review-first'] a
             gate.release(); await expect(bounded(running)).resolves.toMatchObject({ receipt: { reviewVersion: 1 } });
             await bounded(writing);
           } finally { gate.release(); await writing.catch(() => {}); }
+        }
+        if (path === 'meeting') {
+          const customer = writerTrace.findIndex(sql => /FROM customers[\s\S]*FOR UPDATE/.test(sql));
+          const contacts = writerTrace.findIndex(sql => meetingContacts.test(sql));
+          const card = writerTrace.findIndex(sql => /FROM job_cards[\s\S]*FOR UPDATE/.test(sql));
+          expect(customer).toBeGreaterThanOrEqual(0);
+          expect(contacts).toBeGreaterThan(customer);
+          expect(card).toBeGreaterThan(contacts);
         }
         expect(writerTrace.some((sql) => /FROM job_cards[\s\S]*FOR (UPDATE|SHARE)/.test(sql))).toBe(true);
         expect(reviewTrace.some((sql) => /\b(job_cards|job_card_meeting_details|job_card_sale_details)\b/.test(sql))).toBe(false);
