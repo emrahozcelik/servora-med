@@ -16,7 +16,7 @@ import { PostgresReportsRepository } from '../../src/modules/reports/repository.
 import { waitFor } from '../support/lifecycle-intent-harness.js';
 
 type Isolation = 'READ COMMITTED' | 'REPEATABLE READ';
-type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string };
+type Request = { legacySource?: boolean; actor: string; path: string; payload?: Record<string, unknown>; version?: string };
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
@@ -96,7 +96,7 @@ export async function exerciseAcceptance(db: Pool) {
     } else {
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
-        readonly meetingSource = () => 'ROUTINE_ROOT' as const;
+        readonly meetingSource = () => request.legacySource ? 'UNKNOWN_LEGACY' as const : 'ROUTINE_ROOT' as const;
       }(pool);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo) });
     }
@@ -113,7 +113,7 @@ export async function exerciseAcceptance(db: Pool) {
     expect(result.status, request.path + ' ' + result.body.code).toBe(200);
     return result.body;
   }
-  async function prepare(first: string, second: string, paired = false) {
+  async function prepare(first: string, second: string, paired = false, legacySource = false) {
     const staff = await user('STAFF');
     const { rows: [job] } = await db.query(`INSERT INTO job_cards
       (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
@@ -124,14 +124,20 @@ export async function exerciseAcceptance(db: Pool) {
       [organizationId, job.id]);
     const path = `job-cards/${job.id}/`;
     const details = { actor: staff, path: path + patch };
-    const saved = await ok({ ...details, payload: { expectedVersion: 3, clientActionId: randomUUID(),
-      meetingSummary: 'Race fixture', meetingAt: null,
-      draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
-    const read = await ok(details);
-    const ready = await ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
-      clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
+    const ready = legacySource ? await ok({ ...details, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: 3, meetingSummary: 'Legacy result',
+      outcome: 'POSITIVE', meetingAt: new Date(Date.now() - 3600000).toISOString(),
+    } }) : await confirmRoutine();
+    async function confirmRoutine() {
+      const saved = await ok({ ...details, payload: { expectedVersion: 3, clientActionId: randomUUID(),
+        meetingSummary: 'Race fixture', meetingAt: null,
+        draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
+      const read = await ok(details);
+      return ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
+        clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
+    }
     const sale = await meetingFixture(db, organizationId).prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null);
-    const submission = { actor: staff, path: path + submit, payload: {
+    const submission = { legacySource, version: legacySource ? '' : undefined, actor: staff, path: path + submit, payload: {
       clientActionId: randomUUID(), expectedVersion: ready.jobCardVersion, note: 'Race submission', ...(sale ? { expectedSaleVersion: sale.version } : {}) } };
     const sent = [first, second].includes(submit) ? null : await ok(submission);
     async function command(name: string): Promise<Request> {
@@ -288,6 +294,26 @@ export async function exerciseAcceptance(db: Pool) {
     }
   }
 
+  const interruptedPair = await prepare(submit, patch, true);
+  const unchanged = await effects(db);
+  let cleanupAttempted = false;
+  const incomplete = await send(interruptedPair.first, async sql => {
+    if (sql.includes('INSERT INTO job_card_meeting_submissions')) {
+      throw Object.assign(new Error('Serialization failure'), { code: '40001' });
+    }
+    if (sql.includes("UPDATE job_card_lifecycle_intents SET state='FAILED'")) {
+      cleanupAttempted = true;
+      throw new Error('Recovery write failed');
+    }
+  });
+  expect(cleanupAttempted).toBe(true);
+  for (const response of [incomplete, await send(interruptedPair.first)]) {
+    expect(response).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
+  }
+  expect(await effects(db)).toEqual(unchanged);
+  expect((await db.query(`SELECT state FROM job_card_lifecycle_intents WHERE client_action_id=$1`,
+    [interruptedPair.first.payload!.clientActionId])).rows).toEqual([{ state: 'PENDING' }, { state: 'PENDING' }]);
+
   const pair = await prepare(submit, patch, true);
   const submitted = await atomic(pair.first);
   const approval = { actor: manager, path: `job-cards/${pair.id}/approve`, payload: {
@@ -351,9 +377,9 @@ export async function exerciseAcceptance(db: Pool) {
   expect((await ok(uncertain.first)).meetingResolutionId).toBe(reconciled.body.meetingResolutionId);
   expect(await effects(db)).toEqual(committed);
 
-  for (const name of ['approve', revision, withdraw, 'invalidate', 'cancel']) {
+  for (const version of ['', '?meetingContractVersion=1']) for (const name of ['approve', revision, withdraw, 'invalidate', 'cancel']) {
     const { first, sent } = await prepare(name, name);
-    const legacy = await ok({ ...first, version: '' });
+    const legacy = await ok({ ...first, version });
     expect(legacy).not.toHaveProperty('meetingSubmissionId');
     expect(legacy).not.toHaveProperty('meetingResolutionId');
     const after = await effects(db);
@@ -362,12 +388,14 @@ export async function exerciseAcceptance(db: Pool) {
     expect(await effects(db)).toEqual(after);
   }
 
-  const paused = await prepare(patch, submit);
-  const beforeStop = await effects(db);
-  expect(await send(paused.first, undefined, false)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
-  expect(await send(paused.second, undefined, false)).toMatchObject({ status: 409, body: { code: 'MEETING_NOT_READY' } });
-  expect((await send(paused.details, undefined, false)).status).toBe(200);
-  expect(await effects(db)).toEqual(beforeStop);
+  for (const paired of [false, true]) for (const legacySource of [false, true]) {
+    const paused = await prepare(patch, submit, paired, legacySource);
+    const beforeStop = await effects(db);
+    expect(await send(paused.first, undefined, false)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+    expect(await send(paused.second, undefined, false)).toMatchObject({ status: 409, body: { code: 'MEETING_NOT_READY' } });
+    expect((await send(paused.details, undefined, false)).status).toBe(200);
+    expect(await effects(db)).toEqual(beforeStop);
+  }
   const open = await prepare('cancel', 'cancel');
   expect(await send(open.first, undefined, false)).toMatchObject({ status: 200, body: {
     meetingSubmissionId: open.sent.meetingSubmissionId, meetingResolutionId: expect.any(String) } });

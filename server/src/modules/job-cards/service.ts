@@ -6894,10 +6894,12 @@ export class JobCardService {
   private assertMeetingContract(result: Awaited<ReturnType<typeof validateSubmission>>,
     definition: LifecycleDefinition) {
     const details = result.meetingDetails;
-    if (!details?.draft) return;
-    if (!this.repository.draftWritesEnabled) {
+    // A classified legacy meeting can also create a snapshot. Pause all
+    // new ENG history without affecting the unclassified legacy pipeline.
+    if (result.meetingProof && !this.repository.draftWritesEnabled) {
       throw new AppError('MEETING_NOT_READY', 409, 'Yeni görüşme gönderimleri durduruldu.');
     }
+    if (!details?.draft) return;
     const version = parseMeetingContractVersion(definition.meetingContractVersion);
     if (version === 1) {
       assertV1Representable({ ...details.draft, detailFormat: 1,

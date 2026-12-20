@@ -6595,7 +6595,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       // Unlike reservation, finalization already has durable 049 rows.
       // A definite transaction abort must close every participant before
       // reporting a terminal conflict. Never do this for an uncertain COMMIT.
-      const failure = retryableTransactionConflict(error)
+      const conflict = retryableTransactionConflict(error);
+      const failure = conflict
         ? lifecycleIntentError('LIFECYCLE_INTENT_FAILED') : error;
       if (failure instanceof AppError && failure.statusCode >= 400 && failure.statusCode < 500
           && !['CLIENT_ACTION_REUSED','ACTION_IN_PROGRESS'].includes(failure.code)) {
@@ -6608,17 +6609,21 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
             await recovery.getJobForUpdate(claim.organizationId, id);
           }
           // One instant for the anchor and every participant (§4.6).
-          await client.query(`UPDATE job_card_lifecycle_intents SET state='FAILED',
+          const marked = await client.query(`UPDATE job_card_lifecycle_intents SET state='FAILED',
             failed_at=date_trunc('milliseconds',statement_timestamp()),failure_code=$3
             WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$4 AND reserved_at=$5
               AND state='PENDING'
               AND operation_key = ANY($6::varchar[])`,
             [claim.organizationId, claim.userId, failure.code, claim.clientActionId,
               reservation.reservedAt, [claim.operationKey, ...participantKeys]]);
+          if (conflict && marked.rowCount !== participantKeys.length + 1) throw conflict;
           await client.query('COMMIT'); active=false;
         } catch {
           try { await client.query('ROLLBACK'); active=false; }
           catch { client.release(true); released=true; }
+          // Without a confirmed cleanup commit the reservation may still be
+          // pending. Keep the original key and do not claim a terminal result.
+          if (conflict) throw conflict;
         }
       }
       throw failure;
