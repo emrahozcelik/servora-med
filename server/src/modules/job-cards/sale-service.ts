@@ -310,25 +310,32 @@ export class JobCardSaleService {
         if (!currentActor?.isActive || currentActor.role !== actor.role) {
           throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
         }
+        // Match meeting PATCH and submit: users, customer, ordered contacts,
+        // ordered products, then the visit. Never extend this lock set after
+        // taking the visit lock. Recheck the plan against the locked source.
+        const customer = snapshot.customerId
+          ? await tx.sale.getCustomerForUpdate(actor.organizationId, snapshot.customerId) : null;
+        const contactIds = [...new Set([snapshot.contactId, snapshot.metContactId, input.saleContactId]
+          .filter((id): id is string => id !== null))].sort();
+        const contacts = new Map((await tx.sale.getContactsForShare(actor.organizationId, contactIds)).map((contact) => [contact.id, contact]));
+        const products = new Map((await tx.sale.getProductsForShare(actor.organizationId,
+          input.items.map((item) => item.productId).sort())).map((product) => [product.id, product]));
+
         const source = await tx.sale.getSource(actor.organizationId, visitId);
         if (!source || (actor.role === 'STAFF' && source.assignedTo !== actor.id)) {
           throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
         }
-        if (source.version !== input.expectedSourceVersion || source.assignedTo !== snapshot.assignedTo) {
+        if (source.version !== input.expectedSourceVersion || source.version !== snapshot.version
+          || source.assignedTo !== snapshot.assignedTo || source.customerId !== snapshot.customerId
+          || source.contactId !== snapshot.contactId || source.metContactId !== snapshot.metContactId) {
           throw new AppError('VERSION_CONFLICT', 409, 'Kaynak ziyaret başka bir işlem tarafından güncellendi.');
         }
         assertSaleSourceEligible(source);
         const assignee = assignees.get(source.assignedTo);
         if (!assignee) throw new AppError('ASSIGNEE_NOT_FOUND', 404, 'Atanan personel bulunamadı.');
         assertCanCreateForAssignee(actor, assignee);
-        const customer = source.customerId ? await tx.sale.getCustomerForUpdate(actor.organizationId, source.customerId) : null;
         if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
         if (customer.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Pasif müşteri için satış kaydı oluşturulamaz.');
-        const contactIds = [...new Set([source.contactId, source.metContactId, input.saleContactId]
-          .filter((id): id is string => id !== null))].sort();
-        const contacts = new Map((await tx.sale.getContactsForShare(actor.organizationId, contactIds)).map((contact) => [contact.id, contact]));
-        const products = new Map((await tx.sale.getProductsForShare(actor.organizationId,
-          input.items.map((item) => item.productId).sort())).map((product) => [product.id, product]));
         const time = this.now();
         assertSaleTimeValid(input.soldAt, time);
         for (const id of contactIds) {

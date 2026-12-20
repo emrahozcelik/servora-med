@@ -12,6 +12,50 @@ async function waitForBlockedWriter(pool: Pool, pid: number) {
 }
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Sale row-lock arbitration', () => {
+  it.each(['meeting', 'general'] as const)('%s PATCH wins before sale creation without a lock cycle', async (kind) => {
+    await withSaleFixture(async (f) => {
+      // Pause PATCH after its reference locks and immediately before the visit lock.
+      // A sale which takes the visit first would now deadlock when PATCH resumes.
+      const gate = gatePoolStatements(f.pool, 'AS early_start_authorized');
+      const editor = new JobCardService(new PostgresJobCardRepository(gate.pool), () => saleTime);
+      const expectedVersion = f.input.expectedSourceVersion;
+      const editing = kind === 'meeting'
+        ? editor.patchMeetingDetails(f.staff, f.visitId, {
+          clientActionId: 'edit-before-sale', expectedVersion, meetingSummary: 'Updated summary',
+        })
+        : editor.patch(f.manager, f.visitId, { expectedVersion, title: 'Updated title' });
+      const edited = editing.then(() => 'updated', (error: unknown) => error);
+      let sale: Promise<unknown> | undefined;
+      try {
+        await Promise.race([gate.arrived, edited]);
+        expect(gate.arrivalCount()).toBe(1);
+        sale = f.service.createSaleFromVisit(f.staff, f.visitId, f.input)
+          .then(value => ({ value }), (error: unknown) => ({ error }));
+        await waitFor(async () => (await f.pool.query(`SELECT EXISTS (
+          SELECT FROM pg_stat_activity w JOIN pg_stat_activity b ON b.pid=ANY(pg_blocking_pids(w.pid))
+          WHERE w.datname=current_database() AND w.usename=current_user AND w.wait_event_type='Lock'
+            AND w.query LIKE '%FROM customers%FOR UPDATE%' AND b.state='idle in transaction'
+            AND (b.query LIKE '%FROM contacts%' OR b.query LIKE '%FROM customers%')
+        ) AS blocked`)).rows[0].blocked, 5000, 'sale waiting for PATCH customer lock');
+        gate.release();
+        const [patchResult, saleResult] = await Promise.all([edited, sale]);
+        expect(patchResult).toBe('updated');
+        // A PostgreSQL deadlock translated to ACTION_IN_PROGRESS must not pass.
+        expect(saleResult).toMatchObject({ error: { code: 'VERSION_CONFLICT', statusCode: 409 } });
+        const state = await f.pool.query(`SELECT version,
+          (SELECT count(*)::int FROM job_cards WHERE sale_source_visit_id=$1) AS sales,
+          (SELECT count(*)::int FROM processed_actions WHERE operation_key='SALE_FROM_VISIT_CREATE') AS receipts,
+          (SELECT count(*)::int FROM job_card_activity_logs WHERE job_card_id=$1
+            AND event_type='SALE_FROM_VISIT_CREATED') AS events
+          FROM job_cards WHERE id=$1`, [f.visitId]);
+        expect(state.rows[0]).toEqual({ version: expectedVersion + 1, sales: 0, receipts: 0, events: 0 });
+      } finally {
+        gate.release();
+        await Promise.all([edited, sale]);
+      }
+    });
+  });
+
   it.each(['product', 'contact'] as const)('rejects when %s deactivation commits before the reference lock', async (reference) => {
     await withSaleFixture(async (f) => {
       const holder = await f.pool.connect();

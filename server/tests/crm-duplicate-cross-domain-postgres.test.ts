@@ -116,13 +116,22 @@ for (const path of paths) for (const order of ['writer-first', 'review-first'] a
             await bounded(writing);
           } finally { gate.release(); await writing.catch(() => {}); }
         }
-        if (path === 'meeting') {
+        if (path === 'meeting' || path === 'sale') {
           const customer = writerTrace.findIndex(sql => /FROM customers[\s\S]*FOR UPDATE/.test(sql));
           const contacts = writerTrace.findIndex(sql => meetingContacts.test(sql));
           const card = writerTrace.findIndex(sql => /FROM job_cards[\s\S]*FOR UPDATE/.test(sql));
           expect(customer).toBeGreaterThanOrEqual(0);
           expect(contacts).toBeGreaterThan(customer);
-          expect(card).toBeGreaterThan(contacts);
+          if (path === 'sale') {
+            const users = writerTrace.findIndex(sql => /FROM users[\s\S]*FOR NO KEY UPDATE/.test(sql));
+            const products = writerTrace.findIndex(sql => /FROM products[\s\S]*ORDER BY id FOR SHARE/.test(sql));
+            expect(users).toBeGreaterThanOrEqual(0);
+            expect(customer).toBeGreaterThan(users);
+            expect(products).toBeGreaterThan(contacts);
+            expect(card).toBeGreaterThan(products);
+          } else {
+            expect(card).toBeGreaterThan(contacts);
+          }
         }
         expect(writerTrace.some((sql) => /FROM job_cards[\s\S]*FOR (UPDATE|SHARE)/.test(sql))).toBe(true);
         expect(reviewTrace.some((sql) => /\b(job_cards|job_card_meeting_details|job_card_sale_details)\b/.test(sql))).toBe(false);
