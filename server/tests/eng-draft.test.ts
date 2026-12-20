@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { effectPreview, emptyDraft, evaluateDraft, prepareDraft } from '../src/modules/job-cards/meeting-draft.js';
+import { parseMeetingDetailsPatch } from '../src/modules/job-cards/meeting-details-input.js';
+import { meetingDetailsUpdateRequestHash } from '../src/modules/job-cards/critical-action-request-hash.js';
+
+const job = { engagementKind: 'FOLLOW_UP', version: 3,
+  customerId: '11111111-1111-4111-8111-111111111111', assignedTo: '22222222-2222-4222-8222-222222222222' };
+const meetingAt = '2026-12-03T10:30:00+03:00';
+const meeting = { meetingAt, meetingSummary: 'Visit', nextFollowUpAt: null, outcome: null };
+const now = new Date('2026-12-03T10:35:00+03:00');
+const tz = 'Europe/Istanbul';
+const held = { ...emptyDraft, occurrence: 'HELD', typedOutcome: 'INTERESTED',
+  requestedChannel: 'ON_SITE', followUpIntent: 'CONFIRM_ROUTINE_PLAN' };
+const command = { expectedVersion: 3, clientActionId: job.customerId };
+
+describe('ENG-A2.2-B', () => {
+  it.each([
+    [null, '816cda9379cc24578a4667da8ea6b48953c61334d2f1faaa44a9aed2abed18e3'],
+    ['2026-12-10T11:00:00+03:00', '2bd1169601bfe46ebb80d52f39cdc866ccdb84edf0bb564867535234f15e69e6'],
+    ['2026-12-10T11:15:00+03:00', 'd3b49846f67a45d7697f728cdf652e6371d97b73dead509123a27e67cb264ca5'],
+  ])('reproduces §6.2 from normalized inputs %s', (customerConfirmedAt, signature) => {
+    const draft = { ...held, typedOutcome: 'DECISION_PENDING', customerConfirmedAt,
+      followUpIntent: customerConfirmedAt ? 'REQUEST_FOLLOW_UP' : 'CONFIRM_ROUTINE_PLAN' };
+    expect(effectPreview(job, draft, meetingAt, tz, 7).confirmation.signature).toBe(signature);
+    expect(evaluateDraft(job, meeting, draft, tz, now).cell).toBe('T');
+  });
+
+  it('binds effect inputs independently of version and text', () => {
+    const state = evaluateDraft(job, meeting, held, tz, now);
+    expect(state.cell).toBe('G14');
+    const saved = state.preview!.confirmation;
+    expect(evaluateDraft({ ...job, version: 9 }, { ...meeting, meetingSummary: 'edited' },
+      held, tz, now, saved).confirmed).toBe(true);
+    expect(evaluateDraft({ ...job, assignedTo: job.customerId }, meeting, held, tz, now, saved).confirmed).toBe(false);
+    expect(evaluateDraft(job, meeting, held, 'UTC', now, saved).confirmed).toBe(false);
+    expect(evaluateDraft(job, meeting, held, tz, now, { ...saved, policyVersion: 2 }).confirmed).toBe(false);
+    expect(effectPreview(job, held, meetingAt, tz, 14, 90).confirmation.signature).not.toBe(saved.signature);
+    expect(evaluateDraft(job, meeting, { ...held, customerConfirmedAt: '2026-12-10T08:00:00Z' },
+      tz, now, saved).confirmed).toBe(false);
+  });
+
+  it('rejects every residual HELD field and allows an incomplete OTHER reason', () => {
+    const draft = { ...held, occurrence: 'NOT_HELD', typedOutcome: null, notHeldReason: 'OTHER' };
+    const cleared = { ...meeting, meetingAt: null };
+    for (const extra of [{ meetingAt }, { metContactId: job.customerId }, { nextFollowUpAt: meetingAt }]) {
+      expect(() => evaluateDraft(job, { ...cleared, ...extra }, draft, tz, now)).toThrow();
+    }
+    expect(() => evaluateDraft(job, cleared, { ...draft, typedOutcome: 'OTHER' }, tz, now)).toThrow();
+    expect(evaluateDraft(job, cleared, draft, tz, now)).toMatchObject({ cell: 'T', projection: null, fields: ['otherExplanation'] });
+    expect(evaluateDraft(job, cleared, { ...draft, otherExplanation: 'closed' }, tz, now))
+      .toMatchObject({ cell: 'G7', projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: 'OTHER' } });
+  });
+
+  it('only stores a routine POSITIVE after explicit confirmation of the saved preview', () => {
+    const first = prepareDraft(job, meeting, meeting, { ...command, draft: held }, tz, now);
+    expect(first.outcome).toBeNull();
+    const confirmEffect = first.readiness.preview!.confirmation;
+    const input = { ...command, expectedVersion: 4, draft: { confirmEffect } };
+    const next = { ...job, version: 4 };
+    const current = { ...meeting, draft: held };
+    expect(prepareDraft(next, current, meeting, input, tz, now).outcome).toBe('POSITIVE');
+    expect(() => prepareDraft(next, current, meeting, {
+      ...input, draft: { confirmEffect, requestedChannel: null },
+    }, tz, now)).toThrow();
+  });
+
+  it('prevents lossy or contradictory writes', () => {
+    const demo = { ...job, engagementKind: 'PRODUCT_DEMO' };
+    const noFollow = { ...held, requestedChannel: null, followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' };
+    expect(evaluateDraft(demo, meeting, noFollow, tz, now).cell).toBe('G0');
+    expect(() => evaluateDraft(demo, meeting, held, tz, now)).toThrow();
+    expect(() => evaluateDraft(job, meeting, { ...held, typedOutcome: 'NONCOMMERCIAL_COMPLETED' }, tz, now)).toThrow();
+    expect(evaluateDraft(job, meeting, { ...held, requestedChannel: 'PHONE' }, tz, now).cell).toBe('T');
+    expect(() => prepareDraft(job, meeting, meeting, { ...command, draft: held, outcome: 'NO_DECISION' }, tz, now)).toThrow();
+  });
+
+  it('negotiates typed writes and binds omitted versus cleared fields to the receipt', () => {
+    const body = { ...command, draft: { occurrence: 'HELD', preferredAt: null } };
+    expect(() => parseMeetingDetailsPatch(body)).toThrow();
+    expect(() => parseMeetingDetailsPatch({ ...body, draft: { detailFormat: 1 } }, true)).toThrow();
+    const hash = (draft: object) => meetingDetailsUpdateRequestHash(job.customerId,
+      parseMeetingDetailsPatch({ ...command, draft }, true));
+    expect(hash(body.draft)).toBe(hash({ preferredAt: null, occurrence: 'HELD' }));
+    expect(hash(body.draft)).not.toBe(hash({ occurrence: 'HELD' }));
+  });
+});
+
+describe('K3 intent columns across all six purposes', () => {
+  const intents = ['NO_ADDITIONAL_FOLLOW_UP', 'REQUEST_FOLLOW_UP', 'CONFIRM_ROUTINE_PLAN', 'REQUEST_ROUTINE_END'];
+  const outcomes = ['INTERESTED', 'DECISION_PENDING', 'NOT_INTERESTED', 'NONCOMMERCIAL_COMPLETED', 'OTHER', null];
+  it.each(['CUSTOMER_VISIT', 'FOLLOW_UP', 'PRODUCT_DEMO', 'TRAINING', 'SALES_MEETING', 'OTHER'])(
+    'evaluates the complete matrix for %s', engagementKind => {
+      const r = ['CUSTOMER_VISIT', 'FOLLOW_UP'].includes(engagementKind);
+      const e = ['PRODUCT_DEMO', 'TRAINING'].includes(engagementKind);
+      const expected = r
+        ? ['T G14 G14 T', 'T T T T', 'T T T T', 'X X X X', 'T T T T', 'T G7 G7 T']
+        : ['G0 T X T', 'G0 T X T', 'G0 T X T', e ? 'T T X T' : 'X X X X', 'T T X T', 'G0 T X T'];
+      outcomes.forEach((typedOutcome, row) => intents.forEach((followUpIntent, column) => {
+        const detail = { ...meeting, meetingAt: typedOutcome ? meetingAt : null };
+        const draft = { ...emptyDraft, typedOutcome, followUpIntent,
+          occurrence: typedOutcome ? 'HELD' : 'NOT_HELD',
+          notHeldReason: typedOutcome ? null : 'CONTACT_BUSY',
+          otherExplanation: typedOutcome === 'OTHER' ? 'other' : null,
+          endRequestReason: followUpIntent === 'REQUEST_ROUTINE_END' ? 'reason' : null };
+        const evaluate = () => evaluateDraft({ ...job, engagementKind }, detail, draft, tz, now);
+        const cell = expected[row].split(' ')[column];
+        if (cell === 'X') expect(evaluate).toThrow();
+        else expect(evaluate().cell).toBe(cell);
+      }));
+    },
+  );
+});

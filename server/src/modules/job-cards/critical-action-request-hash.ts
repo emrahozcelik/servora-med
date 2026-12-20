@@ -336,7 +336,8 @@ export function meetingDetailsUpdateRequestHash(
     if (Object.hasOwn(input, field)) patch[field] = input[field];
   }
   return hashRequestIdentity({
-    operation: MEETING_DETAILS_UPDATE_REQUEST_VERSION,
+    operation: input.draft ? 'MEETING_DETAILS_UPDATE_TYPED_V1' : MEETING_DETAILS_UPDATE_REQUEST_VERSION,
+    ...(input.draft ? { draft: Object.fromEntries(Object.entries(input.draft).sort(([a], [b]) => a.localeCompare(b))) } : {}),
     jobCardId,
     expectedVersion: input.expectedVersion,
     patch,

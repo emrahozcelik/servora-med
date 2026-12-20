@@ -289,7 +289,9 @@ export function createJobCardHandlers(service: JobCardService) {
       service.patchMeetingDetails(
         actor(request),
         parseMeetingJobCardId(request.params.id),
-        parseMeetingDetailsPatch(request.body),
+        parseMeetingDetailsPatch(request.body,
+          queryValue(request.query, 'meetingContractVersion') === '2'
+          && queryValue(request.query, 'meetingWriteCapability') === 'true'),
         { includeMetContactCapability: includeMetContactCapability(request.query) },
       ),
     patch: async (request: FastifyRequest<{ Params: Params }>) =>

@@ -1,3 +1,6 @@
+import { evaluateSubmission, validateSubmission } from '../src/modules/job-cards/submission-policy.js';
+import { JobCardService } from '../src/modules/job-cards/service.js';
+import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import * as engHost from '../src/db/eng-host.js';
 import { resolveRelease, type Release, hostProfileDigest, migrationIdentity, sha256, verifyRebind, verifyStartup, type HostRecord } from '../src/db/eng-gates.js';
 import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
@@ -1471,6 +1474,106 @@ esac
         expect(saved.rows).toEqual([{ type: 'SALES_MEETING', matches: true }]);
       });
     } finally { await cluster.query(`DROP DATABASE ${database}`); }
+  }, 60_000);
+
+  it('PG08/09 saves and confirms a draft only on the isolated active V5b v2 runtime', async () => {
+    const database = engUpgrade + '_draft';
+    const profile = { kind: 'v5b', guard: guardRole } as const;
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    const runtime = new Pool({ connectionString: url(database, roles.runtime) });
+    const env = { PLATFORM_DB_NAME: database, DB_SCHEMA_OWNER_ROLE: roles.owner,
+      DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime, DB_GUARD_ROLE: guardRole };
+    try {
+      await onDatabase(database, undefined, async c => configurePlatformAccess(c, {
+        database, previousOwner: roles.owner, roles, expectedVersions, profile,
+        expectedIdentity: await platformDatabaseIdentity(c),
+      }));
+      await onDatabase(database, roles.runtime, seedLegacyMeeting);
+      const record: HostRecord = {
+        profileName: engProfileV2.profileName, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest,
+        status: 'active', databaseIdentity: await platformDatabaseIdentity(runtime), releaseSha: 'a'.repeat(40),
+        invocationId: randomUUID(), artifactSha256: 'b'.repeat(64), hostProfileDigest: hostProfileDigest(env),
+        ledgerHead: PLATFORM_ACCESS_V11_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+      // Only this isolated fixture can supply the writer. No activation switch in the package.
+      const open = async (release: Release) => {
+        if (release.kind !== 'v5b' || release.record.profileVersion !== 2
+          || release.record.profileName !== engProfileV2.profileName
+          || release.record.activeAclDigest !== engProfileV2.activeAclDigest) throw new Error('ENG_PROFILE_REQUIRED');
+        await verifyStartup(release, runtime, env, expectedVersions);
+        return new class extends PostgresJobCardRepository {
+          readonly draftWritesEnabled = true;
+        }(runtime);
+      };
+      await expect(open({ kind: 'legacy' })).rejects.toThrow('ENG_PROFILE_REQUIRED');
+      await expect(open({ kind: 'v5a', head: PLATFORM_ACCESS_V11_HEAD })).rejects.toThrow('ENG_PROFILE_REQUIRED');
+      await expect(open({ kind: 'v5b', record: { ...record, profileVersion: 1 } })).rejects.toThrow('ENG_PROFILE_REQUIRED');
+      await expect(open({ kind: 'v5b', record: { ...record, status: 'pending' } })).rejects.toThrow();
+      const repo = await open({ kind: 'v5b', record });
+      const service = new JobCardService(repo);
+      const { rows: [job] } = await runtime.query(`UPDATE job_cards SET status='IN_PROGRESS',
+        engagement_kind='CUSTOMER_VISIT', started_at=now(), accepted_at=now(), accepted_by=assigned_to
+        RETURNING id, organization_id, assigned_to, version`);
+      const actor = { organizationId: job.organization_id, id: job.assigned_to, role: 'STAFF' as const };
+      const first = { clientActionId: randomUUID(), expectedVersion: job.version, meetingAt: null,
+        draft: { occurrence: 'NOT_HELD', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } };
+      await expect(new JobCardService(new PostgresJobCardRepository(runtime))
+        .patchMeetingDetails(actor, job.id, first)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      const patch = (input: Parameters<JobCardService['patchMeetingDetails']>[2]) =>
+        service.patchMeetingDetails(actor, job.id, input);
+      const saved = await patch(first);
+      expect(saved).toMatchObject({ jobCardVersion: job.version + 1, draftReadiness: { cell: 'T', ready: false } });
+      expect(await patch(first)).toEqual(saved);
+      await expect(patch({ ...first, meetingSummary: 'changed' })).rejects.toMatchObject({ code: 'CLIENT_ACTION_REUSED' });
+      await expect(patch({ ...first, clientActionId: randomUUID() })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+      const complete = { clientActionId: randomUUID(), expectedVersion: saved.jobCardVersion,
+        meetingSummary: 'busy', draft: { notHeldReason: 'CONTACT_BUSY' } };
+      await expect(patch({ ...complete, meetingAt: new Date().toISOString() })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      const preview = await patch(complete);
+      expect(preview).toMatchObject({ draftReadiness: { cell: 'G7', confirmed: false } });
+      const get = () => service.getMeetingDetails(actor, job.id, { meetingContractVersion: '2' });
+      const read = await get();
+      if (!('draftReadiness' in read)) throw new Error('Missing V2 preview');
+      const confirmEffect = read.draftReadiness!.preview!.confirmation;
+      const confirm = { clientActionId: randomUUID(), expectedVersion: preview.jobCardVersion, draft: { confirmEffect } };
+      await expect(patch({ ...confirm, draft: { confirmEffect: { ...confirmEffect, signature: '0'.repeat(64) } } }))
+        .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      const confirmed = await patch(confirm);
+      expect(confirmed).toMatchObject({ draftReadiness: { confirmed: true, ready: false } });
+      expect(await get()).toMatchObject({ draftReadiness: { confirmed: true, version: job.version + 3 } });
+      await expect(patch({ ...confirm, expectedVersion: confirmed.jobCardVersion, clientActionId: randomUUID(),
+        draft: { notHeldReason: 'CONTACT_BUSY' } })).rejects.toMatchObject({ code: 'MEETING_DETAILS_UNCHANGED' });
+      const card = (await repo.findJobCard(actor.organizationId, job.id))!;
+      const evaluation = await evaluateSubmission(repo, actor, card, new Date());
+      expect(evaluation.readiness).toMatchObject({ ready: false, draftReadiness: {
+        confirmed: true, blocker: 'TYPED_SUBMISSION_DISABLED', version: card.version,
+      } });
+      await expect(validateSubmission(repo, actor, card, new Date())).rejects.toMatchObject({ code: 'MEETING_NOT_READY' });
+      await expect(patch({ clientActionId: randomUUID(), expectedVersion: card.version, outcome: null }))
+        .rejects.toMatchObject({ code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' });
+      const counts = await runtime.query(`SELECT (SELECT count(*)::int FROM processed_actions) AS receipts,
+        (SELECT count(*)::int FROM job_card_activity_logs WHERE event_type='MEETING_DETAILS_UPDATED') AS logs,
+        (SELECT count(*)::int FROM job_card_lifecycle_intents) AS intents,
+        (SELECT count(*)::int FROM job_card_meeting_submissions) AS snapshots,
+        (SELECT count(*)::int FROM job_cards) AS cards`);
+      expect(counts.rows[0]).toEqual({ receipts: 3, logs: 3, intents: 0, snapshots: 0, cards: 1 });
+      const edited = await patch({ expectedVersion: card.version, clientActionId: randomUUID(),
+        meetingSummary: 'new description', draft: {} });
+      expect(edited).toMatchObject({ draftReadiness: { confirmed: true } });
+      const changed = await patch({ expectedVersion: edited.jobCardVersion, clientActionId: randomUUID(),
+        draft: { requestedChannel: 'PHONE' } });
+      expect(changed).toMatchObject({ draftReadiness: { cell: 'T', confirmed: false } });
+      expect(await get()).toMatchObject({ effectConfirmation: null });
+      await runtime.query(`WITH replacement AS (
+        INSERT INTO users(organization_id,name,email,password_hash,role)
+          SELECT id,'Other','other@eng.invalid','synthetic','STAFF' FROM organizations RETURNING id
+      ) UPDATE job_cards SET assigned_to=(SELECT id FROM replacement)`);
+      await expect(patch(first)).rejects.toMatchObject({ code: 'JOB_CARD_NOT_FOUND' });
+    } finally {
+      await runtime.end();
+      await cluster.query(`DROP DATABASE ${database}`);
+    }
   }, 60_000);
 
   it('PG11a and PG14b enforce V5b column grants and guard ownership in both modes', async () => {

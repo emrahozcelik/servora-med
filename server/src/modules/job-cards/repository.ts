@@ -1,3 +1,4 @@
+import type { Confirmation, Draft, StoredMeeting } from './meeting-draft.js';
 import {
   type MeetingReadModel,
   type MeetingSubmissionRaw,
@@ -1112,6 +1113,10 @@ function mapPersistedOverdueIncident(row: OverdueIncidentRow): PersistedOverdueI
   };
 }
 export type MeetingDetailsRecord = MeetingDetailsCandidate & {
+  declaration?: {
+    draft: Draft; confirmation: Confirmation | null; actorId: string;
+    customerId: string; contactId: string | null; engagementKind: string;
+  };
   organizationId: string;
   jobCardId: string;
 };
@@ -1421,7 +1426,7 @@ export interface SubmissionReader extends WeeklyReportSubmissionReader {
   getSubmissionMeetingDetails(
     organizationId: string,
     jobCardId: string,
-  ): Promise<MeetingDetailsCandidate | null>;
+  ): Promise<StoredMeeting | null>;
   getSubmissionDeliveryItems(
     organizationId: string,
     jobCardId: string,
@@ -1963,6 +1968,7 @@ export interface JobCardTransaction
     jobCardId: string,
   ): Promise<readonly SubmissionReminderIncidentStats[]>;
   createMeetingDetails(input: { organizationId: string; jobCardId: string }): Promise<void>;
+  invalidateMeetingEffect(organizationId: string, jobCardId: string): Promise<void>;
   updateMeetingDetails(input: MeetingDetailsRecord): Promise<void>;
   updateFieldsWithVersion(input: UpdateJobCardInput): Promise<JobCard | null>;
   assertCalendarAvailability(input: CalendarAvailabilityInput): Promise<void>;
@@ -1989,6 +1995,7 @@ export interface JobCardTransaction
 }
 
 export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRepository {
+  readonly draftWritesEnabled?: boolean;
   readonly saleReads?: SaleReadPort;
   /**
    * SALE-003.1B §5.2: the sale and all its linked delivery attempts in one
@@ -2529,6 +2536,28 @@ type JobActionLocationRow = {
   comparison_outcome: JobActionLocationComparisonOutcome | null;
   created_at: Date;
 };
+
+type SubmissionMeetingRow = MeetingDetailsRow & MeetingTypedRow & {
+  confirmed_effect_version: number | null;
+  confirmed_effect_policy_version: number | null;
+  confirmed_effect_signature: string | null;
+  timezone: string;
+};
+const submissionMeetingSql = `SELECT job_card_id, meeting_at, outcome, unsuccessful_reason_code,
+    meeting_summary, next_follow_up_at, met_contact_id, ${MEETING_TYPED_COLUMNS},
+    confirmed_effect_version, confirmed_effect_policy_version, confirmed_effect_signature,
+    (SELECT timezone FROM organizations WHERE id = $1) AS timezone
+  FROM job_card_meeting_details m WHERE organization_id = $1 AND job_card_id = $2`;
+
+function mapSubmissionMeeting(row?: SubmissionMeetingRow): StoredMeeting | null {
+  if (!row) return null;
+  const details = mapMeetingDetails(row);
+  if (row.detail_format == null) return details;
+  const { detailFormat, declarationEngagementKind, ...draft } = mapMeetingTypedState(row);
+  return { ...details, draft, timezone: row.timezone, confirmation: row.confirmed_effect_signature
+    ? { version: row.confirmed_effect_version!, policyVersion: row.confirmed_effect_policy_version!,
+        signature: row.confirmed_effect_signature } : null };
+}
 
 function mapMeetingDetails(row: MeetingDetailsRow): MeetingDetailsCandidate {
   return {
@@ -5427,27 +5456,49 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   async getSubmissionMeetingDetails(organizationId: string, jobCardId: string) {
-    const result = await this.client.query<MeetingDetailsRow>(
-      `SELECT job_card_id, meeting_at, outcome, unsuccessful_reason_code,
-              meeting_summary, next_follow_up_at, met_contact_id
-         FROM job_card_meeting_details
-        WHERE organization_id = $1 AND job_card_id = $2
-        FOR UPDATE`,
-      [organizationId, jobCardId],
+    const result = await this.client.query<SubmissionMeetingRow>(
+      submissionMeetingSql + ' FOR UPDATE', [organizationId, jobCardId],
     );
-    return result.rows[0] ? mapMeetingDetails(result.rows[0]) : null;
+    return mapSubmissionMeeting(result.rows[0]);
+  }
+
+  async invalidateMeetingEffect(organizationId: string, jobCardId: string) {
+    await this.client.query(`UPDATE job_card_meeting_details SET confirmed_effect_version=NULL,
+      confirmed_effect_policy_version=NULL, confirmed_effect_signature=NULL,
+      outcome=NULL, unsuccessful_reason_code=NULL, updated_at=NOW()
+      WHERE organization_id=$1 AND job_card_id=$2 AND detail_format=1`, [organizationId, jobCardId]);
   }
 
   async updateMeetingDetails(input: MeetingDetailsRecord) {
+    const declaration = input.declaration;
+    const extra: unknown[] = [];
+    let assignments = '';
+    if (declaration) {
+      const { draft, confirmation } = declaration;
+      assignments = `detail_format=1, occurrence=$9, typed_outcome=$10, not_held_reason=$11,
+        other_explanation=$12, follow_up_intent=$13, requested_channel=$14, end_request_reason=$15,
+        preferred_at=$16, customer_confirmed_at=$17,
+        declaration_actor_id=COALESCE(declaration_actor_id,$18),
+        declaration_customer_id=COALESCE(declaration_customer_id,$19),
+        declaration_contact_id=CASE WHEN detail_format IS NULL THEN $20::uuid ELSE declaration_contact_id END,
+        declaration_engagement_kind=COALESCE(declaration_engagement_kind,$21),
+        declaration_at=COALESCE(declaration_at,NOW()),
+        confirmed_effect_version=$22, confirmed_effect_policy_version=$23, confirmed_effect_signature=$24,`;
+      extra.push(draft.occurrence, draft.typedOutcome, draft.notHeldReason, draft.otherExplanation,
+        draft.followUpIntent, draft.requestedChannel, draft.endRequestReason, draft.preferredAt,
+        draft.customerConfirmedAt, declaration.actorId, declaration.customerId, declaration.contactId,
+        declaration.engagementKind, confirmation?.version ?? null, confirmation?.policyVersion ?? null,
+        confirmation?.signature ?? null);
+    }
     await this.client.query(
       `UPDATE job_card_meeting_details
-          SET meeting_at = $3, outcome = $4, unsuccessful_reason_code = $5,
+          SET ${assignments} meeting_at = $3, outcome = $4, unsuccessful_reason_code = $5,
               meeting_summary = $6, next_follow_up_at = $7, met_contact_id = $8,
               updated_at = NOW()
         WHERE organization_id = $1 AND job_card_id = $2`,
       [input.organizationId, input.jobCardId, input.meetingAt, input.outcome,
         input.unsuccessfulReason ?? null, input.meetingSummary, input.nextFollowUpAt,
-        input.metContactId ?? null],
+        input.metContactId ?? null, ...extra],
     );
   }
 
@@ -7198,14 +7249,10 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   }
 
   async getSubmissionMeetingDetails(organizationId: string, jobCardId: string) {
-    const result = await this.pool.query<MeetingDetailsRow>(
-      `SELECT job_card_id, meeting_at, outcome, unsuccessful_reason_code,
-              meeting_summary, next_follow_up_at, met_contact_id
-         FROM job_card_meeting_details
-        WHERE organization_id = $1 AND job_card_id = $2`,
-      [organizationId, jobCardId],
+    const result = await this.pool.query<SubmissionMeetingRow>(
+      submissionMeetingSql, [organizationId, jobCardId],
     );
-    return result.rows[0] ? mapMeetingDetails(result.rows[0]) : null;
+    return mapSubmissionMeeting(result.rows[0]);
   }
 
   async getSubmissionDeliveryItems(organizationId: string, jobCardId: string) {
