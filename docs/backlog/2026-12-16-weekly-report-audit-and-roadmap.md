@@ -1,8 +1,10 @@
 # Weekly report history, reconciliation and integration plan
 
-16 Aralık 2026 · OPNEX / SERVORA-MED · WEEKLY_REPORT · 19 Aralık 2026 revizyonu
+16 Aralık 2026 · OPNEX / SERVORA-MED · WEEKLY_REPORT · 20 Aralık 2026 revizyonu
 
-**İlk iş, raporda görünmeyen işleri açıklamak.** 12 Aralık vakasında üretim verisi karşılaştırılamadı; adet ve kök neden bilinmiyor. WR01 üretim okuması yetkili erişim olmadan BLOCKED. WR02 sentetik kabul planıyla başlar; doğrulanan kusur varsa WR03 ayrı, #519 ayrıştırması WR04 olarak ayrı ilerler.
+**20 Aralık · WR04 tamamlandı.** [#519](https://github.com/emrahozcelik/servora-med/pull/519) ana dala [`2dcc8d7`](https://github.com/emrahozcelik/servora-med/commit/2dcc8d7fe9ce40c72e130fa268f94fc63376b8c4) ile birleşti. [Ana dal CI](https://github.com/emrahozcelik/servora-med/actions/runs/50613364400) ilk denemede 12/12 geçti. [Yayın paketinin](https://github.com/emrahozcelik/servora-med/actions/runs/50613364400/artifacts/17361144263) ZIP ve tar.gz SHA-256 değerleri doğrulandı. Canlıya yayın yapılmadı. **Sıradaki adım WR05** kapsamında mevcut form korumasını ve mobil arayüzü birlikte doğrulamak.
+
+**WR01 yayın sonrası doğrulamaya bırakıldı.** Yeni sürümde oluşan raporlar incelenecek. 12 Aralık’ta bildirilen eksik işlerin sayısı ve nedeni hâlâ bilinmiyor. Geçmiş raporlar yeniden hesaplanmadı. Doğrulanan bir kusur WR03 kapsamında ayrı ele alınacak.
 
 Bu kayıt çalışma planıdır. Mevcut sözleşmeler geçerlidir. Tarih ölçütünü değiştirme, eski raporları yeniden hesaplama, üretime yazma, merge veya deploy işlemi bu belgeyle onaylanmaz.
 
@@ -49,11 +51,11 @@ Tarihler arşivdeki görüşme dönemlerini ve doğrulanan PR’ları birlikte g
 
 ## Tek ajan için çalışma sırası
 
-Sırayla ilerleyin. Önce güncel main SHA’sını, açık PR’ları, AGENTS.md, DECISIONS.md, ilgili özellik sözleşmelerini ve arayüz işi için DESIGN.md dosyasını kontrol edin. Aynı işi yapan açık bir dal varsa çalışmayı orada sürdürün. Her adım sonunda aşağıdaki kayıt şablonuyla Space’i güncelleyin. Uygulama görevleri ilgili çalışma başladığında geçerlidir.
+WR05 ile devam edin. WR01’i yayın sonrasında doğrulayın. Önce güncel main SHA’sını, açık PR’ları, AGENTS.md, DECISIONS.md, ilgili özellik sözleşmelerini ve arayüz işi için DESIGN.md dosyasını kontrol edin. Aynı işi yapan açık bir dal varsa çalışmayı orada sürdürün. Her adım sonunda aşağıdaki kayıt şablonuyla Space’i güncelleyin. Uygulama görevleri ilgili çalışma başladığında geçerlidir.
 
 ### WR01 · Reconcile production submissions
 
-İlk gerçek karşılaştırma, ayrıca yetkilendirilmiş sınırlı salt okunur erişim varsa, etkilendiği bildirilen bir kurum/personel/hafta/rapor/seqNo örneğiyle başlar. Taslak, kaldırılmış, yeniden açılmış ve yeniden gönderilmiş raporları ayrı tutun. Daha geniş okuma varsaymayın. Erişim yoksa WR01 üretim BLOCKED; yerel sentetik protokolle ilerleyin.
+Yayın sonrası ilk karşılaştırma, ayrıca yetkilendirilmiş sınırlı salt okunur erişim varsa, etkilendiği bildirilen bir kurum/personel/hafta/rapor/seqNo örneğiyle başlar. Taslak, kaldırılmış, yeniden açılmış ve yeniden gönderilmiş raporları ayrı tutun. Daha geniş okuma varsaymayın. Erişim yoksa WR01 üretim BLOCKED; yerel sentetik protokolle ilerleyin.
 
 S = saklı frozen_source_work; E = kaynak iş listesi okunurken uygunluğu kanıtlanabilen işler. S ve E farkında beklenen dışarıda kalma, doğrulanmış fark ve UNKNOWN ayrılır; bugünkü liste yalnız ipucu. submitted_at, 049 rezervasyonunun iş zamanıdır; liste finalizasyon işleminde daha sonra okunur ve sorguda submitted_at üst sınırı yok. Arada gerçekleşen iş için işlem görünürlüğü kanıtlanamazsa UNKNOWN; tek başına tarih hatayı kanıtlamaz. Tekrarları kümeden önce sayın. Aynı seqNo için saklı kayıt/API/ekran/PDF karşılaştırın, yetki ve eski istemci görünüm farklarını ayırın.
 
@@ -79,11 +81,11 @@ Sözleşme ihlali doğrulanırsa en küçük düzeltmeyi ayrı PR’da yapın. �
 
 **Acceptance criteria** — Link the decision or defect, before and after evidence, affected tests and any remaining uncertainty. Keep the behavior change separate from [#519](https://github.com/emrahozcelik/servora-med/pull/519).
 
-### WR04 · Integrate existing PR #519
+### WR04 · #519 entegrasyonu tamamlandı
 
-19 Aralık karşılaştırması: main 02021b89, #519 head 1f141cc; 9 ileride / 867 geride, 34 dosya, açık ve birleştirilebilir değil. Eski CI ve 449 odaklı test tarihsel. Birleşik ağacı güncel ana dalda doğrulamadan yeni kabul saymayın.
+[`ac11d5c`](https://github.com/emrahozcelik/servora-med/commit/ac11d5c8f6a4bf05ac99692eae8a935becc655b7) üzerinde beş çakışma çözüldü. Sunucu ve web derlemeleri geçti. PostgreSQL 17 ve sunucu testlerinde 47 dosyada 716 test geçti, isteğe bağlı bir karma sürüm testi atlandı. Web tarafında 10 dosyada 185 test geçti. Bağımsız statik incelemede birleştirmeyi engelleyen bulgu çıkmadı. [PR CI](https://github.com/emrahozcelik/servora-med/actions/runs/50608224660) 11/11 geçti. Birleşen ana dalın dosya ağacı incelenen commit ile aynı.
 
-Açık PR’ın güncel durumunu yeniden okuyun. Mevcut dalı ve başkalarının değişikliklerini koruyun. Güncel main’i dala alın. Toplu olarak tek tarafı seçmeyin. Çakışmaları yeniden hesaplayın ve aşağıdaki üç alanı özellikle denetleyin.
+Özgün personel sahipliği denetimi `weekly-reports/read.ts` içinde korunuyor. Hafta geçişi, geçmiş görüşme ve doğrulanmış teslimat senaryoları yeni rota kaydıyla çalışıyor. Sonraki değişikliklerde şu üç bağlantıyı koruyun.
 
 - **job-cards/handlers.ts** — InterventionOperationsReportService bağlantısını ve ortak aktör/yetki yardımcılarını birlikte koruyun. Kullanılmayan tipleri derlemeyle kontrol edin.
 - **job-cards/repository.ts** — getSubmissionLifecycleInstants, kullanıcı kilidi ve saha doğrulama okuma/yazma yöntemlerini yeni haftalık rapor işlem arayüzleriyle birleştirin.
@@ -91,7 +93,7 @@ Açık PR’ın güncel durumunu yeniden okuyun. Mevcut dalı ve başkalarının
 
 Oluşturma, toplu talep, taslak, hazırlık, kaynak liste, gönderim kopyası, detay, profil geçmişi, PDF ve kaldırma weekly-reports alanına taşınır. People geçmişi WeeklyReportHistoryReadPort kullanır. Yaşam döngüsü, geçersiz kılma, satır kilidi ve geçiş ile etkinliği gönderimle tek işlemde tutan sınır JobCard çekirdeğinde kalır. Dokuz rotanın /api/job-cards adresleri, yanıt yetenekleri, rol, kurum, parola değişikliği ve eski satış kontrolleri korunur.
 
-**Acceptance criteria** — Exact-head build, PostgreSQL 17/HTTP, dokuz rota, rollback, gönderme/kaldırma/oluşturma eşzamanlılığı ve People/PM/V3 kanıtı. Referans, tekli ve toplu talep aynı enjekte edilebilir saat kaynağını kullanır; cuma/pazar/pazartesi kurum saati sınırları HTTP testine girer. Mevcut users-first kilit sırası ve kilit gözlemi korunur; kaldırma belgesindeki FOR SHARE ile çalışma zamanındaki FOR NO KEY UPDATE farkını belgeleyin, bu kayıtla kilidi değiştirmeyin. Bağımsız inceleme ve exact-head CI olmadan merge önermeyin.
+**Doğrulama** — Dokuz rota, işlem geri alma, eşzamanlılık, People, PM ve V3 senaryoları kontrol edildi. Dönem referansı, tekli ve toplu talepler aynı saat kaynağını kullanıyor. Cuma, pazar ve pazartesi sınırları HTTP üzerinden test edildi. Kullanıcı kilitleri önce alınıyor. Kaldırma belgesi mevcut `FOR NO KEY UPDATE` davranışıyla uyumlu hale getirildi.
 
 ### WR05 · Verify existing form protection and UI
 
@@ -101,13 +103,15 @@ Oluşturma, toplu talep, taslak, hazırlık, kaynak liste, gönderim kopyası, d
 
 ### WR06 · Verify and close
 
-Yerel testler → PR → son commit için CI → bağımsız inceleme → yetkili merge → main CI → ayrı yayın kararı. Mevcut [#519](https://github.com/emrahozcelik/servora-med/pull/519) için aynı PR’ı güncelleyin. Test, belge ve üretim kanıtlarını ayrı bildirin. Yayın yapılırsa sonrasında aynı anonim karşılaştırmayı yineleyin.
+#519 için ana dal kontrolleri ve paket doğrulaması tamamlandı. WR05 sonuçlarını, varsa atlanan senaryoları ve geri alma planını kaydedin. Yayın kararı ayrı alınacak. Yayından sonra WR01 kapsamında aynı gönderim sürümünün saklı iş listesini yetkili API, ekran ve PDF ile karşılaştırın.
 
 **Acceptance criteria** — Record commit, PR, checks, skipped tests, unresolved differences, rollback approach and next owner. A merged PR alone does not establish production status.
 
 ## Ajan teslim kaydı
 
 Her çalışmada tarih, adım, durum, main ve dal SHA’ları, kanıt bağlantıları, çalıştırılan komutlar ve sonuçlar, kapsam dışında kalanlar, açık ürün sorusu ve sıradaki tek işi yazın. Üretim karşılaştırmasında kurum ve personel adlarını paylaşmadan kapsamı, gönderim sayısını, beklenen farkları, doğrulanmış kusurları ve bilinmeyenleri bildirin. Eski kaydı silmeden en son durumu üstte özetleyin.
+
+**20 Aralık · WR02–WR04.** [#784](https://github.com/emrahozcelik/servora-med/pull/784) özgün sahiplik kontrolünü ekledi. [#787](https://github.com/emrahozcelik/servora-med/pull/787) yalnız test ekledi. [Ana dal CI ikinci denemede](https://github.com/emrahozcelik/servora-med/actions/runs/50603590130/attempts/2) geçti. İlk denemede V3 süreklilik testi 409 beklerken 400 aldı. Ayrı süre testi yaması #519 kapsamına alınmadı.
 
 **16 Aralık başlangıç kaydı** — WR01 açık. 12 Aralık incelemesinde üretim verisi doğrulanamadı. [#519](https://github.com/emrahozcelik/servora-med/pull/519) açık ve yeniden entegrasyon bekliyor. İlk teslim, erişim kapsamı ve tekrarlanabilir karşılaştırma yöntemidir.
 
