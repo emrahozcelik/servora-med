@@ -9,6 +9,8 @@ export type Draft = Omit<MeetingTypedState, 'detailFormat' | 'declarationEngagem
 export type DraftPatch = Partial<Draft> & { confirmEffect?: Confirmation };
 export type StoredMeeting = MeetingDetailsCandidate & {
   draft?: Draft;
+  /** Immutable declaration context, never part of a client draft patch. */
+  declarationEngagementKind?: string | null;
   confirmation?: Confirmation | null;
   timezone?: string;
 };

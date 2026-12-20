@@ -1565,18 +1565,23 @@ esac
         draft: { requestedChannel: 'PHONE' } });
       expect(changed).toMatchObject({ draftReadiness: { cell: 'T', confirmed: false } });
       expect(await get()).toMatchObject({ effectConfirmation: null });
+      async function createLegacyVisit(sourceId: string) {
+        const { rows: [visit] } = await runtime.query(`
+          INSERT INTO job_cards (organization_id, type, title, customer_id, assigned_to,
+            created_by, engagement_kind, status, started_at, accepted_at, accepted_by)
+          SELECT organization_id, type, 'Legacy visit', customer_id, assigned_to,
+            created_by, engagement_kind, status, started_at, accepted_at, accepted_by
+          FROM job_cards WHERE id=$1 RETURNING id, version`, [sourceId]);
+        await runtime.query(`INSERT INTO job_card_meeting_details (organization_id, job_card_id)
+          VALUES ($1, $2)`, [actor.organizationId, visit.id]);
+        await runtime.query(`UPDATE job_card_meeting_details SET outcome='FOLLOW_UP_REQUIRED',
+          unsuccessful_reason_code='CONTACT_BUSY', meeting_summary='Busy'
+          WHERE organization_id=$1 AND job_card_id=$2`, [actor.organizationId, visit.id]);
+        return visit;
+      }
+
       // A separate legacy visit exercises an occurrence-only first PATCH.
-      const { rows: [legacy] } = await runtime.query(`
-        INSERT INTO job_cards (organization_id, type, title, customer_id, assigned_to,
-          created_by, engagement_kind, status, started_at, accepted_at, accepted_by)
-        SELECT organization_id, type, 'Legacy visit', customer_id, assigned_to,
-          created_by, engagement_kind, status, started_at, accepted_at, accepted_by
-        FROM job_cards WHERE id=$1 RETURNING id, version`, [job.id]);
-      await runtime.query(`INSERT INTO job_card_meeting_details (organization_id, job_card_id)
-        VALUES ($1, $2)`, [actor.organizationId, legacy.id]);
-      await runtime.query(`UPDATE job_card_meeting_details SET outcome='FOLLOW_UP_REQUIRED',
-        unsuccessful_reason_code='CONTACT_BUSY', meeting_summary='Busy'
-        WHERE organization_id=$1 AND job_card_id=$2`, [actor.organizationId, legacy.id]);
+      const legacy = await createLegacyVisit(job.id);
       const transition = { clientActionId: randomUUID(), expectedVersion: legacy.version,
         draft: { occurrence: 'NOT_HELD' } };
       const migrated = await service.patchMeetingDetails(actor, legacy.id, transition);
@@ -1590,6 +1595,36 @@ esac
         clientActionId: randomUUID(), expectedVersion: migrated.jobCardVersion, draft: { notHeldReason: null },
       });
       expect(cleared).toMatchObject({ draft: { notHeldReason: null } });
+
+      // G0 under the current purpose does not make the original routine declaration V1-safe.
+      await service.patch(actor, legacy.id, { expectedVersion: cleared.jobCardVersion, engagementKind: 'TRAINING' });
+      const typed = await service.patchMeetingDetails(actor, legacy.id, {
+        clientActionId: randomUUID(), expectedVersion: cleared.jobCardVersion + 1,
+        draft: { notHeldReason: 'CONTACT_BUSY', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' },
+      });
+      expect(typed).toMatchObject({ draftReadiness: { cell: 'G0' } });
+      const upgrade = { code: 'MEETING_CONTRACT_UPGRADE_REQUIRED', statusCode: 409 };
+      await expect(service.getMeetingDetails(actor, legacy.id)).rejects.toMatchObject(upgrade);
+      await expect(service.patchMeetingDetails(actor, legacy.id, {
+        clientActionId: randomUUID(), expectedVersion: typed.jobCardVersion, meetingSummary: 'Legacy edit',
+      })).rejects.toMatchObject(upgrade);
+      expect(await service.getMeetingDetails(actor, legacy.id, { meetingContractVersion: '2' }))
+        .toMatchObject({ jobCardVersion: typed.jobCardVersion, legacy: { meetingSummary: 'Busy' },
+          declaration: { declarationEngagementKind: 'CUSTOMER_VISIT' } });
+
+      // With TRAINING as the original purpose, the same declaration is lossless in V1.
+      const training = await createLegacyVisit(legacy.id);
+      const lossless = await service.patchMeetingDetails(actor, training.id, {
+        clientActionId: randomUUID(), expectedVersion: training.version,
+        draft: { occurrence: 'NOT_HELD', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' },
+      });
+      expect(await service.getMeetingDetails(actor, training.id)).toMatchObject({ meetingSummary: 'Busy' });
+      await service.patchMeetingDetails(actor, training.id, {
+        clientActionId: randomUUID(), expectedVersion: lossless.jobCardVersion, meetingSummary: 'Updated',
+      });
+      expect(await service.getMeetingDetails(actor, training.id, { meetingContractVersion: '2' }))
+        .toMatchObject({ jobCardVersion: lossless.jobCardVersion + 1, legacy: { meetingSummary: 'Updated' },
+          declaration: { declarationEngagementKind: 'TRAINING', notHeldReason: 'CONTACT_BUSY' } });
 
       await runtime.query(`WITH replacement AS (
         INSERT INTO users(organization_id,name,email,password_hash,role)

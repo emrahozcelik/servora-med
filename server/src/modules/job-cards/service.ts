@@ -3702,8 +3702,10 @@ export class JobCardService {
         );
         if (!current) invariantViolation();
         if (current.draft && !input.draft) {
-          assertV1Representable({ ...current.draft, detailFormat: 1, declarationEngagementKind: null },
-            current, job.engagementKind);
+          assertV1Representable({
+            ...current.draft, detailFormat: 1,
+            declarationEngagementKind: current.declarationEngagementKind ?? null,
+          }, current, job.engagementKind);
           if (!input.meetingSummary || MEETING_DETAIL_FIELDS.some(field =>
             field !== 'meetingSummary' && Object.hasOwn(input, field))) throw validation('draft');
         }

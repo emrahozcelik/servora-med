@@ -2558,7 +2558,7 @@ function mapSubmissionMeeting(row?: SubmissionMeetingRow): StoredMeeting | null 
   const details = mapMeetingDetails(row);
   if (row.detail_format == null) return details;
   const { detailFormat, declarationEngagementKind, ...draft } = mapMeetingTypedState(row);
-  return { ...details, draft, timezone: row.timezone, confirmation: row.confirmed_effect_signature
+  return { ...details, draft, declarationEngagementKind, timezone: row.timezone, confirmation: row.confirmed_effect_signature
     ? { version: row.confirmed_effect_version!, policyVersion: row.confirmed_effect_policy_version!,
         signature: row.confirmed_effect_signature } : null };
 }
