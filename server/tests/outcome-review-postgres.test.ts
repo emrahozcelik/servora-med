@@ -8,6 +8,10 @@ import type { Pool } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
+import { currentWeeklyReportPeriod } from '../src/modules/weekly-reports/reference.js';
+import { weekInstants } from '../src/modules/weekly-reports/source-work.js';
+import type { WeeklyReportDetail } from '../src/modules/weekly-reports/types.js';
+import { MINUTE_MS, readDbBaseline } from './support/db-clock-baseline.js';
 import { customerCallback, callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
 
 const ago = (minutes: number) => new Date(Date.now()-minutes*60000);
@@ -16,8 +20,8 @@ const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) =
   reviewVersion:v.reviewVersion,proof:v.proof,reason:'Verify physical delivery independently',
 });
 
-async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED') {
-  const org=await seedPmOrg(pool);
+async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED',timezone?:string) {
+  const org=await seedPmOrg(pool,undefined,timezone);
   const {staff,manager,customerId,organizationId,products}=org;
   const repo=new PostgresJobCardRepository(pool);
   const {service}=buildPmService(pool,{now:new Date(Date.now()+5000)},{assignmentWindowEnabled:true});
@@ -88,6 +92,83 @@ describe.skipIf(!databaseUrl)('Outcome review / real PostgreSQL',()=>{
       expect((await pool.query('SELECT state FROM job_card_assignment_offers WHERE job_card_id=$1',[id])).rows.map(r=>r.state))
         .toEqual(scenario==='EXPIRED'?['EXPIRED']:Array(scenario==='T1'?3:2).fill('DECLINED'));
       if(scenario==='T2') expect((await pool.query('SELECT resolution FROM job_card_change_requests WHERE job_card_id=$1',[id])).rows).toEqual([{resolution:'CORRECTED'}]);
+    });
+  });
+
+  it('lists a V3-applied delivery in the current weekly report before manager approval', async () => {
+    await withPmSchema('or_weekly_source', async pool => {
+      const baseline = await readDbBaseline(pool);
+      // Pick a real working-week window even when the runner is already in a local Sunday.
+      const fixture = ['Europe/Istanbul', 'UTC', 'Etc/GMT+12', 'Pacific/Kiritimati'].map(zone => {
+        const period = currentWeeklyReportPeriod(baseline, zone);
+        return { zone, period, ...weekInstants(period.periodStart, period.periodEnd, zone) };
+      }).find(({ weekStart, weekEnd }) => baseline >= weekStart
+        && baseline.getTime() < weekEnd.getTime() - 15 * MINUTE_MS);
+      if (!fixture) throw new Error('No working-week fixture window for the DB baseline');
+
+      const { organizationId, id, item, staff, manager, service, active } = await delivery(pool, 'T1', fixture.zone);
+      const report = await callJobRoute(staff, {
+        method: 'POST',
+        url: '/api/job-cards/weekly-reports',
+        payload: { clientActionId: randomUUID(), periodStart: fixture.period.periodStart },
+      }, service);
+      expect(report.statusCode, report.body).toBe(201);
+      const reportJobId: string = report.json().jobCardId;
+      const sourcesForDelivery = async () => {
+        const response = await callJobRoute(staff, {
+          method: 'GET',
+          url: '/api/job-cards/' + reportJobId + '/weekly-report?includeSaleCapability=true',
+        }, service);
+        expect(response.statusCode, response.body).toBe(200);
+        const detail: WeeklyReportDetail = response.json();
+        return detail.liveSourceWork.filter(row => row.jobCardId === id);
+      };
+
+      const outcomeUrl = '/api/job-cards/' + id + '/outcome-review';
+      const requested = await callJobRoute(manager, {
+        method: 'POST', url: outcomeUrl,
+        payload: command(await active.read(manager, id), 'REQUEST'),
+      }, service, { pool, outcomes: active });
+      expect(requested.statusCode, requested.body).toBe(200);
+      expect(requested.json().phase).toBe('AWAITING_STAFF');
+      expect(await sourcesForDelivery()).toEqual([]);
+
+      const deliveredAt = ago(400).toISOString();
+      const applied = await callJobRoute(staff, {
+        method: 'POST', url: outcomeUrl,
+        payload: {
+          ...command(await active.read(staff, id), 'APPLY'),
+          physicalDelivery: true,
+          lines: [{ id: item, quantity: '1.000', deliveredAt }],
+        },
+      }, service, { pool, outcomes: active });
+      expect(applied.statusCode, applied.body).toBe(200);
+      expect(applied.json().phase).toBe('APPLIED');
+
+      const { rows: [job] } = await pool.query<{
+        staffCompletedAt: Date;
+        deliveredAt: Date;
+        usesApplyTime: boolean;
+        managerApprovedAt: Date | null;
+      }>(
+        'SELECT j.staff_completed_at AS "staffCompletedAt", d.delivered_at AS "deliveredAt", ' +
+          'j.staff_completed_at = o.applied_at AS "usesApplyTime", j.manager_approved_at AS "managerApprovedAt" ' +
+          'FROM job_cards j JOIN job_outcome_origins o ON o.organization_id = j.organization_id AND o.job_card_id = j.id ' +
+          'JOIN job_card_delivery_items d ON d.organization_id = j.organization_id AND d.job_card_id = j.id ' +
+          'WHERE j.organization_id = $1 AND j.id = $2 AND d.id = $3',
+        [organizationId, id, item],
+      );
+      expect(job).toMatchObject({
+        staffCompletedAt: expect.any(Date), deliveredAt: new Date(deliveredAt),
+        usesApplyTime: true, managerApprovedAt: null,
+      });
+      expect(+job!.staffCompletedAt).toBeGreaterThan(+job!.deliveredAt);
+      expect(+job!.staffCompletedAt).toBeGreaterThanOrEqual(+fixture.weekStart);
+      expect(+job!.staffCompletedAt).toBeLessThan(+fixture.weekEnd);
+      expect(await sourcesForDelivery()).toEqual([expect.objectContaining({
+        jobCardId: id, type: 'PRODUCT_DELIVERY', statusAtSnapshot: 'WAITING_APPROVAL',
+        staffCompletedAt: job!.staffCompletedAt.toISOString(),
+      })]);
     });
   });
 });

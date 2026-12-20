@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
+import { currentWeeklyReportPeriod } from '../src/modules/weekly-reports/reference.js';
+import { weekInstants } from '../src/modules/weekly-reports/source-work.js';
 import { readReservedAt } from './support/db-clock-baseline.js';
 import {
   MINUTE_MS,
@@ -795,6 +797,134 @@ describe.skipIf(!databaseUrl)('PM PR-1 — MEETING_HELD change-request decision 
       )).rows[0]!;
       expect(cr.resolution).toBe('MEETING_HELD');
       expect(cr.reported_meeting_at?.toISOString()).toBe(reportedMeetingAt);
+    });
+  });
+
+  it('WR02: recorded meeting evidence only enters Weekly Report after canonical staff submission', async () => {
+    await withPmSchema('wr02_pm_inclusion', async (pool) => {
+      const baseline = await readDbBaseline(pool);
+      const at = (minutes: number) => new Date(baseline.getTime() + minutes * MINUTE_MS);
+      const meetingAt = at(-12).toISOString();
+      const reference = ['Europe/Istanbul', 'UTC', 'Etc/GMT+12', 'Pacific/Kiritimati']
+        .map((timezone) => {
+          const period = currentWeeklyReportPeriod(baseline, timezone);
+          return { ...period, ...weekInstants(period.periodStart, period.periodEnd, timezone) };
+        })
+        .find(({ weekStart, weekEnd }) => weekStart <= at(-20) && weekEnd > at(1));
+      if (!reference) throw new Error('No working week contains both fixture instants');
+      const org = await seedPmOrg(pool, 'WR02 PM inclusion', reference.timezone);
+      const visit = await seedVisitJob(pool, {
+        organizationId: org.organizationId, assignedTo: org.staff.id, createdBy: org.manager.id,
+        customerId: org.customerId, contactId: org.plannedContactId, acceptedAt: at(-120),
+        scheduledAt: at(-90), scheduledEndsAt: at(-30), revisionCreatedAt: at(-120),
+      });
+      const requestId = await seedChangeRequest(pool, {
+        organizationId: org.organizationId, jobCardId: visit.id, requestedBy: org.staff.id,
+        requestedAt: at(-25), jobStatusAtRequest: 'ACCEPTED', state: 'OPEN',
+      });
+      const { service } = buildPmService(pool, { now: baseline });
+      const route = (actor: typeof org.staff, method: 'GET' | 'POST' | 'PATCH', path: string,
+        payload?: Record<string, unknown>) =>
+        callJobRoute(actor, { method, url: '/api/job-cards/' + path, payload }, service);
+
+      const resolved = await route(org.manager, 'POST', visit.id + '/change-requests/' + requestId + '/resolve', {
+        clientActionId: randomUUID(), resolution: 'MEETING_HELD', reportedMeetingAt: at(-20).toISOString(),
+        note: 'Klinik müdürü görüşmeyi teyit etti.',
+      });
+      expect(resolved.statusCode, resolved.body).toBe(200);
+      const recorded = await route(org.staff, 'POST', visit.id + '/record-past-meeting', {
+        clientActionId: randomUUID(), expectedVersion: visit.version, meetingAt,
+      });
+      expect(recorded.statusCode, recorded.body).toBe(200);
+      expect(recorded.json()).toMatchObject({ status: 'IN_PROGRESS', pastMeetingResultPending: true });
+      const edited = await route(org.staff, 'PATCH', visit.id + '/meeting-details?includeMetContactCapability=true', {
+        clientActionId: randomUUID(), expectedVersion: recorded.json().version, meetingAt,
+        outcome: 'POSITIVE', meetingSummary: 'Teklif talebi alındı.', metContactId: org.metContactId,
+      });
+      expect(edited.statusCode, edited.body).toBe(200);
+
+      const opened = await route(org.staff, 'POST', 'weekly-reports', {
+        clientActionId: randomUUID(), periodStart: reference.periodStart,
+      });
+      expect(opened.statusCode, opened.body).toBe(201);
+      const { jobCardId: reportJobId, reportId } = opened.json() as { jobCardId: string; reportId: string };
+      const started = await route(org.staff, 'POST', reportJobId + '/start', {
+        clientActionId: randomUUID(), expectedVersion: 1,
+      });
+      expect(started.statusCode, started.body).toBe(200);
+      const draft = await route(org.staff, 'PATCH', reportJobId + '/weekly-report', {
+        expectedVersion: 1, draft: { summary: 'Haftanın özeti.', nextWeekPlan: 'Gelecek hafta planı.' }, answers: [],
+      });
+      expect(draft.statusCode, draft.body).toBe(200);
+
+      const savedEvidence = async () => (await pool.query<{
+        status: string; started_at: Date | null; staff_completed_at: Date | null;
+        staff_completed_by: string | null; meeting_at: Date;
+      }>(
+        'SELECT j.status, j.started_at, j.staff_completed_at, j.staff_completed_by, d.meeting_at ' +
+        'FROM job_cards j JOIN job_card_meeting_details d ON d.organization_id=j.organization_id AND d.job_card_id=j.id ' +
+        'WHERE j.organization_id=$1 AND j.id=$2', [org.organizationId, visit.id],
+      )).rows[0]!;
+      const submissionFacts = async () => (await pool.query<{ occurred_at: Date; event_type: string }>(
+        'SELECT f.occurred_at, a.event_type FROM job_card_accountability_facts f ' +
+        'JOIN job_card_activity_logs a ON a.organization_id=f.organization_id AND a.id=f.source_activity_id ' +
+        "WHERE f.organization_id=$1 AND f.job_card_id=$2 AND f.fact_type='SUBMITTED'",
+        [org.organizationId, visit.id],
+      )).rows;
+      const live = () => route(org.staff, 'GET', reportJobId + '/weekly-report');
+
+      const pending = await savedEvidence();
+      expect(pending).toMatchObject({ status: 'IN_PROGRESS', started_at: null, staff_completed_at: null,
+        staff_completed_by: null, meeting_at: new Date(meetingAt) });
+      expect(await submissionFacts()).toEqual([]);
+      const premature = await live();
+      expect(premature.statusCode, premature.body).toBe(200);
+      expect(premature.json().liveSourceWork).toEqual([]);
+
+      const sourceSubmitId = randomUUID();
+      const submitted = await route(org.staff, 'POST', visit.id + '/submit-for-approval', {
+        clientActionId: sourceSubmitId, expectedVersion: edited.json().jobCardVersion, note: 'Görüşme sonucu girildi.',
+      });
+      expect(submitted.statusCode, submitted.body).toBe(200);
+      const canonical = await readReservedAt(pool, visit.id, 'SUBMIT_FOR_APPROVAL', sourceSubmitId);
+      expect(canonical.getTime()).toBeGreaterThanOrEqual(reference.weekStart.getTime());
+      expect(canonical.getTime()).toBeLessThan(reference.weekEnd.getTime());
+      expect(canonical.toISOString()).not.toBe(meetingAt);
+      expect(await savedEvidence()).toMatchObject({ status: 'WAITING_APPROVAL', started_at: null,
+        staff_completed_at: canonical, staff_completed_by: org.staff.id, meeting_at: new Date(meetingAt) });
+      expect(await submissionFacts()).toEqual([{ occurred_at: canonical, event_type: 'JOB_SUBMITTED_FOR_APPROVAL' }]);
+
+      const eligible = await live();
+      expect(eligible.statusCode, eligible.body).toBe(200);
+      const sourceWork = eligible.json().liveSourceWork;
+      expect(sourceWork).toEqual([expect.objectContaining({
+        jobCardId: visit.id, type: 'SALES_MEETING', staffCompletedAt: canonical.toISOString(),
+        statusAtSnapshot: 'WAITING_APPROVAL',
+      })]);
+
+      const frozen = await route(org.staff, 'POST', reportJobId + '/submit-for-approval', {
+        clientActionId: randomUUID(), expectedVersion: started.json().version, note: 'Haftalık rapor gönderildi.',
+      });
+      expect(frozen.statusCode, frozen.body).toBe(200);
+      const getSubmissions = () => route(org.staff, 'GET', reportJobId + '/weekly-report/submissions');
+      const snapshot = await getSubmissions();
+      expect(snapshot.statusCode, snapshot.body).toBe(200);
+      expect(snapshot.json()).toEqual([expect.objectContaining({ seqNo: 1, sourceWork })]);
+      expect((await pool.query(
+        'SELECT seq_no, frozen_source_work FROM weekly_report_submissions ' +
+        'WHERE organization_id=$1 AND weekly_report_id=$2 AND job_card_id=$3',
+        [org.organizationId, reportId, reportJobId],
+      )).rows).toEqual([{ seq_no: 1, frozen_source_work: sourceWork }]);
+
+      const approved = await route(org.manager, 'POST', visit.id + '/approve', {
+        clientActionId: randomUUID(), expectedVersion: submitted.json().version, note: 'Görüşme onaylandı.',
+        fieldVerification: await customerCallback(service, org.manager, visit.id),
+      });
+      expect(approved.statusCode, approved.body).toBe(200);
+      expect(await savedEvidence()).toMatchObject({ status: 'COMPLETED', staff_completed_at: canonical });
+      const unchanged = await getSubmissions();
+      expect(unchanged.statusCode, unchanged.body).toBe(200);
+      expect(unchanged.json()).toEqual(snapshot.json());
     });
   });
 
