@@ -16,11 +16,11 @@ export function fixture(t, delta = false, existing) {
   t?.after(() => rmSync(dir,{recursive:true,force:true}));
   const host = {
     dir, link: old, env: old, versions: before, units: ['servora-med.service'], running: false,
-    profile: { releaseSha:old, status:'active', artifactSha256:artifact, invocationId:id,
+    profile: { profileVersion:1, releaseSha:old, status:'active', artifactSha256:artifact, invocationId:id,
       databaseIdentity:target, ledgerDigest:digest(before), ledgerHead:before.at(-1),
       hostProfileDigest:artifact, activeAclDigest:artifact },
     release(sha) {
-      return { artifact, versions: sha === next && delta ? [...before,'002_next'] : before };
+      return { artifact, definition:{profileVersion:1,activeAclDigest:artifact}, versions: sha === next && delta ? [...before,'002_next'] : before };
     },
     inspect() { return { link:this.link, env:this.env, profile:this.profile }; },
     snapshot() {
@@ -88,7 +88,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       host.profile = JSON.parse(readFileSync(join(dir,'old.json'),'utf8'));
       host.versions = initial.versions;
     }
-    host.release = () => ({artifact,versions:host.versions});
+    host.release = () => ({artifact,versions:host.versions,definition:host.profile});
     host.snapshot = () => ({...measure(),counts:[1,2,3,4,5,6,7]});
   }
   if (phase === 'begin' && stage === 'API_LAUNCHED') {

@@ -160,13 +160,15 @@ function ledger(tx, observed, catalog, {afterSwitch=false}={}) {
 
 // Reconcile the adjacent write windows (profile, env, symlink) independently
 // of the last durable stage. Neither a process flag nor a zero default is proof.
-function reconcile(tx, observed) {
+function reconcile(tx, observed, candidate) {
   const {link,env,profile:p} = observed;
   const old = tx.oldReleaseSha, next = tx.candidateReleaseSha;
   const index = stages.indexOf(tx.stage);
   requireProof([old,next].includes(link) && [old,next].includes(env)
     && p.databaseIdentity === tx.original.databaseIdentity && p.hostProfileDigest === tx.original.hostProfileDigest
-    && p.activeAclDigest === tx.original.activeAclDigest);
+    && [old,next].includes(p.releaseSha));
+  const expected = p.releaseSha === old ? tx.original : candidate.definition;
+  requireProof(p.profileVersion === expected.profileVersion && p.activeAclDigest === expected.activeAclDigest);
   if (tx.stage === 'PREPARING') {
     requireProof(link === old && env === old && equal(p,tx.original));
     return;
@@ -209,7 +211,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   function finish() {
     host.cleanup(tx.units);
     if (!r4) {
-      reconcile(tx,host.inspect());
+      reconcile(tx,host.inspect(),host.release(tx.candidateReleaseSha));
       host.health(tx.rollback ? tx.oldReleaseSha : tx.candidateReleaseSha,tx);
       requireProof(host.restoredUnits(tx.restart));
     }
@@ -269,7 +271,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   const candidate = host.release(next);
   requireProof(candidate.artifact === tx.candidateArtifactSha256 && host.release(old).artifact === tx.original.artifactSha256);
   const observed = host.inspect();
-  reconcile(tx,observed);
+  reconcile(tx,observed,candidate);
   if (action === 'r4-probe') requireProof(tx.attempt === null && tx.predeployBackup);
   if (action === 'r4-abort-state' || action === 'r4-abort-issue') {
     requireProof(tx.rollback && tx.stage === 'SCHEMA_CHECK_PASSED' && tx.migrationsApplied === 0
@@ -383,7 +385,9 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     const target = tx.rollback ? old : next;
     const catalog = tx.rollback ? host.release(old).versions : candidate.versions;
     const index = () => stages.indexOf(tx.stage);
+    const definition = tx.rollback ? tx.original : candidate.definition;
     const record = (status) => ({...tx.original, releaseSha:target, status, invocationId:tx.invocationId,
+      profileVersion:definition.profileVersion, activeAclDigest:definition.activeAclDigest,
       artifactSha256:tx.rollback ? tx.original.artifactSha256 : tx.candidateArtifactSha256,
       ledgerHead:status === 'pending' ? tx.preMigrationLedgerHead : tx.postMigrationLedgerHead,
       ledgerDigest:status === 'pending' ? tx.preMigrationLedgerDigest : tx.postMigrationLedgerDigest,
@@ -413,7 +417,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
       host.write(record('active'));
       save('PROFILE_ACTIVATED');
     }
-    reconcile(tx,host.inspect());
+    reconcile(tx,host.inspect(),host.release(tx.candidateReleaseSha));
     host.preflight(target);
     if (!abort) host.align(target,tx);
     host.schema(target);
@@ -423,7 +427,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
       host.point(target,tx);
       save('POINTER_SWITCHED');
     }
-    reconcile(tx,host.inspect());
+    reconcile(tx,host.inspect(),host.release(tx.candidateReleaseSha));
   }
   try {
     if (!r4) host.launch(tx.rollback ? old : next,tx);
@@ -502,9 +506,9 @@ function installedRelease(id) {
     requireProof(equal(manifest.filter(line=>line.split(' ')[1]===relative),['f '+relative+' '+checksum(bytes)]));
     return bytes;
   }
-  requireProof(bound('platform-db-access.version') === 'servora-platform-db-access-v10\n');
+  const marker = bound('platform-db-access.version');
   const definition = JSON.parse(bound('platform-db-access-profile.json'));
-  requireProof(definition.profileName === 'servora-eng-guard-profile' && definition.profileVersion === 1
+  requireProof(definition.profileName === 'servora-eng-guard-profile'
     && hash.test(definition.activeAclDigest) && hash.test(definition.fencedAclDigest)
     && Object.keys(definition).length === 4);
   const versions = fs.readdirSync(db+'migrations').sort().map((file,index)=>{
@@ -512,7 +516,10 @@ function installedRelease(id) {
     bound('migrations/'+file);
     return file.slice(0,-4);
   });
-  requireProof(versions.length);
+  requireProof((marker === 'servora-platform-db-access-v10\n' && definition.profileVersion === 1
+      && versions.at(-1) === '087_eng_meeting_history')
+    || (marker === 'servora-platform-db-access-v11\n' && definition.profileVersion === 2
+      && versions.at(-1) === '088_eng_declaration_guard'));
   return {versions,artifact:artifact.trim(),definition};
 }
 function inspect() {
@@ -524,7 +531,7 @@ function inspect() {
   requireProof(info.gid === 0);
   const profile = JSON.parse(read(live,0o644));
   const release = installedRelease(profile.releaseSha);
-  requireProof(profile.profileName === release.definition.profileName && profile.profileVersion === 1
+  requireProof(profile.profileName === release.definition.profileName && profile.profileVersion === release.definition.profileVersion
     && profile.activeAclDigest === release.definition.activeAclDigest && profile.artifactSha256 === release.artifact
     && Object.keys(profile).length===13 && hash.test(profile.hostProfileDigest) && hash.test(profile.ledgerDigest)
     && version.test(profile.ledgerHead) && uuid.test(profile.invocationId)

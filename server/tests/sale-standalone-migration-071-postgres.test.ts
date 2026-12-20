@@ -35,6 +35,7 @@ const MIGRATION_084 = '084_outcome_review_continuity';
 const MIGRATION_085 = '085_outcome_withdrawal_review';
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
 const MIGRATION_087 = '087_eng_meeting_history';
+const MIGRATION_088 = '088_eng_declaration_guard';
 
 async function insertUser(pool: Pool, organizationId: string, role = 'STAFF') {
   return (await pool.query<{ id: string }>(
@@ -188,11 +189,11 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
       }
 
       const catalog: MigrationCatalog = await loadMigrationCatalog(migrationsDirectory);
-      expect(catalog.head?.version).toBe(MIGRATION_087);
-      expect(catalog.count).toBe(87);
+      expect(catalog.head?.version).toBe(MIGRATION_088);
+      expect(catalog.count).toBe(88);
       expect((await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
-      )).rows[0]!.version).toBe(MIGRATION_087);
+      )).rows[0]!.version).toBe(MIGRATION_088);
       expect(schema).toMatch(/^lcproof_/);
     });
   });
@@ -259,7 +260,7 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
       const { data_class: _deliveryClass, demo_dataset_id: _deliveryDataset, ...deliveryBeforeOld } = deliveryBefore;
 
       const upgrade = await runMigrations({ migrationsDirectory, store });
-      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
+      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088] });
 
       const saleAfter = (await pool.query('SELECT *,xmin::text AS xmin FROM job_cards WHERE id=$1',
         [sale])).rows[0];
@@ -296,8 +297,8 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows;
-      expect(history).toHaveLength(87);
-      expect(history.at(-1)!.version).toBe(MIGRATION_087);
+      expect(history).toHaveLength(88);
+      expect(history.at(-1)!.version).toBe(MIGRATION_088);
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 
       // Forward path: the new standalone create is reachable after the

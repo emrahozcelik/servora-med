@@ -13,13 +13,13 @@ assert.ok(existsSync('/.dockerenv') && process.getuid() === 0);
 assert.equal(server, '/opt/servora-med/releases/' + 'a'.repeat(40) + '/server');
 const db = server + '/dist/db';
 const { Client, Pool } = createRequire(server + '/package.json')('pg');
-const { engProfileV1 } = await import(db + '/eng-acl-digest.js');
+const { engProfileV2 } = await import(db + '/eng-acl-digest.js');
 const { sha256, PROFILE_FILE } = await import(db + '/eng-gates.js');
 const { writeHostRecord } = await import(db + '/eng-host.js');
 const { loadMigrationCatalog } = await import(db + '/migration-catalog.js');
 const { runMigrations } = await import(db + '/migrate-runner.js');
 const { PostgresMigrationStore } = await import(db + '/index.js');
-const { platformDatabaseIdentity, PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD } =
+const { platformDatabaseIdentity, PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD } =
   await import(db + '/platform-access.js');
 
 const admin = { host: '127.0.0.1', port: 5432, user: 'platform_pg_admin', password: 'platform_fixture_only' };
@@ -28,7 +28,7 @@ const envFile = '/etc/servora-med/servora-med-migration.env';
 const invocationId = randomUUID();
 const catalog = await loadMigrationCatalog(db + '/migrations');
 const versions = catalog.entries.map(entry => entry.version);
-assert.equal(versions.at(-1), PLATFORM_ACCESS_V10_HEAD);
+assert.equal(versions.at(-1), PLATFORM_ACCESS_V11_HEAD);
 
 function migrate(identity, extra = {}, expectedError) {
   const env = { PATH: process.env.PATH, NODE_ENV: 'production', SERVORA_CONTROLLED_MIGRATION: '1',
@@ -42,7 +42,7 @@ function migrate(identity, extra = {}, expectedError) {
 }
 
 async function preparePending(client, identity) {
-  // Seed a real 086 predecessor so the pending invocation must apply 087.
+  // Seed a real 087 predecessor so the pending invocation must apply 088.
   const prefix = '/tmp/eng-prefix';
   mkdirSync(prefix);
   for (const entry of catalog.entries.slice(0, -1)) copyFileSync(entry.path, prefix + '/' + entry.filename);
@@ -53,14 +53,14 @@ async function preparePending(client, identity) {
   } finally { await pool.end(); }
   const history = await ledger(client);
   assert.deepEqual(history, versions.slice(0, -1));
-  const definition = JSON.stringify(engProfileV1) + '\n';
+  const definition = JSON.stringify(engProfileV2) + '\n';
   writeFileSync(db + '/' + PROFILE_FILE, definition, { mode: 0o644 });
-  const manifest = [[PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V10 + '\n'], [PROFILE_FILE, definition]]
+  const manifest = [[PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V11 + '\n'], [PROFILE_FILE, definition]]
     .map(([name, contents]) => 'f ./server/dist/db/' + name + ' ' + sha256(contents) + '\n').join('');
   const artifactSha256 = sha256('isolated migration fixture');
   writeFileSync(release + '/.servora-release-content.sha256', manifest, { mode: 0o600 });
   writeFileSync(release + '/.servora-release-artifact.sha256', artifactSha256 + '\n', { mode: 0o600 });
-  const { profileName, profileVersion, activeAclDigest } = engProfileV1;
+  const { profileName, profileVersion, activeAclDigest } = engProfileV2;
   const now = new Date().toISOString();
   writeHostRecord({ profileName, profileVersion, activeAclDigest, releaseSha, artifactSha256,
     databaseIdentity: identity, ledgerHead: history.at(-1), ledgerDigest: sha256(JSON.stringify(history)),

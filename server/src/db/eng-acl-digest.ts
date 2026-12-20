@@ -11,6 +11,13 @@ export const engProfileV1 = Object.freeze({
   fencedAclDigest: 'f199bf2bae9329e6bb324f8b9045db248356a556c04b652be1167b8a2ab62e92',
 });
 
+export const engProfileV2 = Object.freeze({
+  profileName: engProfileV1.profileName,
+  profileVersion: 2,
+  activeAclDigest: 'afc588d7dddaa87e4d609d8ed01a5940b634cf969a95ee1f721e171cc099c84b',
+  fencedAclDigest: 'dc8f60ebe61e77a195b0c148d1374fdfc8e2a0252a3ccc532f87249e54d7081b',
+});
+
 // Preserve empty ACLs and overloaded function identities. A NULL object ACL has
 // the PostgreSQL default privileges. Column and default ACL rows have no fallback.
 const inventory = `
@@ -58,7 +65,7 @@ type Entry = {
   privilege_type: string | null; is_grantable: boolean | null;
 };
 
-/** Hash only after checking the V10 inventory and four-role contract. */
+/** Hash only after checking the versioned inventory and four-role contract. */
 export async function engAclDigest(client: Pick<PoolClient, 'query'>, roles: PlatformRoles, guard: string) {
   const slots = new Map([
     [roles.owner, '<owner>'], [roles.migrator, '<migrator>'], [roles.runtime, '<runtime>'], [guard, '<guard>'],

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import {
   PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V4, PLATFORM_ACCESS_V5, PLATFORM_ACCESS_V6,
-  PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V10,
+  PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V11,
   platformContractHead, platformContractMarker,
 } from '../src/db/platform-access.js';
 
@@ -28,11 +28,17 @@ describe('platform access catalog coverage', () => {
     const versions = new Set((await loadMigrationCatalog(migrations)).entries.map(({ version }) => version));
     for (const marker of [
       PLATFORM_ACCESS_V1, PLATFORM_ACCESS_V2, PLATFORM_ACCESS_V3, PLATFORM_ACCESS_V4, PLATFORM_ACCESS_V5, PLATFORM_ACCESS_V6,
-  PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V10,
+  PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V11,
     ]) {
       const head = platformContractHead(marker);
       expect(head && versions.has(head), `${marker} -> ${head}`).toBe(true);
       expect(platformContractMarker(head)).toBe(marker);
     }
   });
+});
+
+it('keeps V10 readable and binds the new declaration guard to V11', async () => {
+  expect(platformContractHead(PLATFORM_ACCESS_V10)).toBe('087_eng_meeting_history');
+  expect((await loadMigrationCatalog(migrations)).head?.version).toBe('088_eng_declaration_guard');
+  expect(platformContractMarker('088_eng_declaration_guard')).toBe('servora-platform-db-access-v11');
 });

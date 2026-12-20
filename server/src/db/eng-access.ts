@@ -6,6 +6,11 @@ type Connection = Pick<PoolClient, 'query'>;
 /** V10 head. */
 export const ENG_HEAD = '087_eng_meeting_history';
 
+export const ENG_V2_HEAD = '088_eng_declaration_guard';
+export function isEngHead(head?: string): head is typeof ENG_HEAD | typeof ENG_V2_HEAD {
+  return head === ENG_HEAD || head === ENG_V2_HEAD;
+}
+
 export const engTables = [
   'job_card_meeting_submissions',
   'job_card_meeting_submission_resolutions',
@@ -32,14 +37,18 @@ const engIndexes = [
   'job_card_activity_logs_eng_proposal_receipt_idx',
 ] as const;
 
+export const typedDetailColumns = [
+  'detail_format', 'occurrence', 'typed_outcome', 'not_held_reason', 'other_explanation',
+  'follow_up_intent', 'requested_channel', 'end_request_reason', 'preferred_at',
+  'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
+  'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at',
+  'confirmed_effect_version', 'confirmed_effect_policy_version', 'confirmed_effect_signature',
+] as const;
+
 /** Columns 087 adds to existing tables; both ENG tables are covered in full. */
 const engAddedColumns: Readonly<Record<string, readonly string[]>> = {
   job_card_meeting_details: [
-    'detail_format', 'occurrence', 'typed_outcome', 'not_held_reason', 'other_explanation',
-    'follow_up_intent', 'requested_channel', 'end_request_reason', 'preferred_at',
-    'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
-    'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at',
-    'confirmed_effect_version', 'confirmed_effect_policy_version', 'confirmed_effect_signature',
+    ...typedDetailColumns,
     'open_submission_id', 'current_proposal_activity_id',
   ],
   job_card_activity_logs: [
@@ -232,11 +241,42 @@ export async function engInventoryDigest(client: Connection): Promise<string> {
   return createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
 }
 
-export async function verifyEngInventory(client: Connection): Promise<void> {
+export async function verifyEngInventory(client: Connection, head: string): Promise<void> {
   const digest = await engInventoryDigest(client);
   if (!(engInventoryDigests as readonly string[]).includes(digest)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
   }
+  if (head !== ENG_V2_HEAD) return;
+
+  // Check V11 card identity independently of the pinned V10 inventory. A disabled
+  // internal trigger leaves the SQL constraint definition unchanged.
+  const { rows } = await client.query(`
+    SELECT EXISTS (
+      SELECT FROM pg_constraint fk
+      JOIN pg_constraint parent ON parent.conindid=fk.conindid AND parent.conrelid=fk.confrelid
+      JOIN pg_index idx ON idx.indexrelid=parent.conindid
+      JOIN pg_attribute a ON a.attrelid=fk.conrelid AND a.attname='required_card_type'
+      JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+      JOIN pg_constraint fixed ON fixed.conrelid=fk.conrelid AND fixed.conname='meeting_details_required_type_check'
+      WHERE fk.conrelid='public.job_card_meeting_details'::regclass
+        AND fk.confrelid='public.job_cards'::regclass
+        AND a.attnotnull AND NOT a.attisdropped AND a.attgenerated='' AND a.attidentity=''
+        AND format_type(a.atttypid, a.atttypmod)='character varying(40)'
+        AND pg_get_expr(d.adbin,d.adrelid)=$default$'SALES_MEETING'::character varying$default$
+        AND fixed.contype='c' AND fixed.convalidated
+        AND pg_get_constraintdef(fixed.oid)=$check$CHECK (((required_card_type)::text = 'SALES_MEETING'::text))$check$
+        AND fk.conname='meeting_details_card_identity_fk' AND fk.contype='f'
+        AND fk.convalidated AND NOT fk.condeferrable
+        AND parent.conname='job_cards_meeting_identity_key' AND parent.contype='u'
+        AND idx.indisvalid AND idx.indisready AND idx.indimmediate
+        AND pg_get_constraintdef(parent.oid)='UNIQUE (organization_id, id, customer_id, type)'
+        AND replace(pg_get_constraintdef(fk.oid), 'public.', '') =
+          'FOREIGN KEY (organization_id, job_card_id, declaration_customer_id, required_card_type) REFERENCES job_cards(organization_id, id, customer_id, type) ON UPDATE RESTRICT ON DELETE RESTRICT'
+        AND (SELECT count(*)=4 AND bool_and(tgisinternal AND tgenabled='O')
+             FROM pg_trigger WHERE tgconstraint=fk.oid)
+    ) AS valid
+  `);
+  if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
 /**

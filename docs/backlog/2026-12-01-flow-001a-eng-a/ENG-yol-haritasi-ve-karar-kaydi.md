@@ -1,6 +1,6 @@
 # ENG — Yol haritası, karar kaydı ve uygulama handoff
 
-**20 Aralık 2026 · ENG-1–3 ve A2.2 hazırlığı ana dalda.** Sıradaki karar [ENG-A2.2-A kapsamı ve kodlama onayı](ENG-A2.2-uygulama-baslangic-plani.md). [ENG Space](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5) koordinasyon kaydıdır. Bu belge merge, migration, dağıtım veya aktivasyon izni vermez.
+**20 Aralık 2026 · ENG-1–3 ve A2.2 hazırlığı ana dalda.** [ENG-A2.2-A](ENG-A2.2-uygulama-baslangic-plani.md) taslak incelemede. 088 ve V11, V5b profil v2 ile eşleşir. [ENG Space](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5) koordinasyon kaydıdır. Bu belge merge, migration, dağıtım veya aktivasyon izni vermez.
 
 ## Bağımlılık haritası
 
@@ -11,7 +11,7 @@ flowchart TD
     base["Hazır · ENG-A1, ENG-PRE, #596 ve PM/V3 Core"] --> schema["ENG-1 · Şema ve katalog · Tamamlandı"]
     schema --> reader["ENG-2 · Sürümlü okuma ve geri yükleme tamamlandı"]
     reader --> profile["ENG-3 · V5b ve BR7 izole kabulü tamamlandı"]
-    profile --> history["ENG-A2.2 · Hazırlık tamamlandı · A için karar bekleniyor"]
+    profile --> history["ENG-A2.2 · Hazırlık tamamlandı · A taslak incelemede"]
     history --> cycle["ENG-B.1 · Rutin ve takip kararları"]
     design["#692 · AK-03 teknik incelemesi"] -.-> cycle
     cycle --> ui["ENG-UI · A Personel → B Yönetici → C Müşteri"]

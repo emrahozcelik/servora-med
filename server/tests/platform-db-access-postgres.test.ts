@@ -18,7 +18,7 @@ import { MIGRATION_ADVISORY_LOCK_KEY, PostgresMigrationStore } from '../src/db/i
 import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
 import { loadInstalledRecoveryCatalog } from '../src/db/recovery-catalog.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { transferEngGuardOwnership, assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, platformContractHead, platformContractMarker, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
+import { transferEngGuardOwnership, assertLegacyPlatformRollback, configurePlatformAccess, PLATFORM_ACCESS_V1_HEAD, PLATFORM_ACCESS_V2_HEAD, PLATFORM_ACCESS_V3_HEAD, PLATFORM_ACCESS_V4_HEAD, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD, platformContractHead, platformContractMarker, platformDatabaseIdentity, verifyPlatformAccess } from '../src/db/platform-access.js';
 import { checkDatabaseSchemaCompatibility } from '../src/db/schema-compatibility.js';
 import { LocalBackupEngine } from '../src/modules/backup/engine.js';
 import { PostgresBackupRepository, presentRun } from '../src/modules/backup/repository.js';
@@ -35,7 +35,7 @@ import { PostgresReportsRepository } from '../src/modules/reports/repository.js'
 import { jpegAvatarBytes } from './avatar-fixtures.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 import { verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from '../src/db/eng-access.js';
-import { engAclDigest, engProfileV1 } from '../src/db/eng-acl-digest.js';
+import { engAclDigest, engProfileV1, engProfileV2 } from '../src/db/eng-acl-digest.js';
 import { outcomeGuardHashesFor, resealRestoredGuards, verifyOutcomeGuards } from '../src/db/outcome-access.js';
 
 import { assertRestoredMeetingHistory } from '../src/modules/job-cards/meeting-history-restore.js';
@@ -84,6 +84,7 @@ const engLoader = `plat_eng_loader_${suffix}`;
 const engRehearsal = `plat_eng_rehearsal_${suffix}`;
 const engRoundtrip = `plat_eng_roundtrip_${suffix}`;
 const engFenced = `plat_eng_fenced_${suffix}`;
+const engV1 = `plat_eng_v1_${suffix}`;
 const engUpgrade = `plat_eng_upgrade_${suffix}`;
 const engMarked = `plat_eng_marked_${suffix}`;
 const engUnmarked = `plat_eng_unmarked_${suffix}`;
@@ -122,9 +123,9 @@ async function engDetection(client: Client, owner: string): Promise<string> {
   try {
     await client.query('REVOKE ALL ON SCHEMA servora_guard FROM PUBLIC');
     await client.query('REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA servora_guard FROM PUBLIC');
-    await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(PLATFORM_ACCESS_V10_HEAD), PLATFORM_ACCESS_V10_HEAD);
+    await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(PLATFORM_ACCESS_V11_HEAD), PLATFORM_ACCESS_V11_HEAD);
     await verifyEngGuards(client, owner);
-    await verifyEngInventory(client);
+    await verifyEngInventory(client, PLATFORM_ACCESS_V11_HEAD);
     await verifyEngRestoreSlots(client);
     await assertRestoredMeetingHistory(client);
     return 'NONE';
@@ -209,7 +210,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
         for (const database of [clean, legacy, sibling, restored, rejected, interrupted, oldRestored, markedOldRestored,
           v2Restored, unmarked079, unmarked080, v3Restored, v4Restored, legacy080, physical, absent, evidenceFailure, journalFailure, cancelledTarget, connectionLoss,
           incompleteProducerTarget, failedConsumerTarget, abortedStreamTarget, killedStreamTarget,
-          engUpgrade, engFenced, engRoundtrip, engRehearsal, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
+          engV1, engUpgrade, engFenced, engRoundtrip, engRehearsal, engMarked, engUnmarked, engExtraRoutine, engModifiedBody, engDroppedTrigger,
           engChangedConstraint, engSlotMismatch, engChangedColumn, engHistorySemantics, engSuperuserLoader]) {
           await cluster.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
         }
@@ -655,13 +656,13 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     }
   }
 
-  it('seals a real V10/087 BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
+  it('seals a real V11/088 BR7 restore before READY and rejects a missing or broken ACL contract', async () => {
     const catalog = await loadMigrationCatalog(migrations);
     const releaseSha = 'f'.repeat(40);
     const releases = path.join(root, 'releases');
     const installedCatalog = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
     expect(await readFile(path.join(installedCatalog, '..', 'platform-db-access.version'), 'utf8'))
-      .toBe('servora-platform-db-access-v10\n');
+      .toBe('servora-platform-db-access-v11\n');
     vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
     vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
     for (const [key, value] of Object.entries(roleEnv)) vi.stubEnv(key, value);
@@ -692,7 +693,7 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
     const result = await service.restore({ ...request, targetDatabase: restored });
     expect(result).toMatchObject({
       outcome: 'READY_FOR_CUTOVER', evidence: {
-        schemaVersion: PLATFORM_ACCESS_V10_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
+        schemaVersion: PLATFORM_ACCESS_V11_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
       },
     });
     const record = JSON.parse(await readFile(path.join(common.evidenceDirectory, `${result.restoreRunId}.json`), 'utf8'));
@@ -1011,7 +1012,7 @@ esac
     });
   }, 120_000);
 
-  it('keeps the zero-demo gate and exact 080/081 restores before upgrading unmarked legacy to 087', async () => {
+  it('keeps the zero-demo gate and exact 080/081 restores before upgrading unmarked legacy to 088', async () => {
     await cluster.query(`CREATE DATABASE ${legacy080} OWNER ${roles.runtime}`);
     const source = new URL(url(legacy080, roles.runtime));
     const pool = new Pool({ connectionString: source.toString() });
@@ -1029,7 +1030,7 @@ esac
         INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
         VALUES ($1, 'platform-fixture', 'v1', $2)
       `, [org.rows[0]!.id, operator.rows[0]!.id]);
-      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V10_HEAD };
+      const env = { ...process.env, DATABASE_URL: source.toString(), HEALTH_SCHEMA_VERSION: PLATFORM_ACCESS_V11_HEAD };
       const migrate = () => exec(process.execPath, [path.join(dist, 'migrate.js')], { env });
       await expect(migrate()).rejects.toThrow('DEMO_RETIREMENT_PRECONDITION_FAILED');
       const before = await pool.query('SELECT count(*)::int AS n FROM schema_migrations');
@@ -1111,7 +1112,7 @@ esac
         `)).resolves.toMatchObject({ rows: [{ image: v4AvatarBytes }] });
       });
 
-      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V10_HEAD) });
+      await expect(migrate()).resolves.toMatchObject({ stdout: expect.stringContaining(PLATFORM_ACCESS_V11_HEAD) });
       expect((await migrate()).stdout).not.toContain('Migration applied:');
       await expect(exec(process.execPath, [path.join(dist, 'schema-check.js')], { env }))
         .resolves.toMatchObject({ stdout: expect.stringContaining('Schema check: COMPATIBLE') });
@@ -1192,18 +1193,18 @@ esac
     return { card, submission, activity, intent, receipt };
   }
 
-  it('publishes V10/087 and upgrades an applied 086 split-role database in place', async () => {
-    expect(PLATFORM_ACCESS_V10).toBe('servora-platform-db-access-v10');
-    expect(PLATFORM_ACCESS_V10_HEAD).toBe('087_eng_meeting_history');
-    expect(platformContractHead(PLATFORM_ACCESS_V10)).toBe(PLATFORM_ACCESS_V10_HEAD);
-    expect(platformContractMarker(PLATFORM_ACCESS_V10_HEAD)).toBe(PLATFORM_ACCESS_V10);
+  it('publishes V11/088 and upgrades an applied 087 split-role database in place', async () => {
+    expect(PLATFORM_ACCESS_V11).toBe('servora-platform-db-access-v11');
+    expect(PLATFORM_ACCESS_V11_HEAD).toBe('088_eng_declaration_guard');
+    expect(platformContractHead(PLATFORM_ACCESS_V11)).toBe(PLATFORM_ACCESS_V11_HEAD);
+    expect(platformContractMarker(PLATFORM_ACCESS_V11_HEAD)).toBe(PLATFORM_ACCESS_V11);
     // The suite runs against two separately initialized PG17 clusters.
     expect((await platformDatabaseIdentity(peer)).split(':')[0]).not.toBe(identity.split(':')[0]);
 
     const catalog = await loadMigrationCatalog(migrations);
-    expect(catalog.entries.at(-1)?.version).toBe(PLATFORM_ACCESS_V10_HEAD);
-    const prefix = await mkdtemp(path.join(root, 'eng-upgrade-086-'));
-    for (const entry of catalog.entries.slice(0, 86)) await copyFile(entry.path, path.join(prefix, entry.filename));
+    expect(catalog.entries.at(-1)?.version).toBe(PLATFORM_ACCESS_V11_HEAD);
+    const prefix = await mkdtemp(path.join(root, 'eng-upgrade-087-'));
+    for (const entry of catalog.entries.slice(0, 87)) await copyFile(entry.path, path.join(prefix, entry.filename));
 
     await cluster.query(`CREATE DATABASE ${engUpgrade} OWNER ${roles.owner}`);
     // The migration login keeps the ownership contract: DDL runs as the
@@ -1215,9 +1216,15 @@ esac
       )).resolves.toMatchObject({ rows: [{ owner: roles.owner }] });
       await runMigrations({ migrationsDirectory: prefix, store: new PostgresMigrationStore(pool) });
       await expect(pool.query('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1'))
-        .resolves.toMatchObject({ rows: [{ version: '086_outcome_followup_withdrawal' }] });
+        .resolves.toMatchObject({ rows: [{ version: '087_eng_meeting_history' }] });
+      await onDatabase(engUpgrade, undefined, c => configurePlatformAccess(c, {
+        database: engUpgrade, previousOwner: roles.owner, roles, expectedVersions: expectedVersions.slice(0, -1),
+      }));
       await expect(runMigrations({ migrationsDirectory: migrations, store: new PostgresMigrationStore(pool) }))
-        .resolves.toEqual({ appliedVersions: [PLATFORM_ACCESS_V10_HEAD] });
+        .resolves.toEqual({ appliedVersions: [PLATFORM_ACCESS_V11_HEAD] });
+      // The old V10 table grants cannot pass V11 admission before reconfiguration.
+      await expect(onDatabase(engUpgrade, roles.runtime, c => verifyPlatformAccess(c, engUpgrade, roles)))
+        .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
       await expect(runMigrations({ migrationsDirectory: migrations, store: new PostgresMigrationStore(pool) }))
         .resolves.toEqual({ appliedVersions: [] });
     } finally { await pool.end(); }
@@ -1245,15 +1252,49 @@ esac
     });
   }, 180_000);
 
+  it('upgrades an active v1 ACL only after 088 is verified and leaves v1 unchanged on rejection', async () => {
+    const prefix = await mkdtemp(path.join(root, 'v1-'));
+    for (const entry of (await loadMigrationCatalog(migrations)).entries.slice(0, -1)) {
+      await copyFile(entry.path, path.join(prefix, entry.filename));
+    }
+    await cluster.query(`CREATE DATABASE ${engV1} OWNER ${roles.owner}`);
+    const pool = new Pool({ connectionString: url(engV1, roles.migrator), options: `-c role=${roles.owner}` });
+    const store = new PostgresMigrationStore(pool);
+    try {
+      await runMigrations({ migrationsDirectory: prefix, store });
+      await onDatabase(engV1, undefined, async c => {
+        const prior = { database: engV1, roles, previousOwner: roles.owner, expectedIdentity: await platformDatabaseIdentity(c),
+          expectedVersions: expectedVersions.slice(0,-1), profile: { kind: 'v5b', guard: guardRole } as const };
+        await configurePlatformAccess(c, prior);
+        await expect(transferEngGuardOwnership(c, prior, 'upgrade-v2')).rejects.toThrow('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+        await onDatabase(engV1, roles.runtime, async runtime => {
+          await expect(runtime.query('UPDATE job_card_meeting_details SET detail_format=1 WHERE false'))
+            .rejects.toMatchObject({ code: '42501' });
+        });
+        await exec(process.env.PG_DUMP_BIN ?? 'pg_dump',
+          ['-Fc', '--no-owner', '--no-acl', '--file', path.join(root, 'v5b-v1.dump')],
+          { env: postgresConnectionEnv(url(engV1)) });
+        await transferEngGuardOwnership(c, prior, 'prepare');
+        await runMigrations({ migrationsDirectory: migrations, store, requireOrderedPrefix: true });
+        const target = { ...prior, expectedVersions };
+        await c.query('ALTER TABLE job_cards DISABLE TRIGGER eng_parent');
+        await expect(transferEngGuardOwnership(c, target, 'upgrade-v2')).rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+        await c.query('ALTER TABLE job_cards ENABLE TRIGGER eng_parent');
+        await transferEngGuardOwnership(c, target, 'upgrade-v2');
+        await verifyPlatformAccess(c, engV1, roles, 'active', prior.profile);
+      });
+    } finally { await pool.end(); }
+  }, 60_000);
+
   it('PG14b checks V5a runtime and the isolated migrator before guard transfer', async () => {
     const runtime = new Pool({ connectionString: url(engUpgrade, roles.runtime) });
     const migrator = new Pool({ connectionString: url(engUpgrade, roles.migrator) });
     try {
-      await verifyStartup({ kind: 'v5a' }, runtime, {
+      await verifyStartup({ kind: 'v5a', head: PLATFORM_ACCESS_V11_HEAD }, runtime, {
         PLATFORM_DB_NAME: engUpgrade, DB_SCHEMA_OWNER_ROLE: roles.owner,
         DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime,
       }, expectedVersions);
-      const credentials = migrationIdentity({ kind: 'v5a' }, {
+      const credentials = migrationIdentity({ kind: 'v5a', head: PLATFORM_ACCESS_V11_HEAD }, {
         SERVORA_CONTROLLED_MIGRATION: '1', MIGRATION_DATABASE_URL: url(engUpgrade, roles.migrator),
         MIGRATION_EXPECTED_DATABASE: engUpgrade, MIGRATION_EXPECTED_LOGIN: roles.migrator,
         MIGRATION_OWNER_ROLE: roles.owner, MIGRATION_EXPECTED_IDENTITY: await platformDatabaseIdentity(runtime),
@@ -1263,6 +1304,174 @@ esac
         .resolves.toEqual({ appliedVersions: [] });
     } finally { await Promise.all([runtime.end(), migrator.end()]); }
   });
+
+  async function seedMeetingCard(c: Client) {
+    await c.query(`
+      INSERT INTO organizations(name,timezone) VALUES ('ENG fixture','UTC');
+      INSERT INTO users(organization_id,name,email,password_hash,role)
+        SELECT id,'Staff',id::text || '@eng.invalid','synthetic','STAFF' FROM organizations;
+      INSERT INTO customers(organization_id,name,customer_type,status)
+        SELECT id,'Customer','clinic','active' FROM organizations;
+      INSERT INTO contacts(organization_id,customer_id,name,is_primary)
+        SELECT organization_id,id,'Contact',true FROM customers;
+      INSERT INTO job_cards(organization_id,type,title,customer_id,contact_id,assigned_to,created_by,engagement_kind)
+        SELECT c.organization_id,'SALES_MEETING','Meeting',c.id,ct.id,u.id,u.id,'SALES_MEETING'
+        FROM customers c JOIN contacts ct ON ct.customer_id=c.id JOIN users u ON u.organization_id=c.organization_id
+    `);
+  }
+
+  async function seedLegacyMeeting(c: Client) {
+    await seedMeetingCard(c);
+    const table = 'public.job_card_meeting_details';
+    // Committing the insert also fires the deferred ENG trigger without runtime schema USAGE.
+    expect((await c.query(`INSERT INTO ${table}(organization_id,job_card_id)
+      SELECT organization_id,id FROM job_cards`)).rowCount).toBe(1);
+    expect((await c.query(`SELECT * FROM ${table} FOR UPDATE`)).rowCount).toBe(1);
+    expect((await c.query(`UPDATE ${table} SET meeting_at=now(), updated_at=now()`)).rowCount).toBe(1);
+  }
+
+  const declare = `UPDATE public.job_card_meeting_details d SET detail_format=1, declaration_actor_id=j.created_by,
+        declaration_customer_id=j.customer_id, declaration_engagement_kind=j.engagement_kind,
+        declaration_at=now() FROM job_cards j WHERE j.id=d.job_card_id`;
+
+  async function checkDetailColumns(c: Client, typed: boolean) {
+    const table = 'public.job_card_meeting_details';
+    const denied = (sql: string) => expect(c.query(sql)).rejects.toMatchObject({ code: '42501' });
+    const legacy = ['meeting_at', 'outcome', 'unsuccessful_reason_code', 'meeting_summary',
+      'next_follow_up_at', 'met_contact_id', 'updated_at'];
+    const writable = typed ? [...legacy, 'detail_format', 'occurrence', 'typed_outcome',
+      'not_held_reason', 'other_explanation', 'follow_up_intent', 'requested_channel', 'end_request_reason',
+      'preferred_at', 'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
+      'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at', 'confirmed_effect_version',
+      'confirmed_effect_policy_version', 'confirmed_effect_signature'] : legacy;
+    const columns = await c.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped", [table]);
+    expect(columns.rows).toHaveLength(31);
+    for (const { attname } of columns.rows) {
+      const sql = `UPDATE ${table} SET ${attname}=DEFAULT WHERE false`;
+      if (writable.includes(attname)) await c.query(sql);
+      else await denied(sql);
+      if (!['organization_id', 'job_card_id'].includes(attname)) {
+        await denied(`INSERT INTO ${table}(${attname}) SELECT ${attname} FROM ${table} WHERE false`);
+      }
+    }
+  }
+
+  it('PG14b restricts V11 V5a to legacy detail writes until V5b v2', async () => {
+    const database = engUpgrade + '_prep';
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    try {
+      await onDatabase(database, undefined, c => configurePlatformAccess(c, {
+        database, previousOwner: roles.owner, roles, expectedVersions,
+      }));
+      await onDatabase(database, roles.runtime, async c => {
+        await verifyPlatformAccess(c, database, roles);
+        await seedLegacyMeeting(c);
+        await expect(c.query(declare)).rejects.toMatchObject({ code: '42501' });
+        await expect(c.query('DELETE FROM job_card_meeting_details')).rejects.toMatchObject({ code: '42501' });
+        await checkDetailColumns(c, false);
+      });
+      await onDatabase(database, roles.runtime, async c => {
+        expect((await c.query('SELECT detail_format, meeting_at IS NOT NULL AS saved FROM job_card_meeting_details')).rows)
+          .toEqual([{ detail_format: null, saved: true }]);
+      });
+      await onDatabase(database, undefined, async c => {
+        for (const privilege of ['UPDATE(detail_format)', 'INSERT', 'UPDATE', 'DELETE']) {
+          await c.query('BEGIN');
+          try {
+            await c.query(`GRANT ${privilege} ON job_card_meeting_details TO ${roles.runtime}`);
+            await expect(verifyPlatformAccess(c, database, roles)).rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+          } finally { await c.query('ROLLBACK'); }
+        }
+      });
+    } finally { await cluster.query(`DROP DATABASE ${database}`); }
+  }, 60_000);
+
+  it('PG14b rejects drift in the card identity FK and its fixed type', async () => {
+    await onDatabase(engUpgrade, undefined, async c => {
+      const { rows } = await c.query(`
+        SELECT quote_ident(tgname) AS name FROM pg_trigger
+        WHERE tgconstraint=(SELECT oid FROM pg_constraint WHERE conname='meeting_details_card_identity_fk'
+          AND conrelid='job_card_meeting_details'::regclass)
+          AND tgrelid='job_cards'::regclass AND tgtype & 16 <> 0`);
+      expect(rows).toHaveLength(1);
+      for (const sql of [
+        'ALTER TABLE job_card_meeting_details DROP CONSTRAINT meeting_details_card_identity_fk',
+        'ALTER TABLE job_card_meeting_details DROP CONSTRAINT meeting_details_required_type_check',
+        'ALTER TABLE job_card_meeting_details ALTER COLUMN required_card_type DROP NOT NULL',
+        "ALTER TABLE job_card_meeting_details ALTER COLUMN required_card_type SET DEFAULT 'GENERAL_TASK'",
+        `ALTER TABLE job_cards DISABLE TRIGGER ${rows[0].name}`,
+      ]) {
+        await c.query('BEGIN');
+        try {
+          await c.query(sql);
+          await expect(verifyPlatformAccess(c, engUpgrade, roles))
+            .rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+        } finally { await c.query('ROLLBACK'); }
+      }
+    });
+  });
+
+  it.each([
+    ['card ID', 'UPDATE job_cards SET id=gen_random_uuid()'],
+    ['organization', `UPDATE job_cards SET organization_id=u.organization_id, assigned_to=u.id, created_by=u.id,
+      customer_id=ct.customer_id, contact_id=ct.id FROM users u JOIN contacts ct USING (organization_id)
+      WHERE u.name='Other staff'`],
+    ['customer', `UPDATE job_cards SET customer_id=ct.customer_id, contact_id=ct.id
+      FROM contacts ct WHERE ct.name='Second contact'`],
+    ['type', "UPDATE job_cards SET type='GENERAL_TASK', engagement_kind=NULL"],
+  ] as const)('PG11a protects the %s during and after the first declaration', async (field, edit) => {
+    const database = engUpgrade + '_race';
+    const profile = { kind: 'v5b', guard: guardRole } as const;
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    try {
+      await onDatabase(database, undefined, async c => configurePlatformAccess(c, {
+        database, previousOwner: roles.owner, roles, expectedVersions, profile,
+        expectedIdentity: await platformDatabaseIdentity(c),
+      }));
+      await onDatabase(database, roles.runtime, async editor => {
+        await verifyPlatformAccess(editor, database, roles, 'active', profile);
+        await seedMeetingCard(editor);
+        await editor.query(`
+          INSERT INTO customers(organization_id,name,customer_type,status)
+            SELECT id,'Second','clinic','active' FROM organizations;
+          INSERT INTO contacts(organization_id,customer_id,name,is_primary)
+            SELECT organization_id,id,'Second contact',true FROM customers WHERE name='Second';
+          INSERT INTO organizations(name,timezone) VALUES ('Other org','UTC');
+          INSERT INTO users(organization_id,name,email,password_hash,role)
+            SELECT id,'Other staff',id::text || '@eng.invalid','synthetic','STAFF' FROM organizations WHERE name='Other org';
+          INSERT INTO customers(organization_id,name,customer_type,status)
+            SELECT id,'Other customer','clinic','active' FROM organizations WHERE name='Other org';
+          INSERT INTO contacts(organization_id,customer_id,name,is_primary)
+            SELECT organization_id,id,'Other contact',true FROM customers WHERE name='Other customer'
+        `);
+        // Prove each edit is valid before a declaration exists, including all tenant-scoped FKs.
+        await editor.query('BEGIN');
+        try { expect((await editor.query(edit)).rowCount, field).toBe(1); }
+        finally { await editor.query('ROLLBACK'); }
+        await editor.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+        try {
+          // No detail exists yet, so the parent trigger cannot lock it in this snapshot.
+          expect((await editor.query('SELECT * FROM job_card_meeting_details')).rowCount).toBe(0);
+          await onDatabase(database, roles.runtime, async writer => {
+            await writer.query('BEGIN');
+            await writer.query(`INSERT INTO job_card_meeting_details(organization_id,job_card_id)
+              SELECT organization_id,id FROM job_cards`);
+            expect((await writer.query(declare)).rowCount).toBe(1);
+            await writer.query('COMMIT');
+          });
+          await expect(editor.query(edit))
+            .rejects.toMatchObject({ code: expect.stringMatching(/^(40001|23503)$/) });
+        } finally { await editor.query('ROLLBACK'); }
+      });
+      await onDatabase(database, roles.runtime, async reader => {
+        await expect(reader.query(edit)).rejects.toMatchObject({ code: '23514', message: 'ENG_DECLARATION_PARENT' });
+        const saved = await reader.query(`SELECT j.type, d.declaration_customer_id=j.customer_id AS matches
+          FROM job_card_meeting_details d JOIN job_cards j ON j.id=d.job_card_id AND j.organization_id=d.organization_id
+          WHERE d.detail_format=1`);
+        expect(saved.rows).toEqual([{ type: 'SALES_MEETING', matches: true }]);
+      });
+    } finally { await cluster.query(`DROP DATABASE ${database}`); }
+  }, 60_000);
 
   it('PG11a and PG14b enforce V5b column grants and guard ownership in both modes', async () => {
     const profile = { kind: 'v5b', guard: guardRole } as const;
@@ -1287,44 +1496,26 @@ esac
       const denied = (sql: string) => expect(c.query(sql)).rejects.toMatchObject({ code: '42501' });
       await denied(`DELETE FROM ${table} WHERE false`);
       await verifyPlatformAccess(c, engUpgrade, roles, 'active', profile);
-      await c.query(`
-        INSERT INTO organizations(name,timezone) VALUES ('ENG fixture','UTC');
-        INSERT INTO users(organization_id,name,email,password_hash,role)
-          SELECT id,'Staff',id::text || '@eng.invalid','synthetic','STAFF' FROM organizations;
-        INSERT INTO customers(organization_id,name,customer_type,status)
-          SELECT id,'Customer','clinic','active' FROM organizations;
-        INSERT INTO contacts(organization_id,customer_id,name,is_primary)
-          SELECT organization_id,id,'Contact',true FROM customers;
-        INSERT INTO job_cards(organization_id,type,title,customer_id,contact_id,assigned_to,created_by,engagement_kind)
-          SELECT c.organization_id,'SALES_MEETING','Meeting',c.id,ct.id,u.id,u.id,'SALES_MEETING'
-          FROM customers c JOIN contacts ct ON ct.customer_id=c.id JOIN users u ON u.organization_id=c.organization_id
-      `);
-      // Committing the insert also fires the deferred ENG trigger without runtime schema USAGE.
-      expect((await c.query(`INSERT INTO ${table}(organization_id,job_card_id)
-        SELECT organization_id,id FROM job_cards`)).rowCount).toBe(1);
-      expect((await c.query(`SELECT * FROM ${table} FOR UPDATE`)).rowCount).toBe(1);
-      expect((await c.query(`UPDATE ${table} SET meeting_at=now(), updated_at=now()`)).rowCount).toBe(1);
-      await denied(`INSERT INTO ${table}(organization_id,job_card_id)
-        SELECT organization_id,id FROM job_cards ON CONFLICT (job_card_id) DO UPDATE SET detail_format=1`);
-      const writable = ['meeting_at', 'outcome', 'unsuccessful_reason_code', 'meeting_summary',
-        'next_follow_up_at', 'met_contact_id', 'updated_at'];
-      const columns = await c.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped", [table]);
-      expect(columns.rows).toHaveLength(30);
-      for (const { attname } of columns.rows) {
-        const sql = `UPDATE ${table} SET ${attname}=DEFAULT WHERE false`;
-        if (writable.includes(attname)) await c.query(sql);
-        else await denied(sql);
-        if (!['organization_id', 'job_card_id'].includes(attname)) {
-          await denied(`INSERT INTO ${table}(${attname}) SELECT ${attname} FROM ${table} WHERE false`);
-        }
-      }
+      await seedLegacyMeeting(c);
+      await expect(c.query(declare.replace('=j.customer_id', '=gen_random_uuid()')))
+        .rejects.toThrow('ENG_DECLARATION_CONTEXT');
+      expect((await c.query(declare)).rowCount).toBe(1);
+      await expect(c.query(`UPDATE ${table} SET detail_format=NULL, declaration_actor_id=NULL,
+        declaration_customer_id=NULL, declaration_engagement_kind=NULL, declaration_at=NULL`))
+        .rejects.toThrow('ENG_DECLARATION_IMMUTABLE');
+      await expect(c.query(`UPDATE ${table} SET declaration_actor_id=gen_random_uuid()`))
+        .rejects.toThrow('ENG_DECLARATION_IMMUTABLE');
+      await expect(c.query('UPDATE job_cards SET customer_id=gen_random_uuid()'))
+        .rejects.toThrow('ENG_DECLARATION_PARENT');
+      await denied('SELECT servora_guard.eng_declaration_guard()');
+      await checkDetailColumns(c, true);
       await denied(`SET ROLE ${guardRole}`);
       await denied('SELECT servora_guard.eng_history_write()');
       await denied('SELECT servora_guard.eng_history_commit()');
       await denied(`SET ROLE ${roles.owner}`);
       await denied(`TRUNCATE ${table}`);
       await denied(`MERGE INTO ${table} d USING job_cards j ON d.job_card_id=j.id
-        WHEN MATCHED THEN UPDATE SET detail_format=1`);
+        WHEN MATCHED THEN UPDATE SET open_submission_id=NULL`);
       const seeded = await seedEngOpenSubmission(c);
       expect((await c.query(`SELECT open_submission_id,current_proposal_activity_id FROM ${table}
         WHERE job_card_id=$1`, [seeded.card])).rows).toEqual([{
@@ -1367,9 +1558,9 @@ esac
         await m.query('ROLLBACK');
         await expect(transferEngGuardOwnership(m, target, 'finish')).rejects.toThrow('PLATFORM_ACCESS_ADMIN_REQUIRED');
       });
-      await c.query(`GRANT UPDATE(detail_format) ON job_card_meeting_details TO ${roles.runtime}`);
+      await c.query(`GRANT UPDATE(open_submission_id) ON job_card_meeting_details TO ${roles.runtime}`);
       await expect(transfer('finish')).rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
-      await c.query(`REVOKE UPDATE(detail_format) ON job_card_meeting_details FROM ${roles.runtime}`);
+      await c.query(`REVOKE UPDATE(open_submission_id) ON job_card_meeting_details FROM ${roles.runtime}`);
       await transfer('finish');
       await verifyPlatformAccess(c, engUpgrade, roles, 'active', profile);
       for (const statement of [
@@ -1400,7 +1591,7 @@ esac
       await configurePlatformAccess(c, { ...input, database: engFenced, expectedRestoreInvocation: invocation,
         expectedIdentity: await platformDatabaseIdentity(c) });
       await verifyPlatformAccess(c, engFenced, roles, 'restore-fenced', profile);
-      await c.query(`GRANT UPDATE(detail_format) ON job_card_meeting_details TO ${roles.runtime}`);
+      await c.query(`GRANT UPDATE(open_submission_id) ON job_card_meeting_details TO ${roles.runtime}`);
       await expect(verifyPlatformAccess(c, engFenced, roles, 'restore-fenced', profile))
         .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
     });
@@ -1413,10 +1604,10 @@ esac
       DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime, DB_GUARD_ROLE: guardRole };
     try {
       const record: HostRecord = {
-        profileName: engProfileV1.profileName, profileVersion: 1, activeAclDigest: engProfileV1.activeAclDigest,
+        profileName: engProfileV2.profileName, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest,
         status: 'active', databaseIdentity: await platformDatabaseIdentity(runtime), releaseSha: 'a'.repeat(40),
         invocationId: randomUUID(), artifactSha256: 'b'.repeat(64), hostProfileDigest: hostProfileDigest(env),
-        ledgerHead: PLATFORM_ACCESS_V10_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
+        ledgerHead: PLATFORM_ACCESS_V11_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       };
       await verifyStartup({ kind: 'v5b', record }, runtime, env, expectedVersions);
@@ -1505,26 +1696,31 @@ esac
     });
     await cluster.query(`CREATE ROLE ${engLoader} NOLOGIN NOINHERIT`);
     const profile = { kind: 'v5b', guard: guardRole } as const;
-    for (const mode of ['active', 'restore-fenced'] as const) {
-      await cluster.query(`CREATE DATABASE ${engRoundtrip} OWNER ${engLoader}`);
-      const target = url(engRoundtrip);
-      await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', [
-        '--exit-on-error', '--no-owner', '--no-acl', '--role', engLoader, '--dbname', engRoundtrip, dump,
-      ], { env: postgresConnectionEnv(target) });
-      await onDatabase(engRoundtrip, undefined, async (c) => {
-        await c.query(`SET ROLE ${engLoader}`);
-        try { await resealRestoredGuards(c); } finally { await c.query('RESET ROLE'); }
-        const invocation = mode === 'restore-fenced' ? 'servora-br7-fenced:' + randomUUID() : undefined;
-        if (invocation) await c.query(`COMMENT ON DATABASE ${engRoundtrip} IS '${invocation}'`);
-        await configurePlatformAccess(c, {
-          database: engRoundtrip, previousOwner: engLoader, roles, profile, expectedVersions,
-          expectedIdentity: await platformDatabaseIdentity(c), expectedRestoreInvocation: invocation,
+    for (const [archive, versions, definition] of [
+      [path.join(root, 'v5b-v1.dump'), expectedVersions.slice(0, -1), engProfileV1],
+      [dump, expectedVersions, engProfileV2],
+    ] as const) {
+      for (const mode of ['active', 'restore-fenced'] as const) {
+        await cluster.query(`CREATE DATABASE ${engRoundtrip} OWNER ${engLoader}`);
+        const target = url(engRoundtrip);
+        await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', [
+          '--exit-on-error', '--no-owner', '--no-acl', '--role', engLoader, '--dbname', engRoundtrip, archive,
+        ], { env: postgresConnectionEnv(target) });
+        await onDatabase(engRoundtrip, undefined, async (c) => {
+          await c.query(`SET ROLE ${engLoader}`);
+          try { await resealRestoredGuards(c); } finally { await c.query('RESET ROLE'); }
+          const invocation = mode === 'restore-fenced' ? 'servora-br7-fenced:' + randomUUID() : undefined;
+          if (invocation) await c.query(`COMMENT ON DATABASE ${engRoundtrip} IS '${invocation}'`);
+          await configurePlatformAccess(c, {
+            database: engRoundtrip, previousOwner: engLoader, roles, profile, expectedVersions: versions,
+            expectedIdentity: await platformDatabaseIdentity(c), expectedRestoreInvocation: invocation,
+          });
+          await verifyPlatformAccess(c, engRoundtrip, roles, mode, profile);
+          const expected = mode === 'active' ? definition.activeAclDigest : definition.fencedAclDigest;
+          expect(await engAclDigest(c, roles, guardRole)).toBe(expected);
         });
-        await verifyPlatformAccess(c, engRoundtrip, roles, mode, profile);
-        const expected = mode === 'active' ? engProfileV1.activeAclDigest : engProfileV1.fencedAclDigest;
-        expect(await engAclDigest(c, roles, guardRole)).toBe(expected);
-      });
-      await cluster.query(`DROP DATABASE ${engRoundtrip}`);
+        await cluster.query(`DROP DATABASE ${engRoundtrip}`);
+      }
     }
   }, 60_000);
 
@@ -1534,14 +1730,14 @@ esac
     const releases = path.join(root, 'releases');
     const catalog = await loadMigrationCatalog(migrations);
     const directory = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
-    const definition = JSON.stringify(engProfileV1);
+    const definition = JSON.stringify(engProfileV2);
     const content = path.join(releases, releaseSha, '.servora-release-content.sha256');
     const profile = path.join(directory, '..', 'platform-db-access-profile.json');
     await writeFile(profile, definition, { mode: 0o644 });
     await chmod(profile, 0o644);
     await writeFile(content, (await readFile(content, 'utf8'))
       + `f ./server/dist/db/platform-db-access-profile.json ${sha256(definition)}\n`);
-    expect((await loadInstalledRecoveryCatalog(releaseSha)).profile).toEqual(engProfileV1);
+    expect((await loadInstalledRecoveryCatalog(releaseSha)).profile).toEqual(engProfileV2);
     vi.stubEnv('DB_GUARD_ROLE', guardRole);
     const env = { ...roleEnv, DB_GUARD_ROLE: guardRole, PLATFORM_DB_NAME: engUpgrade };
     const pool = new Pool({ connectionString: source.toString() });
@@ -1549,19 +1745,19 @@ esac
     try {
       const now = new Date().toISOString();
       const host = JSON.stringify({
-        profileName: engProfileV1.profileName, profileVersion: 1, activeAclDigest: engProfileV1.activeAclDigest,
+        profileName: engProfileV2.profileName, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest,
         status: 'active', databaseIdentity: await platformDatabaseIdentity(pool), releaseSha,
         invocationId: randomUUID(), artifactSha256: 'b'.repeat(64), hostProfileDigest: hostProfileDigest(env),
-        ledgerHead: PLATFORM_ACCESS_V10_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
+        ledgerHead: PLATFORM_ACCESS_V11_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
         createdAt: now, updatedAt: now,
       });
-      release = resolveRelease({ definition, marker: PLATFORM_ACCESS_V10 + '\n', releaseSha, installedSha: releaseSha, host });
+      release = resolveRelease({ definition, marker: PLATFORM_ACCESS_V11 + '\n', releaseSha, installedSha: releaseSha, host });
       await verifyStartup(release, pool, env, expectedVersions);
     } finally { await pool.end(); }
     const archiveOrId = await makePackage(source, null, release);
     const manifest = JSON.parse((await exec('tar', ['-xOf', archiveOrId, 'manifest.json'])).stdout);
     expect(manifest).toMatchObject({ formatVersion: 2, application: { gitCommit: releaseSha },
-      platformProfile: { profileVersion: 1, activeAclDigest: engProfileV1.activeAclDigest } });
+      platformProfile: { profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest } });
     const scheduledArchive = await makePackage(source, null, release, true);
     expect(JSON.parse((await exec('tar', ['-xOf', scheduledArchive, 'manifest.json'])).stdout))
       .toMatchObject({ origin: 'SCHEDULED', formatVersion: 2, application: { gitCommit: releaseSha } });
@@ -1620,7 +1816,7 @@ esac
       const result = await new RestoreService(options).restore(input);
       expect(result.evidence).toMatchObject({ runtimeAccess: 'FENCED', pendingProfile: {
         status: 'pending', invocationId: result.restoreRunId, databaseIdentity: result.evidence.targetIdentity,
-        fencedAclDigest: engProfileV1.fencedAclDigest, rolsuper: true, sourceProfile: manifest.platformProfile,
+        fencedAclDigest: engProfileV2.fencedAclDigest, rolsuper: true, sourceProfile: manifest.platformProfile,
       } });
       await expectSealedFence(engRoundtrip);
       await onDatabase(engRoundtrip, undefined, async (client) => {
@@ -1637,9 +1833,9 @@ esac
     }
   }, 60_000);
 
-  it('restores exact unmarked and V10-marked BR7 releases and reseals ENG guards and slots', async () => {
+  it('restores exact unmarked and V11-marked BR7 releases and reseals ENG guards and slots', async () => {
     const catalog = await loadMigrationCatalog(migrations);
-    expect(catalog.entries.at(-1)?.version).toBe(PLATFORM_ACCESS_V10_HEAD);
+    expect(catalog.entries.at(-1)?.version).toBe(PLATFORM_ACCESS_V11_HEAD);
     const source = new URL(url(clean, roles.runtime));
     const seeded = await onDatabase(clean, undefined, seedEngOpenSubmission);
     const releases = path.join(root, 'releases');
@@ -1664,7 +1860,7 @@ esac
       productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
       evidenceDirectory: path.join(root, 'eng-restore-evidence', 'unmarked'),
     }).restore({ archiveOrId: unmarkedArchive, targetDatabase: engUnmarked, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
-    expect(unmarkedResult.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V10_HEAD);
+    expect(unmarkedResult.evidence.schemaVersion).toBe(PLATFORM_ACCESS_V11_HEAD);
     expect(unmarkedResult.evidence.platformAccess).toBeUndefined();
     await onDatabase(engUnmarked, undefined, async (client) => {
       await expect(client.query(
@@ -1678,7 +1874,7 @@ esac
     await cluster.query(`DROP DATABASE ${engUnmarked}`);
 
     const markedArchive = await formatOnePackage(resolveRelease({
-      marker: PLATFORM_ACCESS_V10 + '\n', installedSha: markedSha, releaseSha: markedSha,
+      marker: PLATFORM_ACCESS_V11 + '\n', installedSha: markedSha, releaseSha: markedSha,
     }), markedSha);
     const markedResult = await new RestoreService({
       ...checkpoints.get(markedArchive),
@@ -1687,7 +1883,7 @@ esac
       workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(root, 'eng-restore-evidence', 'marked'),
     }).restore({ archiveOrId: markedArchive, targetDatabase: engMarked, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
     expect(markedResult).toMatchObject({ outcome: 'READY_FOR_CUTOVER', evidence: {
-      schemaVersion: PLATFORM_ACCESS_V10_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
+      schemaVersion: PLATFORM_ACCESS_V11_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
     } });
     await expectSealedFence(engMarked);
     await onDatabase(engMarked, undefined, async (client) => {
@@ -1713,9 +1909,9 @@ esac
     });
   }, 240_000);
 
-  it('rejects tampered V10 restores without READY evidence', async () => {
+  it('rejects tampered V11 restores without READY evidence', async () => {
     const catalog = await loadMigrationCatalog(migrations);
-    expect(catalog.entries.at(-1)?.version).toBe(PLATFORM_ACCESS_V10_HEAD);
+    expect(catalog.entries.at(-1)?.version).toBe(PLATFORM_ACCESS_V11_HEAD);
     const source = new URL(url(clean, roles.runtime));
     await onDatabase(clean, undefined, seedEngOpenSubmission);
     const archiveOrId = await makePackage(source, 'c3'.repeat(20));

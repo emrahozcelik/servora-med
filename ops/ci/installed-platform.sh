@@ -44,7 +44,7 @@ groupadd --system servora-release
 for user in servora-med servora-med-migrate; do
   useradd --system --user-group --groups servora-release --no-create-home "$user"
 done
-printf 'servora-platform-db-access-v10\n' > "$marker"
+printf 'servora-platform-db-access-v11\n' > "$marker"
 # Reproduce the legacy restriction before installing the candidate read group.
 chgrp -R servora-med "$release"
 chmod -R g+rX,o-rwx "$release"

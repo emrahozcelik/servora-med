@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool } from 'pg';
-import { engProfileV1 } from './eng-acl-digest.js';
+import { engProfileV1, engProfileV2 } from './eng-acl-digest.js';
 import {
-  PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, readPlatformRoles, verifyPlatformRuntime,
+  PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD, readPlatformRoles, verifyPlatformRuntime,
 } from './platform-access.js';
 
 export const PROFILE_FILE = 'platform-db-access-profile.json';
@@ -18,8 +18,8 @@ const fields = {
   hostProfileDigest: digest, activeAclDigest: digest, status: /^(pending|active)$/,
   invocationId: uuid, createdAt: timestamp, updatedAt: timestamp,
 };
-export type HostRecord = Record<keyof typeof fields, string> & { profileVersion: 1; status: 'pending' | 'active' };
-export type Release = { kind: 'legacy' } | { kind: 'v5a' } | { kind: 'v5b'; record: HostRecord };
+export type HostRecord = Record<keyof typeof fields, string> & { profileVersion: 1 | 2; status: 'pending' | 'active' };
+export type Release = { kind: 'legacy' } | { kind: 'v5a'; head: string } | { kind: 'v5b'; record: HostRecord };
 
 function parseObject(raw: string): Record<string, unknown> {
   try {
@@ -32,15 +32,22 @@ function parseObject(raw: string): Record<string, unknown> {
 }
 
 export function parseProfileDefinition(raw: string) {
-  if (!isDeepStrictEqual(parseObject(raw), engProfileV1)) throw new Error('ENG_PROFILE_REQUIRED');
-  return engProfileV1;
+  const data = parseObject(raw);
+  const profile = [engProfileV1, engProfileV2].find(item => isDeepStrictEqual(data, item));
+  if (!profile) throw new Error('ENG_PROFILE_REQUIRED');
+  return profile;
+}
+
+export function profileHead(version: 1 | 2) {
+  return version === 2 ? PLATFORM_ACCESS_V11_HEAD : PLATFORM_ACCESS_V10_HEAD;
 }
 
 export function parseHostRecord(raw: string): HostRecord {
   const data = parseObject(raw);
+  const profile = data.profileVersion === 2 ? engProfileV2 : engProfileV1;
   if (Object.keys(data).length !== Object.keys(fields).length + 1
-    || data.profileVersion !== engProfileV1.profileVersion || data.profileName !== engProfileV1.profileName
-    || data.activeAclDigest !== engProfileV1.activeAclDigest
+    || data.profileVersion !== profile.profileVersion || data.profileName !== engProfileV1.profileName
+    || data.activeAclDigest !== profile.activeAclDigest
     || Object.entries(fields).some(([key, pattern]) => typeof data[key] !== 'string' || !pattern.test(data[key]))
     || [data.createdAt, data.updatedAt].some(value => !Number.isFinite(Date.parse(String(value)))
       || new Date(String(value)).toISOString() !== value)
@@ -52,13 +59,17 @@ type ReleaseFiles = { marker?: string; definition?: string; installedSha?: strin
 export function resolveRelease(files: ReleaseFiles, purpose: 'runtime' | 'migration' = 'runtime'): Release {
   const { marker, definition, host, installedSha, releaseSha } = files;
   if (marker === undefined && definition === undefined && host === undefined) return { kind: 'legacy' };
-  if (marker !== PLATFORM_ACCESS_V10 + '\n' || !installedSha || !sha.test(installedSha)
+  const head = marker === PLATFORM_ACCESS_V11 + '\n' ? PLATFORM_ACCESS_V11_HEAD
+    : marker === PLATFORM_ACCESS_V10 + '\n' ? PLATFORM_ACCESS_V10_HEAD : undefined;
+  if (!head || !installedSha || !sha.test(installedSha)
     || (releaseSha !== undefined && releaseSha !== installedSha)) throw new Error('ENG_RELEASE_INVALID');
-  if (definition === undefined && host === undefined) return { kind: 'v5a' };
+  if (definition === undefined && host === undefined) return { kind: 'v5a', head };
   if (!definition || !host) throw new Error('ENG_PROFILE_REQUIRED');
-  parseProfileDefinition(definition);
+  const profile = parseProfileDefinition(definition);
   const record = parseHostRecord(host);
-  if (record.releaseSha !== installedSha || releaseSha !== installedSha
+  if (head !== profileHead(profile.profileVersion) || record.profileVersion !== profile.profileVersion
+    || (purpose === 'runtime' && record.ledgerHead !== head)
+    || record.releaseSha !== installedSha || releaseSha !== installedSha
     || record.status !== (purpose === 'migration' ? 'pending' : 'active')) throw new Error('ENG_HOST_RECORD_MISMATCH');
   return { kind: 'v5b', record };
 }
@@ -89,13 +100,25 @@ export function hostProfileDigest(env: NodeJS.ProcessEnv) {
   return sha256([env.PLATFORM_DB_NAME, roles.owner, roles.migrator, roles.runtime, env.DB_GUARD_ROLE].join(':'));
 }
 
+export function assertReleaseCatalog(release: Release, versions: string[]) {
+  if (release.kind === 'legacy') return;
+  if (versions.at(-1) !== (release.kind === 'v5a' ? release.head : profileHead(release.record.profileVersion))) throw new Error('ENG_CATALOG_MISMATCH');
+  if (release.kind === 'v5b') {
+    const { ledgerHead, ledgerDigest } = release.record;
+    const count = versions.indexOf(ledgerHead) + 1;
+    if (!count || ledgerDigest !== sha256(JSON.stringify(versions.slice(0, count)))) {
+      throw new Error('ENG_HOST_RECORD_MISMATCH');
+    }
+  }
+}
+
 export async function verifyStartup(release: Release, pool: Pool, env: NodeJS.ProcessEnv, versions: string[]) {
   if (release.kind === 'legacy') return;
-  if (versions.at(-1) !== PLATFORM_ACCESS_V10_HEAD) throw new Error('ENG_CATALOG_MISMATCH');
+  assertReleaseCatalog(release, versions);
   if (release.kind === 'v5a') return verifyPlatformRuntime(pool, env, versions);
   const { record } = release;
   if (record.status !== 'active' || record.ledgerHead !== versions.at(-1)
-    || record.ledgerDigest !== sha256(JSON.stringify(versions)) || record.hostProfileDigest !== hostProfileDigest(env)) {
+    || record.hostProfileDigest !== hostProfileDigest(env)) {
     throw new Error('ENG_HOST_RECORD_MISMATCH');
   }
   await verifyPlatformRuntime(pool, env, versions, { guard: env.DB_GUARD_ROLE ?? '', identity: record.databaseIdentity });
@@ -105,7 +128,7 @@ export async function verifyStartup(release: Release, pool: Pool, env: NodeJS.Pr
 // prefix from before migration, but the live ledger must equal the full catalog.
 export async function verifyRebind(release: Release, pool: Pool, env: NodeJS.ProcessEnv,
   versions: string[], invocationId?: string, heldGuard = false) {
-  if (release.kind !== 'v5b' || versions.at(-1) !== PLATFORM_ACCESS_V10_HEAD) {
+  if (release.kind !== 'v5b' || versions.at(-1) !== profileHead(release.record.profileVersion)) {
     throw new Error('PLATFORM_ACCESS_REBIND_MISMATCH');
   }
   const { record } = release;
@@ -130,15 +153,22 @@ export async function verifyRebind(release: Release, pool: Pool, env: NodeJS.Pro
 
 // Only these three public fields travel with the archive. Never serialize
 // the live host record, role identities or target-specific proof.
-export const archiveProfile = Object.freeze({
+export const archiveProfileV1 = Object.freeze({
   profileName: engProfileV1.profileName,
   profileVersion: engProfileV1.profileVersion,
   activeAclDigest: engProfileV1.activeAclDigest,
 });
 
+export const archiveProfileV2 = Object.freeze({
+  profileName: engProfileV2.profileName,
+  profileVersion: engProfileV2.profileVersion,
+  activeAclDigest: engProfileV2.activeAclDigest,
+});
+export type ArchiveProfile = typeof archiveProfileV1 | typeof archiveProfileV2;
+
 export function backupFormat(release: Release) {
   if (release.kind !== 'v5b') return { formatVersion: 1 } as const;
   const record = parseHostRecord(JSON.stringify(release.record));
-  if (record.status !== 'active') throw new Error('ENG_HOST_RECORD_MISMATCH');
-  return { formatVersion: 2, platformProfile: archiveProfile, gitCommit: record.releaseSha } as const;
+  if (record.status !== 'active' || record.ledgerHead !== profileHead(record.profileVersion)) throw new Error('ENG_HOST_RECORD_MISMATCH');
+  return { formatVersion: 2, platformProfile: record.profileVersion === 2 ? archiveProfileV2 : archiveProfileV1, gitCommit: record.releaseSha } as const;
 }

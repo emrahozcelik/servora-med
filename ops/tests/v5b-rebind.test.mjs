@@ -536,3 +536,16 @@ test('live writes survive SIGKILL after launch and a new recovery process',t=>{
     assert.throws(read,/ENOENT/);
   }
 });
+
+test('upgrade binds v2 to pending and active records across a crash', t => {
+  const {host,run,recovery} = fixture(t,true);
+  const release = host.release.bind(host);
+  const definition = {profileVersion:2,activeAclDigest:'2'.repeat(64)};
+  host.release = sha => sha === next ? {...release(sha),definition} : release(sha);
+  assert.throws(()=>run(start,'PENDING_WRITTEN'),/CRASH/);
+  assert.equal(host.profile.profileVersion,2);
+  assert.equal(host.profile.status,'pending');
+  run(recovery(false));
+  assert.equal(host.profile.status,'active');
+  assert.equal(host.profile.activeAclDigest,definition.activeAclDigest);
+});

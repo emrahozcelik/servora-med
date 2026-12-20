@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { archiveProfile } from '../../../db/eng-gates.js';
+import { archiveProfileV1, archiveProfileV2 } from '../../../db/eng-gates.js';
 import type { BackupManifest, BackupManifestV1 } from '../engine.js';
 import {
   BACKUP_ORIGINS,
@@ -97,6 +97,7 @@ export function parseRestoreManifest(value: unknown): BackupManifest {
 
   const application = object(row.application, 'manifest.application');
   const gitCommit = application.gitCommit;
+  const archiveProfile = isDeepStrictEqual(row.platformProfile, archiveProfileV2) ? archiveProfileV2 : archiveProfileV1;
   if (row.formatVersion === 2) {
     if (!isDeepStrictEqual(row.platformProfile, archiveProfile)
       || typeof gitCommit !== 'string' || !/^[a-f0-9]{40}$/.test(gitCommit)) {

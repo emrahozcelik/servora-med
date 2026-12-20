@@ -8,7 +8,8 @@ import { PostgresMigrationStore } from './index.js';
 import { runMigrations } from './migrate-runner.js';
 import { provisionFreshInstallation } from './fresh-install.js';
 import { installedRelease } from './eng-host.js';
-import { migrationIdentity } from './eng-gates.js';
+import { loadMigrationCatalog } from './migration-catalog.js';
+import { assertReleaseCatalog, migrationIdentity } from './eng-gates.js';
 
 const release = installedRelease('migration');
 const account = release.kind === 'legacy' ? undefined : userInfo();
@@ -25,6 +26,10 @@ const pool = new Pool({
 
 try {
   const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url));
+  if (controlled) {
+    const catalog = await loadMigrationCatalog(migrationsDirectory);
+    assertReleaseCatalog(release, catalog.entries.map(entry => entry.version));
+  }
   const store = new PostgresMigrationStore(pool, identity, () => {
     if (!isDeepStrictEqual(release, installedRelease('migration'))) throw new Error('ENG_MIGRATION_PROFILE_CHANGED');
   });
