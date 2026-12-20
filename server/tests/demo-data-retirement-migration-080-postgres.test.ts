@@ -307,7 +307,7 @@ const ENG_ADDED_COLUMN_SUBTRACTIONS = [
   'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
   'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at',
   'confirmed_effect_version', 'confirmed_effect_policy_version', 'confirmed_effect_signature',
-  'open_submission_id', 'current_proposal_activity_id',
+  'open_submission_id', 'current_proposal_activity_id', 'required_card_type',
   'meeting_proposal_submission_id', 'meeting_proposal_previous_activity_id',
   'meeting_proposal_receipt_id',
 ].map((column) => ` - '${column}'`).join('');
@@ -943,6 +943,9 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       // PK sets and content hashes without data_class/demo_dataset_id for the
       // six roots, full content for every dependent table and audit history.
       expect(await successSnapshot(pool)).toEqual(before);
+      // The 088 discriminator has no 079 counterpart. Check it separately from the original row.
+      expect((await pool.query('SELECT required_card_type FROM job_card_meeting_details')).rows)
+        .toEqual([{ required_card_type: 'SALES_MEETING' }]);
       expect((await pool.query('SELECT 1 FROM job_cards WHERE outcome_origin_id IS NOT NULL')).rowCount).toBe(0);
       expect((await pool.query<{ event_type: string }>(
         `SELECT event_type
