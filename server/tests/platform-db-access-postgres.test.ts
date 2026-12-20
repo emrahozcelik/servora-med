@@ -1565,6 +1565,32 @@ esac
         draft: { requestedChannel: 'PHONE' } });
       expect(changed).toMatchObject({ draftReadiness: { cell: 'T', confirmed: false } });
       expect(await get()).toMatchObject({ effectConfirmation: null });
+      // A separate legacy visit exercises an occurrence-only first PATCH.
+      const { rows: [legacy] } = await runtime.query(`
+        INSERT INTO job_cards (organization_id, type, title, customer_id, assigned_to,
+          created_by, engagement_kind, status, started_at, accepted_at, accepted_by)
+        SELECT organization_id, type, 'Legacy visit', customer_id, assigned_to,
+          created_by, engagement_kind, status, started_at, accepted_at, accepted_by
+        FROM job_cards WHERE id=$1 RETURNING id, version`, [job.id]);
+      await runtime.query(`INSERT INTO job_card_meeting_details (organization_id, job_card_id)
+        VALUES ($1, $2)`, [actor.organizationId, legacy.id]);
+      await runtime.query(`UPDATE job_card_meeting_details SET outcome='FOLLOW_UP_REQUIRED',
+        unsuccessful_reason_code='CONTACT_BUSY', meeting_summary='Busy'
+        WHERE organization_id=$1 AND job_card_id=$2`, [actor.organizationId, legacy.id]);
+      const transition = { clientActionId: randomUUID(), expectedVersion: legacy.version,
+        draft: { occurrence: 'NOT_HELD' } };
+      const migrated = await service.patchMeetingDetails(actor, legacy.id, transition);
+      expect(migrated).toMatchObject({ draft: { notHeldReason: 'CONTACT_BUSY' },
+        draftReadiness: { cell: 'T' }, outcome: null, unsuccessfulReason: null });
+      expect(await service.patchMeetingDetails(actor, legacy.id, transition)).toEqual(migrated);
+      expect(await service.getMeetingDetails(actor, legacy.id, { meetingContractVersion: '2' }))
+        .toMatchObject({ jobCardVersion: legacy.version + 1,
+          declaration: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY' } });
+      const cleared = await service.patchMeetingDetails(actor, legacy.id, {
+        clientActionId: randomUUID(), expectedVersion: migrated.jobCardVersion, draft: { notHeldReason: null },
+      });
+      expect(cleared).toMatchObject({ draft: { notHeldReason: null } });
+
       await runtime.query(`WITH replacement AS (
         INSERT INTO users(organization_id,name,email,password_hash,role)
           SELECT id,'Other','other@eng.invalid','synthetic','STAFF' FROM organizations RETURNING id

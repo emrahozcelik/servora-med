@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { UNSUCCESSFUL_VISIT_REASON_CODES } from '../src/modules/job-cards/types.js';
 import { effectPreview, emptyDraft, evaluateDraft, prepareDraft } from '../src/modules/job-cards/meeting-draft.js';
 import { parseMeetingDetailsPatch } from '../src/modules/job-cards/meeting-details-input.js';
 import { meetingDetailsUpdateRequestHash } from '../src/modules/job-cards/critical-action-request-hash.js';
@@ -12,6 +13,37 @@ const tz = 'Europe/Istanbul';
 const held = { ...emptyDraft, occurrence: 'HELD', typedOutcome: 'INTERESTED',
   requestedChannel: 'ON_SITE', followUpIntent: 'CONFIRM_ROUTINE_PLAN' };
 const command = { expectedVersion: 3, clientActionId: job.customerId };
+
+describe('First typed declaration over a legacy unsuccessful visit', () => {
+  const legacy = { ...meeting, meetingAt: null, outcome: 'FOLLOW_UP_REQUIRED' as const,
+    unsuccessfulReason: 'CONTACT_BUSY' as const };
+
+  it.each(UNSUCCESSFUL_VISIT_REASON_CODES)('preserves omitted %s without inventing a projection', reason => {
+    const current = { ...legacy, unsuccessfulReason: reason };
+    const input = parseMeetingDetailsPatch({ ...command, draft: { occurrence: 'NOT_HELD' } }, true);
+    const saved = prepareDraft(job, current, current, input, tz, now);
+    expect(saved.draft.notHeldReason).toBe(reason);
+    expect(saved.fields).toContain('notHeldReason');
+    expect(saved).toMatchObject({ outcome: null, unsuccessfulReason: null, readiness: { cell: 'T' } });
+    if (reason === 'OTHER') expect(saved.readiness.fields).toContain('otherExplanation');
+  });
+
+  it('respects explicit clearing and replacement and never restores a cleared typed reason', () => {
+    for (const notHeldReason of [null, 'REQUESTED_LATER']) {
+      const input = { ...command, draft: { occurrence: 'NOT_HELD', notHeldReason } };
+      expect(prepareDraft(job, legacy, legacy, input, tz, now).draft.notHeldReason).toBe(notHeldReason);
+    }
+    const typed = { ...legacy, draft: { ...emptyDraft, occurrence: 'NOT_HELD' } };
+    expect(prepareDraft(job, typed, legacy, { ...command, draft: {} }, tz, now).draft.notHeldReason).toBeNull();
+  });
+
+  it('requires an explicit clear when changing an unsuccessful visit to HELD', () => {
+    const input = { ...command, draft: { occurrence: 'HELD', typedOutcome: 'INTERESTED' } };
+    expect(() => prepareDraft(job, legacy, meeting, input, tz, now)).toThrow('notHeldReason');
+    expect(prepareDraft(job, legacy, meeting, { ...command, draft: { ...held, notHeldReason: null } },
+      tz, now).draft.notHeldReason).toBeNull();
+  });
+});
 
 describe('ENG-A2.2-B', () => {
   it.each([

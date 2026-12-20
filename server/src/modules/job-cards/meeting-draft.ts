@@ -119,7 +119,11 @@ export function prepareDraft(job: Context, current: StoredMeeting, candidate: Me
   input: PatchMeetingDetailsInput, timezone: string, now: Date) {
   const { confirmEffect, ...changes } = input.draft!;
   const previous = current.draft ?? emptyDraft;
-  const draft = { ...previous, ...changes };
+  // A legacy reason is evidence, not an inferred occurrence. Seed it only on
+  // the first declaration, before applying explicit replacements or null.
+  const draft = current.draft
+    ? { ...previous, ...changes }
+    : { ...emptyDraft, notHeldReason: current.unsuccessfulReason ?? null, ...changes };
   const changed = (Object.keys(emptyDraft) as (keyof Draft)[]).filter(k => previous[k] !== draft[k]);
   if (!current.draft && (!changed.length || !job.customerId || !job.engagementKind)) throw validation('draft');
   const state = evaluateDraft(job, candidate, draft, timezone, now, current.confirmation);
