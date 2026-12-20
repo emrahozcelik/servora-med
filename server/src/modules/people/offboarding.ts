@@ -202,6 +202,39 @@ export function computeStaffOffboardingPlanHash(plan: Omit<StaffOffboardingPlan,
   return sha256(JSON.stringify(canonicalPlan(plan)));
 }
 
+// PostgreSQL compares UUID bytes and returns lowercase, hyphenated text.
+// Use the same representation before partitioning the staff locks around
+// the actor, deduplicating replacements or constructing a receipt key.
+function canonicalUuid(value: string): string {
+  if (typeof value !== 'string') throw validation('Geçersiz UUID.');
+  const text = value.startsWith('{') && value.endsWith('}') ? value.slice(1, -1) : value;
+  // PostgreSQL also accepts omitted separators and groups of four digits.
+  if (!/^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$/i.test(text)) throw validation('Geçersiz UUID.');
+  const hex = text.replaceAll('-', '').toLowerCase();
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+function normalizeDecisionIds(input: OffboardingDecisionInput): OffboardingDecisionInput {
+  const job = (item: OffboardingDecisionInput['jobDecisions'][number]) => ({
+    ...item, jobCardId: canonicalUuid(item.jobCardId), replacementUserId: canonicalUuid(item.replacementUserId),
+  });
+  const optional = (id?: string) => id === undefined ? undefined : canonicalUuid(id);
+  return {
+    ...input,
+    jobDecisions: input.jobDecisions.map(job),
+    followUpDecisions: input.followUpDecisions.map(job),
+    calendarDecisions: input.calendarDecisions.map(item => ({
+      ...item, calendarEventId: canonicalUuid(item.calendarEventId), replacementUserId: canonicalUuid(item.replacementUserId),
+    })),
+    customerDecisions: input.customerDecisions.map(item => ({
+      ...item, customerId: canonicalUuid(item.customerId), replacementUserId: optional(item.replacementUserId),
+    })),
+    reminderDecisions: input.reminderDecisions.map(item => ({
+      ...item, reminderId: canonicalUuid(item.reminderId), replacementUserId: optional(item.replacementUserId),
+    })),
+  };
+}
+
 function canonicalDecisions(input: OffboardingDecisionWithTarget) {
   return {
     targetUserId: input.targetUserId,
@@ -376,22 +409,30 @@ export class PostgresStaffOffboardingService {
     }
   }
 
-  async execute(actor: SafeUser, targetUserId: string, input: OffboardingDecisionInput): Promise<OffboardingResponse> {
+  async execute(user: SafeUser, target: string, original: OffboardingDecisionInput): Promise<OffboardingResponse> {
+    assertAdmin(user);
+    assertActionId(original.clientActionId);
+    assertReasonCode(original.reasonCode);
+    if (!/^[0-9a-f]{64}$/.test(original.planHash)) throw validation('planHash geçersizdir.');
+
+    const actor = { ...user, id: canonicalUuid(user.id), organizationId: canonicalUuid(user.organizationId) };
+    const targetUserId = canonicalUuid(target);
+    const input = normalizeDecisionIds(original);
+    const requestHash = computeStaffOffboardingRequestHash({ ...input, targetUserId });
+    // Earlier successful transfers used the database target ID but could
+    // hash replacement IDs exactly as supplied. Only replay may use that hash.
+    const legacyHash = computeStaffOffboardingRequestHash({ ...original, targetUserId });
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.executeOnce(actor, targetUserId, input);
+        return await this.executeOnce(actor, targetUserId, input, requestHash, legacyHash);
       } catch (error) {
         if ((error as { code?: string }).code !== '40001' || attempt >= 2) throw error;
       }
     }
   }
 
-  private async executeOnce(actor: SafeUser, targetUserId: string, input: OffboardingDecisionInput): Promise<OffboardingResponse> {
-    assertAdmin(actor);
-    assertActionId(input.clientActionId);
-    assertReasonCode(input.reasonCode);
-    if (!/^[0-9a-f]{64}$/.test(input.planHash)) throw validation('planHash geçersizdir.');
-
+  private async executeOnce(actor: SafeUser, targetUserId: string, input: OffboardingDecisionInput,
+    requestHash: string, legacyHash: string): Promise<OffboardingResponse> {
     const client = await this.pool.connect();
     let committed = false;
     try {
@@ -424,7 +465,6 @@ export class PostgresStaffOffboardingService {
       const lockedTarget = lockedUsers.find(item => item.id === targetUserId);
       if (!lockedTarget) throw notFound();
       const operationKey = `USER_OFFBOARDING:${targetUserId}`;
-      const requestHash = computeStaffOffboardingRequestHash({ ...input, targetUserId });
       const receipt = await client.query<{
         status: string; request_hash: string | null; status_code: number | null; response_body: OffboardingResponse | null;
       }>(
@@ -436,7 +476,10 @@ export class PostgresStaffOffboardingService {
       );
       const existing = receipt.rows[0];
       if (existing) {
-        if (existing.request_hash !== requestHash) throw new AppError('CLIENT_ACTION_REUSED', 409, 'clientActionId farklı bir işlem için kullanılamaz.');
+        if (existing.request_hash !== requestHash
+          && !(existing.status === 'completed' && existing.response_body && existing.request_hash === legacyHash)) {
+          throw new AppError('CLIENT_ACTION_REUSED', 409, 'clientActionId farklı bir işlem için kullanılamaz.');
+        }
         if (existing.status === 'completed' && existing.response_body) {
           await client.query('COMMIT');
           committed = true;

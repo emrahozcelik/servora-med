@@ -561,7 +561,11 @@ async function exerciseOffboardingRaces(db: Pool, organizationId: string, servic
         jobDecisions: plan.jobs.map(job => ({ jobCardId: job.id, replacementUserId })),
         followUpDecisions: plan.followUps.map(job => ({ jobCardId: job.jobCardId, replacementUserId })),
         customerDecisions: [], calendarDecisions: [], reminderDecisions: [] };
-      const transfer = () => departure.execute(admin, staff.id, action);
+      const transfer = () => departure.execute(admin, staff.id.toUpperCase(), {
+        ...action, jobDecisions: action.jobDecisions.map(item => ({
+          jobCardId: item.jobCardId.toUpperCase(), replacementUserId: item.replacementUserId.toUpperCase(),
+        })),
+      });
       const proposal = (await db.query(`SELECT follow_up_proposed_at AS at, follow_up_proposal_instructions AS instructions
         FROM job_cards WHERE id=$1`, [id])).rows[0];
       const move = () => command === 'submit' ? lifecycle.submitForApproval(staff, id, body, v2)
