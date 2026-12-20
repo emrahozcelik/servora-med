@@ -400,21 +400,29 @@ export class PostgresStaffOffboardingService {
       // replacement lock must observe commits that won while this transaction
       // was waiting for that lock.
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-      const actorRow = await client.query<{ role: string; is_active: boolean }>(
+      const replacementIds = this.replacementIds(input);
+      // Place the actor's shared lock between the two sorted staff ranges.
+      // A foreign key referencing the admin must still be able to take KEY SHARE.
+      const staffIds = [...new Set([targetUserId, ...replacementIds])].sort();
+      const lockStaff = async (ids: string[]) => ids.length ? (await client.query<{
+        id: string; organization_id: string; role: string; is_active: boolean; version: number; address_digest: string;
+      }>(
+        `SELECT id, organization_id, role, is_active, version,
+                ${addressDigest('users', 'email')} AS address_digest FROM users
+          WHERE organization_id = $1 AND id = ANY($2::uuid[])
+          ORDER BY id FOR UPDATE`,
+        [actor.organizationId, ids],
+      )).rows : [];
+      const lockedUsers = await lockStaff(staffIds.filter(id => id < actor.id));
+      const { rows: [admin] } = await client.query<{ role: string; is_active: boolean }>(
         `SELECT role, is_active FROM users WHERE organization_id = $1 AND id = $2 FOR SHARE`,
         [actor.organizationId, actor.id],
       );
-      if (actorRow.rows[0]?.role !== 'ADMIN' || actorRow.rows[0]?.is_active !== true) throw forbidden();
-
-      const targetRow = await client.query<{
-        id: string; organization_id: string; role: string; is_active: boolean; version: number;
-      }>(
-        `SELECT id, organization_id, role, is_active, version
-           FROM users WHERE organization_id = $1 AND id = $2`,
-        [actor.organizationId, targetUserId],
-      );
-      const target = targetRow.rows[0];
-      if (!target) throw notFound();
+      if (admin?.role !== 'ADMIN' || !admin.is_active) throw forbidden();
+      lockedUsers.push(...await lockStaff(staffIds.filter(id => id > actor.id)));
+      if (targetUserId === actor.id) throw new AppError('OFFBOARDING_TARGET_NOT_STAFF', 409, 'Offboarding hedefi Staff olmalıdır.');
+      const lockedTarget = lockedUsers.find(item => item.id === targetUserId);
+      if (!lockedTarget) throw notFound();
       const operationKey = `USER_OFFBOARDING:${targetUserId}`;
       const requestHash = computeStaffOffboardingRequestHash({ ...input, targetUserId });
       const receipt = await client.query<{
@@ -459,19 +467,6 @@ export class PostgresStaffOffboardingService {
       }
       if (claim.status !== 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
 
-      const replacementIds = this.replacementIds(input);
-      const userIds = [...new Set([targetUserId, ...replacementIds])].sort();
-      const lockedUsers = await client.query<{
-        id: string; organization_id: string; role: string; is_active: boolean; version: number; address_digest: string;
-      }>(
-        `SELECT id, organization_id, role, is_active, version,
-                ${addressDigest('users', 'email')} AS address_digest FROM users
-          WHERE organization_id = $1 AND id = ANY($2::uuid[])
-          ORDER BY id FOR UPDATE`,
-        [actor.organizationId, userIds],
-      );
-      const lockedTarget = lockedUsers.rows.find((item) => item.id === targetUserId);
-      if (!lockedTarget) throw notFound();
       if (lockedTarget.role !== 'STAFF') throw new AppError('OFFBOARDING_TARGET_NOT_STAFF', 409, 'Offboarding hedefi Staff olmalıdır.');
       if (!lockedTarget.is_active) throw new AppError('USER_ALREADY_INACTIVE', 409, 'Staff zaten pasiftir.');
 
@@ -479,7 +474,7 @@ export class PostgresStaffOffboardingService {
       if (currentPlan.planHash !== input.planHash) throw new AppError('STALE_PLAN', 409, 'Offboarding planı güncel değil.');
       this.validateDecisions(currentPlan, input);
 
-      const replacements = lockedUsers.rows.filter((item) => item.id !== targetUserId);
+      const replacements = lockedUsers.filter(item => item.id !== targetUserId);
       if (replacements.length !== replacementIds.length
         || replacements.some((item) => item.role !== 'STAFF' || !item.is_active)) {
         throw new AppError('INVALID_REPLACEMENT_STAFF', 409, 'Replacement Staff geçersiz veya aktif değil.');
@@ -1255,8 +1250,9 @@ export class PostgresStaffOffboardingService {
   private async readPlan(queryable: Queryable, target: UserSnapshot, lock: boolean): Promise<StaffOffboardingPlan> {
     const suffix = lock ? ' FOR UPDATE' : '';
     const at = this.now();
-    const affectedJobs = await queryable.query<{
+    const discoverJobs = () => queryable.query<{
       id: string;
+      customer_id: string | null;
       status: JobCardStatus;
       version: number;
       assigned_to: string;
@@ -1264,7 +1260,10 @@ export class PostgresStaffOffboardingService {
       follow_up_proposed_assignee: string | null;
       follow_up_proposed_at: Date | null;
     }>(
-      `SELECT id, status, version, assigned_to,
+      `SELECT id, customer_id, status, version, assigned_to,
+              follow_up_proposed_type, follow_up_proposal_instructions, follow_up_proposal_origin, follow_up_proposed_by,
+              (SELECT jsonb_build_array(to_jsonb(d)->>'open_submission_id', to_jsonb(d)->>'current_proposal_activity_id')
+                 FROM job_card_meeting_details d WHERE d.organization_id=$1 AND d.job_card_id=job_cards.id) AS cycle,
               follow_up_proposed_assignee, follow_up_proposed_at,
               (SELECT r.review_id::text||':'||r.version::text FROM job_outcome_reviews r
                 WHERE r.organization_id=$1 AND r.job_card_id=job_cards.id AND r.closed_at IS NULL) AS outcome_token
@@ -1274,9 +1273,39 @@ export class PostgresStaffOffboardingService {
             (assigned_to = $2 AND status = ANY($3::varchar[]))
             OR (follow_up_proposed_assignee = $2 AND follow_up_proposed_at > $4)
           )
-        ORDER BY id${suffix}`,
+        ORDER BY id`,
       [target.organizationId, target.id, ACTIVE_JOB_STATUSES, at],
     );
+    const discoverCustomers = () => queryable.query<{ id: string; assigned_staff_user_id: string; version: number }>(
+      `SELECT id, assigned_staff_user_id, version FROM customers
+        WHERE organization_id = $1 AND assigned_staff_user_id = $2 ORDER BY id`,
+      [target.organizationId, target.id],
+    );
+    // Discover without taking a card lock. Never extend the reference set
+    // underneath a locked card, even when a concurrent writer changed it.
+    let affectedJobs = await discoverJobs();
+    let changed = false;
+    const customers = await discoverCustomers();
+    if (lock) {
+      const customerIds = new Set(customers.rows.map(row => row.id));
+      for (const row of affectedJobs.rows) if (row.customer_id) customerIds.add(row.customer_id);
+      const jobIds = affectedJobs.rows.map(row => row.id);
+      const refs = await queryable.query(`SELECT id FROM customers
+        WHERE organization_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
+      [target.organizationId, [...customerIds]]);
+      const cards = await queryable.query(`SELECT id FROM job_cards
+        WHERE organization_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
+      [target.organizationId, jobIds]);
+      await queryable.query(`SELECT job_card_id FROM job_card_meeting_details
+        WHERE organization_id=$1 AND job_card_id=ANY($2::uuid[]) ORDER BY job_card_id FOR UPDATE`,
+      [target.organizationId, jobIds]);
+      const lockedJobs = await discoverJobs();
+      const lockedCustomers = await discoverCustomers();
+      changed = refs.rows.length !== customerIds.size || cards.rows.length !== jobIds.length
+        || JSON.stringify(lockedJobs.rows) !== JSON.stringify(affectedJobs.rows)
+        || JSON.stringify(lockedCustomers.rows) !== JSON.stringify(customers.rows);
+      affectedJobs = lockedJobs;
+    }
     // A terminal proposal is frozen provenance, not a mutable assignment.
     // A linked child does not prove which proposal was consumed (approval may
     // override it and post-hoc follow-ups also use that link). Until that
@@ -1288,6 +1317,7 @@ export class PostgresStaffOffboardingService {
         'Geçmiş bir işte bu personele ait ileri tarihli takip planı var. Takip sorumluluğu ayrıca incelenmeden personel devre dışı bırakılamaz.',
       );
     }
+    if (changed) throw new AppError('STALE_PLAN', 409, 'Offboarding planı güncel değil.');
     // Execute holds the ordered target/replacement user locks. Weekly create
     // and reassignment use those same locks; cancellation cannot reopen work.
     // The complete count is independent of the bounded metadata page. Keep
@@ -1299,11 +1329,6 @@ export class PostgresStaffOffboardingService {
       && row.follow_up_proposed_at !== null
       && row.follow_up_proposed_at > at
     ));
-    const customers = await queryable.query<{ id: string; assigned_staff_user_id: string; version: number }>(
-      `SELECT id, assigned_staff_user_id, version FROM customers
-        WHERE organization_id = $1 AND assigned_staff_user_id = $2 ORDER BY id${suffix}`,
-      [target.organizationId, target.id],
-    );
     const calendar = await queryable.query<{ id: string; assigned_user_id: string; status: string; version: number; starts_at: Date; ends_at: Date }>(
       `SELECT id, assigned_user_id, status, version, starts_at, ends_at FROM calendar_events
         WHERE organization_id = $1 AND assigned_user_id = $2 AND status = 'ACTIVE' AND starts_at > $3

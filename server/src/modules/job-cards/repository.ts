@@ -1464,6 +1464,7 @@ export interface JobCardTransaction
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   pendingMeetingSubmission?: PendingSubmission;
+  readonly resolutionReceipt?: Pick<JobCardMutationReceipt, 'meetingSubmissionId' | 'meetingResolutionId'>;
   stageMeetingResolution?(request: ResolutionRequest): Promise<void>;
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
   readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
@@ -3669,6 +3670,11 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
 export class PostgresJobCardTransaction implements JobCardTransaction {
   pendingMeetingSubmission?: PendingSubmission;
   pendingResolution?: PendingResolution;
+
+  get resolutionReceipt() {
+    const evidence = this.pendingResolution?.evidence;
+    return evidence && { meetingSubmissionId: evidence.submissionId, meetingResolutionId: evidence.resolutionId };
+  }
 
   async stageMeetingResolution(request: ResolutionRequest) {
     if (!this.meetingSource && request.job.type === 'SALES_MEETING' && request.job.status === 'WAITING_APPROVAL') {

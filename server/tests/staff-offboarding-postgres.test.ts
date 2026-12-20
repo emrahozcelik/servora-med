@@ -801,7 +801,7 @@ describe.skipIf(!databaseUrl)('R4A Staff offboarding on real PostgreSQL', () => 
       const input = actualDecisions(f, await service.preview(admin, target.id), randomUUID());
       const gate = gatePoolStatements(pool, "UPDATE processed_actions SET status = 'completed'");
       const writer = new PostgresStaffOffboardingService(gate.pool, { disconnectUser }, () => new Date(at));
-      // The original caller loses the result. A retry reaches the uncommitted unique key.
+      // The original caller loses the result. A retry waits for the same ordered users before reading the receipt.
       const first = writer.execute(admin, target.id, input).then(() => undefined);
       const retry = () => service.execute(admin, target.id, input);
       let waiting: ReturnType<typeof retry> | undefined;
@@ -810,10 +810,10 @@ describe.skipIf(!databaseUrl)('R4A Staff offboarding on real PostgreSQL', () => 
         waiting = retry();
         await waitFor(async () => (await pool.query(`
           SELECT 1 FROM pg_stat_activity a JOIN pg_locks l ON l.pid=a.pid
-           WHERE a.datname=current_database() AND l.relation='processed_actions'::regclass
-             AND a.query LIKE '%INSERT INTO processed_actions%'
+           WHERE a.datname=current_database() AND l.relation='users'::regclass
+             AND a.query LIKE '%FROM users%ORDER BY id FOR UPDATE%'
              AND cardinality(pg_blocking_pids(a.pid)) > 0`)).rows.length > 0,
-        3_000, 'retry blocked on the original receipt');
+        3_000, 'retry blocked on the ordered users of the original writer');
       } finally {
         gate.release();
         await Promise.allSettled([first, waiting]);

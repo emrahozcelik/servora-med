@@ -16,7 +16,7 @@ export type ResolutionRequest = {
   reason?: string | null;
   correctionDueAt?: string | null;
   invalidationCode?: string;
-  explicitTime?: boolean;
+  scheduledAt?: string;
   sale?: JobCard;
 };
 
@@ -86,7 +86,9 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
     if (open.typed) {
       if (open.b) {
         if (membership !== 'ROUTINE_ROOT' && membership !== 'ACTIVE_MEMBER') throw conflict();
-        const expected = request.explicitTime ? 'ROUTINE_CONTINUE_RESCHEDULED' : 'ROUTINE_CONTINUE';
+        const changed = request.scheduledAt !== undefined
+          && Date.parse(request.scheduledAt) !== Date.parse(open.b.proposedAt);
+        const expected = changed ? 'ROUTINE_CONTINUE_RESCHEDULED' : 'ROUTINE_CONTINUE';
         if (decision !== expected) throw conflict();
       } else if (membership !== 'NON_ROUTINE' || decision !== 'NON_ROUTINE_NO_FOLLOW_UP') throw conflict();
     } else if (decision || (membership === 'NON_ROUTINE' && open.b)
@@ -118,8 +120,8 @@ export async function finishResolution(client: PoolClient, pending: PendingResol
   if (Boolean(childId) !== Boolean(child) || (approve && open.typed && Boolean(b) !== Boolean(child))) throw corrupt();
   const timeChanged = child && child.scheduled_at.toISOString() !== b?.proposedAt;
   const adjusted = !!child && (child.type !== b?.proposedType || child.assigned_to !== b?.proposedAssigneeId
-    || child.follow_up_instructions !== b?.instructions || (!!request.explicitTime && timeChanged));
-  const shifted = !!timeChanged && !request.explicitTime;
+    || child.follow_up_instructions !== b?.instructions || (request.scheduledAt !== undefined && timeChanged));
+  const shifted = !!timeChanged && request.scheduledAt === undefined;
   if (shifted && b?.origin !== 'SYSTEM') throw conflict();
   const saleVersion = sale && (await client.query(
     'SELECT version FROM job_cards WHERE organization_id=$1 AND id=$2 AND sale_source_visit_id=$3',

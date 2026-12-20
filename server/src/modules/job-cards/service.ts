@@ -499,7 +499,7 @@ function meetingTarget(input: MeetingTarget) {
 }
 
 async function stageDecision(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
-  definition: LifecycleDefinition, sale?: JobCard) {
+  definition: LifecycleDefinition, storedCorrectionDueAt: Date | null, sale?: JobCard) {
   const { command, meetingSubmissionId: target, meetingDecision: decision } = definition;
   if (command !== 'APPROVE' && command !== 'REQUEST_REVISION'
     && command !== 'WITHDRAW_FROM_APPROVAL' && command !== 'CANCEL') return;
@@ -507,7 +507,7 @@ async function stageDecision(tx: JobCardTransaction, actor: JobCardActor, job: J
   await tx.stageMeetingResolution?.({
     actor, job, sale, kind: command, target, decision,
     reason: definition.revisionReason ?? definition.cancelReason ?? definition.note,
-    correctionDueAt: definition.correctionDueAt, explicitTime: definition.approveFollowUp?.scheduledAt !== undefined,
+    correctionDueAt: storedCorrectionDueAt?.toISOString() ?? null, scheduledAt: definition.approveFollowUp?.scheduledAt,
   });
 }
 
@@ -733,6 +733,7 @@ function saleDeliveryReconciliationRequired() {
 
 type DecodedLifecycleReceipt = {
   meetingSubmissionId?: string;
+  meetingResolutionId?: string;
   meetingSaleId?: string;
   jobCardId: string;
   evaluatedAt: Date | null;
@@ -791,6 +792,7 @@ function decodeJobCardMutationReceipt(value: unknown): DecodedLifecycleReceipt {
     }
   }
   return { jobCardId, evaluatedAt,
+    meetingResolutionId: typeof record.meetingResolutionId === 'string' ? record.meetingResolutionId : undefined,
     meetingSubmissionId: typeof record.meetingSubmissionId === 'string' ? record.meetingSubmissionId : undefined,
     meetingSaleId: typeof record.meetingSaleId === 'string' ? record.meetingSaleId : undefined,
     followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId, submitLocationComparison };
@@ -1828,7 +1830,9 @@ export class JobCardService {
     actor: JobCardActor,
     jobCardId: string,
     input: JobCardInvalidationInput,
+    presentation?: LifecyclePresentation,
   ) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     assertCanInvalidate(actor);
     const clientActionId = requireActionId(input.clientActionId);
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
@@ -2016,6 +2020,7 @@ export class JobCardService {
         }));
         return {
           response: {
+            ...tx.resolutionReceipt,
             jobCardId,
             evaluatedAt: requestTime.toISOString(),
           },
@@ -2028,7 +2033,7 @@ export class JobCardService {
     }
     if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
     const receipt = decodeJobCardMutationReceipt(result.response);
-    return this.detailAt(actor, receipt.jobCardId, receipt.evaluatedAt ?? this.now());
+    return this.presentLifecycleReceipt(actor, receipt, presentation);
   }
 
   async createSaleFromVisit(actor: JobCardActor, visitId: string, input: unknown) {
@@ -6727,7 +6732,8 @@ export class JobCardService {
     );
   }
 
-  async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput) {
+  async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
     if (input.meetingDecision !== undefined && !['NON_ROUTINE_NO_FOLLOW_UP', 'ROUTINE_CONTINUE',
       'ROUTINE_CONTINUE_RESCHEDULED'].includes(input.meetingDecision)) throw validation('meetingDecision');
@@ -6747,10 +6753,11 @@ export class JobCardService {
         ? {}
         : { saleDelivery: parseSaleApprovalDelivery(input.delivery) }),
     };
-    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation);
   }
 
-  async requestRevision(actor: JobCardActor, jobCardId: string, input: RevisionInput) {
+  async requestRevision(actor: JobCardActor, jobCardId: string, input: RevisionInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     // OVR-5b §3.1: syntax first, before the intent claim and the hash.
     const correctionDueAt = revisionCorrectionDueAt(input);
     const lifecycleInput = this.lifecycleInput(input);
@@ -6762,10 +6769,11 @@ export class JobCardService {
       noteContext: 'REQUEST_REVISION',
       ...(correctionDueAt === undefined ? {} : { correctionDueAt }),
     };
-    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation);
   }
 
-  async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
+  async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
       meetingSubmissionId: meetingTarget(input),
@@ -6774,7 +6782,7 @@ export class JobCardService {
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation);
   }
 
   async resume(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
@@ -6787,7 +6795,8 @@ export class JobCardService {
     return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
-  async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput) {
+  async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     return this.runLifecycle(actor, jobCardId, this.lifecycleInput(input), {
       meetingSubmissionId: meetingTarget(input),
       command: 'CANCEL', operationKey: 'JOB_CANCEL', target: 'CANCELLED', event: 'JOB_CANCELLED',
@@ -6795,7 +6804,7 @@ export class JobCardService {
       cancelReason: lifecycleReason(input.cancelReason, 'cancelReason'),
       noteContext: 'CANCEL',
       cancelContinuity: parseFollowUpCancelContinuity(input.followUpContinuity),
-    });
+    }, undefined, undefined, presentation);
   }
 
   private lifecycleInput(input: LifecycleInput) {
@@ -7439,7 +7448,6 @@ export class JobCardService {
     // Re-prove the pair policy in the finalize transaction under the same
     // locks; a stale view is a 409 and writes nothing.
     await this.assertPairPolicy(tx, context.actor, visit, sale, definition, requestTime);
-    await stageDecision(tx, context.actor, visit, definition, sale);
     const pairOptions = {
       context,
       visit,
@@ -7450,6 +7458,7 @@ export class JobCardService {
       case 'SUBMIT_FOR_APPROVAL':
         return this.applyPairSubmit(tx, pairOptions);
       case 'APPROVE':
+        await stageDecision(tx, context.actor, visit, definition, null, sale);
         return this.applyPairApprove(tx, pairOptions);
       case 'REQUEST_REVISION':
       case 'WITHDRAW_FROM_APPROVAL':
@@ -7814,6 +7823,7 @@ export class JobCardService {
     }
     return {
       response: {
+        ...tx.resolutionReceipt,
         jobCardId: input.visit.id,
         evaluatedAt: requestTime.toISOString(),
         ...(followUpJobCardId ? { followUpJobCardId } : {}),
@@ -7851,6 +7861,7 @@ export class JobCardService {
         tx, input.visit, context.definition.correctionDueAt, requestTime,
       )
       : null;
+    await stageDecision(tx, context.actor, input.visit, context.definition, storedCorrectionDueAt, input.sale);
     const visitEffects = await this.applyPairCardTransition(tx, input, {
       card: input.visit,
       otherJobCardId: input.sale.id,
@@ -7868,6 +7879,7 @@ export class JobCardService {
       : null;
     return {
       response: {
+        ...tx.resolutionReceipt,
         jobCardId: input.visit.id,
         evaluatedAt: requestTime.toISOString(),
         ...(saleEffects ? { linkedSaleJobCardId: input.sale.id } : {}),
@@ -8025,7 +8037,7 @@ export class JobCardService {
             requestTime,
           });
         }
-        await stageDecision(tx, actor, job, definition);
+        await stageDecision(tx, actor, job, definition, storedCorrectionDueAt);
         // OVR-2: derive the semantic obligation resolved by this command
         // independently from breach discovery. A current revision may be on
         // time while an older revision-bound incident is still open.
@@ -8478,6 +8490,7 @@ export class JobCardService {
         return {
           response: {
             jobCardId,
+            ...tx.resolutionReceipt,
             ...(evidence ? { meetingSubmissionId: evidence.submissionId } : {}),
             evaluatedAt: requestTime.toISOString(),
             ...(followUpJobCardId ? { followUpJobCardId } : {}),
@@ -8585,11 +8598,16 @@ export class JobCardService {
       visibleLink(receipt.deliveryJobCardId),
     ]);
     const v2 = presentation?.meetingContractVersion === '2' && receipt.meetingSubmissionId;
-    if (v2) await this.findReadableMeetingJob(actor, receipt.jobCardId);
+    if (v2) {
+      const current = await this.repository.getAssignee(actor.organizationId, actor.id);
+      if (!current?.isActive || current.role !== actor.role) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+      await this.findReadableMeetingJob(actor, receipt.jobCardId);
+    }
     const meetingSaleId = v2 && await visibleLink(receipt.meetingSaleId ?? null);
     return {
       ...detail,
       ...(v2 ? { meetingSubmissionId: v2 } : {}),
+      ...(v2 && receipt.meetingResolutionId ? { meetingResolutionId: receipt.meetingResolutionId } : {}),
       ...(meetingSaleId ? { meetingSaleId } : {}),
       ...(followUpJobCardId ? { followUpJobCardId } : {}),
       ...(linkedSaleJobCardId ? { linkedSaleJobCardId } : {}),
