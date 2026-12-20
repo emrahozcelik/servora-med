@@ -11,6 +11,16 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'ENG_DECLARATION_CONTEXT' USING ERRCODE='23514';
   END IF;
+  -- A snapshot predating the first detail has no child row to lock. Let
+  -- PostgreSQL enforce the customer binding across concurrent transactions.
+  -- MATCH SIMPLE leaves pre-declaration rows with a NULL customer untouched.
+  ALTER TABLE job_cards ADD CONSTRAINT job_cards_meeting_customer_key
+    UNIQUE (organization_id, id, customer_id);
+  ALTER TABLE job_card_meeting_details ADD CONSTRAINT meeting_details_card_customer_fk
+    FOREIGN KEY (organization_id, job_card_id, declaration_customer_id)
+    REFERENCES job_cards (organization_id, id, customer_id)
+    MATCH SIMPLE ON UPDATE RESTRICT ON DELETE RESTRICT;
+
   EXECUTE format($ddl$
 CREATE FUNCTION %1$I.eng_declaration_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $guard$
@@ -18,8 +28,8 @@ BEGIN
   IF TG_TABLE_NAME='job_cards' THEN
     IF (NEW.organization_id, NEW.id, NEW.customer_id, NEW.type)
         IS DISTINCT FROM (OLD.organization_id, OLD.id, OLD.customer_id, OLD.type) THEN
-      -- Lock even an untyped row so a concurrent first declaration cannot
-      -- be missed under a repeatable-read snapshot.
+      -- Serialize edits of an existing detail. The FK also covers a first
+      -- insert that is invisible to the editor's snapshot.
       PERFORM 1 FROM %2$I.job_card_meeting_details
         WHERE job_card_id=OLD.id AND organization_id=OLD.organization_id FOR SHARE;
       IF EXISTS (SELECT FROM %2$I.job_card_meeting_details

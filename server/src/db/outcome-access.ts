@@ -133,7 +133,7 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
           ) IS TRUE) FROM triggers) AS valid
     `, [owner, ...hashes, writeTables, commitTables,
       engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, engOwner, head === ENG_V2_HEAD,
-      '17cd58c190590335f7160f68c1640673e62daedb1a159e3613d7fed3799d3c37']);
+      '77812082f4f7b80bff7ea6299d9f083ae236e7c350d2c091329dfee03f8a8e6d']);
     if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
     return;
   }
@@ -192,7 +192,7 @@ export async function resealRestoredGuards(client: Connection) {
   await verifyOutcomeGuards(client, rows[0].owner, outcomeGuardHashesFor(head), head);
   if (isEngHead(head)) {
     await verifyEngGuards(client, rows[0].owner);
-    await verifyEngInventory(client);
+    await verifyEngInventory(client, head);
     await verifyEngRestoreSlots(client);
     if (head === ENG_V2_HEAD) {
       const result = await client.query(`

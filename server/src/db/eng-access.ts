@@ -241,11 +241,34 @@ export async function engInventoryDigest(client: Connection): Promise<string> {
   return createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
 }
 
-export async function verifyEngInventory(client: Connection): Promise<void> {
+export async function verifyEngInventory(client: Connection, head: string): Promise<void> {
   const digest = await engInventoryDigest(client);
   if (!(engInventoryDigests as readonly string[]).includes(digest)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
   }
+  if (head !== ENG_V2_HEAD) return;
+
+  // Check the V11 pair independently of the pinned V10 inventory. A disabled
+  // internal trigger leaves the SQL constraint definition unchanged.
+  const { rows } = await client.query(`
+    SELECT EXISTS (
+      SELECT FROM pg_constraint fk
+      JOIN pg_constraint parent ON parent.conindid=fk.conindid AND parent.conrelid=fk.confrelid
+      JOIN pg_index idx ON idx.indexrelid=parent.conindid
+      WHERE fk.conrelid='public.job_card_meeting_details'::regclass
+        AND fk.confrelid='public.job_cards'::regclass
+        AND fk.conname='meeting_details_card_customer_fk' AND fk.contype='f'
+        AND fk.convalidated AND NOT fk.condeferrable
+        AND parent.conname='job_cards_meeting_customer_key' AND parent.contype='u'
+        AND idx.indisvalid AND idx.indisready AND idx.indimmediate
+        AND pg_get_constraintdef(parent.oid)='UNIQUE (organization_id, id, customer_id)'
+        AND replace(pg_get_constraintdef(fk.oid), 'public.', '') =
+          'FOREIGN KEY (organization_id, job_card_id, declaration_customer_id) REFERENCES job_cards(organization_id, id, customer_id) ON UPDATE RESTRICT ON DELETE RESTRICT'
+        AND (SELECT count(*)=4 AND bool_and(tgisinternal AND tgenabled='O')
+             FROM pg_trigger WHERE tgconstraint=fk.oid)
+    ) AS valid
+  `);
+  if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
 /**

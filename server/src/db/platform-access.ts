@@ -278,7 +278,7 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
   }
   if (isEngHead(head)) {
     await verifyEngGuards(client, owner, guard);
-    await verifyEngInventory(client);
+    await verifyEngInventory(client, head);
   }
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT

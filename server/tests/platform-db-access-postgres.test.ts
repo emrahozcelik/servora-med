@@ -125,7 +125,7 @@ async function engDetection(client: Client, owner: string): Promise<string> {
     await client.query('REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA servora_guard FROM PUBLIC');
     await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(PLATFORM_ACCESS_V11_HEAD), PLATFORM_ACCESS_V11_HEAD);
     await verifyEngGuards(client, owner);
-    await verifyEngInventory(client);
+    await verifyEngInventory(client, PLATFORM_ACCESS_V11_HEAD);
     await verifyEngRestoreSlots(client);
     await assertRestoredMeetingHistory(client);
     return 'NONE';
@@ -1305,8 +1305,7 @@ esac
     } finally { await Promise.all([runtime.end(), migrator.end()]); }
   });
 
-  async function seedLegacyMeeting(c: Client) {
-    const table = 'public.job_card_meeting_details';
+  async function seedMeetingCard(c: Client) {
     await c.query(`
       INSERT INTO organizations(name,timezone) VALUES ('ENG fixture','UTC');
       INSERT INTO users(organization_id,name,email,password_hash,role)
@@ -1319,6 +1318,11 @@ esac
         SELECT c.organization_id,'SALES_MEETING','Meeting',c.id,ct.id,u.id,u.id,'SALES_MEETING'
         FROM customers c JOIN contacts ct ON ct.customer_id=c.id JOIN users u ON u.organization_id=c.organization_id
     `);
+  }
+
+  async function seedLegacyMeeting(c: Client) {
+    await seedMeetingCard(c);
+    const table = 'public.job_card_meeting_details';
     // Committing the insert also fires the deferred ENG trigger without runtime schema USAGE.
     expect((await c.query(`INSERT INTO ${table}(organization_id,job_card_id)
       SELECT organization_id,id FROM job_cards`)).rowCount).toBe(1);
@@ -1378,6 +1382,70 @@ esac
             await expect(verifyPlatformAccess(c, database, roles)).rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
           } finally { await c.query('ROLLBACK'); }
         }
+      });
+    } finally { await cluster.query(`DROP DATABASE ${database}`); }
+  }, 60_000);
+
+  it('PG14b rejects a missing or disabled declaration customer FK', async () => {
+    await onDatabase(engUpgrade, undefined, async c => {
+      const { rows } = await c.query(`
+        SELECT quote_ident(tgname) AS name FROM pg_trigger
+        WHERE tgconstraint=(SELECT oid FROM pg_constraint WHERE conname='meeting_details_card_customer_fk'
+          AND conrelid='job_card_meeting_details'::regclass)
+          AND tgrelid='job_cards'::regclass AND tgtype & 16 <> 0`);
+      expect(rows).toHaveLength(1);
+      for (const sql of [
+        'ALTER TABLE job_card_meeting_details DROP CONSTRAINT meeting_details_card_customer_fk',
+        `ALTER TABLE job_cards DISABLE TRIGGER ${rows[0].name}`,
+      ]) {
+        await c.query('BEGIN');
+        try {
+          await c.query(sql);
+          await expect(verifyPlatformAccess(c, engUpgrade, roles))
+            .rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+        } finally { await c.query('ROLLBACK'); }
+      }
+    });
+  });
+
+  it('PG11a prevents a stale snapshot from moving a card after its first declaration', async () => {
+    const database = engUpgrade + '_race';
+    const profile = { kind: 'v5b', guard: guardRole } as const;
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    try {
+      await onDatabase(database, undefined, async c => configurePlatformAccess(c, {
+        database, previousOwner: roles.owner, roles, expectedVersions, profile,
+        expectedIdentity: await platformDatabaseIdentity(c),
+      }));
+      await onDatabase(database, roles.runtime, async editor => {
+        await verifyPlatformAccess(editor, database, roles, 'active', profile);
+        await seedMeetingCard(editor);
+        await editor.query(`
+          INSERT INTO customers(organization_id,name,customer_type,status)
+            SELECT id,'Second','clinic','active' FROM organizations;
+          INSERT INTO contacts(organization_id,customer_id,name,is_primary)
+            SELECT organization_id,id,'Second contact',true FROM customers WHERE name='Second'
+        `);
+        await editor.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+        try {
+          // No detail exists yet, so the parent trigger cannot lock it in this snapshot.
+          expect((await editor.query('SELECT * FROM job_card_meeting_details')).rowCount).toBe(0);
+          await onDatabase(database, roles.runtime, async writer => {
+            await writer.query('BEGIN');
+            await writer.query(`INSERT INTO job_card_meeting_details(organization_id,job_card_id)
+              SELECT organization_id,id FROM job_cards`);
+            expect((await writer.query(declare)).rowCount).toBe(1);
+            await writer.query('COMMIT');
+          });
+          await expect(editor.query(`UPDATE job_cards SET customer_id=ct.customer_id, contact_id=ct.id
+            FROM contacts ct WHERE ct.name='Second contact'`))
+            .rejects.toMatchObject({ code: expect.stringMatching(/^(40001|23503)$/) });
+        } finally { await editor.query('ROLLBACK'); }
+      });
+      await onDatabase(database, roles.runtime, async reader => {
+        const saved = await reader.query(`SELECT d.declaration_customer_id=j.customer_id AS matches
+          FROM job_card_meeting_details d JOIN job_cards j ON j.id=d.job_card_id WHERE d.detail_format=1`);
+        expect(saved.rows).toEqual([{ matches: true }]);
       });
     } finally { await cluster.query(`DROP DATABASE ${database}`); }
   }, 60_000);
