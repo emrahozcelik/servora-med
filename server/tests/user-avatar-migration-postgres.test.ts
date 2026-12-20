@@ -73,12 +73,14 @@ describe.skipIf(!databaseUrl)('PEOPLE-001 migration 081', () => {
   it('follows 080 in the complete catalog and applies once', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
     expect(catalog.count).toBe(88);
-    expect(catalog.entries.at(-8)?.version).toBe(MIGRATION_080);
-    expect(catalog.entries.at(-7)?.version).toBe(MIGRATION_081);
-    expect(catalog.entries.at(-6)?.version).toBe(MIGRATION_082);
-    expect(catalog.entries.at(-5)?.version).toBe(MIGRATION_083);
-    expect(catalog.entries.at(-4)?.version).toBe(MIGRATION_084);
-    expect(catalog.entries.at(-3)?.version).toBe(MIGRATION_085);
+    const versions = catalog.entries
+      .filter(entry => entry.number >= 80 && entry.number <= 88)
+      .map(entry => entry.version);
+    expect(versions).toEqual([
+      MIGRATION_080, MIGRATION_081, MIGRATION_082,
+      MIGRATION_083, MIGRATION_084, MIGRATION_085,
+      MIGRATION_086, MIGRATION_087, MIGRATION_088,
+    ]);
     expect(catalog.head?.version).toBe(MIGRATION_088);
     expect(catalog.head?.number).toBe(88);
 
