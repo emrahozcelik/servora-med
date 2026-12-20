@@ -17,7 +17,6 @@ import {
 } from '../src/modules/job-cards/overdue-breach-scanner.js';
 import { addCalendarDaysToDateKey } from '../src/modules/job-cards/local-calendar.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
-import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 import {
@@ -25,7 +24,8 @@ import {
   parseWeeklyReportCreateInput,
 } from '../src/modules/weekly-reports/create-input.js';
 import { buildWeeklyReportPdfDocumentModel } from '../src/modules/weekly-reports/pdf/document-model.js';
-import { currentWeeklyReportPeriod } from '../src/modules/weekly-reports/reference.js';
+import { currentWeeklyReportPeriod, readWeeklyReportReference } from '../src/modules/weekly-reports/reference.js';
+import { weeklyReportRoutes } from '../src/modules/weekly-reports/routes.js';
 import { weekInstants } from '../src/modules/weekly-reports/source-work.js';
 import { HOUR_MS, MINUTE_MS, readDbBaseline, readReservedAt } from './support/db-clock-baseline.js';
 
@@ -85,6 +85,10 @@ function buildServiceAt(pool: Pool, iso: string | (() => Date)): JobCardService 
   );
 }
 
+function referenceAt(pool: Pool, organizationId: string, iso: string) {
+  return readWeeklyReportReference(new PostgresJobCardRepository(pool), organizationId, () => new Date(iso));
+}
+
 function actor(organizationId: string, id: string, role: JobCardActor['role']): JobCardActor {
   return { id, organizationId, role };
 }
@@ -135,13 +139,8 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
   it('A1–A3: derives Monday–Saturday reference period, today, and Monday due date in Europe/Istanbul', async () => {
     await withSchema(async (pool) => {
       const organizationId = await insertOrg(pool, 'Europe/Istanbul');
-      const managerId = await insertUser(pool, organizationId, 'MANAGER');
-      const staffId = await insertUser(pool, organizationId, 'STAFF');
-      const manager = actor(organizationId, managerId, 'MANAGER');
-      const staff = actor(organizationId, staffId, 'STAFF');
 
       // A1: Friday 2026-11-20 10:00 Europe/Istanbul (07:00Z).
-      const friService = buildServiceAt(pool, '2026-11-20T07:00:00.000Z');
       const a1Expected = {
         timezone: 'Europe/Istanbul',
         today: '2026-11-20',
@@ -149,13 +148,11 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
         periodEnd: '2026-11-21',
         dueDate: '2026-11-23',
       };
-      expect(await friService.weeklyReportReference(manager)).toEqual(a1Expected);
-      expect(await friService.weeklyReportReference(staff)).toEqual(a1Expected);
+      expect(await referenceAt(pool, organizationId, '2026-11-20T07:00:00.000Z')).toEqual(a1Expected);
 
       // A2: Sunday 2026-11-22 Europe/Istanbul still references the just-ended working week,
       // with dueDate = 2026-11-23 (Monday).
-      const sunService = buildServiceAt(pool, '2026-11-22T10:00:00.000Z');
-      expect(await sunService.weeklyReportReference(manager)).toEqual({
+      expect(await referenceAt(pool, organizationId, '2026-11-22T10:00:00.000Z')).toEqual({
         timezone: 'Europe/Istanbul',
         today: '2026-11-22',
         periodStart: '2026-11-16',
@@ -164,14 +161,63 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
       });
 
       // A3: Monday 2026-11-23 00:30 Europe/Istanbul (Sunday 21:30Z) advances to the new working week.
-      const monService = buildServiceAt(pool, '2026-11-22T21:30:00.000Z');
-      expect(await monService.weeklyReportReference(manager)).toEqual({
+      expect(await referenceAt(pool, organizationId, '2026-11-22T21:30:00.000Z')).toEqual({
         timezone: 'Europe/Istanbul',
         today: '2026-11-23',
         periodStart: '2026-11-23',
         periodEnd: '2026-11-28',
         dueDate: '2026-11-30',
       });
+    });
+  });
+
+  it.each([
+    ['2026-11-20T07:00:00Z', '2026-11-20', '2026-11-16', '2026-11-23'],
+    ['2026-11-22T20:59:59Z', '2026-11-22', '2026-11-16', '2026-11-23'],
+    ['2026-11-22T21:00:00Z', '2026-11-23', '2026-11-23', '2026-11-30'],
+  ])('shares the Istanbul clock across reference and both HTTP requests at %s', async (iso, today, periodStart, dueDate) => {
+    await withSchema(async (pool) => {
+      const organizationId = await insertOrg(pool, 'Europe/Istanbul');
+      const manager = actor(organizationId, await insertUser(pool, organizationId, 'MANAGER'), 'MANAGER');
+      const app = Fastify({ logger: false });
+      const prefix = '/api/job-cards';
+      await app.register(weeklyReportRoutes, {
+        prefix,
+        service: buildServiceAt(pool, iso),
+        authenticate: async (request) => {
+          request.currentUser = {
+            ...manager, name: 'Manager', email: 'manager@test.local',
+            isActive: true, mustChangePassword: false, version: 1,
+          };
+        },
+      });
+      try {
+        const url = prefix + '/weekly-reports';
+        const reference = await app.inject({ method: 'GET', url: url + '/reference' });
+        expect(reference.statusCode, reference.body).toBe(200);
+        expect(reference.json()).toMatchObject({ today, periodStart, dueDate, timezone: 'Europe/Istanbul' });
+
+        // A late request makes the deadline depend on the same local day as the reference.
+        const previous = addCalendarDaysToDateKey(periodStart, -7);
+        const single = await app.inject({
+          method: 'POST', url, payload: {
+            clientActionId: randomUUID(), periodStart: previous,
+            assignedTo: await insertUser(pool, organizationId, 'STAFF'),
+          },
+        });
+        const bulk = await app.inject({
+          method: 'POST', url: url + '/bulk-request', payload: {
+            clientActionId: randomUUID(), periodStart: previous,
+            staffUserIds: [await insertUser(pool, organizationId, 'STAFF')],
+          },
+        });
+        for (const response of [single, bulk]) {
+          expect(response.statusCode, response.body).toBe(201);
+          expect(response.json()).toMatchObject({ periodStart: previous, dueDate: today });
+        }
+      } finally {
+        await app.close();
+      }
     });
   });
 
@@ -265,7 +311,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
         const res = toErrorResponse(error);
         reply.code(res.statusCode).send(res.body);
       });
-      await app.register(jobCardRoutes, {
+      await app.register(weeklyReportRoutes, {
         prefix: '/api/job-cards',
         service,
         authenticate: async (request) => {
@@ -899,7 +945,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
 
       // Part 1: Monday 2026-11-23 10:00 Europe/Istanbul (07:00Z) requesting previous week 2026-11-16 ("Geçen hafta").
       const monService = buildServiceAt(pool, '2026-11-23T07:00:00.000Z');
-      const monRef = await monService.weeklyReportReference(manager);
+      const monRef = await referenceAt(pool, organizationId, '2026-11-23T07:00:00.000Z');
       expect(monRef).toEqual({
         timezone: 'Europe/Istanbul',
         today: '2026-11-23',
@@ -966,7 +1012,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
 
       // Part 2: Tuesday 2026-11-24 10:00 Europe/Istanbul (07:00Z) requesting past week 2026-11-16 (late, D9).
       const tueService = buildServiceAt(pool, '2026-11-24T07:00:00.000Z');
-      const tueRef = await tueService.weeklyReportReference(manager);
+      const tueRef = await referenceAt(pool, organizationId, '2026-11-24T07:00:00.000Z');
       expect(tueRef.today).toBe('2026-11-24');
 
       const tueSingle = await tueService.createWeeklyReport(
@@ -1067,7 +1113,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
       // 2026-11-23T21:30:00.000Z is still Monday 2026-11-23 in UTC,
       // but already Tuesday 2026-11-24 00:30 in Europe/Istanbul.
       const midnightService = buildServiceAt(pool, '2026-11-23T21:30:00.000Z');
-      const ref = await midnightService.weeklyReportReference(manager);
+      const ref = await referenceAt(pool, organizationId, '2026-11-23T21:30:00.000Z');
       expect(ref.today).toBe('2026-11-24');
 
       const single = await midnightService.createWeeklyReport(

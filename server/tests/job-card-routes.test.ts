@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError, toErrorResponse } from '../src/errors/index.js';
 import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
+import { weeklyReportRoutes } from '../src/modules/weekly-reports/routes.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 
 const actor: JobCardActor = { id: 'staff-1', organizationId: 'org-1', role: 'STAFF' };
@@ -93,6 +94,11 @@ async function createApp(authenticated = true, role: JobCardActor['role'] = 'STA
     };
   };
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate });
+  await app.register(weeklyReportRoutes, {
+    prefix: '/api/job-cards',
+    service: service as never,
+    authenticate,
+  });
   apps.push(app); return { app, service };
 }
 
@@ -1019,9 +1025,8 @@ describe('JobCard routes', () => {
       method: 'GET', url: '/api/job-cards/weekly-reports/reference',
     });
     expect(response.statusCode).toBe(200);
-    expect(service.weeklyReportReference).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'staff-1', organizationId: 'org-1' }),
-    );
+    expect(service.weeklyReportReference).toHaveBeenCalledExactlyOnceWith(actor);
+    expect(service.assertSaleCapability).not.toHaveBeenCalled();
     // The job-scoped route's second segment is the literal `weekly-report`, so it
     // cannot match `reference`; this pins the reference handler to the path and
     // guards against a future wildcard route swallowing it.

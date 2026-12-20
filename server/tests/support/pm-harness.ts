@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
+import { weeklyReportRoutes } from '../../src/modules/weekly-reports/routes.js';
 import { Pool } from 'pg';
 
 import { PostgresMigrationStore } from '../../src/db/index.js';
@@ -105,20 +106,22 @@ export async function callJobRoute(
     const response = toErrorResponse(error);
     return reply.code(response.statusCode).send(response.body);
   });
+  const authenticate = async (req: FastifyRequest) => {
+    req.currentUser = {
+      ...actor,
+      name: `${actor.role} User`,
+      email: `${actor.id}@pm-test.local`,
+      mustChangePassword: false,
+      isActive: true,
+      version: 1,
+    } as never;
+  };
+  await app.register(weeklyReportRoutes, { prefix: '/api/job-cards', service, authenticate });
   await app.register(jobCardRoutes, {
     prefix: '/api/job-cards',
     service,
     outcomes: options.outcomes,
-    authenticate: async (req) => {
-      req.currentUser = {
-        ...actor,
-        name: `${actor.role} User`,
-        email: `${actor.id}@pm-test.local`,
-        mustChangePassword: false,
-        isActive: true,
-        version: 1,
-      } as never;
-    },
+    authenticate,
     interventionHistory: options.pool
       ? new InterventionHistoryService(
         new PostgresInterventionHistoryReader(options.pool),
