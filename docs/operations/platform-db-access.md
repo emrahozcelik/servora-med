@@ -34,10 +34,12 @@ before reopening access.
 
 Migration 088 installs invoker triggers on the detail and its parent.
 The composite foreign key binds the declaration to the card's organization,
-ID and customer even when a concurrent transaction cannot see the first
-detail row. Legacy details with a null declaration customer remain valid.
-V11 startup and restore check the unique key, validated foreign key and
-enabled internal triggers. Allow for the unique index build and foreign
+ID, customer and type even when a concurrent transaction cannot see the first
+detail row. The database fixes `required_card_type` to `SALES_MEETING` using
+a non-null default and a CHECK. Neither runtime profile can write it.
+MATCH SIMPLE leaves legacy rows with a null declaration customer unaffected.
+V11 startup and restore check the fixed type, unique key, validated foreign
+key and enabled internal triggers. Allow for the unique index build and foreign
 key validation during the maintenance window. Recreate disposable databases
 that ran a previous draft of 088 before repeating acceptance tests.
 

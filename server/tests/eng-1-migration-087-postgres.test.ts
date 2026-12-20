@@ -425,14 +425,14 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
         expect(count.rows).toEqual([{ n: 0 }]);
       }
 
-      // The fixture graph is insertable at 087 and every new column stays NULL
-      // when the pre-ENG writer path is used.
+      // The legacy writer leaves 087 fields NULL. Only the 088 discriminator defaults.
       const fixture = await createFixture(pool, 'PG01');
       const source = await submissionSource(pool, fixture, {
         meeting_at: T.meeting, outcome: 'POSITIVE', meeting_summary: 'Legacy görüşme özeti',
       });
       const detail = await pool.query<Row>('SELECT * FROM job_card_meeting_details WHERE job_card_id=$1', [source.cardId]);
       for (const column of DETAIL_NEW_COLUMNS) expect(detail.rows[0]![column]).toBeNull();
+      expect(detail.rows[0]!.required_card_type).toBe('SALES_MEETING');
       const activity = await pool.query<Row>('SELECT * FROM job_card_activity_logs WHERE id=$1', [source.submitActivityId]);
       for (const column of ACTIVITY_NEW_COLUMNS) expect(activity.rows[0]![column]).toBeNull();
     });
@@ -468,7 +468,7 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
       const afterDetail = (await pool.query<Row>(
         'SELECT *, xmin::text AS xmin FROM job_card_meeting_details WHERE job_card_id=$1', [source.cardId],
       )).rows[0]!;
-      expect(omit(afterDetail, DETAIL_NEW_COLUMNS)).toEqual(beforeDetail);
+      expect(omit(afterDetail, DETAIL_NEW_COLUMNS)).toEqual({ ...beforeDetail, required_card_type: 'SALES_MEETING' });
       for (const column of DETAIL_NEW_COLUMNS) expect(afterDetail[column]).toBeNull();
       const afterActivity = (await pool.query<Row>(
         'SELECT *, xmin::text AS xmin FROM job_card_activity_logs WHERE id=$1', [source.submitActivityId],

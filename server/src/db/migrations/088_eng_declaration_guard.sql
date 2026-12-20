@@ -12,13 +12,18 @@ BEGIN
     RAISE EXCEPTION 'ENG_DECLARATION_CONTEXT' USING ERRCODE='23514';
   END IF;
   -- A snapshot predating the first detail has no child row to lock. Let
-  -- PostgreSQL enforce the customer binding across concurrent transactions.
+  -- PostgreSQL enforce the full card identity across concurrent transactions.
   -- MATCH SIMPLE leaves pre-declaration rows with a NULL customer untouched.
-  ALTER TABLE job_cards ADD CONSTRAINT job_cards_meeting_customer_key
-    UNIQUE (organization_id, id, customer_id);
-  ALTER TABLE job_card_meeting_details ADD CONSTRAINT meeting_details_card_customer_fk
-    FOREIGN KEY (organization_id, job_card_id, declaration_customer_id)
-    REFERENCES job_cards (organization_id, id, customer_id)
+  ALTER TABLE job_cards ADD CONSTRAINT job_cards_meeting_identity_key
+    UNIQUE (organization_id, id, customer_id, type);
+  -- The discriminator is fixed by the database, never supplied by runtime.
+  ALTER TABLE job_card_meeting_details
+    ADD COLUMN required_card_type varchar(40) NOT NULL DEFAULT 'SALES_MEETING',
+    ADD CONSTRAINT meeting_details_required_type_check
+      CHECK (required_card_type::text='SALES_MEETING'::text);
+  ALTER TABLE job_card_meeting_details ADD CONSTRAINT meeting_details_card_identity_fk
+    FOREIGN KEY (organization_id, job_card_id, declaration_customer_id, required_card_type)
+    REFERENCES job_cards (organization_id, id, customer_id, type)
     MATCH SIMPLE ON UPDATE RESTRICT ON DELETE RESTRICT;
 
   EXECUTE format($ddl$

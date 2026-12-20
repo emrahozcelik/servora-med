@@ -1345,7 +1345,7 @@ esac
       'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at', 'confirmed_effect_version',
       'confirmed_effect_policy_version', 'confirmed_effect_signature'] : legacy;
     const columns = await c.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped", [table]);
-    expect(columns.rows).toHaveLength(30);
+    expect(columns.rows).toHaveLength(31);
     for (const { attname } of columns.rows) {
       const sql = `UPDATE ${table} SET ${attname}=DEFAULT WHERE false`;
       if (writable.includes(attname)) await c.query(sql);
@@ -1386,16 +1386,19 @@ esac
     } finally { await cluster.query(`DROP DATABASE ${database}`); }
   }, 60_000);
 
-  it('PG14b rejects a missing or disabled declaration customer FK', async () => {
+  it('PG14b rejects drift in the card identity FK and its fixed type', async () => {
     await onDatabase(engUpgrade, undefined, async c => {
       const { rows } = await c.query(`
         SELECT quote_ident(tgname) AS name FROM pg_trigger
-        WHERE tgconstraint=(SELECT oid FROM pg_constraint WHERE conname='meeting_details_card_customer_fk'
+        WHERE tgconstraint=(SELECT oid FROM pg_constraint WHERE conname='meeting_details_card_identity_fk'
           AND conrelid='job_card_meeting_details'::regclass)
           AND tgrelid='job_cards'::regclass AND tgtype & 16 <> 0`);
       expect(rows).toHaveLength(1);
       for (const sql of [
-        'ALTER TABLE job_card_meeting_details DROP CONSTRAINT meeting_details_card_customer_fk',
+        'ALTER TABLE job_card_meeting_details DROP CONSTRAINT meeting_details_card_identity_fk',
+        'ALTER TABLE job_card_meeting_details DROP CONSTRAINT meeting_details_required_type_check',
+        'ALTER TABLE job_card_meeting_details ALTER COLUMN required_card_type DROP NOT NULL',
+        "ALTER TABLE job_card_meeting_details ALTER COLUMN required_card_type SET DEFAULT 'GENERAL_TASK'",
         `ALTER TABLE job_cards DISABLE TRIGGER ${rows[0].name}`,
       ]) {
         await c.query('BEGIN');
@@ -1408,7 +1411,15 @@ esac
     });
   });
 
-  it('PG11a prevents a stale snapshot from moving a card after its first declaration', async () => {
+  it.each([
+    ['card ID', 'UPDATE job_cards SET id=gen_random_uuid()'],
+    ['organization', `UPDATE job_cards SET organization_id=u.organization_id, assigned_to=u.id, created_by=u.id,
+      customer_id=ct.customer_id, contact_id=ct.id FROM users u JOIN contacts ct USING (organization_id)
+      WHERE u.name='Other staff'`],
+    ['customer', `UPDATE job_cards SET customer_id=ct.customer_id, contact_id=ct.id
+      FROM contacts ct WHERE ct.name='Second contact'`],
+    ['type', "UPDATE job_cards SET type='GENERAL_TASK', engagement_kind=NULL"],
+  ] as const)('PG11a protects the %s during and after the first declaration', async (field, edit) => {
     const database = engUpgrade + '_race';
     const profile = { kind: 'v5b', guard: guardRole } as const;
     await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
@@ -1424,8 +1435,19 @@ esac
           INSERT INTO customers(organization_id,name,customer_type,status)
             SELECT id,'Second','clinic','active' FROM organizations;
           INSERT INTO contacts(organization_id,customer_id,name,is_primary)
-            SELECT organization_id,id,'Second contact',true FROM customers WHERE name='Second'
+            SELECT organization_id,id,'Second contact',true FROM customers WHERE name='Second';
+          INSERT INTO organizations(name,timezone) VALUES ('Other org','UTC');
+          INSERT INTO users(organization_id,name,email,password_hash,role)
+            SELECT id,'Other staff',id::text || '@eng.invalid','synthetic','STAFF' FROM organizations WHERE name='Other org';
+          INSERT INTO customers(organization_id,name,customer_type,status)
+            SELECT id,'Other customer','clinic','active' FROM organizations WHERE name='Other org';
+          INSERT INTO contacts(organization_id,customer_id,name,is_primary)
+            SELECT organization_id,id,'Other contact',true FROM customers WHERE name='Other customer'
         `);
+        // Prove each edit is valid before a declaration exists, including all tenant-scoped FKs.
+        await editor.query('BEGIN');
+        try { expect((await editor.query(edit)).rowCount, field).toBe(1); }
+        finally { await editor.query('ROLLBACK'); }
         await editor.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
         try {
           // No detail exists yet, so the parent trigger cannot lock it in this snapshot.
@@ -1437,15 +1459,16 @@ esac
             expect((await writer.query(declare)).rowCount).toBe(1);
             await writer.query('COMMIT');
           });
-          await expect(editor.query(`UPDATE job_cards SET customer_id=ct.customer_id, contact_id=ct.id
-            FROM contacts ct WHERE ct.name='Second contact'`))
+          await expect(editor.query(edit))
             .rejects.toMatchObject({ code: expect.stringMatching(/^(40001|23503)$/) });
         } finally { await editor.query('ROLLBACK'); }
       });
       await onDatabase(database, roles.runtime, async reader => {
-        const saved = await reader.query(`SELECT d.declaration_customer_id=j.customer_id AS matches
-          FROM job_card_meeting_details d JOIN job_cards j ON j.id=d.job_card_id WHERE d.detail_format=1`);
-        expect(saved.rows).toEqual([{ matches: true }]);
+        await expect(reader.query(edit)).rejects.toMatchObject({ code: '23514', message: 'ENG_DECLARATION_PARENT' });
+        const saved = await reader.query(`SELECT j.type, d.declaration_customer_id=j.customer_id AS matches
+          FROM job_card_meeting_details d JOIN job_cards j ON j.id=d.job_card_id AND j.organization_id=d.organization_id
+          WHERE d.detail_format=1`);
+        expect(saved.rows).toEqual([{ type: 'SALES_MEETING', matches: true }]);
       });
     } finally { await cluster.query(`DROP DATABASE ${database}`); }
   }, 60_000);
