@@ -106,6 +106,7 @@ import type { Pool, PoolClient } from 'pg';
 import {
   assertCriticalActionRequestHash,
   clientActionReused,
+  retryableTransactionConflict,
   runCriticalAction,
   type CriticalActionClaim,
   type CriticalActionResult,
@@ -6356,7 +6357,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         try { await client.query('ROLLBACK'); }
         catch { client.release(true); released = true; throw error; }
       }
-      throw error;
+      throw retryableTransactionConflict(error) ?? error;
     } finally {
       if (!released) client.release();
     }
@@ -6615,7 +6616,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
           catch { client.release(true); released=true; }
         }
       }
-      throw error;
+      throw retryableTransactionConflict(error) ?? error;
     } finally {
       if (!released) client.release();
     }

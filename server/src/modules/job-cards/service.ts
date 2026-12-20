@@ -6714,6 +6714,7 @@ export class JobCardService {
     input: SubmitInput,
     presentation?: LifecyclePresentation,
   ) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',

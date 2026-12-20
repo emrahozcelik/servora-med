@@ -64,7 +64,7 @@ export function assertCriticalActionRequestHash(
  * share the existing `409 ACTION_IN_PROGRESS` retry contract instead of
  * surfacing as an opaque 500.
  */
-function retryableTransactionConflict(error: unknown): AppError | null {
+export function retryableTransactionConflict(error: unknown): AppError | null {
   const code = (error as { code?: unknown } | null)?.code;
   if (code !== '40P01' && code !== '40001') return null;
   return new AppError(

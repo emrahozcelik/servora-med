@@ -1,0 +1,333 @@
+import { meetingFixture } from './eng-submit.js';
+import Fastify from 'fastify';
+import { randomUUID } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
+import { expect } from 'vitest';
+import { AppError, toErrorResponse } from '../../src/errors/index.js';
+import { jobCardRoutes } from '../../src/modules/job-cards/routes.js';
+import { JobCardService } from '../../src/modules/job-cards/service.js';
+import { PostgresJobCardRepository } from '../../src/modules/job-cards/repository.js';
+import { assertRestoredMeetingHistory } from '../../src/modules/job-cards/meeting-history-restore.js';
+import { peopleRoutes } from '../../src/modules/people/routes.js';
+import { PostgresStaffOffboardingService } from '../../src/modules/people/offboarding.js';
+import { PostgresPeopleRepository } from '../../src/modules/people/repository.js';
+import { PeopleService } from '../../src/modules/people/service.js';
+import { PostgresReportsRepository } from '../../src/modules/reports/repository.js';
+import { waitFor } from '../support/lifecycle-intent-harness.js';
+
+type Isolation = 'READ COMMITTED' | 'REPEATABLE READ';
+type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string };
+type Probe = (sql: string, client: PoolClient) => Promise<void>;
+
+// Instrument only the connection used by this request. Do not change the
+// default isolation of the observer, pooled sessions or production code.
+function instrument(pool: Pool, level: Isolation, probe: Probe): Pool {
+  return new Proxy(pool, { get(target, key) {
+    if (key !== 'connect') {
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+    return async () => {
+      const client = await target.connect();
+      return new Proxy(client, { get(c, property) {
+        if (property !== 'query') return Reflect.get(c, property);
+        return async (...args: unknown[]) => {
+          const sql = String(typeof args[0] === 'string' ? args[0] : (args[0] as { text: string }).text).trim();
+          const begin = /^BEGIN\b/i.test(sql);
+          if (begin) args[0] = 'BEGIN ISOLATION LEVEL ' + level;
+          if (sql === 'COMMIT') await probe('before commit', c);
+          const result = await Reflect.apply(c.query, c, args);
+          if (begin) expect((await c.query('SHOW transaction_isolation')).rows[0].transaction_isolation)
+            .toBe(level.toLowerCase());
+          await probe(sql, c);
+          return result;
+        };
+      } });
+    };
+  } });
+}
+
+const tables = ['job_cards', 'job_card_meeting_details', 'job_card_meeting_submissions',
+  'job_card_meeting_submission_resolutions', 'job_card_activity_logs', 'processed_actions',
+  'job_card_schedule_revisions', 'realtime_events', 'job_card_sale_details', 'job_card_sale_items',
+  'users', 'job_card_delivery_items', 'in_app_notifications', 'audit_events'];
+// Compare all row values including versions, slot, 027 and receipt payloads.
+// 049 reservations are durable separately, so compare only completed intents.
+async function effects(db: Pool | PoolClient) {
+  return (await db.query('SELECT ' + [...tables, 'job_card_lifecycle_intents'].map(table =>
+    `(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM ${table} t
+      ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
+}
+
+export async function exerciseAcceptance(db: Pool) {
+  const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
+  async function user(role: string): Promise<string> {
+    return (await db.query(`INSERT INTO users(organization_id,name,email,password_hash,role)
+      VALUES ($1,'Acceptance',$2,'synthetic',$3) RETURNING id`,
+    [organizationId, randomUUID()+'@eng.invalid', role])).rows[0].id;
+  }
+  const admin = await user('ADMIN');
+  const manager = await user('MANAGER');
+  const submit = 'submit-for-approval';
+  const patch = 'meeting-details';
+  const withdraw = 'withdraw-from-approval';
+  const revision = 'request-revision';
+  const transfer = 'offboarding/execute';
+  let level: Isolation = 'READ COMMITTED';
+  async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
+    const pool = instrument(db, level, probe);
+    const app = Fastify();
+    const authenticate = async (req: import('fastify').FastifyRequest) => {
+      req.currentUser = { id: request.actor, organizationId, name: 'Acceptance', email: 'test@eng.invalid',
+        isActive: true, mustChangePassword: false, version: 1,
+        role: request.actor === admin ? 'ADMIN' : request.actor === manager ? 'MANAGER' : 'STAFF' };
+    };
+    app.setErrorHandler((error, _request, reply) => {
+      const response = toErrorResponse(error);
+      return reply.code(response.statusCode).send(response.body);
+    });
+    if (request.path.startsWith('users/')) {
+      const credentials = { resetTemporaryPassword: async () => { throw new Error('Unexpected reset'); },
+        validateNewPassword: () => undefined, hashPassword: async () => 'synthetic' };
+      const people = new PostgresPeopleRepository(pool, credentials, { revokeAllSessions: async () => undefined });
+      await app.register(peopleRoutes, { prefix: '/api', authenticate,
+        service: new PeopleService(people, credentials, new PostgresReportsRepository(pool)),
+        offboardingService: new PostgresStaffOffboardingService(pool) });
+    } else {
+      const repo = new class extends PostgresJobCardRepository {
+        readonly draftWritesEnabled = enabled;
+        readonly meetingSource = () => 'ROUTINE_ROOT' as const;
+      }(pool);
+      await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo) });
+    }
+    try {
+      const method = !request.payload ? 'GET' : request.path.endsWith(patch) ? 'PATCH' : 'POST';
+      const result = await app.inject({ method, url: '/api/' + request.path + (request.version ??
+        (request.path.startsWith('users/') ? '' : method === 'PATCH' ? '?meetingContractVersion=2&meetingWriteCapability=true' : '?meetingContractVersion=2')),
+        payload: request.payload });
+      return { status: result.statusCode, body: result.json() };
+    } finally { await app.close(); }
+  }
+  async function ok(request: Request) {
+    const result = await send(request);
+    expect(result.status, request.path + ' ' + result.body.code).toBe(200);
+    return result.body;
+  }
+  async function prepare(first: string, second: string, paired = false) {
+    const staff = await user('STAFF');
+    const { rows: [job] } = await db.query(`INSERT INTO job_cards
+      (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
+       started_at,accepted_at,accepted_by,version)
+      SELECT organization_id,'SALES_MEETING','Race',id,$1,$1,'CUSTOMER_VISIT','IN_PROGRESS',
+        now()-interval '2 hours',now()-interval '3 hours',$1,3 FROM customers RETURNING id`, [staff]);
+    await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)',
+      [organizationId, job.id]);
+    const path = `job-cards/${job.id}/`;
+    const details = { actor: staff, path: path + patch };
+    const saved = await ok({ ...details, payload: { expectedVersion: 3, clientActionId: randomUUID(),
+      meetingSummary: 'Race fixture', meetingAt: null,
+      draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
+    const read = await ok(details);
+    const ready = await ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
+      clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
+    const sale = await meetingFixture(db, organizationId).prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null);
+    const submission = { actor: staff, path: path + submit, payload: {
+      clientActionId: randomUUID(), expectedVersion: ready.jobCardVersion, note: 'Race submission', ...(sale ? { expectedSaleVersion: sale.version } : {}) } };
+    const sent = [first, second].includes(submit) ? null : await ok(submission);
+    async function command(name: string): Promise<Request> {
+      const clientActionId = randomUUID();
+      if (name === submit) return submission;
+      if (name === patch) return { ...details, payload: { clientActionId, expectedVersion: ready.jobCardVersion,
+        draft: { notHeldReason: 'CONTACT_BUSY' }, meetingSummary: 'Changed meeting' } };
+      if (name === transfer) {
+        const plan = await ok({ actor: admin, path: `users/${staff}/offboarding/preview`, payload: {} });
+        const replacementUserId = await user('STAFF');
+        return { actor: admin, path: `users/${staff}/${transfer}`, payload: {
+          clientActionId, reasonCode: 'ACCESS_ENDED', planHash: plan.planHash,
+          jobDecisions: [{ jobCardId: job.id, replacementUserId }],
+          followUpDecisions: plan.followUps.map(({ jobCardId }: {jobCardId: string}) => ({ jobCardId, replacementUserId })), customerDecisions: [], calendarDecisions: [], reminderDecisions: [] } };
+      }
+      const target = { clientActionId, expectedVersion: ready.jobCardVersion + 1,
+        meetingSubmissionId: sent.meetingSubmissionId };
+      const extra = name === 'approve' ? { meetingDecision: 'ROUTINE_CONTINUE' }
+        : name === revision ? { revisionReason: 'Clarify meeting' }
+        : name === 'cancel' ? { cancelReason: 'Cancelled by customer' }
+        : name === 'invalidate' ? { reasonCode: 'DUPLICATE', note: null } : {};
+      return { actor: name === withdraw ? staff : name === 'invalidate' ? admin : manager,
+        path: path + name, payload: { ...target, ...extra } };
+    }
+    return { id: job.id, sale, sent, details, first: await command(first), second: await command(second) };
+  }
+
+  const pairs = [[patch, submit], ['approve', 'approve'], ['approve', withdraw], ['approve', revision],
+    ['invalidate', 'approve'], [transfer, 'approve'], [transfer, withdraw], [transfer, submit]];
+  for (level of ['READ COMMITTED', 'REPEATABLE READ'] as const) {
+    for (const pair of pairs) for (const [a, b] of [pair, [...pair].reverse()]) {
+      const { first, second, id, sent } = await prepare(a, b);
+      let release!: () => void;
+      const held = new Promise<void>(resolve => { release = resolve; });
+      let locked = false;
+      let expected: Record<string, unknown> | undefined;
+      const winner = send(first, async (sql, client) => {
+        if (/^UPDATE (public\.)?job_card(s|_meeting_details)\b/i.test(sql) && !locked) {
+          locked = true;
+          await held;
+        }
+        if (locked && sql === 'before commit') expected = await effects(client);
+      });
+      let loser: ReturnType<typeof send>;
+      try {
+        await Promise.race([
+          waitFor(async () => locked, 5000, a),
+          winner.then(r => { throw new Error(`${a} ended before lock: ${r.status} ${r.body.code}`); }),
+        ]);
+        loser = send(second);
+        await waitFor(async () => (await db.query(`SELECT EXISTS (
+          SELECT FROM pg_stat_activity WHERE datname=current_database() AND usename=current_user
+          AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0) AS blocked`)).rows[0].blocked,
+        5000, a+' vs '+b);
+      } finally { release(); }
+      const result = await winner;
+      const rejected = await loser;
+      const code = b === transfer ? a === 'approve' ? 'OFFBOARDING_TERMINAL_FOLLOW_UP_REQUIRES_REVIEW' : 'STALE_PLAN'
+        : level === 'REPEATABLE READ' ? 'ACTION_IN_PROGRESS' : 'VERSION_CONFLICT';
+      expect(rejected, [level, a, b].join(' ')).toMatchObject({ status: 409, body: { code } });
+      expect(result.status).toBe(200);
+      const receipt = await db.query(`SELECT client_action_id, id FROM processed_actions
+        WHERE client_action_id IN ($1,$2) AND status='completed'`,
+      [first.payload!.clientActionId, second.payload!.clientActionId]);
+      expect(receipt.rows).toEqual([{ client_action_id: first.payload!.clientActionId, id: expect.any(String) }]);
+      if (a === transfer && sent) {
+        const link = await db.query(`SELECT a.meeting_proposal_receipt_id FROM job_card_activity_logs a
+          JOIN job_card_meeting_details d ON d.current_proposal_activity_id=a.id
+          WHERE d.job_card_id=$1 AND d.open_submission_id=$2`, [id, sent.meetingSubmissionId]);
+        expect(link.rows).toEqual([{ meeting_proposal_receipt_id: receipt.rows[0].id }]);
+      }
+      expect(await effects(db)).toEqual(expected);
+      const state = (await db.query(`SELECT d.open_submission_id,r.id AS resolution,
+        (SELECT count(*)::int FROM job_cards WHERE source_job_card_id=d.job_card_id) AS children
+        FROM job_card_meeting_details d LEFT JOIN job_card_meeting_submission_resolutions r
+        ON r.job_card_id=d.job_card_id WHERE d.job_card_id=$1`, [id])).rows;
+      expect(state).toEqual([{ open_submission_id: a === submit ? result.body.meetingSubmissionId
+        : a === transfer && sent ? sent.meetingSubmissionId : null, resolution: result.body.meetingResolutionId ?? null,
+        children: a === 'approve' ? 1 : 0 }]);
+    }
+  }
+
+  level = 'READ COMMITTED';
+  // Each index is a distinct negative case. Fail AFTER dispatch, including
+  // both 049 reservation rows, participant transitions and receipt completion.
+  const covered = new Set<string>();
+  async function atomic(request: Request) {
+    const baseline = await effects(db);
+    for (let position = 1; position <= 80; ++position) {
+      let writes = 0;
+      let injected = false;
+      const attempt = { ...request, payload: { ...request.payload, clientActionId: randomUUID() } };
+      const response = await send(attempt, async sql => {
+        const mutation = /\b(?:INSERT INTO|UPDATE|DELETE FROM)\s+(?:public\.)?(\w+)/i.exec(sql);
+        if (!mutation || /^(SELECT|BEGIN)/i.test(sql) || injected || ++writes !== position) return;
+        covered.add(mutation[1]!);
+        injected = true;
+        throw new AppError('VERSION_CONFLICT', 409, 'Injected after write');
+      });
+      if (injected) {
+        expect(response).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+        expect(await effects(db), request.path + ' write ' + position).toEqual(baseline);
+        expect((await db.query(`SELECT state FROM job_card_lifecycle_intents
+          WHERE client_action_id=$1 AND state <> 'FAILED'`, [attempt.payload.clientActionId])).rows).toEqual([]);
+        continue;
+      }
+      expect(response.status, request.path + ' ' + response.body.code).toBe(200);
+      expect(writes).toBeGreaterThan(0);
+      const after = await effects(db);
+      if (response.body.meetingResolutionId) {
+        for (const version of ['', '?meetingContractVersion=1']) {
+          const legacy = await ok({ ...attempt, version });
+          expect(legacy).not.toHaveProperty('meetingSubmissionId');
+          expect(legacy).not.toHaveProperty('meetingResolutionId');
+        }
+      }
+      const replay = await ok(attempt);
+      for (const field of ['meetingSubmissionId', 'meetingResolutionId']) {
+        expect(replay[field]).toBe(response.body[field]);
+      }
+      expect(await effects(db)).toEqual(after);
+      return { attempt, result: response.body };
+    }
+    throw new Error('No successful control after write faults');
+  }
+
+  const pair = await prepare(submit, patch, true);
+  const submitted = await atomic(pair.first);
+  const approval = { actor: manager, path: `job-cards/${pair.id}/approve`, payload: {
+    expectedVersion: Number(pair.first.payload!.expectedVersion) + 1, expectedSaleVersion: pair.sale.version + 1,
+    meetingSubmissionId: submitted.result.meetingSubmissionId, meetingDecision: 'ROUTINE_CONTINUE',
+    delivery: { assignedTo: pair.first.actor, scheduledAt: new Date(Date.now()+864000000).toISOString(),
+      items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
+        [pair.sale.id])).rows } } };
+  const approved = await atomic(approval);
+  for (const name of [patch, withdraw, revision, 'invalidate', 'cancel', transfer]) {
+    const fixture = await prepare(name, name === patch ? submit : name);
+    await atomic(fixture.first);
+  }
+  for (const name of ['job_cards', 'job_card_meeting_submissions', 'job_card_meeting_submission_resolutions',
+    'job_card_delivery_items', 'processed_actions', 'job_card_lifecycle_intents', 'job_card_activity_logs', 'realtime_events']) {
+    expect(covered.has(name), name).toBe(true);
+  }
+  const snapshot = { actor: manager, path: `job-cards/${pair.id}/meeting-submissions/${submitted.result.meetingSubmissionId}`,
+    version: '?includeSaleCapability=true' };
+  const frozen = (await ok(snapshot)).resolution;
+  expect(frozen).toMatchObject({ id: approved.result.meetingResolutionId,
+    followUpJobCardId: expect.any(String), cScheduledAt: expect.any(String), cScheduledEndsAt: expect.any(String) });
+  // The later schedule and organization settings are not historical evidence.
+  expect((await db.query(`UPDATE job_cards SET scheduled_at=scheduled_at+interval '1 hour',
+    scheduled_ends_at=scheduled_ends_at+interval '1 hour', version=version+1
+    WHERE id=(SELECT follow_up_job_card_id FROM job_card_meeting_submission_resolutions WHERE job_card_id=$1)`,
+  [pair.id])).rowCount).toBe(1);
+  await db.query("UPDATE organizations SET timezone='Europe/Istanbul'");
+  expect((await ok(snapshot)).resolution).toEqual(frozen);
+  const beforeReplay = await effects(db);
+  for (const { attempt, result } of [submitted, approved]) {
+    for (const version of ['', '?meetingContractVersion=1']) {
+      const legacy = await ok({ ...attempt, version });
+      expect(legacy).not.toHaveProperty('meetingSubmissionId');
+      expect(legacy).not.toHaveProperty('meetingResolutionId');
+    }
+    for (const version of ['=', '=3', '=1&meetingContractVersion=2']) {
+      expect(await send({ ...attempt, version: '?meetingContractVersion'+version }))
+        .toMatchObject({ status: 400, body: { code: 'MEETING_CONTRACT_VERSION_UNSUPPORTED' } });
+    }
+    const replay = await ok(attempt);
+    expect(replay.meetingSubmissionId).toBe(submitted.result.meetingSubmissionId);
+    expect(replay.meetingResolutionId).toBe(result.meetingResolutionId);
+  }
+  expect(await effects(db)).toEqual(beforeReplay);
+
+  const uncertain = await prepare('approve', 'approve');
+  let closed = false;
+  let lost = 0;
+  const reconciled = await send(uncertain.first, async sql => {
+    if (/INSERT INTO job_card_meeting_submission_resolutions/i.test(sql)) closed = true;
+    if (closed && sql === 'COMMIT') {
+      lost++;
+      throw new Error('Lost approval COMMIT acknowledgement');
+    }
+  });
+  expect(lost).toBe(1);
+  expect(reconciled).toMatchObject({ status: 200, body: { meetingSubmissionId: uncertain.sent.meetingSubmissionId,
+    meetingResolutionId: expect.any(String) } });
+  const committed = await effects(db);
+  expect((await ok(uncertain.first)).meetingResolutionId).toBe(reconciled.body.meetingResolutionId);
+  expect(await effects(db)).toEqual(committed);
+
+  const paused = await prepare(patch, submit);
+  const beforeStop = await effects(db);
+  expect(await send(paused.first, undefined, false)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+  expect((await send(paused.details, undefined, false)).status).toBe(200);
+  expect(await effects(db)).toEqual(beforeStop);
+  const open = await prepare('cancel', 'cancel');
+  expect(await send(open.first, undefined, false)).toMatchObject({ status: 200, body: {
+    meetingSubmissionId: open.sent.meetingSubmissionId, meetingResolutionId: expect.any(String) } });
+  await assertRestoredMeetingHistory(db);
+}

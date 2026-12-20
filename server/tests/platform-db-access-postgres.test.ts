@@ -1,3 +1,6 @@
+import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
+import * as liveDraft from '../src/modules/job-cards/meeting-draft.js';
+import { exerciseAcceptance } from './helpers/eng-acceptance.js';
 import { exerciseMeetingSubmissions } from './helpers/eng-submit.js';
 import type { MeetingSource } from '../src/modules/job-cards/meeting-submission.js';
 import { evaluateSubmission, validateSubmission } from '../src/modules/job-cards/submission-policy.js';
@@ -112,8 +115,8 @@ function url(database: string, login?: string, host = adminUrl!) {
   return value.toString();
 }
 
-async function onDatabase<T>(database: string, login: string | undefined, work: (client: Client) => Promise<T>): Promise<T> {
-  const client = new Client({ connectionString: url(database, login) });
+async function onDatabase<T>(database: string, login: string | undefined, work: (client: Client) => Promise<T>, host = adminUrl!): Promise<T> {
+  const client = new Client({ connectionString: url(database, login, host) });
   await client.connect();
   try { return await work(client); } finally { await client.end(); }
 }
@@ -141,8 +144,8 @@ async function engDetection(client: Client, owner: string): Promise<string> {
   }
 }
 
-async function createScramFixtureLogin(role: string, attributes: 'NOINHERIT' | 'CREATEDB') {
-  const admin = new URL(adminUrl!);
+async function createScramFixtureLogin(role: string, attributes: 'NOINHERIT' | 'CREATEDB', host = adminUrl!) {
+  const admin = new URL(host);
   const child = spawn(process.env.PSQL_BIN ?? 'psql', [
     '-X', '-q', '-v', 'ON_ERROR_STOP=1', '--single-transaction',
     '-c', "SET password_encryption='scram-sha-256'",
@@ -385,7 +388,8 @@ describe.skipIf(!adminUrl)('platform access on an independent PostgreSQL 17 inst
       const admin = await createUser('Avatar admin', retainedAvatar.email, 'ADMIN');
       const staff = await createUser('Avatar staff', 'staff@platform-avatar.invalid', 'STAFF');
       const disposable = await createUser('Avatar deletion target', 'delete@platform-avatar.invalid', 'STAFF');
-      const credentials = { validateNewPassword: () => undefined, hashPassword: async () => 'synthetic-hash' };
+      const credentials = { resetTemporaryPassword: async () => { throw new Error('Unexpected reset'); },
+        validateNewPassword: () => undefined, hashPassword: async () => 'synthetic-hash' };
       const repository = new PostgresPeopleRepository(runtime, credentials, { revokeAllSessions: async () => undefined });
       const people = new PeopleService(repository, credentials, new PostgresReportsRepository(runtime));
       const initial = { contentType: 'image/jpeg', bytes: jpegAvatarBytes(1) };
@@ -1642,6 +1646,149 @@ esac
     }
   }, 60_000);
 
+  async function installEngRelease(releaseSha: string) {
+    const releases = path.join(root, 'releases');
+    vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
+    vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
+    const catalog = await loadMigrationCatalog(migrations);
+    const directory = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
+    const definition = JSON.stringify(engProfileV2);
+    const content = path.join(releases, releaseSha, '.servora-release-content.sha256');
+    const profile = path.join(directory, '..', 'platform-db-access-profile.json');
+    await writeFile(profile, definition, { mode: 0o644 });
+    await chmod(profile, 0o644);
+    await writeFile(content, (await readFile(content, 'utf8'))
+      + `f ./server/dist/db/platform-db-access-profile.json ${sha256(definition)}\n`);
+    expect((await loadInstalledRecoveryCatalog(releaseSha)).profile).toEqual(engProfileV2);
+    return { definition, releases, catalog, profile };
+  }
+
+  async function restoreAcceptance(source: URL, releaseSha: string, archiveOrId: string, runtime: Pool) {
+    const target = engUpgrade + '_peer';
+    const bad = target + '_bad';
+    const evidence = path.join(root, 'eng-restore-evidence', 'acceptance');
+    const restore = (targetDatabase: string) => new RestoreService({
+      ...checkpoints.get(archiveOrId), releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole, peerUrl!),
+      platformAccessAdminDatabaseUrl: peerUrl!, productionDatabaseUrl: source.toString(),
+      workspaceRoot: path.join(root, 'workspace'), evidenceDirectory: path.join(evidence, targetDatabase),
+    }).restore({ archiveOrId, targetDatabase, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+    async function history(client: Client | Pool) {
+      await assertRestoredMeetingHistory(client);
+      return (await client.query(`SELECT s.id,s.confirmed_effect_signature,
+        jsonb_array_length(s.confirmed_effect_canonical_input::jsonb) AS positions,
+        (s.confirmed_effect_canonical_input::jsonb->>18)::int AS minutes,
+        r.id AS resolution,r.resolution_kind,r.resolution_intent_id,r.resolution_receipt_id,
+        r.follow_up_job_card_id,r.c_scheduled_at,r.c_scheduled_ends_at,
+        j.scheduled_at <> r.c_scheduled_at AS moved,
+        p.response_body->>'meetingSubmissionId' AS original,
+        q.response_body->>'meetingResolutionId' AS closed,
+        (SELECT array_agg(a.id ORDER BY a.id) FROM job_card_activity_logs a
+          WHERE a.job_card_id=s.job_card_id AND a.meeting_proposal_receipt_id IS NOT NULL) AS changes
+        FROM job_card_meeting_submissions s JOIN processed_actions p ON p.id=s.submit_receipt_id
+        LEFT JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
+        LEFT JOIN processed_actions q ON q.id=r.resolution_receipt_id
+        LEFT JOIN job_cards j ON j.id=r.follow_up_job_card_id ORDER BY s.id`)).rows;
+    }
+    const expected = await history(runtime);
+    expect(expected.some(row => row.moved && row.resolution_intent_id)).toBe(true);
+    expect(expected.some(row => row.changes?.length)).toBe(true);
+    expect(expected.some(row => row.resolution_kind === 'INVALIDATE' && !row.resolution_intent_id)).toBe(true);
+    for (const row of expected) {
+      expect(row.positions).toBe(19);
+      expect(row.minutes).toBe(60);
+      expect(row.original).toBe(row.id);
+      expect(row.closed).toBe(row.resolution);
+    }
+    await peer.query(`CREATE ROLE ${roles.owner} NOLOGIN NOINHERIT; CREATE ROLE ${guardRole} NOLOGIN NOINHERIT`);
+    try {
+      for (const role of [roles.runtime, roles.migrator, restoreRole]) {
+        expect(await createScramFixtureLogin(role, role === restoreRole ? 'CREATEDB' : 'NOINHERIT', peerUrl!)).toBe(0);
+      }
+      await peer.query(`GRANT ${roles.owner} TO ${roles.migrator} WITH SET TRUE, INHERIT FALSE, ADMIN FALSE`);
+      const result = await restore(target);
+      expect(result.evidence).toMatchObject({ runtimeAccess: 'FENCED', pendingProfile: { status: 'pending' } });
+      await onDatabase(target, undefined, async client => {
+        await verifyPlatformAccess(client, target, roles, 'restore-fenced', { kind: 'v5b', guard: guardRole });
+        expect(await history(client)).toEqual(expected);
+      }, peerUrl!);
+
+      const validate = restorePostgres.validateRestoredDatabase;
+      const fault = vi.spyOn(restorePostgres, 'validateRestoredDatabase').mockImplementation(async (...args) => {
+        expect(new URL(args[0]).pathname).toBe('/' + bad);
+        await onDatabase(bad, undefined, async client => {
+          await client.query('ALTER TABLE job_card_meeting_details DISABLE TRIGGER USER');
+          expect((await client.query(`UPDATE job_card_meeting_details SET current_proposal_activity_id=NULL
+            WHERE open_submission_id IS NOT NULL AND current_proposal_activity_id IS NOT NULL`)).rowCount).toBeGreaterThan(0);
+          await client.query('ALTER TABLE job_card_meeting_details ENABLE TRIGGER USER');
+        }, peerUrl!);
+        return validate(...args);
+      });
+      try {
+        await expect(restore(bad)).rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
+        expect(fault).toHaveBeenCalledOnce();
+        expect((await readdir(path.join(evidence, bad)).catch(() => [] as string[]))
+          .filter(file => file.endsWith('.json'))).toEqual([]);
+      } finally { fault.mockRestore(); }
+    } finally {
+      for (const name of [target, bad]) await peer.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      for (const name of [roles.migrator, roles.runtime, restoreRole, guardRole, roles.owner]) {
+        await peer.query(`DROP ROLE IF EXISTS ${name}`);
+      }
+    }
+  }
+
+  it('ENG-A2.2-E verifies HTTP commands and restores history across clusters', async () => {
+    const database = engUpgrade + '_accept';
+    const profile = { kind: 'v5b', guard: guardRole } as const;
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    const runtime = new Pool({ connectionString: url(database, roles.runtime) });
+    const env = { PLATFORM_DB_NAME: database, DB_SCHEMA_OWNER_ROLE: roles.owner,
+      DB_MIGRATION_ROLE: roles.migrator, DB_RUNTIME_ROLE: roles.runtime, DB_GUARD_ROLE: guardRole };
+    try {
+      await onDatabase(database, undefined, async c => configurePlatformAccess(c, {
+        database, previousOwner: roles.owner, roles, expectedVersions, profile,
+        expectedIdentity: await platformDatabaseIdentity(c),
+      }));
+      await onDatabase(database, roles.runtime, seedLegacyMeeting);
+      const releaseSha = 'e7'.repeat(20);
+      const { definition } = await installEngRelease(releaseSha);
+      for (const [key, value] of Object.entries({ ...roleEnv, DB_GUARD_ROLE: guardRole })) vi.stubEnv(key, value);
+      const record: HostRecord = {
+        profileName: engProfileV2.profileName, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest,
+        status: 'active', databaseIdentity: await platformDatabaseIdentity(runtime), releaseSha,
+        invocationId: randomUUID(), artifactSha256: 'b'.repeat(64), hostProfileDigest: hostProfileDigest(env),
+        ledgerHead: PLATFORM_ACCESS_V11_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)),
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+      const release = resolveRelease({ definition, marker: PLATFORM_ACCESS_V11 + '\n',
+        releaseSha, installedSha: releaseSha, host: JSON.stringify(record) });
+      await verifyStartup(release, runtime, env, expectedVersions);
+      await exerciseAcceptance(runtime);
+      const catalog = await loadMigrationCatalog(migrations);
+      const old = createRecoveryReleaseFixture(path.join(root, 'releases'), 'e6'.repeat(20), catalog.entries.slice(0, 87));
+      await expect(checkDatabaseSchemaCompatibility({ pool: runtime, catalog: await loadMigrationCatalog(old) }))
+        .resolves.toMatchObject({ status: 'AHEAD' });
+      const source = new URL(url(database, roles.runtime));
+      const archive = await makePackage(source, null, release);
+      // A newer live planner cannot reinterpret historical V1 confirmations.
+      const duration = vi.spyOn(liveDuration, 'canonicalScheduledDurationMs').mockReturnValue(90 * 60_000);
+      const planner = vi.spyOn(liveDraft, 'routineEffect').mockImplementation(() => {
+        throw new Error('Restore must not run the live planner');
+      });
+      try {
+        await restoreAcceptance(source, releaseSha, archive, runtime);
+        expect(planner).not.toHaveBeenCalled();
+        expect(duration).not.toHaveBeenCalled();
+      } finally {
+        duration.mockRestore();
+        planner.mockRestore();
+      }
+    } finally {
+      await runtime.end();
+      await cluster.query(`DROP DATABASE ${database}`);
+    }
+  }, 120_000);
+
   it('PG11a and PG14b enforce V5b column grants and guard ownership in both modes', async () => {
     const profile = { kind: 'v5b', guard: guardRole } as const;
     const input = { previousOwner: roles.owner, roles, expectedVersions, profile };
@@ -1896,17 +2043,7 @@ esac
   it('PG12a produces V5b format 2 and seals the exact restore without activating the target', async () => {
     const source = new URL(url(engUpgrade, roles.runtime));
     const releaseSha = 'e5'.repeat(20);
-    const releases = path.join(root, 'releases');
-    const catalog = await loadMigrationCatalog(migrations);
-    const directory = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
-    const definition = JSON.stringify(engProfileV2);
-    const content = path.join(releases, releaseSha, '.servora-release-content.sha256');
-    const profile = path.join(directory, '..', 'platform-db-access-profile.json');
-    await writeFile(profile, definition, { mode: 0o644 });
-    await chmod(profile, 0o644);
-    await writeFile(content, (await readFile(content, 'utf8'))
-      + `f ./server/dist/db/platform-db-access-profile.json ${sha256(definition)}\n`);
-    expect((await loadInstalledRecoveryCatalog(releaseSha)).profile).toEqual(engProfileV2);
+    const { definition, releases, catalog, profile } = await installEngRelease(releaseSha);
     vi.stubEnv('DB_GUARD_ROLE', guardRole);
     const env = { ...roleEnv, DB_GUARD_ROLE: guardRole, PLATFORM_DB_NAME: engUpgrade };
     const pool = new Pool({ connectionString: source.toString() });

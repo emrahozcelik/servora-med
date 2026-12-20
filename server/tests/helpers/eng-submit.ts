@@ -19,14 +19,7 @@ async function waitForReferenceLock(db: Pool) {
   ) AS blocked`)).rows[0].blocked, 5000, 'meeting writer waiting for a row lock');
 }
 
-export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
-  open: (source: MeetingSource, pool?: Pool) => Promise<PostgresJobCardRepository>) {
-  const sources = new Map<string, ReturnType<MeetingSource>>();
-  const source: MeetingSource = job => sources.get([job.organizationId, job.id, job.customerId,
-    job.engagementKind].join('/')) ?? 'UNKNOWN_LEGACY';
-  const repo = await open(source);
-  const service = new JobCardService(repo);
-  const v2 = { meetingContractVersion: '2' };
+export function meetingFixture(db: Pool, organizationId: string) {
   async function recordSchedule(ids: string[]) {
     await db.query(`INSERT INTO job_card_schedule_revisions
       (organization_id,job_card_id,revision_no,scheduled_at,scheduled_ends_at,organization_timezone,source,created_by,created_at)
@@ -45,14 +38,27 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
     if (sale) {
       await db.query(`INSERT INTO job_card_sale_details(organization_id,job_card_id,sold_at,
         source_visit_version,source_visit_title_snapshot,source_customer_name_snapshot)
-        VALUES ($1,$2,now(),$3,'Visit','Customer')`, [actor.organizationId, sale.id, version]);
+        VALUES ($1,$2,now(),$3,'Visit','Customer')`, [organizationId, sale.id, version]);
       await db.query(`WITH product AS (INSERT INTO products(organization_id,name) VALUES ($1,'Product') RETURNING id)
         INSERT INTO job_card_sale_items(organization_id,job_card_id,product_id,quantity,product_name_snapshot,sort_order)
-        SELECT $1,$2,id,1,'Product',0 FROM product`, [actor.organizationId, sale.id]);
+        SELECT $1,$2,id,1,'Product',0 FROM product`, [organizationId, sale.id]);
     }
     await recordSchedule(sale ? [visit.id, sale.id] : [visit.id]);
     return sale;
   }
+
+  return { recordSchedule, prepareSale };
+}
+
+export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
+  open: (source: MeetingSource, pool?: Pool) => Promise<PostgresJobCardRepository>) {
+  const sources = new Map<string, ReturnType<MeetingSource>>();
+  const source: MeetingSource = job => sources.get([job.organizationId, job.id, job.customerId,
+    job.engagementKind].join('/')) ?? 'UNKNOWN_LEGACY';
+  const repo = await open(source);
+  const service = new JobCardService(repo);
+  const v2 = { meetingContractVersion: '2' };
+  const { recordSchedule, prepareSale } = meetingFixture(db, actor.organizationId);
 
   // Marked legacy resolves from the locked cycle. No client target is invented.
   const { rows: [legacy] } = await db.query(`INSERT INTO job_cards
@@ -592,8 +598,9 @@ async function exerciseOffboardingRaces(db: Pool, organizationId: string, servic
       } finally { gate.release(); }
       expect((await winner)[0], command).toMatchObject({ status: 'fulfilled' });
       const second = (await loser)[0];
-      expect(second, command).toMatchObject({ status: 'rejected', reason: { statusCode: expect.any(Number) } });
-      if (second.status === 'rejected') expect([403, 404, 409]).toContain(second.reason.statusCode);
+      const code = transferFirst ? 'VERSION_CONFLICT'
+        : command === 'approve' ? 'OFFBOARDING_TERMINAL_FOLLOW_UP_REQUIRES_REVIEW' : 'STALE_PLAN';
+      expect(second, command).toMatchObject({ status: 'rejected', reason: { statusCode: 409, code } });
       const { rows: [state] } = await db.query(`SELECT j.assigned_to,j.status,d.open_submission_id,
         (SELECT count(*)::int FROM job_card_meeting_submission_resolutions WHERE job_card_id=j.id) AS resolutions,
         (SELECT count(*)::int FROM job_cards WHERE source_job_card_id=j.id) AS children,
@@ -604,7 +611,11 @@ async function exerciseOffboardingRaces(db: Pool, organizationId: string, servic
         status: transferFirst ? sent ? 'WAITING_APPROVAL' : 'IN_PROGRESS'
           : command === 'submit' ? 'WAITING_APPROVAL' : command === 'approve' ? 'COMPLETED' : 'IN_PROGRESS',
         children: !transferFirst && command === 'approve' ? 1 : 0, resolutions: !transferFirst && sent ? 1 : 0 });
-      expect(Boolean(state.open_submission_id)).toBe(state.status === 'WAITING_APPROVAL');
+      const won = (await winner)[0];
+      if (won.status !== 'fulfilled') throw won.reason;
+      const submitted = won.value as { meetingSubmissionId?: string };
+      expect(state.open_submission_id).toBe(transferFirst ? sent?.meetingSubmissionId ?? null
+        : command === 'submit' ? submitted.meetingSubmissionId : null);
       if (!transferFirst && command === 'approve') {
         const result = await db.query(`SELECT decision_kind, manager_adjusted, system_rescheduled, proposal_preserved,
           b_proposed_at=c_scheduled_at AS unchanged FROM job_card_meeting_submission_resolutions WHERE job_card_id=$1`, [id]);
