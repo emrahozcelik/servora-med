@@ -9,7 +9,7 @@ import { runMigrations } from '../src/db/migrate-runner.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { suggestedFollowUpInstant } from '../src/modules/job-cards/follow-up-policy.js';
-import { readDbBaseline, DAY_MS, HOUR_MS } from './support/db-clock-baseline.js';
+import { readDbBaseline, readReservedAt, DAY_MS, HOUR_MS } from './support/db-clock-baseline.js';
 import type {
   JobCard,
   JobCardActor,
@@ -74,8 +74,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>) {
     });
 
     const baseline = await readDbBaseline(pool);
-    PROPOSAL_AT = suggestedFollowUpInstant({ evaluatedAt: baseline,
+    const proposalAt = (evaluatedAt: Date) => suggestedFollowUpInstant({ evaluatedAt,
       sourceScheduledAt: CLOCK, timezone: 'Europe/Istanbul', durationMs: HOUR_MS }).toISOString();
+    PROPOSAL_AT = proposalAt(baseline);
     // Explicit overrides remain future, working-day schedules; Sunday stays
     // future too so NON_WORKING_DAY, rather than past-date validation, decides.
     const workingAfter = (days: number) => {
@@ -153,12 +154,20 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>) {
       });
       const inProgress = await service.detail(staffA, created.id) as unknown as JobCard;
       // scheduledAt omitted => server auto-schedules and persists a SYSTEM proposal.
+      const submitActionId = randomUUID();
       const submitted = await service.submitForApproval(staffA, created.id, {
-        clientActionId: randomUUID(),
+        clientActionId: submitActionId,
         expectedVersion: inProgress.version,
         note: 'Görüşme tamamlandı.',
       });
       expect(submitted.followUpProposal).toMatchObject({ origin: 'SYSTEM' });
+      // The SYSTEM target follows the Istanbul calendar day of SUBMIT's own
+      // business time. Re-derive it from that instant: the fixture baseline is
+      // sampled earlier and can fall before Istanbul midnight (21:00 UTC) while
+      // SUBMIT lands after it, shifting the expected day by one.
+      PROPOSAL_AT = proposalAt(
+        await readReservedAt(pool!, created.id, 'SUBMIT_FOR_APPROVAL', submitActionId),
+      );
       return submitted as unknown as JobCard;
     };
 

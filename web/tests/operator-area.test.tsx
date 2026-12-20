@@ -202,6 +202,25 @@ describe('operator area', () => {
     expect(text()).toContain('kurulum ayarından devralındı');
   });
 
+  it('MOD-011 hides JobCard actions even when the previous server lists both keys', async () => {
+    handler = modulesHandler({
+      'GET /api/operator/modules': () => jsonResponse(200, { modules: [
+        { ...overviewModule, key: 'JOB_OUTCOME_REVIEW', label: 'Sonuçlandırma incelemesi' },
+        { ...overviewModule, key: 'PAST_MEETING_RECOVERY', label: 'Geçmiş görüşme kaydı' },
+        overviewModule,
+        { ...overviewModule, key: 'MESSAGING', label: 'Mesajlaşma' },
+      ] }),
+    });
+    await renderAt('/operator/modules');
+    await vi.waitFor(() => expect(operatorSwitch()).toBeTruthy());
+    expect(container.querySelectorAll('button[role="switch"]')).toHaveLength(2);
+    expect(text()).toContain('Genel Bakış');
+    expect(text()).toContain('Mesajlaşma');
+    expect(text()).not.toContain('Geçmiş görüşme kaydı');
+    expect(text()).not.toContain('Sonuçlandırma incelemesi');
+    expect(calls.some(call => call.method === 'PUT')).toBe(false);
+  });
+
   it('requires a confirmation with semantic lists before disabling, and cancelling writes nothing', async () => {
     await signInAndLoad();
     const writesBefore = calls.filter((call) => call.method === 'PUT').length;

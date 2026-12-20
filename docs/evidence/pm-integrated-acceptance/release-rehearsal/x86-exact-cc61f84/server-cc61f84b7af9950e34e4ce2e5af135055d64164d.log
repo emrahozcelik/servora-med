@@ -1,0 +1,26 @@
+{"level":30,"time":1797005793176,"pid":51814,"hostname":"605f0812a6e2","msg":"Server listening at http://127.0.0.1:3000"}
+{"level":30,"time":1797005794203,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-1","req":{"method":"GET","url":"/api/health","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":59164},"msg":"incoming request"}
+{"level":30,"time":1797005794266,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-1","res":{"statusCode":200},"responseTime":57.640965999999935,"msg":"request completed"}
+{"level":30,"time":1797005794719,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-2","req":{"method":"POST","url":"/api/auth/login","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":43412},"msg":"incoming request"}
+{"level":30,"time":1797005795428,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-2","res":{"statusCode":200},"responseTime":707.4974229999998,"msg":"request completed"}
+{"level":30,"time":1797005795496,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-3","req":{"method":"GET","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":43428},"msg":"incoming request"}
+{"level":30,"time":1797005795608,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-3","res":{"statusCode":200},"responseTime":110.34241699999984,"msg":"request completed"}
+{"level":30,"time":1797005795632,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-4","req":{"method":"POST","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd/record-past-meeting","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":43412},"msg":"incoming request"}
+{"level":30,"time":1797005795660,"pid":51814,"hostname":"605f0812a6e2","reqId":"req-4","res":{"statusCode":409},"responseTime":27.40382899999986,"msg":"request completed"}
+
+Session terminated, killing shell...{"level":30,"time":1797005795939,"pid":51814,"hostname":"605f0812a6e2","signal":"SIGTERM","msg":"Shutting down"}
+ ...killed.
+{"level":30,"time":1797005803270,"pid":51907,"hostname":"605f0812a6e2","msg":"Server listening at http://127.0.0.1:3000"}
+{"level":30,"time":1797005804203,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-1","req":{"method":"GET","url":"/api/health","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":43478},"msg":"incoming request"}
+{"level":30,"time":1797005804260,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-1","res":{"statusCode":200},"responseTime":51.76588899999933,"msg":"request completed"}
+{"level":30,"time":1797005804751,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-2","req":{"method":"POST","url":"/api/auth/login","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":37788},"msg":"incoming request"}
+{"level":30,"time":1797005805533,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-2","res":{"statusCode":200},"responseTime":780.4656430000005,"msg":"request completed"}
+{"level":30,"time":1797005805613,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-3","req":{"method":"GET","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":37796},"msg":"incoming request"}
+{"level":30,"time":1797005805737,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-3","res":{"statusCode":200},"responseTime":121.53668200000084,"msg":"request completed"}
+{"level":30,"time":1797006412627,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-4","req":{"method":"GET","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":47196},"msg":"incoming request"}
+{"level":30,"time":1797006412735,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-4","res":{"statusCode":200},"responseTime":104.18992599996272,"msg":"request completed"}
+{"level":30,"time":1797006412767,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-5","req":{"method":"POST","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd/record-past-meeting","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":47202},"msg":"incoming request"}
+{"level":30,"time":1797006413027,"pid":51907,"hostname":"605f0812a6e2","reqId":"req-5","res":{"statusCode":200},"responseTime":258.155034000054,"msg":"request completed"}
+
+Session terminated, killing shell...{"level":30,"time":1797006413068,"pid":51907,"hostname":"605f0812a6e2","signal":"SIGTERM","msg":"Shutting down"}
+ ...killed.

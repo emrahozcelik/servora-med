@@ -6,7 +6,7 @@ import {
   type ModuleStateDbRow,
   type ModuleStateRow,
 } from '../installation-modules/state.js';
-import type { InstallationModuleKey } from '../installation-modules/registry.js';
+import { isOperatorModule, type InstallationModuleKey } from '../installation-modules/registry.js';
 import type {
   OperatorAccountRecord,
   OperatorCapability,
@@ -259,12 +259,11 @@ export class PostgresOperatorRepository {
       const capabilities = await loadCapabilities(client, input.operatorId);
       if (!capabilities.includes(REQUIRED_CAPABILITY)) return { kind: 'FORBIDDEN' };
 
-      const state = await client.query<ModuleStateDbRow>(
-        `SELECT ${MODULE_STATE_COLUMNS} FROM installation_module_state
-          WHERE module_key = $1 FOR UPDATE`,
+      if (!isOperatorModule(input.key)) return { kind: 'FORBIDDEN' };
+      const { rows: [current] } = await client.query<ModuleStateDbRow>(
+        `SELECT ${MODULE_STATE_COLUMNS} FROM installation_module_state WHERE module_key = $1 FOR UPDATE`,
         [input.key],
       );
-      const current = state.rows[0];
       if (!current) return { kind: 'STATE_MISSING' };
       if (current.version !== input.expectedVersion) return { kind: 'VERSION_CONFLICT' };
       if (current.enabled === input.enabled) {

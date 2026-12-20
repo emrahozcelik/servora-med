@@ -1,0 +1,226 @@
+[
+  {
+    "id": "S1",
+    "status": "PASS",
+    "method": "Browser UI (1440x900 & 390x844) + API negatives + DB check",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Staff records past meeting via drawer -> IN_PROGRESS, receipt shown, badge visible; negatives (pre-end, no-request, STAFF2, Org2) rejected.",
+    "actual": "Recorded Job A (40bb2388-e086-4a71-bbbc-8243da41e585) -> IN_PROGRESS, badge visible; pre-end GET available=false, POST=409/PAST_MEETING_RECORD_NOT_ELIGIBLE, UI button count=0 at 1440 & 390; no-request=409/PAST_MEETING_RECORD_NOT_ELIGIBLE; STAFF2=404/403; ORG2_MGR=404/404; ORG2_STF=404/404.",
+    "dbChecks": [
+      {
+        "purpose": "Job A status IN_PROGRESS and retrospective_recorded_at set",
+        "result": {
+          "id": "40bb2388-e086-4a71-bbbc-8243da41e585",
+          "status": "IN_PROGRESS",
+          "started_at": null,
+          "retrospective_recorded_at": "2026-12-11T11:26:27.212Z"
+        }
+      }
+    ],
+    "evidence": [
+      "s1-pre-end-1440.png",
+      "s1-pre-end-390.png",
+      "s1-no-request-1440.png",
+      "s1-entry-390.png",
+      "s1-drawer-390.png",
+      "s1-entry-1440.png",
+      "s1-drawer-1440.png",
+      "s1-settled-1440.png"
+    ]
+  },
+  {
+    "id": "S12",
+    "status": "PASS",
+    "method": "Browser UI (1440x900 & 390x844, Staff & Manager)",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Pending badge visible in detail, list, board, and follow-up views for staff & manager before submit; disappears after submit.",
+    "actual": "Verified badge text \"Geçmiş görüşme · Sonuç kaydı bekleniyor\" across detail, list, board, /jobs?followUp=only (staff & manager) and FollowUpChildrenPanel (manager); verified badge disappeared on all views after submit.",
+    "dbChecks": [
+      {
+        "purpose": "Job A moved to WAITING_APPROVAL after submit",
+        "result": {
+          "status": "WAITING_APPROVAL",
+          "retrospective_recorded_at": "2026-12-11T11:26:27.212Z"
+        }
+      }
+    ],
+    "evidence": [
+      "s12-staff-detail-1440.png",
+      "s12-staff-list-1440.png",
+      "s12-staff-board-1440.png",
+      "s12-staff-followup-1440.png",
+      "s12-staff-detail-390.png",
+      "s12-manager-detail-1440.png",
+      "s12-manager-list-1440.png",
+      "s12-manager-board-1440.png",
+      "s12-manager-followup-1440.png",
+      "s12-manager-followup-children-1440.png",
+      "s12-manager-detail-390.png",
+      "s12-after-submit-detail-1440.png"
+    ]
+  },
+  {
+    "id": "S3",
+    "status": "PASS",
+    "method": "Browser UI (Manager + Staff + Manager review at 1440 & 390) + DB verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Manager declares MEETING_HELD with reportedMeetingAt; Staff records distinct meetingAt & submits; DB stores both separately and approval review displays both side by side.",
+    "actual": "Manager declared (2026-12-11T13:11), Staff recorded (2026-12-11T14:27), both distinct times persisted in DB and displayed side by side on JobApprovalReviewPanel.",
+    "dbChecks": [
+      {
+        "purpose": "CR closed MEETING_HELD with reported_meeting_at while job remains ACCEPTED",
+        "result": {
+          "id": "3fc0325b-aca9-4126-96c7-7a6c5822c14a",
+          "state": "CLOSED",
+          "resolution": "MEETING_HELD",
+          "reported_meeting_at": "2026-12-11T10:11:00.000Z",
+          "resolved_by": "7733cf7c-3eb9-43e9-8647-04b5254812da",
+          "job_status": "ACCEPTED"
+        }
+      },
+      {
+        "purpose": "Separate manager reported_meeting_at and staff meeting_at in DB",
+        "result": {
+          "reported_meeting_at": "2026-12-11T10:11:00.000Z",
+          "staff_meeting_at": "2026-12-11T11:27:00.000Z",
+          "status": "WAITING_APPROVAL",
+          "retrospective_recorded_at": "2026-12-11T11:27:15.227Z"
+        }
+      }
+    ],
+    "evidence": [
+      "s3-manager-drawer-390.png",
+      "s3-manager-drawer-1440.png",
+      "s3-manager-receipt-1440.png",
+      "s3-staff-record-1440.png",
+      "s3-approval-review-1440.png",
+      "s3-approval-review-390.png"
+    ]
+  },
+  {
+    "id": "FLAG",
+    "status": "PASS",
+    "method": "Fastify process restart (env override) + API + Browser UI (1440 & 390)",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Flag=false: no button, DTO facts false/null, POST rejected with PAST_MEETING_RECOVERY_DISABLED, normal START offered; Flag=true: button returns.",
+    "actual": "Restarted Fastify (off pid=70984 -> on pid=71005): flag=false returned DTO facts false/null, START in allowedCommands, POST=409/PAST_MEETING_RECOVERY_DISABLED, UI START visible & PM button absent; flag=true restored PM button and pastMeetingRecordAvailable=true.",
+    "dbChecks": [],
+    "evidence": [
+      "flag-off-1440.png",
+      "flag-off-390.png",
+      "flag-on-1440.png",
+      "flag-on-390.png"
+    ]
+  },
+  {
+    "id": "S5",
+    "status": "PASS",
+    "method": "Browser UI approve + Interventions API + DB verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "LATE_START closed at record time with staff actor; open CR stays OPEN after record and closes SUPERSEDED on approve; zero open interventions after completion.",
+    "actual": "All DB and interventions/tracking API closure checks passed for Job A.",
+    "dbChecks": [
+      {
+        "purpose": "CR stays OPEN before manager approve",
+        "result": {
+          "id": "f013b63d-671f-46ae-8193-e4a563d91870",
+          "state": "OPEN",
+          "resolution": null,
+          "resolved_at": null,
+          "resolved_by": null
+        }
+      },
+      {
+        "purpose": "LATE_START closed at record time with staff actor",
+        "result": {
+          "id": "20417d4f-cd69-4c68-9176-4bf2b57929a2",
+          "delay_type": "LATE_START",
+          "episode_no": 1,
+          "deadline_at": "2026-12-11T11:26:20.121Z",
+          "breached_at": "2026-12-11T11:26:20.121Z",
+          "recovered_at": "2026-12-11T11:26:27.212Z",
+          "recovery_actor_user_id": "afaa4ad6-0e1a-4ac7-b399-ec9895a39aea",
+          "ended_at": null,
+          "end_reason": null,
+          "retrospective_recorded_at": "2026-12-11T11:26:27.212Z"
+        }
+      },
+      {
+        "purpose": "CR closed SUPERSEDED after manager approve",
+        "result": {
+          "id": "f013b63d-671f-46ae-8193-e4a563d91870",
+          "state": "CLOSED",
+          "resolution": "SUPERSEDED",
+          "resolved_at": "2026-12-11T11:28:32.313Z",
+          "resolved_by": "7733cf7c-3eb9-43e9-8647-04b5254812da"
+        }
+      },
+      {
+        "purpose": "No open DB incidents or offers after completion",
+        "result": {
+          "open_incidents": 0,
+          "open_offers": 0
+        }
+      },
+      {
+        "purpose": "Interventions API & tracking API show zero open items for Job A",
+        "result": {
+          "interventionsHasJobA": false,
+          "trackingHasJobA": false
+        }
+      }
+    ],
+    "evidence": [
+      "s5-approved-1440.png"
+    ],
+    "rerun": "s5s6 rerun on existing Job A after fixing the approve button label in the runner"
+  },
+  {
+    "id": "S6",
+    "status": "PASS",
+    "method": "Read-only PostgreSQL verification on Job A",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "started_at IS NULL, retrospective_recorded_at set once, 0 JOB_STARTED activity, 1 JOB_PAST_MEETING_RECORDED, 0 location rows, no duplicate meeting/sale.",
+    "actual": "All S6 DB invariants verified on Job A.",
+    "dbChecks": [
+      {
+        "purpose": "job_cards started_at IS NULL and retrospective_recorded_at set",
+        "result": {
+          "id": "40bb2388-e086-4a71-bbbc-8243da41e585",
+          "type": "SALES_MEETING",
+          "status": "COMPLETED",
+          "started_at": null,
+          "retrospective_recorded_at": "2026-12-11T11:26:27.212Z"
+        }
+      },
+      {
+        "purpose": "Activity counts (0 JOB_STARTED, 1 JOB_PAST_MEETING_RECORDED)",
+        "result": {
+          "JOB_ACCEPTED": 1,
+          "JOB_APPROVED": 1,
+          "JOB_CHANGE_REQUESTED": 1,
+          "JOB_CHANGE_REQUEST_RESOLVED": 1,
+          "JOB_CREATED": 1,
+          "JOB_PAST_MEETING_RECORDED": 1,
+          "JOB_SUBMITTED_FOR_APPROVAL": 1,
+          "MEETING_DETAILS_UPDATED": 1
+        }
+      },
+      {
+        "purpose": "job_action_locations count = 0",
+        "result": {
+          "location_rows": 0
+        }
+      },
+      {
+        "purpose": "No duplicate meeting or sale card created",
+        "result": {
+          "follow_up_children_for_source": 1,
+          "linked_sales_for_job_a": 0
+        }
+      }
+    ],
+    "evidence": [],
+    "rerun": "s5s6 rerun on existing Job A after fixing the approve button label in the runner"
+  }
+]

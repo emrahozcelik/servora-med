@@ -8,7 +8,6 @@ import {
   parseWeeklyReportCreateInput,
   parseWeeklyReportDraftPatch,
 } from './create-input.js';
-import { readWeeklyReportReference, type WeeklyReportTimezoneReader } from './reference.js';
 import { parseWeeklyReportRemovalInput } from './removal-input.js';
 import type { WeeklyReportDetail } from './types.js';
 
@@ -16,6 +15,7 @@ type Params = { id: string };
 
 export type WeeklyReportHttpService = Pick<JobCardService,
   | 'assertSaleCapability'
+  | 'weeklyReportReference'
   | 'createWeeklyReport'
   | 'bulkRequestWeeklyReports'
   | 'getWeeklyReport'
@@ -44,11 +44,7 @@ function submissionSequence(raw: unknown): number {
   return parsed;
 }
 
-export function createWeeklyReportHandlers(
-  service: WeeklyReportHttpService,
-  timezones: WeeklyReportTimezoneReader,
-  now?: () => Date,
-) {
+export function createWeeklyReportHandlers(service: WeeklyReportHttpService) {
   return {
     createWeeklyReport: async (request: FastifyRequest, reply: FastifyReply) =>
       reply.code(201).send(await service.createWeeklyReport(
@@ -71,7 +67,7 @@ export function createWeeklyReportHandlers(
         actor(request), uuidString(request.params.id, 'id'), parseWeeklyReportRemovalInput(request.body),
       ),
     getWeeklyReportReference: (request: FastifyRequest) =>
-      readWeeklyReportReference(timezones, actor(request).organizationId, now),
+      service.weeklyReportReference(actor(request)),
     updateWeeklyReportDraft: async (request: FastifyRequest<{ Params: Params }>) =>
       weeklyReportResponse(await service.updateWeeklyReportDraft(
         actor(request),

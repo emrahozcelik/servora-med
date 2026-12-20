@@ -25,6 +25,16 @@ const MIGRATION_074 = '074_installation_operator_and_module_state';
 const MIGRATION_075 = '075_installation_module_registry_widening';
 const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
+const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
+const MIGRATION_079 = '079_sale_delivery_attempts_writer';
+const MIGRATION_080 = '080_demo_data_retirement';
+const MIGRATION_081 = '081_user_avatars';
+const MIGRATION_082 = '082_past_meeting_recovery';
+const MIGRATION_083 = '083_outcome_review';
+const MIGRATION_084 = '084_outcome_review_continuity';
+const MIGRATION_085 = '085_outcome_withdrawal_review';
+const MIGRATION_086 = '086_outcome_followup_withdrawal';
+const MIGRATION_087 = '087_eng_meeting_history';
 
 async function insertUser(pool: Pool, organizationId: string, role = 'STAFF') {
   return (await pool.query<{ id: string }>(
@@ -125,13 +135,13 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
       await expect(pool.query('UPDATE job_cards SET sale_source_visit_id=$2 WHERE id=$1', [task, visit]))
         .rejects.toMatchObject({ code: '23514', constraint: 'job_cards_sale_source_type_check' });
 
-      // R8: only a PRODUCT_DELIVERY may carry the link, once, and never as its own follow-up.
+      // R8: only a PRODUCT_DELIVERY may carry the link, once while open or completed, and never as its own follow-up.
       const delivery = await insertJob(pool, base, 'PRODUCT_DELIVERY');
       await pool.query('UPDATE job_cards SET delivery_source_sale_id=$2 WHERE id=$1', [delivery, standalone]);
       const secondDelivery = await insertJob(pool, base, 'PRODUCT_DELIVERY');
       await expect(pool.query('UPDATE job_cards SET delivery_source_sale_id=$2 WHERE id=$1',
         [secondDelivery, standalone]))
-        .rejects.toMatchObject({ code: '23505', constraint: 'job_cards_one_delivery_per_sale_idx' });
+        .rejects.toMatchObject({ code: '23505', constraint: 'job_cards_one_root_delivery_per_sale_idx' });
       await expect(pool.query('UPDATE job_cards SET delivery_source_sale_id=id WHERE id=$1', [secondDelivery]))
         .rejects.toMatchObject({ code: '23514', constraint: 'job_cards_delivery_source_self_check' });
       await expect(pool.query('UPDATE job_cards SET delivery_source_sale_id=$2 WHERE id=$1', [visitSale, standalone]))
@@ -178,11 +188,11 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
       }
 
       const catalog: MigrationCatalog = await loadMigrationCatalog(migrationsDirectory);
-      expect(catalog.head?.version).toBe(MIGRATION_077);
-      expect(catalog.count).toBe(77);
+      expect(catalog.head?.version).toBe(MIGRATION_087);
+      expect(catalog.count).toBe(87);
       expect((await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
-      )).rows[0]!.version).toBe(MIGRATION_077);
+      )).rows[0]!.version).toBe(MIGRATION_087);
       expect(schema).toMatch(/^lcproof_/);
     });
   });
@@ -244,20 +254,40 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
         [sale])).rows[0];
       const itemsBefore = (await pool.query('SELECT *,xmin::text AS xmin FROM job_card_sale_items WHERE job_card_id=$1 ORDER BY id',
         [sale])).rows;
+      // 080 retired the demo classification columns; the pre-upgrade rows still carry them.
+      const { data_class: _saleClass, demo_dataset_id: _saleDataset, ...saleBeforeOld } = saleBefore;
+      const { data_class: _deliveryClass, demo_dataset_id: _deliveryDataset, ...deliveryBeforeOld } = deliveryBefore;
 
       const upgrade = await runMigrations({ migrationsDirectory, store });
-      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077] });
+      expect(upgrade).toEqual({ appliedVersions: [MIGRATION_071, MIGRATION_072, MIGRATION_073, MIGRATION_074, MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
 
       const saleAfter = (await pool.query('SELECT *,xmin::text AS xmin FROM job_cards WHERE id=$1',
         [sale])).rows[0];
       expect(saleAfter.delivery_source_sale_id).toBeNull();
-      const { delivery_source_sale_id: _link, ...saleAfterOld } = saleAfter;
-      expect(saleAfterOld).toEqual(saleBefore);
+      expect(saleAfter.retrospective_recorded_at).toBeNull();
+      expect(saleAfter.outcome_origin_id).toBeNull();
+      expect(saleAfter.legacy_field_approval).toBe(false);
+      const { delivery_source_sale_id: _link, delivery_predecessor_id: _salePredecessor,
+        delivery_evidence: _saleEvidence, delivery_evidence_source: _saleSource,
+        delivery_evidence_occurred_at: _saleOccurredAt,
+        delivery_evidence_recorded_at: _saleRecordedAt,
+        outcome_origin_id: _saleOutcomeOrigin, retrospective_recorded_at: _saleRetrospectiveRecordedAt,
+        legacy_field_approval: _saleLegacyFieldApproval, ...saleAfterOld } = saleAfter;
+      expect(saleAfterOld).toEqual(saleBeforeOld);
       const deliveryAfter = (await pool.query('SELECT *,xmin::text AS xmin FROM job_cards WHERE id=$1',
         [delivery])).rows[0];
       expect(deliveryAfter.delivery_source_sale_id).toBeNull();
-      const { delivery_source_sale_id: _deliveryLink, ...deliveryAfterOld } = deliveryAfter;
-      expect(deliveryAfterOld).toEqual(deliveryBefore);
+      expect(deliveryAfter.retrospective_recorded_at).toBeNull();
+      expect(deliveryAfter.outcome_origin_id).toBeNull();
+      expect(deliveryAfter.legacy_field_approval).toBe(false);
+      const { delivery_source_sale_id: _deliveryLink,
+        delivery_predecessor_id: _deliveryPredecessor,
+        delivery_evidence: _deliveryEvidence, delivery_evidence_source: _deliverySource,
+        delivery_evidence_occurred_at: _deliveryOccurredAt,
+        delivery_evidence_recorded_at: _deliveryRecordedAt,
+        outcome_origin_id: _deliveryOutcomeOrigin, retrospective_recorded_at: _deliveryRetrospectiveRecordedAt,
+        legacy_field_approval: _deliveryLegacyFieldApproval, ...deliveryAfterOld } = deliveryAfter;
+      expect(deliveryAfterOld).toEqual(deliveryBeforeOld);
       expect((await pool.query('SELECT *,xmin::text AS xmin FROM job_card_sale_details WHERE job_card_id=$1',
         [sale])).rows[0]).toEqual(detailsBefore);
       expect((await pool.query('SELECT *,xmin::text AS xmin FROM job_card_sale_items WHERE job_card_id=$1 ORDER BY id',
@@ -266,8 +296,8 @@ describe.skipIf(!databaseUrl)('SALE-002 migration 071', () => {
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows;
-      expect(history).toHaveLength(77);
-      expect(history.at(-1)!.version).toBe(MIGRATION_077);
+      expect(history).toHaveLength(87);
+      expect(history.at(-1)!.version).toBe(MIGRATION_087);
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 
       // Forward path: the new standalone create is reachable after the

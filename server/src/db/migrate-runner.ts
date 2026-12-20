@@ -1,12 +1,11 @@
 import { readFile } from 'node:fs/promises';
 
-import { loadMigrationCatalog } from './migration-catalog.js';
+import { compareMigrationState, loadMigrationCatalog } from './migration-catalog.js';
 
 export interface MigrationStore {
   initialize(): Promise<void>;
   getAppliedVersions(): Promise<string[]>;
   applyMigration(version: string, sql: string): Promise<void>;
-  withMigrationLock?<T>(fn: () => Promise<T>): Promise<T>;
 }
 
 export type MigrationLogger = {
@@ -16,19 +15,28 @@ export type MigrationLogger = {
 
 type RunMigrationsOptions = {
   migrationsDirectory: string;
-  store: MigrationStore;
+  store: MigrationStore | { withMigrationLock<T>(fn: (store: MigrationStore) => Promise<T>): Promise<T> };
   logger?: MigrationLogger;
+  requireOrderedPrefix?: boolean;
 };
 
 async function applyPending(
   migrationsDirectory: string,
   store: MigrationStore,
   logger: MigrationLogger,
+  requireOrderedPrefix: boolean,
 ): Promise<{ appliedVersions: string[] }> {
+  const catalog = await loadMigrationCatalog(migrationsDirectory);
   await store.initialize();
 
-  const appliedVersions = new Set(await store.getAppliedVersions());
-  const catalog = await loadMigrationCatalog(migrationsDirectory);
+  const history = await store.getAppliedVersions();
+  if (requireOrderedPrefix) {
+    const state = compareMigrationState(catalog, history);
+    if (state.status !== 'EMPTY' && state.status !== 'COMPATIBLE' && state.status !== 'BEHIND') {
+      throw new Error(`MIGRATION_HISTORY_${state.status}`);
+    }
+  }
+  const appliedVersions = new Set(history);
   const newlyApplied: string[] = [];
 
   for (const entry of catalog.entries) {
@@ -54,9 +62,10 @@ export async function runMigrations({
   migrationsDirectory,
   store,
   logger = console,
+  requireOrderedPrefix = false,
 }: RunMigrationsOptions): Promise<{ appliedVersions: string[] }> {
-  if (store.withMigrationLock) {
-    return store.withMigrationLock(() => applyPending(migrationsDirectory, store, logger));
+  if ('withMigrationLock' in store) {
+    return store.withMigrationLock((session) => applyPending(migrationsDirectory, session, logger, requireOrderedPrefix));
   }
-  return applyPending(migrationsDirectory, store, logger);
+  return applyPending(migrationsDirectory, store, logger, requireOrderedPrefix);
 }

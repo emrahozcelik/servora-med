@@ -218,6 +218,7 @@ describe('PostgresJobCardRepository workspace list', () => {
         customer: { id: 'customer-1', name: 'ABC Klinik' },
         contact: { id: 'contact-1', name: 'Dr. Deniz' },
         assignee: { id: 'staff-1', name: 'Ayşe Personel' }, deliveryItemCount: 2,
+        pastMeetingResultPending: false,
         earlyStartAuthorized: false,
         assignmentOffer: null,
       }],

@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '../services/api';
-import {
-  ActivityTimeline,
-  type ActivityTimelineItem,
-  type ActivityTimelineTone,
-} from '../ui/antd';
+import { ActivityTimeline, type ActivityTimelineItem, type ActivityTimelineTone } from '../ui/antd/ActivityTimeline';
 import { ResultState } from '../ui/antd/ResultState';
 import type { SignalGlyphName } from '../ui/signal-icons';
 import {
@@ -37,6 +33,10 @@ const ACTIVITY_META: Record<KnownJobCardActivityEvent, ActivityVisualMeta> = {
   JOB_ASSIGNED: { tone: 'info', icon: 'timeline-info' },
   JOB_PLANNED: { tone: 'info', icon: 'timeline-info' },
   JOB_STARTED: { tone: 'info', icon: 'timeline-info' },
+  JOB_PAST_MEETING_RECORDED: { tone: 'info', icon: 'timeline-info' },
+  JOB_OUTCOME_REVIEW_REQUESTED: { tone: 'info', icon: 'timeline-info' },
+  JOB_OUTCOME_REVIEW_ANSWERED: { tone: 'info', icon: 'timeline-info' },
+  JOB_OUTCOME_REVIEW_CHANGED: { tone: 'info', icon: 'timeline-info' },
   JOB_RESUMED: { tone: 'info', icon: 'timeline-info' },
   JOB_ASSIGNMENT_OFFER_OPENED: { tone: 'info', icon: 'timeline-info' },
   JOB_ASSIGNMENT_RELEASED: { tone: 'info', icon: 'timeline-info' },

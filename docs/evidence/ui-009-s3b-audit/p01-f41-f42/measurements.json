@@ -1,0 +1,584 @@
+{
+  "scope": "P-01 / F41 & F42",
+  "runs": {
+    "before": {
+      "createdAt": "2026-12-07T14:06:55.886Z",
+      "gitHead": "1fb293a68e3bee6df33e98592fb9479ac2884f02",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960"
+      ]
+    },
+    "after": {
+      "createdAt": "2026-12-07T14:07:33.407Z",
+      "gitHead": "ebff24dc87d174b26684f5d4bd3202a4e661e62c",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960"
+      ]
+    },
+    "fullAfter": {
+      "createdAt": "2026-12-07T14:09:42.372Z",
+      "gitHead": "ebff24dc87d174b26684f5d4bd3202a4e661e62c",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    }
+  },
+  "fullAfterRunSummary": {
+    "rows": [
+      "F41",
+      "F42"
+    ],
+    "totalCases": 71,
+    "captured": 70,
+    "notApplicableForHarness": 1,
+    "blocked": 0,
+    "pageErrors": 0,
+    "unexpectedRequests": 0,
+    "node": "v24.14.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "drawerFooterChecks": [
+    {
+      "caseId": "F41-M-open-390x844",
+      "row": "F41-M",
+      "viewport": "390x844",
+      "before": {
+        "caseId": "F41-M-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 795.4375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.1875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Görüşme sonucunu kaydet",
+            "className": "primary-button",
+            "x": 17,
+            "y": 735.6875,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.4375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 795.4375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.1875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Görüşme sonucunu kaydet"
+          ],
+          "visualOrder": [
+            "Görüşme sonucunu kaydet",
+            "Vazgeç"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F41-M-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 735.6875,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.4375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Görüşme sonucunu kaydet",
+            "className": "primary-button",
+            "x": 17,
+            "y": 795.4375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.1875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 735.6875,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.4375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Görüşme sonucunu kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Görüşme sonucunu kaydet"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F41-M-open-1440x960",
+      "row": "F41-M",
+      "viewport": "1440x960",
+      "before": {
+        "caseId": "F41-M-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1077.265625,
+            "y": 859.28125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1189.265625,
+            "bottom": 907.03125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Görüşme sonucunu kaydet",
+            "className": "primary-button",
+            "x": 1201.265625,
+            "y": 859.28125,
+            "width": 221.734375,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 907.03125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1077.265625,
+            "y": 859.28125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1189.265625,
+            "bottom": 907.03125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Görüşme sonucunu kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Görüşme sonucunu kaydet"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F41-M-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1077.265625,
+            "y": 859.28125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1189.265625,
+            "bottom": 907.03125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Görüşme sonucunu kaydet",
+            "className": "primary-button",
+            "x": 1201.265625,
+            "y": 859.28125,
+            "width": 221.734375,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 907.03125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1077.265625,
+            "y": 859.28125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1189.265625,
+            "bottom": 907.03125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Görüşme sonucunu kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Görüşme sonucunu kaydet"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F42-A-open-390x844",
+      "row": "F42-A",
+      "viewport": "390x844",
+      "before": {
+        "caseId": "F42-A-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 795.953125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.703125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Teslimat oluştur",
+            "className": "primary-button",
+            "x": 17,
+            "y": 736.203125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.953125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 795.953125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.703125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Teslimat oluştur"
+          ],
+          "visualOrder": [
+            "Teslimat oluştur",
+            "Vazgeç"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F42-A-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 736.203125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.953125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Teslimat oluştur",
+            "className": "primary-button",
+            "x": 17,
+            "y": 795.953125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 843.703125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 736.203125,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 783.953125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Teslimat oluştur"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Teslimat oluştur"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F42-A-open-1440x960",
+      "row": "F42-A",
+      "viewport": "1440x960",
+      "before": {
+        "caseId": "F42-A-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1150.53125,
+            "y": 911.671875,
+            "width": 112,
+            "height": 47.75,
+            "right": 1262.53125,
+            "bottom": 959.421875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Teslimat oluştur",
+            "className": "primary-button",
+            "x": 1274.53125,
+            "y": 911.671875,
+            "width": 148.46875,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 959.421875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1150.53125,
+            "y": 911.671875,
+            "width": 112,
+            "height": 47.75,
+            "right": 1262.53125,
+            "bottom": 959.421875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Teslimat oluştur"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Teslimat oluştur"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F42-A-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1150.53125,
+            "y": 911.671875,
+            "width": 112,
+            "height": 47.75,
+            "right": 1262.53125,
+            "bottom": 959.421875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Teslimat oluştur",
+            "className": "primary-button",
+            "x": 1274.53125,
+            "y": 911.671875,
+            "width": 148.46875,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 959.421875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1150.53125,
+            "y": 911.671875,
+            "width": 112,
+            "height": 47.75,
+            "right": 1262.53125,
+            "bottom": 959.421875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Teslimat oluştur"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Teslimat oluştur"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    }
+  ]
+}

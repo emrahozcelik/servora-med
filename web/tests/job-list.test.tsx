@@ -1,14 +1,17 @@
 /** @vitest-environment jsdom */
+import { QueryCommits } from './helpers/query-commits';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as people from '../src/services/people-api';
+import * as crm from '../src/services/crm-api';
 import { JobList, type JobListState } from '../src/jobs/JobList';
 import { JobWorkspace } from '../src/jobs/JobWorkspace';
 import type { JobCardBoard, JobCardListItem, LifecycleCommand, Paginated } from '../src/jobs/jobs-api';
-import type { CurrentUser } from '../src/services/api';
+import { ApiError, type CurrentUser } from '../src/services/api';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -69,11 +72,11 @@ describe('structured JobCard list', () => {
     expect(loading).toContain('data-job-results-state="loading"');
     expect(loading).toContain('İşler yükleniyor');
     const empty = renderList({ kind: 'ready', page: page([]) });
-    expect(empty).toContain('Henüz iş kaydı yok');
+    expect(empty).toContain('Aktif iş yok');
     expect(empty).toContain('data-servora-empty-state="true"');
     expect(empty).toContain('data-job-results-state="empty"');
     const filtered = renderList({ kind: 'ready', page: page([]) }, manager, true);
-    expect(filtered).toContain('Filtrelere uygun iş bulunamadı');
+    expect(filtered).toContain('Seçilen filtrelere uygun iş yok');
     expect(filtered).toContain('data-job-results-state="filtered-empty"');
     const retry = renderList({ kind: 'error', code: 'NETWORK_ERROR', message: 'Bağlantı kurulamadı.', retryable: true });
     expect(retry).toContain('role="alert"');
@@ -102,10 +105,17 @@ describe('structured JobCard list', () => {
       allowedCommands: ['APPROVE', 'REQUEST_REVISION', 'WITHDRAW_FROM_APPROVAL', 'CANCEL'],
     }), manager);
     expect(html).toContain('4 / 5');
-    expect(html).toContain('Yönetici kontrolünde');
+    expect(html.match(/Yönetici kontrolünde/g)).toHaveLength(1);
+    expect(html).toContain('5 aşamanın 4. aşaması');
     expect(html).toContain('İşlem beklenen: Yönetici');
     expect(html).toContain('compact-workflow');
     expect(html).not.toContain('compact-workflow--attention');
+  });
+
+  it.each(['COMPLETED', 'CANCELLED', 'INVALIDATED'] as const)('keeps %s separate from active stages', (status) => {
+    const html = renderListJob(listJob({ status, allowedCommands: [] }), manager);
+    expect(html).not.toContain('status-chip-stage');
+    expect(html).toContain('İşlem beklenmiyor');
   });
 
   it('marks correction attention without claiming phases are completed', () => {
@@ -264,7 +274,9 @@ describe('structured JobCard list', () => {
     const commandsAt = html.indexOf('data-job-row-commands="true"');
     expect(titleAt).toBeGreaterThan(-1);
     expect(typeAt).toBeGreaterThan(titleAt);
-    expect(customerAt).toBeGreaterThan(typeAt);
+    const countAt = html.indexOf('2 ürün kalemi');
+    expect(countAt).toBeGreaterThan(typeAt);
+    expect(customerAt).toBeGreaterThan(countAt);
     expect(signalsAt).toBeGreaterThan(customerAt);
     expect(commandsAt).toBeGreaterThan(signalsAt);
     expect(html).toContain('data-job-list-card="true"');
@@ -351,12 +363,119 @@ describe('routed JobCard workspace', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    ['', '?q=Yeni'], ['', '?offset=25'], ['?view=board', '?q=Yeni&view=board'],
+  ])('never commits previous jobs when moving from %s to %s', async (initial, search) => {
+    const pending = new Promise(() => {});
+    const load = vi.fn().mockResolvedValueOnce(page([item], 0, 26)).mockReturnValue(pending);
+    const loadBoard = vi.fn().mockResolvedValueOnce({ ...emptyBoard, columns: {
+      ...emptyBoard.columns, WAITING_APPROVAL: { items: [item], count: 1 },
+    } }).mockReturnValue(pending);
+    const stale: boolean[] = [];
+    const router = createMemoryRouter([{ path: '/jobs', element:
+      <QueryCommits sample={current => {
+        if (current === search) stale.push(!!container.textContent?.includes(item.title));
+      }}>
+        <JobWorkspace user={manager} load={load} loadBoard={loadBoard} />
+      </QueryCommits> }], { initialEntries: ['/jobs' + initial] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    expect(container.textContent).toContain(item.title);
+    await act(async () => { await router.navigate('/jobs' + search); });
+    expect(stale.length).toBeGreaterThan(0);
+    expect(stale).not.toContain(true);
+  });
+
+  it('ignores an old 401 but revalidates a current 401 on the board', async () => {
+    const onRevalidate = vi.fn();
+    let rejectOld!: (reason: ApiError) => void;
+    const load = vi.fn().mockReturnValueOnce(new Promise((_, reject) => { rejectOld = reject; }))
+      .mockResolvedValue(page([item]));
+    const expired = new ApiError(401, 'FORBIDDEN', 'private');
+    const loadBoard = vi.fn().mockRejectedValue(expired);
+    const router = createMemoryRouter([{ path: '/jobs', element:
+      <JobWorkspace user={manager} onRevalidate={onRevalidate} load={load} loadBoard={loadBoard} /> }],
+    { initialEntries: ['/jobs'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    await act(async () => { await router.navigate('/jobs?q=Yeni'); });
+    await act(async () => rejectOld(expired));
+    expect(container.textContent).toContain(item.title);
+    expect(onRevalidate).not.toHaveBeenCalled();
+    await act(async () => { await router.navigate('/jobs?view=board'); });
+    expect(onRevalidate).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Oturum doğrulanamadı');
+    expect(container.textContent).not.toContain(item.title);
+  });
+
   async function mount(initialEntry: string, load: Parameters<typeof JobWorkspace>[0]['load'], user = manager,
     loadBoard?: Parameters<typeof JobWorkspace>[0]['loadBoard']) {
     const router = createMemoryRouter([{ path: '/jobs', element: <JobWorkspace user={user} load={load} loadBoard={loadBoard} /> }], { initialEntries: [initialEntry] });
     await act(async () => root.render(<RouterProvider router={router} />));
     return router;
   }
+
+  it.each([
+    ['?followUp=only', 'Planlanmış takip işi yok'],
+    ['?status=WAITING_APPROVAL', 'Onay bekleyen iş yok'],
+    ['?priority=high', 'Seçilen filtrelere uygun iş yok'],
+    ['?status=REVISION_REQUESTED', 'Düzeltme istenen iş yok'],
+    ['?overdue=true', 'Geciken işiniz yok'],
+  ])('names the applied scope %s', async (search, expected) => {
+    await mount('/jobs' + search, vi.fn().mockResolvedValue(page([])), staff);
+    expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe(expected);
+  });
+
+  it('uses applied text, opens filters and clears both applied and pending search without re-applying', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const router = await mount('/jobs?q=Titanyum&priority=high', load, staff);
+      const input = container.querySelector<HTMLInputElement>('#job-search')!;
+      await act(async () => change(input, 'Seramik'));
+      expect(container.querySelector('.servora-empty-state h2')?.textContent).toBe('“Titanyum” için sonuç yok');
+      await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .primary-button')!.click());
+      expect(container.querySelector('.job-more-filters')?.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => container.querySelector<HTMLButtonElement>('.empty-list-actions .secondary-button')!.click());
+      expect(router.state.location.search).toBe('?priority=high');
+      expect(input.value).toBe('');
+      expect(document.activeElement).toBe(input);
+      const callsAfterClear = load.mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(router.state.location.search).toBe('?priority=high');
+      expect(input.value).toBe('');
+      expect(load).toHaveBeenCalledTimes(callsAfterClear);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops previous rows, counts, drafts and retry on access loss, even with a nonstandard code', async () => {
+    const load = vi.fn().mockResolvedValueOnce(page([item]))
+      .mockRejectedValueOnce(new ApiError(403, 'DENIED', 'private', true));
+    const router = await mount('/jobs', load, staff);
+    expect(container.querySelector('.job-list-card')).not.toBeNull();
+    await act(async () => { await router.navigate('/jobs?q=private'); });
+    expect(container.textContent).toContain('Bu alana erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(container.textContent).not.toContain('Tekrar dene');
+    expect(container.querySelector('.job-list-card, #job-search, .servora-pagination')).toBeNull();
+  });
+
+  it('retains the same page and draft on manual retry and ignores a superseded read', async () => {
+    const old = deferred<Paginated<JobCardListItem>>();
+    const load = vi.fn().mockReturnValueOnce(old.promise)
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'offline', true))
+      .mockResolvedValueOnce(page([item], 25, 26));
+    const router = await mount('/jobs', load, staff);
+    await act(async () => { await router.navigate('/jobs?q=Titanyum&offset=25'); });
+    const input = container.querySelector<HTMLInputElement>('#job-search')!;
+    await act(async () => change(input, 'Seramik'));
+    await act(async () => container.querySelector<HTMLButtonElement>('.servora-result-state button')!.click());
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(load.mock.calls[2]).toEqual(load.mock.calls[1]);
+    await act(async () => old.resolve(page([])));
+    expect(container.querySelector('.job-list-card')).not.toBeNull();
+    expect(input.value).toBe('Seramik');
+  });
 
   it('initializes exact labelled filters from URL and requests the canonical server page', async () => {
     const assignedTo = '33333333-3333-4333-8333-333333333333';
@@ -365,19 +484,167 @@ describe('routed JobCard workspace', () => {
     const router = await mount(`/jobs?q=klinik&status=WAITING_APPROVAL&type=PRODUCT_DELIVERY&assignedTo=${assignedTo}&customerId=${customerId}&priority=urgent&dueAfter=2026-07-01&dueBefore=2026-07-31&offset=25`, load);
     await act(async () => { await Promise.resolve(); });
     expect(load).toHaveBeenCalledWith({ q: 'klinik', status: 'WAITING_APPROVAL', type: 'PRODUCT_DELIVERY', assignedTo, customerId, priority: 'urgent', dueAfter: '2026-07-01', dueBefore: '2026-07-31', limit: 25, offset: 25 });
+    const replacement = '55555555-5555-4555-8555-555555555555';
+    const staffRead = vi.spyOn(people, 'listStaff').mockResolvedValue([
+      { user: { ...staff, id: assignedTo, name: 'Aslı' } },
+      { user: { ...staff, id: replacement, name: 'Ayşe' } },
+    ] as people.StaffProfile[]);
+    vi.spyOn(crm, 'getCustomer').mockResolvedValue({ id: customerId, name: 'Ege Klinik' } as crm.CustomerDetail);
+    vi.spyOn(crm, 'listCustomers').mockResolvedValue({ items: [], total: 0, offset: 0, limit: 20 });
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-more-filters')!.click());
+    expect(staffRead).toHaveBeenCalledExactlyOnceWith('active');
+    expect(container.textContent).toContain('Aslı');
+    expect(container.textContent).toContain('Ege Klinik');
     for (const id of ['job-search', 'job-status', 'job-priority', 'job-type', 'job-assignee', 'job-customer', 'job-due-after', 'job-due-before']) {
       expect(container.querySelector(`label[for="${id}"]`)).not.toBeNull();
     }
     expect(container.textContent).toContain('En uzun süredir onay bekleyen işler önce gösterilir.');
     const assignee = container.querySelector<HTMLInputElement>('#job-assignee')!;
-    await act(async () => change(assignee, '3333'));
-    expect(assignee.value).toBe('3333');
+    await act(async () => change(assignee, 'ayşe'));
     expect(router.state.location.search).toContain(`assignedTo=${assignedTo}`);
-    const replacement = '55555555-5555-4555-8555-555555555555';
-    await act(async () => change(assignee, replacement));
+    const option = Array.from(document.querySelectorAll<HTMLElement>('.ant-select-item-option'))
+      .find(node => node.textContent?.includes('Ayşe'))!;
+    await act(async () => option.click());
+    expect(router.state.location.search).toContain(`assignedTo=${assignedTo}`);
     await act(async () => assignee.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(router.state.location.search).toContain(`assignedTo=${replacement}`);
     expect(router.state.location.search).not.toContain('offset=25');
+  });
+
+  it('keeps newer typing when the cleared search arrives late', async () => {
+    const gate = deferred<null>();
+    const clear = vi.fn(() => gate.promise);
+    const load = vi.fn().mockResolvedValue(page([]));
+    const router = createMemoryRouter([{
+      path: '/jobs',
+      hydrateFallbackElement: <></>,
+      loader: ({ request }) => new URL(request.url).search ? null : clear(),
+      element: <JobWorkspace user={manager} load={load} />,
+    }], { initialEntries: ['/jobs?q=Eski'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    const search = container.querySelector<HTMLInputElement>('#job-search')!;
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-filter-search .list-search-field button')!.click());
+    expect(router.state.navigation.state).toBe('loading');
+    await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+    expect(clear).toHaveBeenCalledTimes(1);
+    await act(async () => change(search, 'Yeni '));
+    await act(async () => gate.resolve(null));
+    expect(router.state.location.search).toBe('');
+    expect(search.value).toBe('Yeni ');
+    await act(async () => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(router.state.location.search).toBe('?q=Yeni');
+  });
+
+  it.each(['/jobs', '/jobs?view=board'])('does not navigate on a repeated mobile view choice at %s', async path => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(),
+    })));
+    const router = await mount(path, vi.fn().mockResolvedValue(page([])), manager, vi.fn().mockResolvedValue(emptyBoard));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Filtreler"]')!.click());
+    const key = router.state.location.key;
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-view-switcher-option[aria-pressed="true"]')!.click());
+    expect(router.state.location.key).toBe(key);
+  });
+
+  it('replaces live edits without losing word separators or explicit filter history', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const router = await mount('/jobs?q=Eski&status=closed', load);
+      await act(async () => change(container.querySelector<HTMLSelectElement>('#job-status')!, 'active'));
+      expect(router.state.historyAction).toBe('PUSH');
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      await act(async () => change(search, 'diş '));
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'diş' }));
+      expect(search.value).toBe('diş ');
+      await act(async () => change(search, search.value + 'seti'));
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'diş seti' }));
+      await act(async () => router.navigate(-1));
+      expect(search.value).toBe('Eski');
+      expect(router.state.location.search).toBe('?q=Eski&status=closed');
+      await act(async () => router.navigate(1));
+      expect(search.value).toBe('diş seti');
+      const key = router.state.location.key;
+      await act(async () => search.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+      expect(router.state.location.key).toBe(key);
+      await act(async () => container.querySelector<HTMLButtonElement>('.job-filter-search .list-search-field button')!.click());
+      expect(router.state.historyAction).toBe('REPLACE');
+      expect(router.state.location.search).toBe('');
+      await act(async () => router.navigate(-1));
+      expect(router.state.location.search).toBe('?q=Eski&status=closed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('flushes a pending board search once and restores the list and board through history', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([]));
+      const loadBoard = vi.fn().mockResolvedValue(emptyBoard);
+      const router = await mount('/jobs?q=Eski&priority=high&offset=25', load, manager, loadBoard);
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      expect(search.value).toBe('Eski');
+      await act(async () => change(container.querySelector<HTMLSelectElement>('#job-view')!, 'board'));
+      expect(router.state.historyAction).toBe('PUSH');
+      expect(router.state.location.search).not.toContain('offset');
+      const priority = container.querySelector<HTMLSelectElement>('#job-priority')!;
+      await act(async () => change(priority, 'urgent'));
+      loadBoard.mockClear();
+      await act(async () => change(search, 'Yeni'));
+      const enter = () => act(async () => {
+        search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+      await enter();
+      expect(router.state.historyAction).toBe('REPLACE');
+      const key = router.state.location.key;
+      await enter();
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(router.state.location.key).toBe(key);
+      expect(loadBoard).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ q: 'Yeni', priority: 'high' }));
+      expect(priority.value).toBe('urgent');
+      await act(async () => change(container.querySelector<HTMLSelectElement>('#job-view')!, 'list'));
+      expect(router.state.historyAction).toBe('PUSH');
+      const list = router.state.location.search;
+      expect(list).toBe('?q=Yeni&priority=high');
+      await act(async () => router.navigate(-1));
+      expect(router.state.location.search).toBe(list + '&view=board');
+      await act(async () => router.navigate(1));
+      expect(router.state.location.search).toBe(list);
+      expect(search.value).toBe('Yeni');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('searches while typing without submitting advanced drafts or losing applied filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn().mockResolvedValue(page([item], 25, 80));
+      const router = await mount('/jobs?priority=high&offset=25', load);
+      const search = container.querySelector<HTMLInputElement>('#job-search')!;
+      const priority = container.querySelector<HTMLSelectElement>('#job-priority')!;
+      await act(async () => change(priority, 'urgent'));
+      await act(async () => change(search, 'İş'));
+      await act(async () => vi.advanceTimersByTimeAsync(220));
+      await act(async () => change(search, 'İş kartı'));
+      await act(async () => vi.advanceTimersByTimeAsync(299));
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'İş kartı', priority: 'high' }));
+      expect(priority.value).toBe('urgent');
+      expect(router.state.location.search).not.toContain('offset');
+      expect(router.state.historyAction).toBe('REPLACE');
+      await act(async () => change(search, 'Geçici'));
+      await act(async () => router.navigate('/jobs?q=Başka'));
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(search.value).toBe('Başka');
+      expect(load).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('trims submitted search, resets offset, and writes quick views as canonical URLs', async () => {
@@ -516,13 +783,13 @@ describe('routed JobCard workspace', () => {
       .toBe('Görünüm: Liste · Yalnızca liste');
   });
 
-  it('shows the filtered-empty state for an overdue view without overdue jobs', async () => {
+  it('distinguishes overdue membership from a filtered result', async () => {
     const load = vi.fn().mockResolvedValue(page([]));
     await mount('/jobs?overdue=true', load, manager);
     await act(async () => { await Promise.resolve(); });
-    expect(container.textContent).toContain('Filtrelere uygun iş bulunamadı');
-    expect(container.textContent).not.toContain('Henüz iş kaydı yok');
-    expect(container.querySelector('[data-job-results-state="filtered-empty"]')).not.toBeNull();
+    expect(container.textContent).toContain('Geciken iş yok');
+    expect(container.textContent).toContain('Aktif işleri göster');
+    expect(container.querySelector('[data-job-results-state="empty"]')).not.toBeNull();
   });
 
   it('removes overdue when switching to another quick view', async () => {
@@ -593,35 +860,26 @@ describe('routed JobCard workspace', () => {
     expect(router.state.location.search).toBe('');
   });
 
-  it('keeps invalid UUID drafts unapplied with accessible errors and reconciles valid history state', async () => {
+  it('preserves unavailable legacy IDs without exposing them or applying unselected text', async () => {
     const original = '33333333-3333-4333-8333-333333333333';
-    const replacement = '55555555-5555-4555-8555-555555555555';
-    const load = vi.fn().mockResolvedValue(page([]));
-    const router = await mount(`/jobs?assignedTo=${original}`, load);
-    await act(async () => { await Promise.resolve(); });
-    const assignee = container.querySelector<HTMLInputElement>('#job-assignee')!;
-    const customer = container.querySelector<HTMLInputElement>('#job-customer')!;
-
-    await act(async () => change(assignee, 'not-a-uuid'));
-    await act(async () => change(customer, 'also-not-a-uuid'));
-    await act(async () => assignee.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(router.state.location.search).toBe(`?assignedTo=${original}`);
-    expect(assignee.value).toBe('not-a-uuid');
-    expect(assignee.getAttribute('aria-invalid')).toBe('true');
-    const errorId = assignee.getAttribute('aria-describedby')!;
-    expect(container.querySelector(`#${errorId}`)?.textContent).toContain('Geçerli bir personel kimliği girin');
-    expect(customer.getAttribute('aria-invalid')).toBe('true');
-    const customerErrorId = customer.getAttribute('aria-describedby')!;
-    expect(container.querySelector(`#${customerErrorId}`)?.textContent).toContain('Geçerli bir müşteri kimliği girin');
-
-    await act(async () => change(assignee, replacement));
-    await act(async () => change(customer, ''));
-    await act(async () => assignee.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(router.state.location.search).toBe(`?assignedTo=${replacement}`);
-    expect(assignee.getAttribute('aria-invalid')).not.toBe('true');
-    await act(async () => { await router.navigate(-1); });
-    expect(router.state.location.search).toBe(`?assignedTo=${original}`);
-    expect(container.querySelector<HTMLInputElement>('#job-assignee')!.value).toBe(original);
+    const other = '55555555-5555-4555-8555-555555555555';
+    vi.spyOn(people, 'listStaff').mockResolvedValue([]);
+    vi.spyOn(crm, 'listCustomers').mockResolvedValue({ items: [], total: 0, offset: 0, limit: 20 });
+    vi.spyOn(crm, 'getCustomer').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'missing'));
+    const router = await mount(`/jobs?assignedTo=${original}&customerId=${other}`, vi.fn().mockResolvedValue(page([])));
+    await act(async () => container.querySelector<HTMLButtonElement>('.job-more-filters')!.click());
+    const form = container.querySelector<HTMLFormElement>('form.job-filters')!;
+    expect(form.textContent).toContain('Seçili personel listede yok');
+    expect(form.textContent).toContain('Seçili müşteri bulunamadı');
+    expect(form.textContent).not.toContain(original);
+    expect(form.textContent).not.toContain(other);
+    await act(async () => change(form.querySelector<HTMLInputElement>('#job-assignee')!, 'not-a-uuid'));
+    await act(async () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(router.state.location.search).toBe(`?assignedTo=${original}&customerId=${other}`);
+    await act(async () => router.navigate('/jobs?assignedTo=bad&customerId=bad'));
+    expect(router.state.location.search).toBe('');
+    await act(async () => router.navigate(-1));
+    expect(router.state.location.search).toBe(`?assignedTo=${original}&customerId=${other}`);
   });
 
   it('replaces an out-of-range empty page with the last valid offset before rendering results', async () => {
@@ -635,14 +893,14 @@ describe('routed JobCard workspace', () => {
     expect(router.state.historyAction).toBe('REPLACE');
     expect(container.textContent).toContain('Sayfa 2 / 2 · Toplam 50 iş');
     expect(container.textContent).not.toContain('76–50');
-    expect(container.textContent).not.toContain('Henüz iş kaydı yok');
-    expect(container.textContent).not.toContain('Filtrelere uygun iş bulunamadı');
+    expect(container.textContent).not.toContain('Aktif iş yok');
+    expect(container.textContent).not.toContain('Seçilen filtrelere uygun iş yok');
     expect(load).toHaveBeenNthCalledWith(2, { status: 'active', limit: 25, offset: 25 });
   });
 
   it.each([
-    ['/jobs?offset=25', '', 'Henüz iş kaydı yok', 'Filtrelere uygun iş bulunamadı'],
-    ['/jobs?q=klinik&offset=25', '?q=klinik', 'Filtrelere uygun iş bulunamadı', 'Henüz iş kaydı yok'],
+    ['/jobs?offset=25', '', 'Aktif iş yok', 'Seçilen filtrelere uygun iş yok'],
+    ['/jobs?q=klinik&offset=25', '?q=klinik', '“klinik” için sonuç yok', 'Aktif iş yok'],
   ])('removes a positive offset before rendering an empty total for %s', async (initialEntry, expectedSearch, expectedEmpty, unexpectedEmpty) => {
     const initial = deferred<Paginated<JobCardListItem>>();
     const corrected = deferred<Paginated<JobCardListItem>>();
@@ -652,8 +910,8 @@ describe('routed JobCard workspace', () => {
     await act(async () => initial.resolve(page([], 25, 0)));
     expect(router.state.location.search).toBe(expectedSearch);
     expect(router.state.historyAction).toBe('REPLACE');
-    expect(container.textContent).not.toContain('Henüz iş kaydı yok');
-    expect(container.textContent).not.toContain('Filtrelere uygun iş bulunamadı');
+    expect(container.textContent).not.toContain('Aktif iş yok');
+    expect(container.textContent).not.toContain('Seçilen filtrelere uygun iş yok');
 
     await act(async () => corrected.resolve(page([], 0, 0)));
     expect(container.textContent).toContain(expectedEmpty);
@@ -855,12 +1113,10 @@ describe('routed JobCard workspace', () => {
     await act(async () => { await Promise.resolve(); });
     const checkbox = container.querySelector<HTMLInputElement>('#job-follow-up')!;
     expect(checkbox.checked).toBe(false);
-    // AntD owns the checkbox: accessible name via the wrapper label, and the
-    // input must NOT inherit the generic .field-group control presentation.
-    expect(checkbox.closest('label')?.textContent).toContain('Yalnız takip işleri');
-    expect(checkbox.classList.contains('ant-checkbox-input')).toBe(true);
+    expect(checkbox.labels?.[0].textContent).toContain('Yalnız takip işleri');
+    expect(checkbox.type).toBe('checkbox');
     expect(checkbox.closest('.field-group')).toBeNull();
-    await act(async () => checkbox.click());
+    await act(async () => checkbox.labels![0].click());
     await act(async () => checkbox.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(router.state.location.search).toBe('?followUp=only');
     expect(load).toHaveBeenLastCalledWith({ status: 'active', followUp: 'only', limit: 25, offset: 0 });
@@ -942,7 +1198,8 @@ describe('routed JobCard workspace', () => {
       .find((button) => button.getAttribute('aria-label')?.startsWith('Filtreler'))!;
     await act(async () => trigger.click());
     const clear = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent === 'Temizle')!;
+      .find((button) => button.textContent === 'Tümünü temizle')!;
+    expect(document.getElementById(clear.getAttribute('aria-describedby')!)?.textContent).toContain('Aktif işlere dön');
     await act(async () => clear.click());
     expect(router.state.location.search).toBe('');
     expect(container.querySelector('[data-job-view-mode-notice]')?.textContent)

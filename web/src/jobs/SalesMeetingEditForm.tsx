@@ -11,6 +11,8 @@ import {
   type PatchJobCardInput,
 } from './jobs-api';
 import { JOB_CARD_ENGAGEMENT_LABELS } from './job-labels';
+import { samePathname } from '../navigation/unsaved-changes';
+import { useGuardedForm } from '../navigation/form-changes';
 
 type LoadState = 'loading' | 'ready' | 'error';
 type FieldErrors = Partial<Record<'title' | 'customerId' | 'assignedTo' | 'engagementKind', string>>;
@@ -28,6 +30,8 @@ export function SalesMeetingEditForm({ job, user, pending, onCancel, onSave }: {
   const [customerId, setCustomerId] = useState(job.customerId ?? '');
   const [customerReady, setCustomerReady] = useState(false);
   const [assignedTo, setAssignedTo] = useState(job.assignedTo);
+  // UI-GUARD-001 phase 5: edits exist only in this open form; the record is the job.
+  const guardedForm = useGuardedForm(pending, 'Görüşme bilgileri', { sameRecord: samePathname, values: [title, description, priority, engagementKind, customerId, assignedTo] });
   // JOB-009/server guard: a follow-up visit keeps its source customer, so the
   // form never sends customerId for one and presents the field read-only.
   const isFollowUp = job.followUpContext !== null;
@@ -82,7 +86,7 @@ export function SalesMeetingEditForm({ job, user, pending, onCancel, onSave }: {
     <h2 id="meeting-edit-title-heading">Görüşme / ziyareti düzenle</h2>
     {error && <div ref={errorRef} className="form-error" role="alert" tabIndex={-1}>{error}</div>}
     {staffState === 'error' && <p className="field-error" role="alert">Personel listesi yüklenemedi.</p>}
-    <form className="task-form" onSubmit={submit} noValidate><fieldset disabled={pending}>
+    <form ref={guardedForm.ref} className="task-form" onSubmit={submit} noValidate><fieldset disabled={pending}>
       <div className="field-group"><label htmlFor="meeting-edit-title">Başlık</label>
         <input id="meeting-edit-title" value={title} maxLength={255}
           aria-invalid={fieldErrors.title ? true : undefined}
@@ -148,7 +152,7 @@ export function SalesMeetingEditForm({ job, user, pending, onCancel, onSave }: {
           onChange={(event) => setPriority(event.target.value as JobCardPriority)}>
           <option value="low">Düşük</option><option value="normal">Normal</option>
           <option value="high">Yüksek</option><option value="urgent">Acil</option></select></div>
-    </fieldset><div className="review-buttons inline-form-actions">
+    </fieldset><div className="review-buttons inline-form-actions review-buttons--dom-order">
       <button data-cancel-meeting-edit className="secondary-button" type="button" disabled={pending} onClick={onCancel}>Vazgeç</button>
       <button className="primary-button compact-button" type="submit" disabled={pending || referencesLoading}>
         {pending ? 'Kaydediliyor…' : 'Değişiklikleri kaydet'}</button>

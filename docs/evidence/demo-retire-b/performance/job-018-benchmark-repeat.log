@@ -1,0 +1,95 @@
+Migration applied: 001_auth_foundation.sql
+Migration applied: 002_delivery_tracer.sql
+Migration applied: 003_people.sql
+Migration applied: 004_crm_contacts.sql
+Migration applied: 005_product_catalog.sql
+Migration applied: 006_jobcard_workspace.sql
+Migration applied: 007_sales_meeting.sql
+Migration applied: 008_meeting_approval_withdrawal.sql
+Migration applied: 009_job_acceptance_and_scheduling.sql
+Migration applied: 010_entity_delete_audit.sql
+Migration applied: 011_create_realtime_events.sql
+Migration applied: 012_create_in_app_notifications.sql
+Migration applied: 013_create_job_action_locations.sql
+Migration applied: 014_create_web_push.sql
+Migration applied: 015_job_card_engagement_kind.sql
+Migration applied: 016_google_reverse_geocoding.sql
+Migration applied: 017_calendar.sql
+Migration applied: 018_messaging.sql
+Migration applied: 019_job_card_operational_note_context.sql
+Migration applied: 020_job_card_transition_note_contexts.sql
+Migration applied: 021_job_card_note_added_notification_kind.sql
+Migration applied: 022_job_card_follow_up_links.sql
+Migration applied: 023_staff_confidential_notes.sql
+Migration applied: 024_job_card_notes_invoice_number.sql
+Migration applied: 025_messaging_context_ready.sql
+Migration applied: 026_messaging_participant_lifecycle.sql
+Migration applied: 027_follow_up_proposals.sql
+Migration applied: 028_notification_center_dismissal.sql
+Migration applied: 029_messaging_conversation_archive.sql
+Migration applied: 030_backup_domain_foundation.sql
+Migration applied: 031_backup_engine_failure_taxonomy_and_dump_version.sql
+Migration applied: 032_backup_r2_failure_taxonomy.sql
+Migration applied: 033_backup_worker_runtime.sql
+Migration applied: 034_demo_data_foundation.sql
+Migration applied: 035_demo_data_purge_foundation.sql
+Migration applied: 036_job_card_invalidated.sql
+Migration applied: 037_staff_offboarding_audit.sql
+Migration applied: 038_demo_dataset_audit_types.sql
+Migration applied: 039_contact_deleted_audit.sql
+Migration applied: 040_demo_lifecycle_simplification.sql
+Migration applied: 041_user_lifecycle_reconciliation.sql
+Migration applied: 042_unsuccessful_visit_reason.sql
+Migration applied: 043_job_card_schedule_and_assignment_history.sql
+Migration applied: 044_job_card_accountability_facts.sql
+Migration applied: 045_calendar_request_hash.sql
+Migration applied: 046_notification_state_realtime.sql
+Migration applied: 047_job_card_overdue_incidents.sql
+Migration applied: 048_overdue_episode_activation_legacy_first.sql
+Migration applied: 049_job_card_lifecycle_intents.sql
+Migration applied: 050_overdue_incident_scanner_source.sql
+Migration applied: 051_weekly_report_foundation.sql
+Migration applied: 052_weekly_report_recurrence.sql
+Migration applied: 053_overdue_submission_reminders.sql
+Migration applied: 054_job_action_locations_submit_approval.sql
+Migration applied: 055_job_submit_location_comparison.sql
+Migration applied: 056_meeting_met_contact.sql
+Migration applied: 057_sale_from_visit.sql
+Migration applied: 058_sale_integer_quantity.sql
+Migration applied: 059_crm_duplicate_read_indexes.sql
+Migration applied: 060_crm_duplicate_review_decisions.sql
+Migration applied: 061_weekly_report_removal.sql
+Migration applied: 062_follow_up_cycle_end_reason.sql
+Migration applied: 063_job_card_early_start_authorizations.sql
+Migration applied: 064_job_card_change_requests.sql
+Migration applied: 065_job_card_assignment_offers.sql
+Migration applied: 066_overdue_correction_deadline_and_extension.sql
+Migration applied: 067_overdue_delivery_identity_per_incident.sql
+Migration applied: 068_weekly_report_workweek.sql
+Migration applied: 069_lateness_alerts_and_quiet_hours.sql
+Migration applied: 070_overdue_incident_invalidation_closure.sql
+Migration applied: 071_sale_standalone_and_delivery_link.sql
+Migration applied: 072_sale_submit_without_start.sql
+Migration applied: 073_assignment_offer_time_proposal.sql
+Migration applied: 074_installation_operator_and_module_state.sql
+Migration applied: 075_installation_module_registry_widening.sql
+Migration applied: 076_assignment_offer_suggested_solution.sql
+Migration applied: 077_change_request_acknowledged_only.sql
+Migration applied: 078_sale_delivery_attempt_foundation.sql
+Migration applied: 079_sale_delivery_attempts_writer.sql
+Migration applied: 080_demo_data_retirement.sql
+JOB018_ENV {"postgres":"17.11 (Homebrew)","jit":"on","work_mem":"4MB","node":"v22.23.3","arch":"arm64"}
+JOB018_BENCHMARK {"label":"006A fixture 310 31d first","reads":1,"samples":11,"p50Ms":31.569000000000074,"p95Ms":47.46175000000005,"planningMs":9.254,"executionMs":19.304,"jitMs":0,"sharedHits":5131,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":341,"returned":25,"bytes":9332}
+JOB018_BENCHMARK {"label":"006A fixture 310 31d next","reads":1,"samples":11,"p50Ms":34.994207999999844,"p95Ms":36.02412500000014,"planningMs":9.653,"executionMs":19.781,"jitMs":0,"sharedHits":5131,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":341,"returned":25,"bytes":9332}
+JOB018_BENCHMARK {"label":"006A fixture 3100 31d first","reads":1,"samples":11,"p50Ms":184.68091699999968,"p95Ms":189.74208299999964,"planningMs":9.359,"executionMs":182.134,"jitMs":0,"sharedHits":69632,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":3410,"returned":25,"bytes":9355}
+JOB018_BENCHMARK {"label":"006A fixture 3100 31d next","reads":1,"samples":11,"p50Ms":185.76241599999958,"p95Ms":192.27329100000043,"planningMs":9.381,"executionMs":180.741,"jitMs":0,"sharedHits":69632,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":3410,"returned":25,"bytes":9355}
+JOB018_BENCHMARK {"label":"mixed 3100 7d first","reads":1,"samples":11,"p50Ms":81.90849999999955,"p95Ms":83.33995799999957,"planningMs":9.299,"executionMs":70.573,"jitMs":0,"sharedHits":38652,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":770,"returned":25,"bytes":9337}
+JOB018_BENCHMARK {"label":"mixed 3100 7d next","reads":1,"samples":11,"p50Ms":82.6429160000007,"p95Ms":84.49783299999945,"planningMs":9.639,"executionMs":72.554,"jitMs":0,"sharedHits":38652,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":770,"returned":25,"bytes":9337}
+JOB018_BENCHMARK {"label":"mixed 3100 31d first","reads":1,"samples":11,"p50Ms":188.89341699999932,"p95Ms":192.64987499999916,"planningMs":9.332,"executionMs":180.135,"jitMs":0,"sharedHits":63852,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":3410,"returned":25,"bytes":9355}
+JOB018_BENCHMARK {"label":"mixed 3100 31d next","reads":1,"samples":11,"p50Ms":186.83837500000118,"p95Ms":190.734292000001,"planningMs":9.139,"executionMs":178.269,"jitMs":0,"sharedHits":63852,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":3410,"returned":25,"bytes":9355}
+JOB018_BENCHMARK {"label":"mixed 12400 7d first","reads":1,"samples":11,"p50Ms":283.36420799999905,"p95Ms":290.7419590000027,"planningMs":9.596,"executionMs":277.953,"jitMs":0,"sharedHits":186484,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":3080,"returned":25,"bytes":9360}
+JOB018_BENCHMARK {"label":"mixed 12400 7d next","reads":1,"samples":11,"p50Ms":282.01916699999856,"p95Ms":300.0965410000026,"planningMs":9.195,"executionMs":283.865,"jitMs":0,"sharedHits":186484,"sharedReads":0,"tempReads":0,"tempWrites":0,"total":3080,"returned":25,"bytes":9360}
+JOB018_BENCHMARK {"label":"mixed 12400 31d first","reads":1,"samples":11,"p50Ms":763.4210420000018,"p95Ms":933.4019159999989,"planningMs":9.956,"executionMs":769.34,"jitMs":0,"sharedHits":295924,"sharedReads":0,"tempReads":3688,"tempWrites":1620,"total":13640,"returned":25,"bytes":9377}
+JOB018_BENCHMARK {"label":"mixed 12400 31d next","reads":1,"samples":11,"p50Ms":750.4985420000012,"p95Ms":768.3616660000043,"planningMs":9.536,"executionMs":754.282,"jitMs":0,"sharedHits":295924,"sharedReads":0,"tempReads":3688,"tempWrites":1620,"total":13640,"returned":25,"bytes":9377}
+JOB018_BENCHMARK {"label":"mixed 12400 31d REPEAT first","reads":1,"samples":11,"p50Ms":691.8519579999993,"p95Ms":742.4494160000031,"planningMs":10.968,"executionMs":888.09,"jitMs":0,"sharedHits":295924,"sharedReads":0,"tempReads":3688,"tempWrites":1620,"total":1240,"returned":25,"bytes":7899}
+JOB018_BENCHMARK {"label":"mixed 12400 31d REPEAT next","reads":1,"samples":11,"p50Ms":699.4185829999988,"p95Ms":768.531916999993,"planningMs":9.067,"executionMs":705.755,"jitMs":0,"sharedHits":295924,"sharedReads":0,"tempReads":3688,"tempWrites":1620,"total":1240,"returned":25,"bytes":7899}

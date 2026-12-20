@@ -37,6 +37,11 @@ const job = {
   earlyStartAuthorization: null,
   submitLocationComparison: null,
   changeRequest: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
 };
 
 const listItem: OpenChangeRequestItem = {

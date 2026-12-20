@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  formatTrPhone, isTrPhoneMaskComplete, TR_PHONE_MASK_LENGTH, trPhoneCaret, trPhoneDigits,
+  formatTrPhone, isTrPhoneMaskComplete, missingLocalPhoneDigits, TR_PHONE_MASK_LENGTH, trPhoneCaret, trPhoneDigits,
   trPhoneEdit, trPhoneInitial, trPhoneMask,
 } from '../src/ui/phone';
 
@@ -456,5 +456,14 @@ describe('bare 90 country-code candidates stay raw while ambiguous', () => {
   it('keeps the over-long 90… run unmasked and incomplete', () => {
     expect(trPhoneMask('9005321234567')).toBe('9005321234567');
     expect(isTrPhoneMaskComplete('9005321234567')).toBe(false);
+  });
+});
+
+describe('optional phone digit hint', () => {
+  it('counts only unambiguous local prefixes', () => {
+    expect(missingLocalPhoneDigits('(0532) 123 45')).toBe(2);
+    for (const raw of ['', '0', '00', '+90532', '90532', '053x', '05321234567', '053212345678']) {
+      expect(missingLocalPhoneDigits(raw), raw).toBeNull();
+    }
   });
 });

@@ -1,5 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 
+import { toErrorResponse } from '../../errors/index.js';
+import { hashSessionToken } from '../auth/crypto.js';
+import { SESSION_COOKIE_NAME } from '../auth/middleware.js';
+import { AVATAR_MAX_BYTES } from './avatar-image.js';
 import { createPeopleHandlers } from './handlers.js';
 import type { PostgresStaffOffboardingService } from './offboarding.js';
 import type { PeopleService } from './service.js';
@@ -15,9 +19,63 @@ export type PeopleRoutesOptions = {
   offboardingService?: PostgresStaffOffboardingService;
 };
 
+/**
+ * PEOPLE-001 slice B: avatar write budget, keyed by the presented session
+ * token (falling back to the client IP when no cookie is present), exactly
+ * like `changePasswordRateLimit`. The rate-limit hook runs at `onRequest`,
+ * before the auth pre-handler, so the key comes from the cookie rather than
+ * `request.currentUser`.
+ */
+function userAvatarRateLimit() {
+  return {
+    max: 20,
+    timeWindow: 60_000,
+    groupId: 'user-avatar',
+    keyGenerator(request: FastifyRequest) {
+      const rawToken = request.cookies[SESSION_COOKIE_NAME];
+      return rawToken ? hashSessionToken(rawToken) : request.ip;
+    },
+  };
+}
+
+function avatarWriteOptions(authenticate: Authenticate) {
+  return {
+    preHandler: authenticate,
+    config: { rateLimit: userAvatarRateLimit() },
+  };
+}
+
 export const peopleRoutes: FastifyPluginAsync<PeopleRoutesOptions> = async (app, options) => {
   const handlers = createPeopleHandlers(options.service, options.offboardingService);
   const auth = { preHandler: options.authenticate };
+
+  // Profile-photo bodies are raw image bytes, not JSON. Encapsulated to this
+  // plugin; the 200 KiB cap is the accepted contract limit.
+  app.addContentTypeParser(
+    ['image/webp', 'image/jpeg'],
+    { parseAs: 'buffer', bodyLimit: AVATAR_MAX_BYTES },
+    (_request, body, done) => { done(null, body); },
+  );
+
+  // Fastify's body-parser failures are client errors, but the application-wide
+  // handler maps only `AppError` and 429. Produce the avatar contract codes
+  // here, for this plugin only; everything else keeps the shared mapping.
+  app.setErrorHandler((error, request, reply) => {
+    const statusCode = (error as { statusCode?: number }).statusCode;
+    if (statusCode === 413) {
+      return reply.code(413).send({ error: 'Görsel boyutu çok büyük.', code: 'PAYLOAD_TOO_LARGE' });
+    }
+    if (statusCode === 415) {
+      return reply.code(415).send({
+        error: 'Yalnızca WebP veya JPEG görseller yüklenebilir.', code: 'UNSUPPORTED_MEDIA_TYPE',
+      });
+    }
+    const response = toErrorResponse(error);
+    if (response.statusCode >= 500) {
+      request.log.error({ err: error }, 'Unhandled request error');
+    }
+    return reply.code(response.statusCode).send(response.body);
+  });
 
   if (options.jobHistoryReadPort) {
     app.get('/staff/me/jobs', auth, handlers.listOwnStaffJobHistory);
@@ -36,6 +94,9 @@ export const peopleRoutes: FastifyPluginAsync<PeopleRoutesOptions> = async (app,
   app.post('/users/:userId/activate', auth, handlers.activate);
   app.post('/users/:userId/deactivate', auth, handlers.deactivate);
   app.post('/users/:userId/reset-password', auth, handlers.resetPassword);
+  app.get('/users/:userId/avatar', auth, handlers.getUserAvatar);
+  app.put('/users/:userId/avatar', avatarWriteOptions(options.authenticate), handlers.putUserAvatar);
+  app.delete('/users/:userId/avatar', avatarWriteOptions(options.authenticate), handlers.deleteUserAvatar);
   if (options.offboardingService) {
     app.post('/users/:userId/offboarding/preview', auth, handlers.offboardingPreview);
     app.get('/users/:userId/offboarding/weekly-report-blockers', auth, handlers.offboardingWeeklyReportBlockers);

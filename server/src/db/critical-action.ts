@@ -39,17 +39,19 @@ export type CriticalActionOptions = {
   requestTimeoutMs?: number;
 };
 
+export function clientActionReused(): AppError {
+  return new AppError(
+    'CLIENT_ACTION_REUSED',
+    409,
+    'clientActionId farklı bir işlem içeriğiyle yeniden kullanılamaz.',
+  );
+}
+
 export function assertCriticalActionRequestHash(
   expected: string | undefined,
   stored: string | null | undefined,
 ) {
-  if (expected !== undefined && stored !== expected) {
-    throw new AppError(
-      'CLIENT_ACTION_REUSED',
-      409,
-      'clientActionId farklı bir işlem içeriğiyle yeniden kullanılamaz.',
-    );
-  }
+  if (expected !== undefined && stored !== expected) throw clientActionReused();
 }
 
 /**

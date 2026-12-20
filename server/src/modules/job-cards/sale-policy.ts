@@ -13,7 +13,7 @@ export const SALE_SOURCE_ENGAGEMENT_KINDS: readonly JobCardEngagementKind[] = [
 export function assertSaleSourceEligible(source: SaleSource) {
   if (source.type !== 'SALES_MEETING'
     || (source.status !== 'IN_PROGRESS' && source.status !== 'COMPLETED')
-    || source.dataClass !== 'BUSINESS' || source.customerId === null
+    || source.customerId === null
     || source.engagementKind === null || !SALE_SOURCE_ENGAGEMENT_KINDS.includes(source.engagementKind)) {
     throw new AppError('SALE_FROM_VISIT_SOURCE_NOT_ELIGIBLE', 409, 'Bu ziyaret satış kaydı oluşturmak için uygun değil.');
   }

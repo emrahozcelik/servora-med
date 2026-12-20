@@ -1,0 +1,15 @@
+# F02C/F03C (Final C capture) on e0d9d5e or 2a8a505 (identical web/) vs Final C after (measurements.json)
+cases 120 {'CAPTURED': 120}
+compared 120 cases with differences 0 not in Final C reference 0 []
+
+# F10/F11B/F44B (Final B capture) on e0d9d5e or 2a8a505 (identical web/) vs Final B after (measurements.json)
+cases 107 {'CAPTURED': 107}
+compared 107 cases with differences 0 not in Final B reference 0 []
+
+# R07/R25/R27/F34/F44 on e0d9d5e or 2a8a505 (identical web/) vs 96084e7 (local)
+before 118 after 196 common 118
+cases with differences: 0
+
+# PA1-PA4 on e0d9d5e or 2a8a505 (identical web/) vs 96084e7 (local); 96/96 PNG byte-identical
+before 48 after 48 common 48
+cases with differences: 0

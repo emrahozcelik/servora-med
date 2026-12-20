@@ -1,9 +1,13 @@
 /** @vitest-environment jsdom */
-import { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WheelDateTimeField, type WheelDateTimeFieldProps } from '../src/ui/WheelDateTimeField';
+import { ResponsiveFormDrawer } from '../src/ui/antd/ResponsiveFormDrawer';
 import { stubMatchMedia } from './helpers/match-media';
 import {
   isWithinWheelBounds,
@@ -466,6 +470,28 @@ describe('compact wheel sheet', () => {
     container.removeEventListener('keydown', parentKeydown);
   });
 
+  it('returns focus to the picker after committing a value inside a form drawer', async () => {
+    function Form() {
+      const [value, setValue] = useState('2026-11-26T10:30');
+      return (
+        <ResponsiveFormDrawer open title="Schedule" onDismiss={() => {}}>
+          <WheelDateTimeField mode="datetime" id="scheduled" name="scheduledAt"
+            value={value} onChange={setValue} />
+        </ResponsiveFormDrawer>
+      );
+    }
+
+    resizeTo(390);
+    await act(async () => root.render(<Form />));
+    await click(trigger());
+    await press(column('Saat'), 'ArrowUp');
+    await click(action('Tamam'));
+
+    expect(container.querySelector('.wheel-sheet')).toBeNull();
+    expect(container.querySelector('.form-drawer')).not.toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
   it('moves the day wheel to the true min/max on Home and End', async () => {
     resizeTo(390);
     await renderField({
@@ -843,5 +869,286 @@ describe('compact wheel sheet', () => {
     expect(trigger().disabled).toBe(true);
     await click(trigger());
     expect(dialog()).toBeNull();
+  });
+});
+
+describe('enlarged text wheel sheet', () => {
+  afterEach(() => {
+    document.documentElement.style.fontSize = '';
+  });
+
+  it('marks the sheet data-text-scaled only above the root font threshold and follows resize', async () => {
+    resizeTo(390);
+    document.documentElement.style.fontSize = '16px';
+    await renderField({ mode: 'date', id: 'due', name: 'dueDate', value: '2026-11-26' });
+    await click(trigger());
+    expect(dialog()?.getAttribute('data-text-scaled')).toBeNull();
+
+    document.documentElement.style.fontSize = '32px';
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(dialog()?.getAttribute('data-text-scaled')).toBe('true');
+
+    document.documentElement.style.fontSize = '16px';
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(dialog()?.getAttribute('data-text-scaled')).toBeNull();
+  });
+
+  it('marks the sheet when opened at 200% text', async () => {
+    resizeTo(390);
+    document.documentElement.style.fontSize = '32px';
+    await renderField({ mode: 'time', id: 'at', name: 'scheduleTime', value: '10:30' });
+    await click(trigger());
+    expect(dialog()?.getAttribute('data-text-scaled')).toBe('true');
+  });
+});
+
+describe('scaled wheel rows (88px at 200% text)', () => {
+  let itemHeightPx = 44;
+  let scrollerHeightPx = 0;
+  let restoreGeometry: (() => void) | null = null;
+
+  function mockWheelGeometry(itemHeight: number, scrollerHeight: number): void {
+    itemHeightPx = itemHeight;
+    scrollerHeightPx = scrollerHeight;
+    if (restoreGeometry) return;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const height = this.classList.contains('wheel-column-item') ? itemHeightPx : 0;
+        return {
+          top: 0, bottom: height, left: 0, right: 0, width: 0, height,
+          x: 0, y: 0, toJSON() { return {}; },
+        } as DOMRect;
+      });
+    const originalClientHeight = Object.getOwnPropertyDescriptor(
+      Element.prototype, 'clientHeight',
+    );
+    Object.defineProperty(Element.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: Element) {
+        if (this.classList.contains('wheel-column-scroller')) return scrollerHeightPx;
+        return originalClientHeight?.get?.call(this) ?? 0;
+      },
+    });
+    restoreGeometry = () => {
+      rectSpy.mockRestore();
+      if (originalClientHeight) {
+        Object.defineProperty(Element.prototype, 'clientHeight', originalClientHeight);
+      } else {
+        delete (Element.prototype as { clientHeight?: unknown }).clientHeight;
+      }
+      restoreGeometry = null;
+    };
+  }
+
+  function hourScroller(): HTMLElement {
+    const scroller = document.querySelector<HTMLElement>(
+      '[data-wheel-column="Saat"] .wheel-column-scroller',
+    );
+    if (!scroller) throw new Error('Missing hour scroller');
+    return scroller;
+  }
+
+  afterEach(() => {
+    restoreGeometry?.();
+    document.documentElement.style.fontSize = '';
+  });
+
+  it('aligns the opening wheel to selectedIndex * 88', async () => {
+    resizeTo(390);
+    document.documentElement.style.fontSize = '32px';
+    mockWheelGeometry(88, 264);
+    await renderField({
+      mode: 'datetime', id: 'scheduled', name: 'scheduledAt', value: '2026-11-26T10:30',
+    });
+    await click(trigger());
+
+    expect(dialog()?.getAttribute('data-text-scaled')).toBe('true');
+    expect(column('Saat').getAttribute('aria-valuetext')).toBe('10');
+    expect(hourScroller().scrollTop).toBe(10 * 88);
+  });
+
+  it('settles a scroll at 88px rows and commits the centered row', async () => {
+    vi.useFakeTimers();
+    resizeTo(390);
+    mockWheelGeometry(88, 264);
+    await renderField({
+      mode: 'datetime', id: 'scheduled', name: 'scheduledAt', value: '2026-11-26T10:30',
+    });
+    await click(trigger());
+    const scroller = hourScroller();
+
+    await act(async () => {
+      scroller.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      scroller.scrollTop = 11 * 88;
+      scroller.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(200);
+    });
+
+    expect(column('Saat').getAttribute('aria-valuetext')).toBe('11');
+    expect(scroller.scrollTop).toBe(11 * 88);
+    await click(action('Tamam'));
+    expect(onChange).toHaveBeenCalledWith('2026-11-26T11:30');
+  });
+
+  it('commits the centered 88px row when Tamam is pressed before the settle timer', async () => {
+    resizeTo(390);
+    mockWheelGeometry(88, 264);
+    await renderField({
+      mode: 'datetime', id: 'scheduled', name: 'scheduledAt', value: '2026-11-26T10:30',
+    });
+    await click(trigger());
+    const scroller = hourScroller();
+    await act(async () => { scroller.scrollTop = 12 * 88; });
+
+    await click(action('Tamam'));
+    expect(onChange).toHaveBeenCalledWith('2026-11-26T12:30');
+  });
+
+  it('selects a tapped item and aligns it to index * 88', async () => {
+    resizeTo(390);
+    mockWheelGeometry(88, 264);
+    await renderField({
+      mode: 'datetime', id: 'scheduled', name: 'scheduledAt', value: '2026-11-26T10:30',
+    });
+    await click(trigger());
+    const scroller = hourScroller();
+    const items = [...document.querySelectorAll<HTMLElement>(
+      '[data-wheel-column="Saat"] .wheel-column-item',
+    )];
+    const target = items.find((item) => item.textContent === '15');
+    await click(target);
+
+    expect(column('Saat').getAttribute('aria-valuetext')).toBe('15');
+    expect(scroller.scrollTop).toBe(15 * 88);
+    await click(action('Tamam'));
+    expect(onChange).toHaveBeenCalledWith('2026-11-26T15:30');
+  });
+
+  it('steps PageUp and PageDown by the 3 visible rows (264 / 88)', async () => {
+    resizeTo(390);
+    mockWheelGeometry(88, 264);
+    await renderField({
+      mode: 'datetime', id: 'scheduled', name: 'scheduledAt', value: '2026-11-26T10:30',
+    });
+    await click(trigger());
+
+    await press(column('Saat'), 'PageUp');
+    expect(column('Saat').getAttribute('aria-valuetext')).toBe('13');
+    await press(column('Saat'), 'PageUp');
+    expect(column('Saat').getAttribute('aria-valuetext')).toBe('16');
+    await press(column('Saat'), 'PageDown');
+    expect(column('Saat').getAttribute('aria-valuetext')).toBe('13');
+  });
+
+  it('re-aligns scrollTop when row height changes while open without changing the value', async () => {
+    const originalResizeObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+    const callbacks: ResizeObserverCallback[] = [];
+    const observed: Element[] = [];
+    class StubResizeObserver {
+      constructor(callback: ResizeObserverCallback) { callbacks.push(callback); }
+      observe(target: Element) { observed.push(target); }
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.defineProperty(globalThis, 'ResizeObserver', {
+      configurable: true, writable: true, value: StubResizeObserver,
+    });
+    try {
+      resizeTo(390);
+      mockWheelGeometry(44, 220);
+      await renderField({
+        mode: 'datetime', id: 'scheduled', name: 'scheduledAt', value: '2026-11-26T10:30',
+      });
+      await click(trigger());
+      const scroller = hourScroller();
+      expect(scroller.scrollTop).toBe(10 * 44);
+      expect(observed).toContain(scroller);
+      expect(observed.some((target) => target.classList.contains('wheel-column-item'))).toBe(true);
+
+      mockWheelGeometry(88, 264);
+      await act(async () => {
+        for (const callback of callbacks) {
+          callback([], undefined as unknown as ResizeObserver);
+        }
+      });
+      expect(scroller.scrollTop).toBe(10 * 88);
+      expect(column('Saat').getAttribute('aria-valuetext')).toBe('10');
+      expect(onChange).not.toHaveBeenCalled();
+
+      mockWheelGeometry(44, 220);
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      expect(scroller.scrollTop).toBe(10 * 44);
+      expect(column('Saat').getAttribute('aria-valuetext')).toBe('10');
+      expect(onChange).not.toHaveBeenCalled();
+    } finally {
+      if (originalResizeObserver) {
+        Object.defineProperty(globalThis, 'ResizeObserver', originalResizeObserver);
+      } else {
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+      }
+    }
+  });
+});
+
+describe('wheel picker CSS geometry contract', () => {
+  const css = readFileSync(join(process.cwd(), 'src/ui/wheel-picker.css'), 'utf8');
+
+  it('scales rows and the selection inset from one item-height token', () => {
+    expect(css).toMatch(
+      /\.wheel-sheet\s*\{[^}]*--wheel-item-height:\s*max\(44px,\s*var\(--control-height,\s*2\.75rem\)\)/s,
+    );
+    expect(css).toMatch(
+      /\.wheel-sheet\s*\{[^}]*--wheel-selection-inset:\s*calc\(2 \* var\(--wheel-item-height\)\)/s,
+    );
+    expect(css).toMatch(
+      /\.wheel-column\s*\{[^}]*height:\s*calc\(2 \* var\(--wheel-selection-inset\) \+ var\(--wheel-item-height\)\)/s,
+    );
+    expect(css).toMatch(/\.wheel-column-item\s*\{[^}]*height:\s*var\(--wheel-item-height\)/s);
+    expect(css).toMatch(/\.wheel-column-item\s*\{[^}]*min-height:\s*var\(--wheel-item-height\)/s);
+    expect(css).toMatch(
+      /\.wheel-column-highlight\s*\{[^}]*height:\s*var\(--wheel-item-height\)/s,
+    );
+  });
+
+  it('switches enlarged text to the 3-row inset and scrollable sheet', () => {
+    expect(css).toMatch(
+      /\.wheel-sheet\[data-text-scaled='true'\]\s*\{[^}]*--wheel-selection-inset:\s*var\(--wheel-item-height\)/s,
+    );
+    expect(css).toMatch(
+      /\.wheel-sheet\[data-text-scaled='true'\]\s*\{[^}]*--wheel-fade-size:\s*calc\(0\.6 \* var\(--wheel-item-height\)\)/s,
+    );
+    expect(css).toMatch(/\.wheel-sheet\[data-text-scaled='true'\]\s*\{[^}]*overflow-y:\s*auto/s);
+  });
+
+  it('keeps the single-row short-viewport overrides at 256px height', () => {
+    const shortViewport = css.slice(css.indexOf('@media (max-height: 256px)'));
+    expect(shortViewport).toMatch(
+      /\.wheel-sheet,\s*\.wheel-sheet\[data-text-scaled='true'\]\s*\{[^}]*--wheel-selection-inset:\s*0px/s,
+    );
+    expect(shortViewport).toMatch(/--wheel-fade-size:\s*0px/);
+  });
+
+  it('wraps enlarged-text row labels and collapses to one row at 400px height', () => {
+    expect(css).toMatch(
+      /\.wheel-sheet\[data-text-scaled='true'\]\s+\.wheel-column-item\s*\{[^}]*white-space:\s*normal/s,
+    );
+    expect(css).toMatch(
+      /\.wheel-sheet\[data-text-scaled='true'\]\s+\.wheel-column-item\s*\{[^}]*text-align:\s*center/s,
+    );
+    expect(css).toMatch(
+      /\.wheel-sheet\[data-text-scaled='true'\]\s+\.wheel-column-item\s*\{[^}]*overflow-wrap:\s*break-word/s,
+    );
+    // 100% text rows stay single-line.
+    expect(css).toMatch(/\.wheel-column-item\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(css).toMatch(
+      /\.wheel-sheet\[data-text-scaled='true'\]\s+\.wheel-sheet-wheels\[data-wheel-mode='datetime'\]\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*2\.8fr\)/s,
+    );
+    const shortViewport = css.slice(
+      css.indexOf('@media (max-height: 400px)'),
+      css.indexOf('@media (max-height: 256px)'),
+    );
+    expect(shortViewport).toMatch(
+      /\.wheel-sheet\[data-text-scaled='true'\]\s*\{[^}]*--wheel-selection-inset:\s*0px/s,
+    );
   });
 });

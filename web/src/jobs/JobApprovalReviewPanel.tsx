@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { SignalGlyph } from '../ui/signal-icons';
 import { RequirementsList } from './JobWorkflowPanels';
 import { jobEngagementLabel, jobTypeLabels } from './job-labels';
 import type { JobWorkflowPresentation } from './job-workflow-presentation';
@@ -28,13 +29,20 @@ function typeAwareSummary(job: JobCard): string {
 }
 
 export function JobApprovalReviewPanel(props: {
+  summarize?: boolean;
   job: JobCard;
   lifecycle: JobLifecycleFacts;
   requirements: JobWorkflowPresentation['requirements'];
+  meetingAt?: string | null;
 }): ReactNode {
-  const { job, lifecycle, requirements } = props;
+  const { job, lifecycle, requirements, meetingAt = null } = props;
   const submittedBy = lifecycle.submittedBy?.name?.trim() || null;
   const submittedAt = lifecycle.submittedAt;
+  const declaration = job.meetingHeldDeclaration ?? null;
+  const declarerName = declaration?.declaredBy?.name?.trim() || null;
+  const declarationNote = declaration?.note?.trim() || null;
+  const allRequirementsMet = props.summarize !== false && requirements.length > 0
+    && requirements.every((item) => item.state === 'met');
 
   return (
     <section className="approval-review surface-raised" aria-labelledby="approval-review-title">
@@ -62,12 +70,54 @@ export function JobApprovalReviewPanel(props: {
           {' · '}
           {typeAwareSummary(job)}
         </p>
-        {requirements.length > 0 && (
+        {declaration && (
+          <dl className="approval-review-meeting-times" data-approval-review-meeting-times="true">
+            <div>
+              <dt>Personelin kaydettiği görüşme zamanı</dt>
+              <dd>
+                {meetingAt
+                  ? <time dateTime={meetingAt}>{formatInstant(meetingAt)}</time>
+                  : 'Belirtilmedi'}
+              </dd>
+            </div>
+            <div>
+              <dt>Yöneticinin beyan ettiği görüşme zamanı</dt>
+              <dd>
+                <time dateTime={declaration.reportedMeetingAt}>
+                  {formatInstant(declaration.reportedMeetingAt)}
+                </time>
+                {(declarerName || declaration.declaredAt) && (
+                  <p className="field-hint">
+                    {declarerName ? `${declarerName} · ` : ''}
+                    <time dateTime={declaration.declaredAt}>
+                      {formatInstant(declaration.declaredAt)}
+                    </time>
+                  </p>
+                )}
+                {declarationNote && <p className="field-hint">{declarationNote}</p>}
+              </dd>
+            </div>
+          </dl>
+        )}
+        {requirements.length > 0 && (allRequirementsMet ? (
+          <details className="approval-review-requirements-disclosure" data-requirements-all-met="true">
+            <summary>
+              <span className="approval-review-requirements-summary">
+                <SignalGlyph name="check" className="workflow-requirements-ready-glyph" size={14} />
+                {requirements.length} / {requirements.length} koşul sağlandı
+              </span>
+            </summary>
+            <RequirementsList
+              requirements={requirements}
+              listClassName="approval-review-requirements"
+            />
+          </details>
+        ) : (
           <RequirementsList
             requirements={requirements}
             listClassName="approval-review-requirements"
           />
-        )}
+        ))}
       </div>
       <p className="approval-review-instruction">İş kayıtlarını inceleyerek karar verin.</p>
     </section>

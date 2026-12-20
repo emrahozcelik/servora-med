@@ -1,11 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { priorityChipLabels } from '../ui/PriorityChip';
+import { OutcomeQueue } from './OutcomeQueue';
+import { useMemo, useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
-import { buildContextState } from '../shell/context-return';
+import { buildContextState, contextReturnHref } from '../shell/context-return';
+import { HorizontalControlStrip } from '../ui/HorizontalControlStrip';
 import { PageHeader } from '../ui/PageHeader';
 import { SettingsTabs } from '../ui/antd/SettingsTabs';
 import type { CurrentUser } from '../services/api';
 import { paths } from '../paths';
+import {
+  interventionFilterHref, interventionFilterParams, interventionReturnTarget, readInterventionDateSelection,
+  syncInterventionReturn,
+} from './intervention-filters';
+import { useInterventionUrlCleanup } from './useInterventionUrlCleanup';
 import { useInterventionQueue } from './useInterventionQueue';
 import { formatRecoveryInstant, formatScheduledSlotRange } from './assignment-transfer-helpers';
 import { INTERVENTION_FILTERS, type InterventionFilter, type InterventionItem } from './intervention-queue-api';
@@ -28,7 +36,6 @@ const FILTER_LABELS: Record<InterventionFilter, string> = {
   UNACCEPTED_PAST_START: 'Kabul edilmemiş işler',
 };
 
-const PRIORITY_LABELS = { low: 'Düşük', normal: 'Normal', high: 'Yüksek', urgent: 'Acil' } as const;
 const RISK_TONE: Record<string, string> = {
   CRITICAL: 'critical', HIGH: 'high', WATCH: 'watch', UNKNOWN: 'unknown', NORMAL: 'normal',
   NOT_APPLICABLE: 'unknown',
@@ -37,23 +44,21 @@ function displayInstant(value: string | null): string {
   return value === null ? 'Belirtilmemiş' : formatRecoveryInstant(value);
 }
 
-function caseSummary(item: InterventionItem): string {
-  const parts = item.cases.map((entry) => {
-    if (entry.kind === 'CHANGE_REQUEST') {
-      const reason = Object.entries(changeRequestReasonLabels).find(([code]) => code === entry.reasonCode)?.[1]
-        ?? 'Neden belirtilmedi';
-      return `Personel talebi · ${reason}`;
-    }
-    if (entry.kind === 'ASSIGNMENT_OFFER') {
-      const state = Object.entries(assignmentOfferStateLabels).find(([code]) => code === entry.state)?.[1] ?? 'Durumu doğrulanamıyor';
-      const urgency = entry.urgency
-        ? Object.entries(assignmentOfferUrgentReasonLabels).find(([code]) => code === entry.urgency)?.[1]
-        : null;
-      return `Teklif ${state}${urgency ? ` · ${urgency}` : ''}`;
-    }
-    return 'Kabul edilmemiş iş';
-  });
-  return parts.slice(0, 2).join(' · ');
+function caseLabel(entry: InterventionItem['cases'][number]): string {
+  if (entry.kind === 'CHANGE_REQUEST') {
+    const reason = Object.entries(changeRequestReasonLabels).find(([code]) => code === entry.reasonCode)?.[1]
+      ?? 'Neden belirtilmedi';
+    return `Personel talebi · ${reason}`;
+  }
+  if (entry.kind === 'ASSIGNMENT_OFFER') {
+    const state = entry.state === 'DECLINED' ? 'reddedildi'
+      : Object.entries(assignmentOfferStateLabels).find(([code]) => code === entry.state)?.[1] ?? 'Durumu doğrulanamıyor';
+    const urgency = entry.urgency
+      ? Object.entries(assignmentOfferUrgentReasonLabels).find(([code]) => code === entry.urgency)?.[1]
+      : null;
+    return `Teklif ${state}${urgency ? ` · ${urgency}` : ''}`;
+  }
+  return 'Kabul edilmemiş iş';
 }
 
 function caseFactSummary(item: InterventionItem): string {
@@ -86,13 +91,13 @@ function InterventionCard({ item, returnState, onOpen }: {
             <span aria-hidden="true">{risk === 'CRITICAL' || risk === 'HIGH' ? '!' : risk === 'WATCH' ? '◷' : '•'}</span>
             Risk: {riskLabel}
           </span>
-          <span className="intervention-status intervention-priority">
-            Kayıtlı öncelik: {PRIORITY_LABELS[item.priority]}
+          <span className="intervention-priority">
+            İş önceliği <strong>{priorityChipLabels[item.priority]}</strong>
           </span>
         </div>
+        {mainRiskReason && <p className="intervention-risk-reason">{RECOVERY_RISK_REASON_LABELS[mainRiskReason.code]}</p>}
         <h2 className="intervention-card-title">{jobTypeLabel(item.type)} — {item.customer?.name ?? 'Müşteri belirtilmemiş'}</h2>
         <p className="intervention-card-job-title">{item.title}</p>
-        {mainRiskReason && <p className="intervention-risk-reason">{RECOVERY_RISK_REASON_LABELS[mainRiskReason.code]}</p>}
         <Link
           className="primary-button intervention-open-job"
           to={paths.job(item.jobCardId)}
@@ -109,7 +114,16 @@ function InterventionCard({ item, returnState, onOpen }: {
           <div><dt>Planlanan zaman</dt><dd>{actualInterval}</dd></div>
           {item.proposal && <div><dt>Personelin önerdiği zaman</dt><dd>{formatScheduledSlotRange(item.proposal.scheduledAt, item.proposal.scheduledEndsAt)}</dd></div>}
         </dl>
-        <p className="intervention-case-summary">{caseSummary(item)}</p>
+        <p className="intervention-case-summary">
+          {item.cases.slice(0, 2).map((entry, index) => (
+            <span key={entry.kind + entry.sourceId}
+              className={entry.kind === 'ASSIGNMENT_OFFER' && entry.state === 'DECLINED'
+                ? 'intervention-offer-declined' : undefined}>
+              {index > 0 && <span className="sr-only"> · </span>}
+              {caseLabel(entry)}
+            </span>
+          ))}
+        </p>
         <p className="intervention-case-facts">{caseFactSummary(item)}</p>
         <p className="intervention-case-count">{item.cases.length} açık vaka</p>
       </article>
@@ -117,13 +131,23 @@ function InterventionCard({ item, returnState, onOpen }: {
   );
 }
 
-function InterventionActiveView({ user, returnKey }: { user: CurrentUser; returnKey: string }) {
+function InterventionActiveView({ user, returnKey }: {
+  user: CurrentUser; returnKey: string;
+}) {
   const restoration = useInterventionReturn(returnKey, 'active');
-  const [filter, setFilter] = useState<InterventionFilter>(restoration.pending?.filter ?? 'ALL');
-  const queue = useInterventionQueue(filter);
   const location = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const filter = INTERVENTION_FILTERS.find(value => value === params.get('filter')) ?? restoration.pending?.filter ?? 'ALL';
+  const queue = useInterventionQueue(filter);
+
+  function setFilter(value: InterventionFilter) {
+    if (value === filter) return;
+    params.set('filter', value);
+    navigate({ search: params.toString() }, { preventScrollReset: true, state: location.state });
+  }
   const panel = useRef<HTMLElement>(null);
-  const returnState = useMemo(() => buildContextState(location), [location]);
+  const returnState = useMemo(() => buildContextState(location, interventionReturnTarget(location.state, paths.interventionReports)), [location]);
   const activeRows = queue.page?.items ?? [];
 
   useRestoreInterventionReturn(restoration, queue.phase, panel);
@@ -138,6 +162,7 @@ function InterventionActiveView({ user, returnKey }: { user: CurrentUser; return
     <section ref={panel} data-intervention-center="true" data-intervention-state={
       isStale ? 'stale' : queue.phase === 'ready' && activeRows.length === 0 ? 'empty' : queue.phase
     } data-intervention-phase="active" data-intervention-role={user.role}>
+      {queue.page?.outcomeReader && <OutcomeQueue key={user.id} />}
       {queue.page && <section className="intervention-summary" aria-label="Müdahale özeti"
         tabIndex={-1} data-intervention-return-fallback={
           queue.phase === 'ready' && activeRows.length > 0 ? true : undefined
@@ -145,7 +170,7 @@ function InterventionActiveView({ user, returnKey }: { user: CurrentUser; return
         <strong>{countLabel}</strong>
         <span>Sunucu değerlendirmesi: <time dateTime={queue.page.evaluatedAt}>{displayInstant(queue.page.evaluatedAt)}</time></span>
       </section>}
-      <div className="intervention-filters" role="group" aria-label="Müdahale türüne göre filtrele">
+      <HorizontalControlStrip activeKey={filter} className="intervention-filters" role="group" label="Müdahale türüne göre filtrele">
         {INTERVENTION_FILTERS.map((value) => {
           const label = FILTER_LABELS[value];
           const count = queue.page?.filterCounts[value];
@@ -155,7 +180,7 @@ function InterventionActiveView({ user, returnKey }: { user: CurrentUser; return
           } aria-pressed={filter === value} className={filter === value ? 'intervention-filter is-active' : 'intervention-filter'}
             onClick={() => setFilter(value)}>{label}{count !== undefined && queue.phase === 'ready' ? ` · ${count}` : ''}</button>;
         })}
-      </div>
+      </HorizontalControlStrip>
       {isStale && <div className="intervention-stale" role="status" aria-live="polite">
         <span className="intervention-message-icon"><SignalGlyph name="timeline-warning" size={18} /></span>
         <span>{queue.issue ?? 'Liste değişti. Gösterilen kayıtlar güncel olmayabilir.'}</span>
@@ -196,25 +221,45 @@ function InterventionActiveView({ user, returnKey }: { user: CurrentUser; return
 
 const PANEL_ID = 'intervention-view';
 const VIEWS = [
-  { key: 'active' as const, label: 'Müdahale gerekenler', to: paths.interventions },
-  { key: 'tracking' as const, label: 'Yanıt beklenenler', to: `${paths.interventions}?view=tracking` },
-  { key: 'history' as const, label: 'Geçmiş', to: `${paths.interventions}?view=history` },
+  { key: 'active' as const, label: 'Müdahale gerekenler' },
+  { key: 'tracking' as const, label: 'Yanıt beklenenler' },
+  { key: 'history' as const, label: 'Geçmiş' },
 ];
 
 export function InterventionCenterPage({ user }: { user: CurrentUser }) {
-  const { search } = useLocation();
-  const requestedView = new URLSearchParams(search).get('view');
+  useInterventionUrlCleanup();
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const requestedView = params.get('view');
   const view = VIEWS.find(item => item.key === requestedView)?.key ?? 'active';
+  const { range } = readInterventionDateSelection(params);
+  const linkedReport = interventionReturnTarget(
+    syncInterventionReturn(location.state, paths.interventionReports, range),
+    paths.interventionReports,
+  );
+  const reportPath = linkedReport ? contextReturnHref(linkedReport)
+    : interventionFilterHref(paths.interventionReports, interventionFilterParams(range));
+  const reportState = linkedReport ? null : buildContextState(location);
   const returnKey = `servora.interventions.return:${user.organizationId}:${user.id}`;
   const panels = {
     active: <InterventionActiveView key={returnKey} user={user} returnKey={returnKey} />,
     tracking: <InterventionTrackingView key={returnKey} returnKey={returnKey} />,
     history: <InterventionHistoryView key={returnKey} returnKey={returnKey} />,
   };
+  const tabs = VIEWS.map(item => {
+    if (item.key === view) return { ...item, to: contextReturnHref(location), state: location.state };
+    const selection = interventionFilterParams(range);
+    if (item.key !== 'active') selection.set('view', item.key);
+    return { ...item, to: interventionFilterHref(paths.interventions, selection), state: location.state };
+  });
+
   return (
     <main className="workspace intervention-center">
-      <PageHeader fallbackTitle="Müdahale Merkezi" />
-      <SettingsTabs items={VIEWS} activeKey={view} ariaLabel="Müdahale Merkezi görünümleri" panelId={PANEL_ID} />
+      <PageHeader fallbackTitle="Müdahale Merkezi" actions={
+        <Link className="secondary-button intervention-center-report-link" aria-label="Müdahale Operasyon Analizi"
+          to={reportPath} state={reportState}>Operasyon Analizi</Link>
+      } />
+      <SettingsTabs items={tabs} activeKey={view} ariaLabel="Müdahale Merkezi görünümleri" panelId={PANEL_ID} scrollable />
       {VIEWS.map(({ key }) => (
         <div key={key} id={`${PANEL_ID}-${key}`} role="tabpanel"
           aria-labelledby={`${PANEL_ID}-${key}-tab`} hidden={key !== view}>

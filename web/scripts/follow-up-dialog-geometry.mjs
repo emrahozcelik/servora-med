@@ -61,7 +61,7 @@ const fixture = `<!doctype html><html lang="tr"><head><meta charset="utf-8"/>
         <div class="field-group"><label for="reason">Tamamlanma sonucu</label>
         <textarea id="reason" rows="4">Ziyaret tamamlandı, takip gerekli.</textarea></div>
         <p class="form-help">Bu açıklama, yönetici kontrolüne gönderilen iş kaydında saklanır.</p>
-        <div class="review-buttons product-dialog-actions">
+        <div class="review-buttons product-dialog-actions review-buttons--dom-order">
           <button class="secondary-button" type="button">Vazgeç</button>
           <button class="primary-button compact-button" type="submit" id="cta-btn">Tamamla ve yönetici onayına gönder</button>
         </div>

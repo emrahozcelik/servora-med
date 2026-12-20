@@ -1,0 +1,38 @@
+.servora-route-nav {
+  min-inline-size: 0;
+  margin-block: 0 1rem;
+}
+
+.servora-route-nav__list {
+  align-items: stretch;
+  gap: 0 0.75rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.servora-route-nav__list > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--control-height, 44px);
+  min-inline-size: var(--control-height, 44px);
+  padding: 0.45rem 0.35rem;
+  border-block-end: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 650;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.servora-route-nav__list > a:hover {
+  color: var(--ink);
+}
+
+.servora-route-nav__list > a[aria-current="page"] {
+  border-block-end-color: var(--accent);
+  color: var(--ink);
+}
+
+.servora-route-nav__list > a:focus-visible {
+  outline: var(--focus-width, 3px) solid var(--focus);
+  outline-offset: -3px;
+}

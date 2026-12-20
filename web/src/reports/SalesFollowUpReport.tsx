@@ -1,3 +1,4 @@
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -15,6 +16,8 @@ import {
 } from './report-search';
 import type { SalesFollowUpReportResponse } from './report-types';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
+import './sales-follow-up.css';
+import { OperationalTable } from '../ui/OperationalTable';
 import { ServoraTable } from '../ui/antd/ServoraTable';
 import type { ServoraTableColumnsType } from '../ui/antd/ServoraTable';
 
@@ -290,80 +293,33 @@ export function SalesFollowUpReportView({
           </div>
         ) : (
           <>
-            <ServoraTable
-              data-pager="sales-meeting"
-              rowKey="id"
-              dataSource={report.current.salesMeetings.items}
-              size="middle"
-              pagination={false}
-              columns={[
-                {
-                  title: 'Müşteri',
-                  key: 'customer',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) =>
-                    record.customer ? (
-                      <Link to={paths.customer(record.customer.id)} aria-label={`${record.customer.name} müşterisini aç`}>
-                        {record.customer.name}
-                      </Link>
-                    ) : (
-                      <span>Müşteri belirtilmedi</span>
-                    ),
-                },
-                {
-                  title: 'Planlanan tarih',
-                  key: 'scheduledAt',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) =>
-                    formatScheduledAt(record.scheduledAt, report.range.timezone),
-                },
-                {
-                  title: 'Atanan personel',
-                  key: 'assignee',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) => record.assignee.name,
-                },
-                {
-                  title: 'Durum',
-                  key: 'status',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) =>
-                    activeWorkflowPresentation[record.status as keyof typeof activeWorkflowPresentation]?.label ?? record.status,
-                },
-                {
-                  title: 'İşlem',
-                  key: 'action',
-                  responsive: [...DESKTOP_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) => (
-                    <Link to={paths.job(record.id)} aria-label={`${record.id} işini aç`}>
-                      İşi aç
-                    </Link>
-                  ),
-                },
-                {
-                  title: 'Satış görüşmesi',
-                  key: 'mobile',
-                  responsive: [...MOBILE_ONLY],
-                  render: (_: unknown, record: (typeof report.current.salesMeetings.items)[number]) => (
-                    <div className="report-sales-mobile-cell">
-                      <div>
-                        {record.customer ? (
-                          <Link to={paths.customer(record.customer.id)}>{record.customer.name}</Link>
-                        ) : (
-                          <span>Müşteri belirtilmedi</span>
-                        )}
-                      </div>
-                      <div>{formatScheduledAt(record.scheduledAt, report.range.timezone)}</div>
-                      <div>
-                        {record.assignee.name} ·{' '}
-                        {activeWorkflowPresentation[record.status as keyof typeof activeWorkflowPresentation]?.label ?? record.status}
-                      </div>
-                      <Link to={paths.job(record.id)}>İşi aç</Link>
-                    </div>
-                  ),
-                },
-              ] as ServoraTableColumnsType<(typeof report.current.salesMeetings.items)[number]>}
-            />
+            <div data-pager="sales-meeting">
+              <OperationalTable
+                caption="Aktif satış görüşmeleri"
+                hideVisibleCaption
+                columns={[
+                  { key: 'customer', title: 'Müşteri' },
+                  { key: 'scheduledAt', title: 'Planlanan tarih' },
+                  { key: 'assignee', title: 'Atanan personel' },
+                  { key: 'status', title: 'Durum' },
+                  { key: 'action', title: 'İşlem' },
+                ]}
+                rows={report.current.salesMeetings.items.map(record => ({
+                  key: record.id,
+                  cells: {
+                    customer: record.customer
+                      ? <Link to={paths.customer(record.customer.id)} aria-label={`${record.customer.name} müşterisini aç`}>
+                          {record.customer.name}
+                        </Link>
+                      : 'Müşteri belirtilmedi',
+                    scheduledAt: formatScheduledAt(record.scheduledAt, report.range.timezone),
+                    assignee: record.assignee.name,
+                    status: activeWorkflowPresentation[record.status as keyof typeof activeWorkflowPresentation]?.label ?? record.status,
+                    action: <Link to={paths.job(record.id)} aria-label={`${record.id} işini aç`}>İşi aç</Link>,
+                  },
+                }))}
+              />
+            </div>
             <ServoraListPagination
               label="Satış görüşmesi kuyruğu sayfaları"
               itemName="satış görüşmesi işi"
@@ -393,6 +349,7 @@ export function SalesFollowUpReportView({
           </div>
         ) : (
           <>
+            {/* Proposal instructions require expandable rows. */}
             <ServoraTable
               data-pager="proposal"
               rowKey="id"
@@ -495,19 +452,16 @@ export function SalesFollowUpReportView({
   );
 }
 
-export function SalesFollowUpReport() {
+export function SalesFollowUpReport({ onRevalidate }: ReportIdentity = {}) {
   const [search, setSearch] = useSearchParams();
   const state = readSalesFollowUpSearch(search);
-  const [report, setReport] = useState<SalesFollowUpReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
   const [selectedPreset, setSelectedPreset] = useState<ReportDatePreset | null>(null);
   const [customPresetActive, setCustomPresetActive] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<SalesFollowUpReportResponse>(salesFollowUpSearch(state).toString());
 
   const { from, to, offset, proposalOffset } = state;
 
@@ -516,9 +470,7 @@ export function SalesFollowUpReport() {
   }, [state, setSearch]);
 
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    const read = begin();
     try {
       const next = await getSalesFollowUpReport({
         requestedRange: from && to ? { from, to } : null,
@@ -527,10 +479,8 @@ export function SalesFollowUpReport() {
         proposalLimit: SALES_FOLLOW_UP_PAGE_SIZE,
         proposalOffset,
       });
-      if (requestId !== requestSequence.current) return;
-      setReport(next);
+      if (!read.succeed(next)) return;
       setResolvedTimezone(next.range.timezone);
-      setRefreshedAt(new Date());
       if (!from || !to) {
         setSearch(
           salesFollowUpSearch({
@@ -544,12 +494,9 @@ export function SalesFollowUpReport() {
         );
       }
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Satış ve takip raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Satış ve takip raporu yüklenemedi.');
     }
-  }, [from, to, offset, proposalOffset, setSearch]);
+  }, [begin, from, to, offset, proposalOffset, setSearch]);
 
   useEffect(() => {
     void load();
@@ -618,6 +565,9 @@ export function SalesFollowUpReport() {
   const refreshLabel = refreshedAt && resolvedTimezone ? formatRefreshTime(refreshedAt, resolvedTimezone) : null;
   const rangeContext = { from, to };
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell
       title="Satış ve Takip Operasyon Analizi"

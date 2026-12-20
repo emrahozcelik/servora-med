@@ -104,7 +104,7 @@ describe('Sale capability on public readers', () => {
         },
       };
       await app.register(jobCardRoutes, options);
-      await app.register(weeklyReportRoutes, { ...options, timezones: f.repository });
+      await app.register(weeklyReportRoutes, options);
       const routes = [
         ['GET', ''], ['HEAD', ''], ['PATCH', ''], ['GET', '/activity'], ['HEAD', '/activity'], ['GET', '/notes'], ['POST', '/notes'],
         ['GET', '/submission-lateness'], ['GET', '/overdue-incidents'], ['POST', '/submission-reminder'],

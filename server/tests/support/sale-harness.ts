@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { JobCardService } from '../../src/modules/job-cards/service.js';
 import { PostgresJobCardRepository } from '../../src/modules/job-cards/repository.js';
 import type { JobCardActor } from '../../src/modules/job-cards/types.js';
+import type { RealtimeEventPublisher } from '../../src/modules/realtime/event-bus.js';
 import { withIntentSchema } from './lifecycle-intent-harness.js';
 
 export const saleTime = new Date('2026-10-14T08:00:00.000Z');
@@ -113,4 +114,33 @@ export async function standaloneSale(
     items: [{ productId: f.products[0]!, quantity: 2 }],
     ...overrides,
   });
+}
+
+/**
+ * SALE-003.1C test helper: constructs JobCardService with the 9th constructor
+ * option `saleDeliveryAttempts: { enabled }` (env `SALE_DELIVERY_ATTEMPTS_ENABLED`)
+ * alongside optional assignmentWindow / calendar / realtime flags.
+ */
+export function saleDeliveryAttemptService(
+  f: Awaited<ReturnType<typeof saleFixture>>,
+  options: {
+    repository?: PostgresJobCardRepository;
+    saleDeliveryAttemptsEnabled?: boolean;
+    assignmentWindowEnabled?: boolean;
+    calendarEnabled?: boolean;
+    realtimePublisher?: RealtimeEventPublisher;
+  } = {},
+): JobCardService {
+  const args: unknown[] = [
+    options.repository ?? f.repository,
+    () => saleTime,
+    options.realtimePublisher ?? { publish: () => {} },
+    { enabled: false },
+    { enabled: false },
+    { enabled: options.calendarEnabled ?? false, reminderLeadMinutes: 30 },
+    {},
+    { enabled: options.assignmentWindowEnabled ?? false },
+    { enabled: options.saleDeliveryAttemptsEnabled ?? true },
+  ];
+  return new (JobCardService as unknown as new (...params: unknown[]) => JobCardService)(...args);
 }

@@ -8,14 +8,14 @@ import { parseJobHistoryItem, type JobHistoryItem, type Paginated } from './crm-
 export type ManagedUser = {
   id: string; organizationId: string; name: string; email: string; role: UserRole;
   mustChangePassword: boolean; isActive: boolean; version: number;
+  avatarVersion: string | null;
   lastLoginAt: string | null; createdAt: string; updatedAt: string;
 };
 export type PermanentDeleteBlocker =
   | 'SELF'
   | 'LAST_ADMIN'
   | 'HAS_BUSINESS_HISTORY'
-  | 'HAS_ACTIVE_RESPONSIBILITIES'
-  | 'DEMO_USER';
+  | 'HAS_ACTIVE_RESPONSIBILITIES';
 export type ManagedUserDetails = ManagedUser & {
   canPermanentlyDelete: boolean;
   permanentDeleteBlockers: PermanentDeleteBlocker[];
@@ -81,7 +81,9 @@ function parseUser(value: unknown): ManagedUser {
   return { id: string(v.id, 'id'), organizationId: string(v.organizationId, 'organizationId'), name: string(v.name, 'name'),
     email: string(v.email, 'email'), role: string(v.role, 'role') as UserRole,
     mustChangePassword: boolean(v.mustChangePassword, 'mustChangePassword'), isActive: boolean(v.isActive, 'isActive'),
-    version: number(v.version, 'version'), lastLoginAt: nullableString(v.lastLoginAt, 'lastLoginAt'),
+    version: number(v.version, 'version'),
+    avatarVersion: v.avatarVersion === undefined ? null : nullableString(v.avatarVersion, 'avatarVersion'),
+    lastLoginAt: nullableString(v.lastLoginAt, 'lastLoginAt'),
     createdAt: string(v.createdAt, 'createdAt'), updatedAt: string(v.updatedAt, 'updatedAt') };
 }
 
@@ -93,7 +95,7 @@ function parseUserDetails(value: unknown): ManagedUserDetails {
     throw new ApiError(0, 'INVALID_RESPONSE', 'Yanıtta permanentDeleteBlockers alanı geçersiz.');
   }
   const allowed: readonly PermanentDeleteBlocker[] = [
-    'SELF', 'LAST_ADMIN', 'HAS_BUSINESS_HISTORY', 'HAS_ACTIVE_RESPONSIBILITIES', 'DEMO_USER',
+    'SELF', 'LAST_ADMIN', 'HAS_BUSINESS_HISTORY', 'HAS_ACTIVE_RESPONSIBILITIES',
   ];
   const permanentDeleteBlockers = raw.permanentDeleteBlockers.map((value, index) => {
     if (typeof value !== 'string' || !allowed.includes(value as PermanentDeleteBlocker)) {

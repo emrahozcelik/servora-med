@@ -1,0 +1,1693 @@
+{
+  "baselineSha": "fa96fed346730c41ac6939112733b8d502a67c26",
+  "mainSha": "c2ab2bbd64c2818e6457dfa0a473ebfd55bfd9d4",
+  "treeIdentity": {
+    "server": "057028357fbaf45c2b1f8bfd1fe308148304bc2c",
+    "web": "54bb2c1b2074df822b298b105ba132141561ee43"
+  },
+  "results": [
+    {
+      "id": "V02",
+      "scenario": "Boş sonuç + doğrudan API submit",
+      "expected": "400 MEETING_NOT_READY + fieldErrors; status/version değişmez; intent failure",
+      "observed": "HTTP 400 MEETING_NOT_READY fieldErrors=meetingAt,outcome,meetingSummary; status IN_PROGRESS v2; intents=[{\"command\":\"START\",\"state\":\"COMPLETED\",\"expected_version\":1,\"failure_code\":null},{\"command\":\"SUBMIT_FOR_APPROVAL\",\"state\":\"FAILED\",\"expected_version\":2,\"failure_code\":\"MEETING_NOT_READY\"}]; activity=JOB_CREATED>JOB_STARTED",
+      "status": "PASS",
+      "evidence": {
+        "response": {
+          "error": "Satış görüşmesi yapılandırılmış sonuç bilgileri tamamlanmalıdır.",
+          "code": "MEETING_NOT_READY",
+          "details": {
+            "fieldErrors": {
+              "meetingAt": "Gerçekleşen görüşme zamanı zorunludur.",
+              "outcome": "Görüşme sonucu zorunludur.",
+              "meetingSummary": "Görüşme özeti zorunludur."
+            }
+          }
+        },
+        "intents": [
+          {
+            "command": "START",
+            "state": "COMPLETED",
+            "expected_version": 1,
+            "failure_code": null
+          },
+          {
+            "command": "SUBMIT_FOR_APPROVAL",
+            "state": "FAILED",
+            "expected_version": 2,
+            "failure_code": "MEETING_NOT_READY"
+          }
+        ]
+      }
+    },
+    {
+      "id": "V02-readiness",
+      "scenario": "Hazır değilken API detail",
+      "expected": "readiness.ready=false ve SUBMIT yalnız izin listesinde (UX koruması istemcide)",
+      "observed": "ready=false; allowedCommands=SUBMIT_FOR_APPROVAL",
+      "status": "OBSERVED",
+      "evidence": {
+        "readiness": {
+          "evaluatedAt": "2026-12-15T11:39:45.605Z",
+          "ready": false,
+          "items": [
+            {
+              "code": "CUSTOMER_ELIGIBLE",
+              "state": "met",
+              "field": "customerId"
+            },
+            {
+              "code": "ASSIGNEE_ELIGIBLE",
+              "state": "met",
+              "field": "assignedTo"
+            },
+            {
+              "code": "MEETING_TIME_VALID",
+              "state": "missing",
+              "field": "meetingAt"
+            },
+            {
+              "code": "MEETING_OUTCOME_VALID",
+              "state": "missing",
+              "field": "outcome"
+            },
+            {
+              "code": "MEETING_SUMMARY_PRESENT",
+              "state": "missing",
+              "field": "meetingSummary"
+            },
+            {
+              "code": "FOLLOW_UP_TIME_VALID",
+              "state": "met",
+              "field": "nextFollowUpAt"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "V02-note-order",
+      "scenario": "Not olmadan boş sonuç submit",
+      "expected": "Gözlem",
+      "observed": "HTTP 400 SUBMISSION_NOTE_REQUIRED",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-missing-outcome",
+      "scenario": "Kombinasyon: missing-outcome",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"outcome\":\"Görüşme sonucu zorunludur.\"}; final IN_PROGRESS v3",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-missing-summary",
+      "scenario": "Kombinasyon: missing-summary",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v3",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-missing-meetingAt",
+      "scenario": "Kombinasyon: missing-meetingAt",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Gerçekleşen görüşme zamanı zorunludur.\"}; final IN_PROGRESS v3",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-whitespace-summary",
+      "scenario": "Kombinasyon: whitespace-summary",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v3",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-followup-no-reason",
+      "scenario": "Kombinasyon: followup-no-reason",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 400 VALIDATION_ERROR/{\"unsuccessfulReason\":\"unsuccessfulReason geçersizdir.\"}; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Gerçekleşen görüşme zamanı zorunludur.\",\"outcome\":\"Görüşme sonucu zorunludur.\",\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v2",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-meetingAt-future-16m",
+      "scenario": "Kombinasyon: meetingAt-future-16m",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 200; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Görüşme zamanı izin verilen gelecek toleransını aşıyor.\"}; final IN_PROGRESS v3",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-meetingAt-future-14m",
+      "scenario": "Kombinasyon: meetingAt-future-14m",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 200; SUBMIT 200 WAITING_APPROVAL fieldErrors={}; final WAITING_APPROVAL v4",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V02-followup-before-meeting",
+      "scenario": "Kombinasyon: followup-before-meeting",
+      "expected": "Geçersiz → 400 MEETING_NOT_READY + ilgili fieldError; geçerli → 200",
+      "observed": "PATCH 400 VALIDATION_ERROR/{\"nextFollowUpAt\":\"nextFollowUpAt geçersizdir.\"}; SUBMIT 400 MEETING_NOT_READY fieldErrors={\"meetingAt\":\"Gerçekleşen görüşme zamanı zorunludur.\",\"outcome\":\"Görüşme sonucu zorunludur.\",\"meetingSummary\":\"Görüşme özeti zorunludur.\"}; final IN_PROGRESS v2",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "PROD-SEQ",
+      "scenario": "400 → 400 → PATCH v3 → submit v4 (gerçek HTTP)",
+      "expected": "Üretim dizisiyle aynı status/version",
+      "observed": "SUBMIT 400 MEETING_NOT_READY 5ms ev=2 | SUBMIT 400 MEETING_NOT_READY 5ms ev=2 | PATCH 200 v3 3ms | SUBMIT 200 WAITING_APPROVAL v4 12ms; activity=JOB_CREATED>JOB_STARTED>MEETING_DETAILS_UPDATED>JOB_SUBMITTED_FOR_APPROVAL; intents=START:COMPLETED::ev1 SUBMIT_FOR_APPROVAL:FAILED:MEETING_NOT_READY:ev2 SUBMIT_FOR_APPROVAL:FAILED:MEETING_NOT_READY:ev2 SUBMIT_FOR_APPROVAL:COMPLETED::ev3",
+      "status": "PASS",
+      "evidence": {
+        "intents": [
+          {
+            "command": "START",
+            "state": "COMPLETED",
+            "expected_version": 1,
+            "failure_code": null
+          },
+          {
+            "command": "SUBMIT_FOR_APPROVAL",
+            "state": "FAILED",
+            "expected_version": 2,
+            "failure_code": "MEETING_NOT_READY"
+          },
+          {
+            "command": "SUBMIT_FOR_APPROVAL",
+            "state": "FAILED",
+            "expected_version": 2,
+            "failure_code": "MEETING_NOT_READY"
+          },
+          {
+            "command": "SUBMIT_FOR_APPROVAL",
+            "state": "COMPLETED",
+            "expected_version": 3,
+            "failure_code": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "V12-manager-view",
+      "scenario": "Yönetici WAITING_APPROVAL görünümü",
+      "expected": "APPROVE/REQUEST_REVISION izinli",
+      "observed": "status=WAITING_APPROVAL allowed=APPROVE,REQUEST_REVISION,WITHDRAW_FROM_APPROVAL,CANCEL ready=true",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V04-api-race",
+      "scenario": "PATCH ve submit eşzamanlı (submit ev=2)",
+      "expected": "Eski version ile başarılı submit yok; çift işlem yok",
+      "observed": "PATCH 200 v3 ; SUBMIT 409 VERSION_CONFLICT; final IN_PROGRESS v3",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V04-api-dup-submit",
+      "scenario": "Aynı clientActionId ile eşzamanlı 2 submit + replay",
+      "expected": "Tek geçiş; replay aynı sonuç",
+      "observed": "A 200 WAITING_APPROVAL; B 409 ACTION_IN_PROGRESS; replay 200 v4; final WAITING_APPROVAL v4; activity=JOB_CREATED>JOB_STARTED>MEETING_DETAILS_UPDATED>JOB_SUBMITTED_FOR_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V06-api",
+      "scenario": "PATCH commit sonrası aynı istek replay",
+      "expected": "Aynı sonuç, tek activity; farklı gövde ile aynı anahtar reddedilir",
+      "observed": "first 200 v3; replay 200 v3; same-key-different-body 409 CLIENT_ACTION_REUSED; MEETING_DETAILS_UPDATED x1; job v3",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V11-api",
+      "scenario": "Yönetici PATCH sonrası personel eski version ile submit",
+      "expected": "409 VERSION_CONFLICT; status değişmez",
+      "observed": "manager PATCH 200 v4 ; staff SUBMIT 409 VERSION_CONFLICT; final IN_PROGRESS v4",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V09-api-PERMISSION_DENIED",
+      "scenario": "Konum PERMISSION_DENIED ile submit",
+      "expected": "Konum gönderimi engellemez",
+      "observed": "SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V09-api-TIMEOUT",
+      "scenario": "Konum TIMEOUT ile submit",
+      "expected": "Konum gönderimi engellemez",
+      "observed": "SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V09-api-POSITION_UNAVAILABLE",
+      "scenario": "Konum POSITION_UNAVAILABLE ile submit",
+      "expected": "Konum gönderimi engellemez",
+      "observed": "SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V12-sales-meeting",
+      "scenario": "Satış görüşmesi geçerli sonuç",
+      "expected": "200 WAITING_APPROVAL",
+      "observed": "SUBMIT 200 WAITING_APPROVAL \"\"",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V12-followup-outcome",
+      "scenario": "Takip gerektiren sonuç (followUpProposal olmadan)",
+      "expected": "Gözlem: zorunlu takip planı sözleşmesi",
+      "observed": "PATCH 200; SUBMIT 200 WAITING_APPROVAL \"\"",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V12-not-held",
+      "scenario": "Gerçekleşmeyen ziyaret istisnası (meetingAt boş)",
+      "expected": "readiness met; submit sözleşmeye göre",
+      "observed": "PATCH 200; readiness.ready=true; SUBMIT 200 WAITING_APPROVAL \"\"",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V12-follow-up-kind",
+      "scenario": "engagementKind FOLLOW_UP geçerli sonuç",
+      "expected": "200",
+      "observed": "SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V08-30s",
+      "scenario": "START'tan 30 sn sonra kaydet+submit (gerçek saat)",
+      "expected": "Geçerli sonuçla başarılı; minimum süre yok",
+      "observed": "elapsed=30.0s PATCH 200 SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V08-60s",
+      "scenario": "START'tan 60 sn sonra kaydet+submit (gerçek saat)",
+      "expected": "Geçerli sonuçla başarılı; minimum süre yok",
+      "observed": "elapsed=60.0s PATCH 200 SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V08-299s",
+      "scenario": "START'tan 299 sn sonra kaydet+submit (gerçek saat)",
+      "expected": "Geçerli sonuçla başarılı; minimum süre yok",
+      "observed": "elapsed=299.0s PATCH 200 SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V08-301s",
+      "scenario": "START'tan 301 sn sonra kaydet+submit (gerçek saat)",
+      "expected": "Geçerli sonuçla başarılı; minimum süre yok",
+      "observed": "elapsed=301.0s PATCH 200 SUBMIT 200 WAITING_APPROVAL",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V01",
+      "scenario": "Sonuç girilmeden gönderim ekranı (desktop)",
+      "expected": "Aktif submit yok; ana eylem sonucu girmek",
+      "observed": "submit=enabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=false",
+      "status": "RED",
+      "evidence": {}
+    },
+    {
+      "id": "PROD-SEQ-UI",
+      "scenario": "UI: boş submit → taslak doldur/kaydetmeden kapat → submit → kaydet → submit",
+      "expected": "Üretim ağ dizisiyle aynı (400, 400, PATCH 200 v3, 200 v4)",
+      "observed": "net: POST /submit-for-approval 400 MEETING_NOT_READY 18ms → POST /submit-for-approval 400 MEETING_NOT_READY 14ms → PATCH /meeting-details 200 v3 18ms → POST /submit-for-approval 200 WAITING_APPROVAL v4 52ms | 1. submit sonrası çekmece açık=true hatalar=Gerçekleşen görüşme zamanı zorunludur. / Görüşme sonucu zorunludur. / Görüşme özeti zorunludur. | taslak sonrası submit=enabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=true | 2. diyalog uyarısı=true onay kapalı=false | 2. 400 sonrası taslak korundu=true | kayıt sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false | final WAITING_APPROVAL v4",
+      "status": "REPRODUCED",
+      "evidence": {
+        "net": [
+          {
+            "t": 396,
+            "ms": 21,
+            "method": "GET",
+            "path": "/api/job-cards/:id",
+            "status": 200,
+            "code": "IN_PROGRESS",
+            "ver": 2
+          },
+          {
+            "t": 1740,
+            "ms": 18,
+            "method": "POST",
+            "path": "/api/job-cards/:id/submit-for-approval",
+            "status": 400,
+            "code": "MEETING_NOT_READY",
+            "ver": null
+          },
+          {
+            "t": 3273,
+            "ms": 14,
+            "method": "POST",
+            "path": "/api/job-cards/:id/submit-for-approval",
+            "status": 400,
+            "code": "MEETING_NOT_READY",
+            "ver": null
+          },
+          {
+            "t": 4627,
+            "ms": 18,
+            "method": "PATCH",
+            "path": "/api/job-cards/:id/meeting-details",
+            "status": 200,
+            "code": null,
+            "ver": 3
+          },
+          {
+            "t": 4643,
+            "ms": 8,
+            "method": "GET",
+            "path": "/api/job-cards/:id",
+            "status": 200,
+            "code": "IN_PROGRESS",
+            "ver": 3
+          },
+          {
+            "t": 5307,
+            "ms": 52,
+            "method": "POST",
+            "path": "/api/job-cards/:id/submit-for-approval",
+            "status": 200,
+            "code": "WAITING_APPROVAL",
+            "ver": 4
+          },
+          {
+            "t": 5352,
+            "ms": 10,
+            "method": "GET",
+            "path": "/api/job-cards/:id",
+            "status": 200,
+            "code": "WAITING_APPROVAL",
+            "ver": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "V03",
+      "scenario": "Alanları doldur, kaydetme, submit",
+      "expected": "Submit yapılamaz; kaydetmeye yönlendirir; veri korunur",
+      "observed": "submit=enabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=true; diyalog uyarı=true, onay butonu kapalı=false; sunucu 400 MEETING_NOT_READY; taslak korundu=true",
+      "status": "RED",
+      "evidence": {}
+    },
+    {
+      "id": "V04",
+      "scenario": "Kaydetme 3 sn gecikir; çift dokunma; kayıt sürerken submit",
+      "expected": "PATCH kesinleşmeden submit yok; tek PATCH",
+      "observed": "kayıt sürerken (çekmece açık) submit=absent primary=[İşleniyor…] readiness=3 / 6 hazır draftNotice=false; submit zorla tıklama=blocked:locator.click: Timeout 700ms exceeded., diyalog açıldı=false, kayıt sürerken submit isteği=0; PATCH sayısı=1; net: PATCH /meeting-details 200 v3 3042ms; sonra submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V05",
+      "scenario": "PATCH sunucuya hiç ulaşmaz",
+      "expected": "Taslak korunur; kaydedilmediği açık; submit engelli; güvenli tekrar",
+      "observed": "mesaj=Kaydın tamamlanıp tamamlanmadığı doğrulanamadı. Sonucu öğrenmek için özgün isteği tekrar deneyin.; panel submit=disabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=false; DB v2; özgün istek tekrar=true; sonra submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false DB v3; net: PATCH /meeting-details FAILED net::ERR_INTERNET_DISCONNECTED → PATCH /meeting-details 200 v3 20ms",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V06",
+      "scenario": "PATCH commit olur, yanıt kaybolur; offline→online; özgün replay",
+      "expected": "Sahte başarı/veri kaybı yok; aynı istek replay; tek activity",
+      "observed": "DB commit v3; offline submit=disabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=false; online submit=disabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; replay sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; aynı gövde=true; MEETING_DETAILS_UPDATED x1; net: PATCH /meeting-details FAILED net::ERR_CONNECTION_FAILED → PATCH /meeting-details 200 v3 16ms",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V07",
+      "scenario": "Yüksek gecikme (her API 1.5 sn); kayıt sırasında CTA; yenileme",
+      "expected": "Yanlış aktif CTA yok; kayıtlı/yerel ayrımı korunur",
+      "observed": "kayıt sürerken submit=absent primary=[İşleniyor…] readiness=3 / 6 hazır draftNotice=false; kayıt sonrası submit=absent primary=[İşleniyor…] readiness=3 / 6 hazır draftNotice=false; yerel taslak submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=true; yenileme sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false, özet alanı=\"VS001 sentetik görüşme özeti\"",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V09-denied",
+      "scenario": "UI konum denied",
+      "expected": "Gönderim engellenmez; eksik görüşme bilgisiyle karışmaz",
+      "observed": "final WAITING_APPROVAL v4; net: POST /submit-for-approval 200 WAITING_APPROVAL v4 45ms; konum={\"noteId\":\"d3ab193d-7fb6-4f31-a347-3ca6e460be62\"}",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V09-timeout",
+      "scenario": "UI konum timeout",
+      "expected": "Gönderim engellenmez; eksik görüşme bilgisiyle karışmaz",
+      "observed": "final WAITING_APPROVAL v4; net: POST /submit-for-approval 200 WAITING_APPROVAL v4 41ms; konum={\"noteId\":\"37f323b7-44d6-4f5a-84b0-5ccd390af3d9\"}",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V09-unavailable",
+      "scenario": "UI konum unavailable",
+      "expected": "Gönderim engellenmez; eksik görüşme bilgisiyle karışmaz",
+      "observed": "final WAITING_APPROVAL v4; net: POST /submit-for-approval 200 WAITING_APPROVAL v4 41ms; konum={\"noteId\":\"ba011275-5072-40ae-8a4a-d91b90a21a50\"}",
+      "status": "PASS",
+      "evidence": {}
+    },
+    {
+      "id": "V10",
+      "scenario": "Mobil 390x844 WebKit; arka plan/ön plan benzeri olay; kaydedilmemiş taslak",
+      "expected": "Form ve odak korunur; hazır değilken submit aktif değil",
+      "observed": "ilk submit=enabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=false; lifecycle sonrası taslak=\"VS001 mobil taslak\" odak=meeting-summary; taslakla submit=enabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=true; submit diyalog uyarı=true onay kapalı=false; net: POST /submit-for-approval 400 MEETING_NOT_READY 13ms; final IN_PROGRESS v2. Gerçek iOS/telefon araması: NOT RUN",
+      "status": "RED",
+      "evidence": {}
+    },
+    {
+      "id": "V11",
+      "scenario": "Başka aktör kaydı değiştirir; sayfa eski readiness/version ile",
+      "expected": "Kopya gönderim yok; canonical refresh/çatışma yönetimi",
+      "observed": "ilk submit=enabled primary=[Kontrole gönder] readiness=3 / 6 hazır draftNotice=false; yönetici PATCH 200 v3; 3 sn sonra sayfa submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; submit net: POST /submit-for-approval 200 WAITING_APPROVAL v4 38ms; mesaj=İş yönetici onayına gönderildi ancak konum alınamadı. Konum kaydı saha doğrulaması için önemlidir. Tarayıcıda bu site için konum iznini etkinleştirin. macOS: Sistem Ayarları > Gizlilik ve Güvenlik > K; sonra submit=absent primary=[] readiness=6 / 6 hazır draftNotice=false; final WAITING_APPROVAL v4",
+      "status": "OBSERVED",
+      "evidence": {}
+    },
+    {
+      "id": "V12-ui",
+      "scenario": "Geçerli kayıt → submit → yönetici görünümü",
+      "expected": "WAITING_APPROVAL; yönetici onay/düzeltme görür",
+      "observed": "kayıt sonrası submit=enabled primary=[Kontrole gönder] readiness=6 / 6 hazır draftNotice=false; net: PATCH /meeting-details 200 v3 17ms → POST /submit-for-approval 200 WAITING_APPROVAL v4 40ms; final WAITING_APPROVAL v4; yönetici butonları=Kontrolü tamamla ve işi kapat, Düzeltme için personele geri gönder, İşi iptal et, Kontrolden çıkar ve kayıtları düzenle",
+      "status": "PASS",
+      "evidence": {}
+    }
+  ],
+  "trace": [
+    {
+      "at": "2026-12-15T11:39:45.561Z",
+      "who": "staff:69911-2eb37857",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 23,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.583Z",
+      "who": "staff:69911-2eb37857",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 22,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.600Z",
+      "who": "staff:69911-2eb37857",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 11,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:45.609Z",
+      "who": "staff:69911-2eb37857",
+      "method": "GET",
+      "path": "/api/job-cards/:id?includeSubmitLocationCapability=true",
+      "status": 200,
+      "ms": 4,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.610Z",
+      "who": "staff:69911-2eb37857",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 1,
+      "code": "SUBMISSION_NOTE_REQUIRED"
+    },
+    {
+      "at": "2026-12-15T11:39:45.751Z",
+      "who": "staff:69911-8d671aea",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 15,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.770Z",
+      "who": "staff:69911-8d671aea",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 19,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.779Z",
+      "who": "staff:69911-8d671aea",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 9,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.785Z",
+      "who": "staff:69911-8d671aea",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 6,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:45.929Z",
+      "who": "staff:69911-ecad4313",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 14,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.940Z",
+      "who": "staff:69911-ecad4313",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 11,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.945Z",
+      "who": "staff:69911-ecad4313",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 5,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:45.950Z",
+      "who": "staff:69911-ecad4313",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 5,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:46.091Z",
+      "who": "staff:69911-48575cc6",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 11,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.101Z",
+      "who": "staff:69911-48575cc6",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 10,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.104Z",
+      "who": "staff:69911-48575cc6",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.111Z",
+      "who": "staff:69911-48575cc6",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 7,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:46.255Z",
+      "who": "staff:69911-07c120d1",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 9,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.267Z",
+      "who": "staff:69911-07c120d1",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 11,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.270Z",
+      "who": "staff:69911-07c120d1",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.275Z",
+      "who": "staff:69911-07c120d1",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 5,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:46.414Z",
+      "who": "staff:69911-61d0974a",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 10,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.424Z",
+      "who": "staff:69911-61d0974a",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 10,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.426Z",
+      "who": "staff:69911-61d0974a",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 400,
+      "ms": 2,
+      "code": "VALIDATION_ERROR"
+    },
+    {
+      "at": "2026-12-15T11:39:46.431Z",
+      "who": "staff:69911-61d0974a",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 5,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:46.569Z",
+      "who": "staff:69911-f5a940ae",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.577Z",
+      "who": "staff:69911-f5a940ae",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.580Z",
+      "who": "staff:69911-f5a940ae",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.585Z",
+      "who": "staff:69911-f5a940ae",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 5,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:46.721Z",
+      "who": "staff:69911-6d9ed820",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.730Z",
+      "who": "staff:69911-6d9ed820",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.733Z",
+      "who": "staff:69911-6d9ed820",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.748Z",
+      "who": "staff:69911-6d9ed820",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 15,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.885Z",
+      "who": "staff:69911-9ad9ec72",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.893Z",
+      "who": "staff:69911-9ad9ec72",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:46.895Z",
+      "who": "staff:69911-9ad9ec72",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 400,
+      "ms": 1,
+      "code": "VALIDATION_ERROR"
+    },
+    {
+      "at": "2026-12-15T11:39:46.900Z",
+      "who": "staff:69911-9ad9ec72",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 5,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:47.038Z",
+      "who": "staff:69911-d0b478c8",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.046Z",
+      "who": "staff:69911-d0b478c8",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.051Z",
+      "who": "staff:69911-d0b478c8",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 5,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:47.056Z",
+      "who": "staff:69911-d0b478c8",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 400,
+      "ms": 5,
+      "code": "MEETING_NOT_READY"
+    },
+    {
+      "at": "2026-12-15T11:39:47.059Z",
+      "who": "staff:69911-d0b478c8",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.071Z",
+      "who": "staff:69911-d0b478c8",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 12,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.151Z",
+      "who": "manager",
+      "method": "GET",
+      "path": "/api/job-cards/:id?includeSubmitLocationCapability=true",
+      "status": 200,
+      "ms": 4,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.283Z",
+      "who": "staff:69911-26aea61d",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.291Z",
+      "who": "staff:69911-26aea61d",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.295Z",
+      "who": "staff:69911-26aea61d",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.297Z",
+      "who": "staff:69911-26aea61d",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 409,
+      "ms": 6,
+      "code": "VERSION_CONFLICT"
+    },
+    {
+      "at": "2026-12-15T11:39:47.307Z",
+      "who": "staff:69911-26aea61d",
+      "method": "GET",
+      "path": "/api/job-cards/:id?includeSubmitLocationCapability=true",
+      "status": 200,
+      "ms": 6,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.315Z",
+      "who": "staff:69911-26aea61d",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 409,
+      "ms": 8,
+      "code": "ACTION_IN_PROGRESS"
+    },
+    {
+      "at": "2026-12-15T11:39:47.334Z",
+      "who": "staff:69911-26aea61d",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 28,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.339Z",
+      "who": "staff:69911-26aea61d",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 4,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.482Z",
+      "who": "staff:69911-af46a3af",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 14,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.499Z",
+      "who": "staff:69911-af46a3af",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 17,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.510Z",
+      "who": "staff:69911-af46a3af",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 11,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.511Z",
+      "who": "staff:69911-af46a3af",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 1,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.513Z",
+      "who": "staff:69911-af46a3af",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 409,
+      "ms": 1,
+      "code": "CLIENT_ACTION_REUSED"
+    },
+    {
+      "at": "2026-12-15T11:39:47.654Z",
+      "who": "staff:69911-5152d9f9",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 13,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.671Z",
+      "who": "staff:69911-5152d9f9",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 17,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.676Z",
+      "who": "staff:69911-5152d9f9",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 5,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.681Z",
+      "who": "manager",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 5,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.683Z",
+      "who": "staff:69911-5152d9f9",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 409,
+      "ms": 2,
+      "code": "VERSION_CONFLICT"
+    },
+    {
+      "at": "2026-12-15T11:39:47.820Z",
+      "who": "staff:69911-47f86d15",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 9,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.831Z",
+      "who": "staff:69911-47f86d15",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 10,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.833Z",
+      "who": "staff:69911-47f86d15",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.847Z",
+      "who": "staff:69911-47f86d15",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 14,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.979Z",
+      "who": "staff:69911-895dbc00",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.989Z",
+      "who": "staff:69911-895dbc00",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 10,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:47.992Z",
+      "who": "staff:69911-895dbc00",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.004Z",
+      "who": "staff:69911-895dbc00",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 12,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.138Z",
+      "who": "staff:69911-83ce2eb5",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.146Z",
+      "who": "staff:69911-83ce2eb5",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.149Z",
+      "who": "staff:69911-83ce2eb5",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.161Z",
+      "who": "staff:69911-83ce2eb5",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 12,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.293Z",
+      "who": "staff:69911-6d176f82",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.301Z",
+      "who": "staff:69911-6d176f82",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.304Z",
+      "who": "staff:69911-6d176f82",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.313Z",
+      "who": "staff:69911-6d176f82",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 10,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.446Z",
+      "who": "staff:69911-0384b2fe",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.454Z",
+      "who": "staff:69911-0384b2fe",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.458Z",
+      "who": "staff:69911-0384b2fe",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 4,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.470Z",
+      "who": "staff:69911-0384b2fe",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 12,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.603Z",
+      "who": "staff:69911-098700e3",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.611Z",
+      "who": "staff:69911-098700e3",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.614Z",
+      "who": "staff:69911-098700e3",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.617Z",
+      "who": "staff:69911-098700e3",
+      "method": "GET",
+      "path": "/api/job-cards/:id?includeSubmitLocationCapability=true",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.629Z",
+      "who": "staff:69911-098700e3",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 11,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.761Z",
+      "who": "staff:69911-7e1557ea",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.770Z",
+      "who": "staff:69911-7e1557ea",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 9,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.773Z",
+      "who": "staff:69911-7e1557ea",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 3,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:48.784Z",
+      "who": "staff:69911-7e1557ea",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 11,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:58.878Z",
+      "who": "staff:70007-3d7d15b4",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:59.014Z",
+      "who": "staff:70007-7b97362b",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:59.148Z",
+      "who": "staff:70007-e3f57483",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:59.281Z",
+      "who": "staff:70007-43a62e3f",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:59.290Z",
+      "who": "staff:70007-3d7d15b4",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:59.299Z",
+      "who": "staff:70007-7b97362b",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 9,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:59.306Z",
+      "who": "staff:70007-e3f57483",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 7,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:39:59.314Z",
+      "who": "staff:70007-43a62e3f",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 7,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:40:29.322Z",
+      "who": "staff:70007-3d7d15b4",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 11,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:40:29.348Z",
+      "who": "staff:70007-3d7d15b4",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 26,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:40:59.334Z",
+      "who": "staff:70007-7b97362b",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 12,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:40:59.363Z",
+      "who": "staff:70007-7b97362b",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 30,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:58.361Z",
+      "who": "staff:70007-e3f57483",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 29,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:58.398Z",
+      "who": "staff:70007-e3f57483",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 37,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:00.366Z",
+      "who": "staff:70007-43a62e3f",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 27,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:00.403Z",
+      "who": "staff:70007-43a62e3f",
+      "method": "POST",
+      "path": "/api/job-cards/:id/submit-for-approval",
+      "status": 200,
+      "ms": 37,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:41:59.749Z",
+      "who": "staff:70220-d3e9f7b3",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 17,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:41:59.767Z",
+      "who": "staff:70220-d3e9f7b3",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 19,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:16.705Z",
+      "who": "staff:70603-602a9e41",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 14,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:16.723Z",
+      "who": "staff:70603-602a9e41",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 17,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:51.912Z",
+      "who": "staff:70526-b8f95b89",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 15,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:51.931Z",
+      "who": "staff:70526-b8f95b89",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 19,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:55.982Z",
+      "who": "staff:70549-110933ee",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 18,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:56.002Z",
+      "who": "staff:70549-110933ee",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 19,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:28.145Z",
+      "who": "staff:70629-8f78045f",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 16,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:28.164Z",
+      "who": "staff:70629-8f78045f",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 19,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:53.240Z",
+      "who": "staff:70651-cfda33b0",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 16,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:53.259Z",
+      "who": "staff:70651-cfda33b0",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 18,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:53.267Z",
+      "who": "staff:70651-cfda33b0",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 8,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:57.966Z",
+      "who": "staff:70651-9f1352e3",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 17,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:57.987Z",
+      "who": "staff:70651-9f1352e3",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 20,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:45:57.995Z",
+      "who": "staff:70651-9f1352e3",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 9,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:46:02.487Z",
+      "who": "staff:70651-bcc7c62f",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 15,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:46:02.504Z",
+      "who": "staff:70651-bcc7c62f",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 18,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:46:02.509Z",
+      "who": "staff:70651-bcc7c62f",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 5,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:46:07.197Z",
+      "who": "staff:70698-d87e79ad",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 15,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:46:07.211Z",
+      "who": "staff:70698-d87e79ad",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 14,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:01.557Z",
+      "who": "staff:70420-4e063900",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 19,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:01.576Z",
+      "who": "staff:70420-4e063900",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 20,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:44:03.297Z",
+      "who": "manager",
+      "method": "PATCH",
+      "path": "/api/job-cards/:id/meeting-details",
+      "status": 200,
+      "ms": 13,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:46:16.480Z",
+      "who": "staff:70719-4918ca00",
+      "method": "POST",
+      "path": "/api/job-cards",
+      "status": 201,
+      "ms": 15,
+      "code": null
+    },
+    {
+      "at": "2026-12-15T11:46:16.493Z",
+      "who": "staff:70719-4918ca00",
+      "method": "POST",
+      "path": "/api/job-cards/:id/start",
+      "status": 200,
+      "ms": 14,
+      "code": null
+    }
+  ]
+}

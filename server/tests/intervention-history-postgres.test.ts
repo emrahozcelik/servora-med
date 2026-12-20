@@ -93,19 +93,23 @@ async function addOffer(pool: Pool, scope: Scope, jobId: string, input: {
 }
 
 async function addRequest(pool: Pool, scope: Scope, jobId: string, resolution: JobChangeRequestResolution | null, {
-  id = randomUUID(), resolvedAt = closed, linkedJobId = null,
-}: { id?: string; resolvedAt?: string; linkedJobId?: string | null } = {}) {
+  id = randomUUID(), resolvedAt = closed, linkedJobId = null, reportedMeetingAt,
+}: { id?: string; resolvedAt?: string; linkedJobId?: string | null; reportedMeetingAt?: string | null } = {}) {
+  const effectiveReportedMeetingAt = resolution === 'MEETING_HELD'
+    ? (reportedMeetingAt ?? resolvedAt)
+    : null;
   await pool.query(
     `INSERT INTO job_card_change_requests
        (organization_id, job_card_id, requested_by, requested_at, job_status_at_request,
         reason_code, reason_text, client_action_id, state, resolution, resolved_by, resolved_at,
-        resolution_note, linked_job_card_id, id)
-     VALUES ($1,$2,$3,$4,'NEW','OTHER',$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        resolution_note, linked_job_card_id, reported_meeting_at, id)
+     VALUES ($1,$2,$3,$4,'NEW','OTHER',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     [
       scope.organizationId, jobId, scope.staff.id, requested, privateText, randomUUID(),
       resolution === null ? 'OPEN' : 'CLOSED', resolution,
       resolution === null || resolution === 'SUPERSEDED' ? null : scope.manager.id,
-      resolution === null ? null : resolvedAt, resolution === null ? null : privateText, linkedJobId, id,
+      resolution === null ? null : resolvedAt, resolution === null ? null : privateText, linkedJobId,
+      effectiveReportedMeetingAt, id,
     ],
   );
   return id;
@@ -215,6 +219,7 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
         REJECTED: 'REQUEST_REJECTED',
         SUPERSEDED: 'REQUEST_SUPERSEDED',
         ACKNOWLEDGED_ONLY: 'REQUEST_ACKNOWLEDGED',
+        MEETING_HELD: 'REQUEST_MEETING_HELD',
       } satisfies Record<JobChangeRequestResolution, string>;
       for (const resolution of Object.keys(outcomes) as JobChangeRequestResolution[]) {
         await addRequest(pool, scope, job, resolution, { linkedJobId: resolution === 'LINKED_JOB_CREATED' ? linkedJobId : null });
@@ -222,7 +227,7 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
       await addRequest(pool, scope, job, null);
       await addOffer(pool, scope, job, { state: 'DECLINED' });
       const page = await history(pool).list(scope.manager, {});
-      expect(page.totalEpisodes).toBe(8);
+      expect(page.totalEpisodes).toBe(9);
       const requests = page.items.filter(item => item.sourceKind === 'CHANGE_REQUEST');
       expect(Object.fromEntries(requests.map(item => [item.request!.resolution, item.outcomeCode]))).toEqual(outcomes);
       for (const item of requests) {
@@ -238,8 +243,11 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
       expect(requests.find(item => item.request?.resolution === 'ACKNOWLEDGED_ONLY')).toMatchObject({
         managerResolution: { kind: 'ACKNOWLEDGED_ONLY', at: closed, actorUserId: scope.manager.id },
       });
+      expect(requests.find(item => item.request?.resolution === 'MEETING_HELD')).toMatchObject({
+        managerResolution: { kind: 'MEETING_HELD', at: closed, actorUserId: scope.manager.id },
+      });
       expect(JSON.stringify(page)).not.toContain(privateText);
-      expect((await history(pool).list(scope.manager, { filter: 'CHANGE_REQUEST' })).totalEpisodes).toBe(7);
+      expect((await history(pool).list(scope.manager, { filter: 'CHANGE_REQUEST' })).totalEpisodes).toBe(8);
     });
   });
 

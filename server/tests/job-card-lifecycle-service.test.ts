@@ -146,7 +146,6 @@ class LifecycleRepository implements JobCardRepository {
         org === this.job.organizationId && id === this.job.id ? { ...this.job } : null,
       getJobForUpdate: async (org, id) =>
         org === this.job.organizationId && id === this.job.id ? { ...this.job } : null,
-      getJobDeliveryScope: async () => ({ dataClass: 'BUSINESS', demoDatasetId: null }),
       getJobDetail: async (org, id) => org === this.job.organizationId && id === this.job.id
         ? this.persistedDetail
         : null,
@@ -172,6 +171,7 @@ class LifecycleRepository implements JobCardRepository {
         }
         return { ...this.job };
       },
+      markDeliveryEvidence: async () => true,
       appendActivity: async (input) => {
         if (this.failActivity) throw new Error('activity failed');
         this.events.push(input);
@@ -385,8 +385,8 @@ class LifecycleRepository implements JobCardRepository {
     return null;
   }
 
-  async findCompletedPairParticipant(): Promise<null> {
-    return null;
+  async findLifecycleActionIdentities(): Promise<[]> {
+    return [];
   }
 
   async getLifecyclePair(): Promise<LifecyclePairSnapshot | null> {
@@ -575,7 +575,6 @@ function twoJobRepository() {
           const job = jobs.get(id);
           return job?.organizationId === organizationId ? { ...job } : null;
         },
-        getJobDeliveryScope: async () => ({ dataClass: 'BUSINESS' as const, demoDatasetId: null }),
         getJobDetail: async (organizationId: string, id: string) => detailFor(organizationId, id),
         transitionWithVersion: async (input: TransitionInput) => {
           const job = jobs.get(input.jobCardId);
@@ -584,6 +583,7 @@ function twoJobRepository() {
           jobs.set(job.id, updated);
           return { ...updated };
         },
+        markDeliveryEvidence: async () => true,
         appendActivity: async (input: ActivityInput) => {
           events.push(input);
           return { id: `activity-${events.length}`, createdAt: new Date('2026-07-19T14:30:00.000Z') };
@@ -636,7 +636,7 @@ function twoJobRepository() {
     },
     async getActiveSaleForVisit() { return null; },
     async getSaleSourceVisit() { return null; },
-    async findCompletedPairParticipant() { return null; },
+    async findLifecycleActionIdentities() { return []; },
     async getLifecyclePair(jobCardId: string) {
       const job = jobs.get(jobCardId);
       return job

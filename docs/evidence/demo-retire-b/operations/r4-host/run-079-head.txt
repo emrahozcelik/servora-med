@@ -1,0 +1,7 @@
+host=lima-servora-r4-20261012 user=emrah head=079_sale_delivery_attempts_writer guard=abf4f3bfe762
+ok 1 - rejects another cluster identity even with the exact same migration history
+ok 2 - the service-UID guard holds the real migration lock until the root protocol releases it
+ok 3 - the guard reports the aggregate business invariants over the same exact lock
+# tests 3
+# pass 3
+# fail 0

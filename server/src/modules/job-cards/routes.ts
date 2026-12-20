@@ -2,28 +2,55 @@ import type { FastifyPluginAsync, preHandlerHookHandler } from 'fastify';
 
 import {
   createInterventionHistoryHandler,
+  createInterventionOperationsReportHandler,
   createInterventionQueueHandler,
   createInterventionTrackingHandler,
   createJobCardHandlers,
   type InterventionHistoryEndpoint,
+  type InterventionOperationsReportEndpoint,
   type InterventionQueueEndpoint,
   type InterventionTrackingEndpoint,
 } from './handlers.js';
 import { securedJobCardRoutes } from './http-access.js';
+import type { OutcomeService } from './outcome-service.js';
 import type { JobCardService } from './service.js';
 
 export type JobCardRoutesOptions = {
   service: JobCardService;
+  outcomes?: OutcomeService;
   authenticate: preHandlerHookHandler;
   interventionQueue?: InterventionQueueEndpoint;
   interventionHistory?: InterventionHistoryEndpoint;
   interventionTracking?: InterventionTrackingEndpoint;
+  interventionOperationsReport?: InterventionOperationsReportEndpoint;
 };
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
   const h = createJobCardHandlers(options.service);
   const secured = securedJobCardRoutes(options.authenticate, options.service);
-  app.get('/', secured, h.list);
+  const outcomes = options.outcomes;
+  const discover: preHandlerHookHandler = async (_request,reply) => {
+    if (outcomes) reply.header('x-job-outcome-review','1');
+  };
+  app.get<{ Params: { id: string } }>('/:id/field-verification', secured, (request, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    return options.service.fieldVerification(request.currentUser!, request.params.id);
+  });
+  if (outcomes) {
+    app.get<{ Querystring:{offset?:string} }>('/outcome-reviews',secured,(request,reply)=>{
+      reply.header('cache-control','private, no-store');
+      return outcomes.pending(request.currentUser!,request.query.offset ?? '0');
+    });
+    app.get<{ Params: { id: string } }>('/:id/outcome-review', secured, (request,reply) => {
+      reply.header('cache-control','private, no-store');
+      return outcomes.read(request.currentUser!,request.params.id);
+    });
+    app.post<{ Params: { id: string } }>('/:id/outcome-review', secured, (request,reply) => {
+      reply.header('cache-control','private, no-store');
+      return outcomes.execute(request.currentUser!,request.params.id,request.body);
+    });
+  }
+  app.get('/', { ...secured, onRequest:discover }, h.list);
   app.post('/', secured, h.create);
   app.post('/product-deliveries', secured, h.createProductDelivery);
   // SALE-002 §6.1: standalone sale creation is a static one-segment path. It is
@@ -31,13 +58,13 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   app.post('/sales', secured, h.createStandaloneSale);
   app.post('/customer-schedule/evaluate', secured, h.previewCustomerSchedule);
   app.post('/available-slots', secured, h.availableSlots);
-  app.get('/board', secured, h.board);
+  app.get('/board', { ...secured, onRequest:discover }, h.board);
   // OVR-6 §6.2: static two-segment path, registered before '/:id' so the
   // management unaccepted past-start list can never be shadowed by the
   // one-segment job detail route.
   app.get('/pending-acceptance/past-start', secured, h.listUnacceptedPastStart);
   if (options.interventionQueue) {
-    app.get('/interventions', { preHandler: options.authenticate },
+    app.get('/interventions', { onRequest:discover, preHandler: options.authenticate },
       createInterventionQueueHandler(options.interventionQueue));
   }
   // RESCUE-005/C1: static two-segment read, registered before '/:id' so the
@@ -54,11 +81,32 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
       preHandler: options.authenticate,
     }, createInterventionTrackingHandler(options.interventionTracking));
   }
-  app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
+  if (options.interventionOperationsReport) {
+    app.get('/interventions/operations-report', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionOperationsReportHandler(options.interventionOperationsReport));
+  }
+  app.get<{ Params: { id: string } }>('/:id', secured, async (request,reply) => {
+    // Discovery is separate from authorization. Disabled writers still serve history.
+    if (outcomes) reply.header('x-job-outcome-review','1');
+    return h.detail(request);
+  });
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);
   app.get<{ Params: { id: string } }>('/:id/sales', secured, h.relatedSales);
   app.post<{ Params: { id: string } }>('/:id/sales', secured, h.createSale);
   app.get<{ Params: { id: string } }>('/:id/sale-details', secured, h.saleDetails);
+  // SALE-003.1B §5.2: a dedicated read surface; authentication only, because
+  // the legacy sale guard would hide every sale behind `includeSaleCapability`.
+  app.get<{ Params: { id: string } }>(
+    '/:id/delivery-continuity', { preHandler: [options.authenticate] }, h.saleDeliveryContinuity,
+  );
+  // SALE-003.1C §4: the named delivery-attempt command. Authentication only
+  // for the same reason as the continuity read; the service enforces the
+  // current role, the organization and the feature flag.
+  app.post<{ Params: { id: string } }>(
+    '/:id/delivery-attempts', { preHandler: [options.authenticate] }, h.createSaleDeliveryAttempt,
+  );
   app.patch<{ Params: { id: string } }>('/:id/sale-details', secured, h.patchSaleDetails);
   app.post<{ Params: { id: string } }>('/:id/sale-items', secured, h.addSaleItem);
   app.patch<{ Params: { id: string; itemId: string } }>('/:id/sale-items/:itemId', secured, h.patchSaleItem);
@@ -69,6 +117,10 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   app.patch<{ Params: { id: string } }>('/:id', secured, h.patch);
   app.get<{ Params: { id: string } }>('/:id/meeting-details', secured, h.meetingDetails);
   app.patch<{ Params: { id: string } }>('/:id/meeting-details', secured, h.patchMeetingDetails);
+  app.get<{ Params: { id: string } }>('/:id/meeting-submissions', secured, h.meetingSubmissions);
+  app.get<{ Params: { id: string; submissionId: string } }>(
+    '/:id/meeting-submissions/:submissionId', secured, h.meetingSubmission,
+  );
   app.get<{ Params: { id: string } }>('/:id/delivery-items', secured, h.listDeliveryItems);
   app.post<{ Params: { id: string } }>('/:id/delivery-items', secured, h.addDeliveryItem);
   app.patch<{ Params: { id: string; itemId: string } }>('/:id/delivery-items/:itemId', secured, h.patchDeliveryItem);
@@ -97,6 +149,7 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     h.listRecoveryStaffCandidates,
   );
   app.post<{ Params: { id: string } }>('/:id/start', secured, h.start);
+  app.post<{ Params: { id: string } }>('/:id/record-past-meeting', secured, h.recordPastMeeting);
   app.post<{ Params: { id: string } }>('/:id/submit-for-approval', secured, h.submit);
   app.post<{ Params: { id: string } }>('/:id/approve', secured, h.approve);
   app.post<{ Params: { id: string } }>('/:id/request-revision', secured, h.requestRevision);

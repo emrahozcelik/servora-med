@@ -1,0 +1,772 @@
+{
+  "scope": "P-01 / F33 & F45",
+  "runs": {
+    "before": {
+      "createdAt": "2026-12-07T09:47:46.255Z",
+      "gitHead": "5b791c3149387c305af3959ae8a2435da717f9b9",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960"
+      ]
+    },
+    "after": {
+      "createdAt": "2026-12-07T10:11:45.750Z",
+      "gitHead": "83fc9361b5bad5041a32a0b0ea9bd50294c4c06d",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960"
+      ]
+    },
+    "fullAfter": {
+      "createdAt": "2026-12-07T10:14:48.814Z",
+      "gitHead": "83fc9361b5bad5041a32a0b0ea9bd50294c4c06d",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    }
+  },
+  "fullAfterRunSummary": {
+    "rows": [
+      "F33",
+      "F45"
+    ],
+    "totalCases": 140,
+    "captured": 128,
+    "notApplicableForHarness": 12,
+    "blocked": 0,
+    "pageErrors": 0,
+    "unexpectedRequests": 0,
+    "gitHead": "83fc9361b5bad5041a32a0b0ea9bd50294c4c06d",
+    "gitDirty": false,
+    "node": "v24.14.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "harnessSha256": {
+      "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+      "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+    },
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "dialogActionChecks": [
+    {
+      "caseId": "F33-A-open-1440x960",
+      "before": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 823,
+          "y": 558.3125,
+          "width": 112,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 606.0625,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "Kararı kaydet",
+          "className": "primary-button compact-button",
+          "x": 686.53125,
+          "y": 558.3125,
+          "width": 124.46875,
+          "height": 47.75,
+          "right": 811,
+          "bottom": 606.0625,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 823,
+          "y": 558.3125,
+          "width": 112,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 606.0625,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Kararı kaydet"
+          ],
+          "visualOrder": [
+            "Kararı kaydet",
+            "Vazgeç"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 686.53125,
+          "y": 558.3125,
+          "width": 112,
+          "height": 47.75,
+          "right": 798.53125,
+          "bottom": 606.0625,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "Kararı kaydet",
+          "className": "primary-button compact-button",
+          "x": 810.53125,
+          "y": 558.3125,
+          "width": 124.46875,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 606.0625,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 686.53125,
+          "y": 558.3125,
+          "width": 112,
+          "height": 47.75,
+          "right": 798.53125,
+          "bottom": 606.0625,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Kararı kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Kararı kaydet"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F33-A-open-390x844",
+      "before": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 496.71875,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 544.46875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "Kararı kaydet",
+          "className": "primary-button compact-button",
+          "x": 41,
+          "y": 556.46875,
+          "width": 308,
+          "height": 44,
+          "right": 349,
+          "bottom": 600.46875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 496.71875,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 544.46875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Kararı kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Kararı kaydet"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 496.71875,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 544.46875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "Kararı kaydet",
+          "className": "primary-button compact-button",
+          "x": 41,
+          "y": 556.46875,
+          "width": 308,
+          "height": 44,
+          "right": 349,
+          "bottom": 600.46875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 496.71875,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 544.46875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Kararı kaydet"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Kararı kaydet"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F45-M-approve-open-1440x960",
+      "before": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 823,
+          "y": 659.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 706.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi onayla",
+          "className": "primary-button compact-button",
+          "x": 691,
+          "y": 659.234375,
+          "width": 120,
+          "height": 47.75,
+          "right": 811,
+          "bottom": 706.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 823,
+          "y": 659.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 706.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi onayla"
+          ],
+          "visualOrder": [
+            "İşi onayla",
+            "Vazgeç"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 691,
+          "y": 659.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 803,
+          "bottom": 706.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi onayla",
+          "className": "primary-button compact-button",
+          "x": 815,
+          "y": 659.234375,
+          "width": 120,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 706.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 691,
+          "y": 659.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 803,
+          "bottom": 706.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi onayla"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "İşi onayla"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F45-M-approve-open-390x844",
+      "before": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 573.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 620.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi onayla",
+          "className": "primary-button compact-button",
+          "x": 41,
+          "y": 632.984375,
+          "width": 308,
+          "height": 44,
+          "right": 349,
+          "bottom": 676.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 573.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 620.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi onayla"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "İşi onayla"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 573.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 620.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi onayla",
+          "className": "primary-button compact-button",
+          "x": 41,
+          "y": 632.984375,
+          "width": 308,
+          "height": 44,
+          "right": 349,
+          "bottom": 676.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 573.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 620.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi onayla"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "İşi onayla"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F45-M-cancel-open-1440x960",
+      "before": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 691,
+          "y": 605.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 803,
+          "bottom": 652.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi iptal et",
+          "className": "destructive-button compact-button",
+          "x": 815,
+          "y": 605.234375,
+          "width": 120,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 652.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 691,
+          "y": 605.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 803,
+          "bottom": 652.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi iptal et"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "İşi iptal et"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 691,
+          "y": 605.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 803,
+          "bottom": 652.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi iptal et",
+          "className": "destructive-button compact-button",
+          "x": 815,
+          "y": 605.234375,
+          "width": 120,
+          "height": 47.75,
+          "right": 935,
+          "bottom": 652.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 691,
+          "y": 605.234375,
+          "width": 112,
+          "height": 47.75,
+          "right": 803,
+          "bottom": 652.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi iptal et"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "İşi iptal et"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F45-M-cancel-open-390x844",
+      "before": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 575.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 622.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi iptal et",
+          "className": "destructive-button compact-button",
+          "x": 41,
+          "y": 519.234375,
+          "width": 308,
+          "height": 44,
+          "right": 349,
+          "bottom": 563.234375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 575.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 622.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi iptal et"
+          ],
+          "visualOrder": [
+            "İşi iptal et",
+            "Vazgeç"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "initialFocusedText": "Vazgeç",
+        "cancelTab": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 519.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 566.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "confirmTab": {
+          "label": "İşi iptal et",
+          "className": "destructive-button compact-button",
+          "x": 41,
+          "y": 578.984375,
+          "width": 308,
+          "height": 44,
+          "right": 349,
+          "bottom": 622.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "className": "secondary-button",
+          "x": 41,
+          "y": 519.234375,
+          "width": 308,
+          "height": 47.75,
+          "right": 349,
+          "bottom": 566.984375,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "İşi iptal et"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "İşi iptal et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "dialogOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    }
+  ]
+}

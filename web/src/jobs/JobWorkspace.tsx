@@ -1,3 +1,4 @@
+import { OutcomeQueue } from './OutcomeQueue';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -5,10 +6,13 @@ import type { CurrentUser } from '../services/api';
 import { ApiError } from '../services/api';
 import { createRequestGate } from '../services/request-gate';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
-import { LoadingSkeleton, ResultState } from '../ui/antd';
+import { SessionReadError } from '../ui/SessionReadError';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { ResultState } from '../ui/antd/ResultState';
 import { JobAttentionPanel, type JobAttentionLoaders } from './JobAttentionPanel';
 import { JobBoard } from './JobBoard';
-import { JobFilters } from './JobFilters';
+import { viewerKey } from '../services/viewer-key';
+import { JobFilters, countActiveJobFilters, type JobFilterActions } from './JobFilters';
 import { JobList, type JobListState } from './JobList';
 import { PageHeader } from '../ui/PageHeader';
 import { ResolvedIdentityProvider, useOptionalResolvedIdentity } from '../shell/resolved-identity';
@@ -27,6 +31,8 @@ import { activeWorkflowStatusOptions } from './job-status-presentation';
 const PAGE_SIZE = 25;
 
 const STATUS_LABELS: Record<string, string> = {
+  openWork: 'Açık işler',
+  completedThisMonth: 'Bu ay tamamlandı',
   closed: 'Biten işler',
   all: 'Tümü',
   COMPLETED: 'Tamamlandı',
@@ -65,11 +71,12 @@ function followUpFilterHref(params: URLSearchParams, preferred: JobViewMode) {
 type BoardState =
   | { kind: 'loading' }
   | { kind: 'ready'; board: JobCardBoard }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; forbidden: boolean; retryable: boolean };
 
 export function JobWorkspace(props: {
   user: CurrentUser;
   notice?: string;
+  onRevalidate?: () => void;
   onCommand?: (intent: JobCommandIntent) => void;
   load?: typeof listJobCards;
   loadBoard?: typeof getJobCardBoard;
@@ -82,18 +89,19 @@ export function JobWorkspace(props: {
     const match = matchRouteIdentity(location.pathname);
     if (!match) return null;
     return <ResolvedIdentityProvider match={match} role={props.user.role}>
-      <JobWorkspaceContent {...props} />
+      <JobWorkspaceContent key={viewerKey(props.user)} {...props} />
     </ResolvedIdentityProvider>;
   }
-  return <JobWorkspaceContent {...props} />;
+  return <JobWorkspaceContent key={viewerKey(props.user)} {...props} />;
 }
 
 function JobWorkspaceContent({
-  user, notice = '', onCommand, load = listJobCards, loadBoard = getJobCardBoard,
+  user, notice = '', onCommand, onRevalidate, load = listJobCards, loadBoard = getJobCardBoard,
   attentionLoaders,
 }: {
   user: CurrentUser;
   notice?: string;
+  onRevalidate?: () => void;
   onCommand?: (intent: JobCommandIntent) => void;
   load?: typeof listJobCards;
   loadBoard?: typeof getJobCardBoard;
@@ -108,8 +116,12 @@ function JobWorkspaceContent({
   const [preferredView, setPreferredView] = useState<JobViewMode>(() => readJobViewPreference());
   const [modeNotice, setModeNotice] = useState('');
   const modeNoticeSearch = useRef<string | null>(null);
-  const [state, setState] = useState<JobListState>({ kind: 'loading' });
-  const [boardState, setBoardState] = useState<BoardState>({ kind: 'loading' });
+  const [result, setResult] = useState<{
+    queryKey: string;
+    list?: JobListState;
+    board?: BoardState;
+    expired?: boolean;
+  } | null>(null);
   const [reload, setReload] = useState(0);
   const requestGate = useRef(createRequestGate());
   const [isDesktop, setIsDesktop] = useState(() => (
@@ -117,6 +129,9 @@ function JobWorkspaceContent({
       ? window.matchMedia('(min-width: 64rem)').matches : false
   ));
   const queryKey = params.toString();
+  const current = result?.queryKey === queryKey ? result : null;
+  const state: JobListState = current?.list ?? { kind: 'loading' };
+  const boardState: BoardState = current?.board ?? { kind: 'loading' };
   const canonicalParams = canonicalJobSearchParams(params);
   const canonicalKey = canonicalParams.toString();
   // Membership already canonicalizes the mode for list-only views (Biten,
@@ -146,9 +161,14 @@ function JobWorkspaceContent({
     const nextState = parseJobSearch(next);
     const changed = filters.view === 'board' && nextState.view === 'list';
     const nextSearch = next.toString();
+    if (nextSearch === canonicalKey) return;
+    // K-5: a text edit may reset pagination, but only explicit criteria
+    // changes should create a Back destination.
+    const searchOnly = filters.q !== nextState.q &&
+      applyJobFilterChanges(params, { q: nextState.q }, preferredView).toString() === nextSearch;
     modeNoticeSearch.current = changed ? (nextSearch ? `?${nextSearch}` : '') : null;
     setModeNotice(changed ? listOnlyNotice(nextState) : '');
-    setParams(next);
+    setParams(next, { replace: searchOnly });
   }
 
   function clearFilters() {
@@ -204,6 +224,9 @@ function JobWorkspaceContent({
   }, []);
 
   useEffect(() => {
+    setResult(null);
+    const setBoardState = (board: BoardState) => setResult({ queryKey, board });
+    const setState = (list: JobListState) => setResult({ queryKey, list });
     if (queryKey !== canonicalKey) {
       requestGate.current.next();
       setParams(canonicalParams, { replace: true });
@@ -211,7 +234,6 @@ function JobWorkspaceContent({
     }
     if (showBoard) {
       const generation = requestGate.current.next();
-      setBoardState({ kind: 'loading' });
       const { view: _view, status: _status, offset: _offset, overdue: _overdue, ...requestFilters } = filters;
       if (user.role === 'STAFF') delete requestFilters.assignedTo;
       loadBoard(requestFilters).then((board) => {
@@ -219,12 +241,13 @@ function JobWorkspaceContent({
       }).catch((caught) => {
         if (!requestGate.current.isCurrent(generation)) return;
         const error = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN_ERROR', 'İş panosu yüklenemedi.', true);
-        setBoardState({ kind: 'error', message: error.message });
+        if (error.status === 401) return setResult({ queryKey, expired: true });
+        setBoardState({ kind: 'error', message: error.message, retryable: error.retryable,
+          forbidden: error.status === 403 || error.code === 'FORBIDDEN' });
       });
       return () => { requestGate.current.next(); };
     }
     const generation = requestGate.current.next();
-    setState({ kind: 'loading' });
     const { view: _view, ...requestFilters } = filters;
     if (user.role === 'STAFF') delete requestFilters.assignedTo;
     load({ ...requestFilters, limit: PAGE_SIZE }).then((page) => {
@@ -243,15 +266,17 @@ function JobWorkspaceContent({
     }).catch((caught) => {
       if (!requestGate.current.isCurrent(generation)) return;
       const error = caught instanceof ApiError ? caught : new ApiError(0, 'UNKNOWN_ERROR', 'İşler yüklenemedi.', true);
-      setState({ kind: 'error', code: error.code, message: error.message, retryable: error.retryable });
+      if (error.status === 401) return setResult({ queryKey, expired: true });
+      setState({ kind: 'error', code: error.status === 403 ? 'FORBIDDEN' : error.code, message: error.message, retryable: error.retryable });
     });
     return () => { requestGate.current.next(); };
   // queryKey owns filter identity; parsed filters are reconstructed from it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canonicalKey, load, loadBoard, queryKey, reload, showBoard, user.id, user.role]);
 
-  const hasFilters = Boolean(filters.q || filters.type || filters.assignedTo || filters.customerId || filters.priority
-    || filters.dueAfter || filters.dueBefore || filters.status !== 'active' || filters.overdue || filters.followUp === 'only');
+  const filterActions = useRef<JobFilterActions>(null);
+  const narrowed = countActiveJobFilters(filters, user.role) > 0;
+  const hasFilters = Boolean(filters.q || narrowed);
   // The management intervention panel belongs to the active-work membership
   // only; other quick views keep their own meaning ("Düzeltme istenenler"
   // stays the manager-requested revision lane).
@@ -311,6 +336,17 @@ function JobWorkspaceContent({
     },
   ];
 
+  if (current?.expired) return <main className="workspace job-workspace">
+    <PageHeader />
+    <SessionReadError onRevalidate={onRevalidate} onRetry={() => setReload(value => value + 1)} />
+  </main>;
+  const denied = showBoard ? boardState.kind === 'error' && boardState.forbidden
+    : state.kind === 'error' && state.code === 'FORBIDDEN';
+  if (denied) return <main className="workspace job-workspace">
+    <PageHeader />
+    <ResultState status="403" title="Bu alana erişim yetkiniz yok" />
+  </main>;
+
   return <main className="workspace job-workspace">
     {notice && <div className="success-message" role="status">{notice}</div>}
     {/* Job creation lives in the shell: the desktop topbar and the mobile
@@ -344,7 +380,7 @@ function JobWorkspaceContent({
     {filters.status === 'WAITING_APPROVAL' && (
       <p className="job-order-note">En uzun süredir onay bekleyen işler önce gösterilir.</p>
     )}
-    <JobFilters user={user} filters={filters}
+    <JobFilters onRevalidate={onRevalidate} actions={filterActions} user={user} filters={filters}
       onApply={(changes: JobFilterChanges) => {
         applyMembershipTransition(applyJobFilterChanges(params, changes, preferredView));
       }}
@@ -357,7 +393,8 @@ function JobWorkspaceContent({
         writeJobViewPreference(view);
         modeNoticeSearch.current = null;
         setModeNotice('');
-        setParams(view === 'board' ? enterBoard(params) : selectListMode(params));
+        const next = view === 'board' ? enterBoard(params) : selectListMode(params);
+        if (next.toString() !== canonicalKey) setParams(next);
       }}
       boardSupported={boardSupported} />
     {modeNotice && (
@@ -365,6 +402,8 @@ function JobWorkspaceContent({
         {modeNotice}
       </p>
     )}
+    {(showBoard ? boardState.kind==='ready' && boardState.board.outcomeReader
+      : state.kind==='ready' && state.page.outcomeReader) && <OutcomeQueue key={user.id} />}
     {showAttentionPanel && (
       <JobAttentionPanel
         user={user}
@@ -387,6 +426,8 @@ function JobWorkspaceContent({
                   status="error"
                   title="İş panosu yüklenemedi"
                   description={boardState.message}
+                  action={boardState.retryable ? <button type="button" className="secondary-button"
+                    onClick={() => setReload(v => v + 1)}>Tekrar dene</button> : undefined}
                   headingLevel={2}
                 />
               </div>
@@ -398,6 +439,11 @@ function JobWorkspaceContent({
             state={state}
             user={user}
             hasFilters={hasFilters}
+            query={filters.q}
+            membership={membership.kind}
+            onEdit={narrowed ? () => filterActions.current?.edit() : undefined}
+            onClearQuery={() => filterActions.current?.clearAppliedSearch()}
+            activeHref={filterHref(params, 'active', preferredView)}
             onRetry={() => setReload((value) => value + 1)}
             onOffsetChange={(offset) => {
               const next = applyJobFilterChanges(params, {}, preferredView);

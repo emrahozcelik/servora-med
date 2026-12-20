@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError, type CurrentUser } from '../services/api';
 import {
@@ -32,6 +32,7 @@ import { JobApprovalReviewPanel } from './JobApprovalReviewPanel';
 import { JobDecisionPanel } from './JobDecisionPanel';
 import { JobTimeline } from './JobTimeline';
 import { isDefinitiveMutationError } from './mutation-attempt-error';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { captureActionLocation, type ActionLocationCapture } from './start-location-capture';
 import { defaultCorrectionDueLocalValue, localDateTimeToIso } from './scheduling';
 import { formatCorrectionDueAt, hasOriginalSubmissionDeadline } from './overdue-correction';
@@ -54,11 +55,8 @@ import {
   isWorkweekPeriod,
 } from '../ui/calendar-date';
 import { ResultState } from '../ui/antd/ResultState';
-import {
-  RecordDescriptions,
-  WorkflowSteps,
-  type RecordDescriptionItem,
-} from '../ui/antd';
+import { RecordDescriptions, type RecordDescriptionItem } from '../ui/antd/RecordDescriptions';
+import { WorkflowSteps } from '../ui/antd/WorkflowSteps';
 import {
   downloadWeeklyReportSubmissionPdf,
   getWeeklyReport,
@@ -71,6 +69,12 @@ import {
 } from './weekly-report-api';
 import { saveBlobAs } from '../services/file-download';
 import { WeeklyReportRemovalAction } from './WeeklyReportRemovalAction';
+import {
+  evaluateWeeklyActionsStickyLayout,
+  parseCssPx,
+  type StickyHeightSnapshot,
+  type WeeklyActionsStickyLayout,
+} from './weekly-editor-sticky';
 
 type LoadState =
   | { kind: 'loading' }
@@ -232,6 +236,12 @@ function isFormDirty(state: FormState): boolean {
     || !answersEqual(state.answers, state.baseline.answers);
 }
 
+/** Only the assigned staff member edits the report, and only while it is open work. */
+function reportEditable(job: JobCard, report: WeeklyReportDetailDto, user: CurrentUser): boolean {
+  return user.role === 'STAFF' && report.staffUserId === user.id
+    && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS');
+}
+
 function commandOf(dialog: JobWorkflowDialogKind): LifecycleCommand | null {
   if (dialog.kind === 'withdraw-edit') return null;
   if (dialog.kind === 'submit') return 'SUBMIT_FOR_APPROVAL';
@@ -265,6 +275,37 @@ function lockedReportNotice(status: JobCardStatus, owner: boolean): string {
   }
 }
 
+function keepWeeklyFieldVisible(field: HTMLTextAreaElement, bar: HTMLDivElement | null) {
+  requestAnimationFrame(() => {
+    if (document.activeElement !== field) return;
+    const shell = field.closest('.authenticated-shell--mobile');
+    if (!shell) return;
+
+    // Native focus scrolling can leave a textarea partially under sticky chrome.
+    const rect = field.getBoundingClientRect();
+    const top = Math.max(0, shell.querySelector('.mobile-top-bar')?.getBoundingClientRect().bottom ?? 0);
+    const navTop = shell.querySelector('.mobile-bottom-nav')?.getBoundingClientRect().top ?? window.innerHeight;
+    const actionsTop = bar && getComputedStyle(bar).position === 'sticky'
+      ? bar.getBoundingClientRect().top
+      : window.innerHeight;
+    const bottom = Math.min(window.innerHeight, navTop, actionsTop);
+    if (bottom <= top) return;
+
+    const inset = 4;
+    let delta = 0;
+    if (rect.height <= bottom - top - 2 * inset) {
+      if (rect.top < top) delta = rect.top - top - inset;
+      else if (rect.bottom > bottom) delta = rect.bottom - bottom + inset;
+    } else {
+      // A manually enlarged textarea may only fit in part. Keep its center reachable.
+      const center = rect.top + rect.height / 2;
+      if (center < top) delta = center - top - inset;
+      else if (center > bottom) delta = center - bottom + inset;
+    }
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' });
+  });
+}
+
 export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; user: CurrentUser }) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [job, setJob] = useState<JobCard | null>(null);
@@ -284,6 +325,9 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
   const [actionNotice, setActionNotice] = useState('');
   const [pdfPending, setPdfPending] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const editorActionsRef = useRef<HTMLDivElement>(null);
+  const stickySnapshotRef = useRef<StickyHeightSnapshot | null>(null);
+  const [stickyLayout, setStickyLayout] = useState<WeeklyActionsStickyLayout>('sticky');
   const [ambiguous, setAmbiguous] = useState(false);
   const [pending, setPending] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<LifecycleCommand | null>(null);
@@ -406,6 +450,114 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
     };
   }, [jobCardId]);
 
+  const editorVisible = Boolean(
+    load.kind !== 'error'
+    && job
+    && report
+    && form
+    && user.role === 'STAFF'
+    && report.staffUserId === user.id
+    && (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS')
+    && !(history.length > 0 && report.removal !== null),
+  );
+  const editorDirtyForLayout = form ? isFormDirty(form) : false;
+  const editorConflictForLayout = Boolean(form && report && form.baseline.version !== report.version);
+  const stickyContentKey = [
+    jobCardId,
+    job?.status ?? '',
+    saving ? '1' : '0',
+    pending ? '1' : '0',
+    editorDirtyForLayout ? '1' : '0',
+    editorConflictForLayout ? '1' : '0',
+  ].join('|');
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const clearActionsHeight = () => {
+      root.style.removeProperty('--weekly-editor-actions-height');
+    };
+    if (!editorVisible) {
+      clearActionsHeight();
+      stickySnapshotRef.current = null;
+      return;
+    }
+    const bar = editorActionsRef.current;
+    if (!bar) {
+      clearActionsHeight();
+      return;
+    }
+
+    const shell = bar.closest('.authenticated-shell');
+    const sync = () => {
+      const rootFontPx = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
+      const inMobileShell = shell?.classList.contains('authenticated-shell--mobile') ?? false;
+      const renderedMode = getComputedStyle(bar).position === 'sticky' ? 'sticky' : 'static';
+      const topChromeHeight = inMobileShell
+        ? (parseCssPx(root.style.getPropertyValue('--shell-mobile-top-height'))
+          || Math.ceil(shell?.querySelector('.mobile-top-bar')?.getBoundingClientRect().height ?? 0))
+        : 0;
+      const bottomChromeHeight = inMobileShell
+        ? (parseCssPx(root.style.getPropertyValue('--shell-mobile-bottom-height'))
+          || Math.ceil(shell?.querySelector('.mobile-bottom-nav')?.getBoundingClientRect().height ?? 0))
+        : 0;
+      const measuredBarHeight = Math.ceil(bar.getBoundingClientRect().height);
+      const decision = evaluateWeeklyActionsStickyLayout({
+        inMobileShell,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        topChromeHeight,
+        bottomChromeHeight,
+        measuredBarHeight,
+        rootFontPx,
+        previousMode: renderedMode,
+        contentKey: `${stickyContentKey}|${bar.textContent?.length ?? 0}`,
+        lastStickySnapshot: stickySnapshotRef.current,
+      });
+      stickySnapshotRef.current = decision.nextStickySnapshot;
+      setStickyLayout(decision.mode);
+      // Publish only the rendered sticky height, never an estimate from static layout.
+      const height = renderedMode === 'sticky' && decision.mode === 'sticky' && measuredBarHeight > 0
+        ? `${measuredBarHeight}px`
+        : '';
+      if (height !== root.style.getPropertyValue('--weekly-editor-actions-height')) {
+        if (height) root.style.setProperty('--weekly-editor-actions-height', height);
+        else clearActionsHeight();
+      }
+    };
+
+    sync();
+    const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+    resizeObserver?.observe(bar, { box: 'border-box' });
+    const attrObserver = typeof MutationObserver === 'function'
+      ? new MutationObserver(sync)
+      : null;
+    attrObserver?.observe(root, { attributeFilter: ['style'] });
+    attrObserver?.observe(bar, { attributeFilter: ['data-sticky-layout'] });
+    if (shell) attrObserver?.observe(shell, { attributeFilter: ['class'] });
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    window.visualViewport?.addEventListener('resize', sync);
+    return () => {
+      resizeObserver?.disconnect();
+      attrObserver?.disconnect();
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+      window.visualViewport?.removeEventListener('resize', sync);
+      clearActionsHeight();
+    };
+  }, [editorVisible, stickyContentKey]);
+
+  // UI-GUARD-001 phase 4: unsaved report text lives only in this page. The
+  // draft save has no retained replay (a failed save stays dirty), so the
+  // states are dirty and saving. The record is the job (pathname).
+  const reportDirty = job !== null && report !== null && form !== null
+    && reportEditable(job, report, user) && isFormDirty(form);
+  const reportGuard = useUnsavedChanges(
+    reportDirty ? (saving ? 'saving' : 'dirty') : null,
+    'Haftalık rapor taslağı',
+    { sameRecord: samePathname },
+  );
+
   if (load.kind === 'error') {
     return <main className="workspace"><PageHeader fallbackTitle="Haftalık rapor" /><ResultState status="error" title="Rapor yüklenemedi"
       description={load.message}
@@ -425,7 +577,7 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
   const startLocationCaptureEnabled = loadedJob.workflowContext.startLocationCaptureEnabled;
   const submitLocationCaptureEnabled = loadedJob.workflowContext.submitLocationCaptureEnabled;
   const isOwner = user.role === 'STAFF' && loadedReport.staffUserId === user.id;
-  const editable = isOwner && (loadedJob.status === 'ACCEPTED' || loadedJob.status === 'IN_PROGRESS');
+  const editable = reportEditable(loadedJob, loadedReport, user);
   const managementReview = user.role !== 'STAFF' && loadedJob.status === 'WAITING_APPROVAL';
   const selected = history.find((entry) => entry.seqNo === selectedSeq) ?? null;
   const latestSubmission = history.length > 0 ? history[history.length - 1]! : null;
@@ -490,6 +642,7 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
           version: updated.version,
         },
       });
+      reportGuard.saved();
       setSaveNotice('Taslak kaydedildi.');
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
@@ -895,19 +1048,22 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
     <div className={hasRail ? 'job-detail-content job-detail-content--rail' : 'job-detail-content'}>
       <div className="job-detail-main">
         <section
-          className="detail-summary surface-flat"
+          className="weekly-facts"
           data-job-detail-section="facts"
           data-job-detail-block="record-facts"
         >
-          <RecordDescriptions
-            ariaLabel="Haftalık rapor kayıt bilgileri"
-            items={reportFacts}
-            maxColumns={hasRail ? 1 : 2}
-          />
+          <dl aria-label="Haftalık rapor kayıt bilgileri">
+            {reportFacts.map(({ key, label, content }) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{content}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         {loadedReport.instructions && (
-          <section className="surface weekly-instructions" aria-labelledby="weekly-instructions-title">
+          <section className="weekly-instructions" aria-labelledby="weekly-instructions-title">
             <h2 id="weekly-instructions-title">Yönetici talimatı</h2>
             <p className="form-help">Talep sahibi tarafından yazıldı; düzenlenemez.</p>
             <p className="weekly-instructions-text">{loadedReport.instructions}</p>
@@ -915,7 +1071,7 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
         )}
 
         <section
-          className="surface weekly-activity"
+          className="weekly-activity"
           aria-labelledby="weekly-activity-title"
           data-job-detail-block="weekly-activity"
         >
@@ -1015,7 +1171,11 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
                 </ul>
               </div>
             )}
-            <form onSubmit={saveDraft}>
+            <form onSubmit={saveDraft} onFocus={(event) => {
+              if (event.target instanceof HTMLTextAreaElement) {
+                keepWeeklyFieldVisible(event.target, editorActionsRef.current);
+              }
+            }}>
               <fieldset disabled={saving}>
                 <section className="weekly-report-section" aria-labelledby="weekly-content-heading">
                   <h3 id="weekly-content-heading" className="weekly-section-heading">Rapor içeriği</h3>
@@ -1084,8 +1244,10 @@ export function WeeklyReportDetail({ jobCardId, user }: { jobCardId: string; use
               {saveError && <div className="form-error" role="alert">{saveError}</div>}
               {saveNotice && <div className="detail-feedback weekly-save-status" role="status" data-weekly-save-notice="true">{saveNotice}</div>}
               <div
+                ref={editorActionsRef}
                 className="form-actions weekly-editor-actions"
                 data-weekly-editor-actions="true"
+                data-sticky-layout={stickyLayout}
                 data-dirty={formDirty ? 'true' : 'false'}
               >
                 {presentation.primaryTransition && submitBlockedReason && (

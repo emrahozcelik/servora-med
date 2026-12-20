@@ -112,6 +112,11 @@ function jobCard(
     // OVR-5 detail DTO fields; the fixture has no open lateness.
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     workflowContext: workflowContext(commands, lifecycle, actions),
   };
 }

@@ -4,11 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
+import { stubDesktopMatchMedia } from './antd-match-media';
 import { OverviewPage } from '../src/overview/OverviewPage';
 import { RealtimeProvider } from '../src/realtime/RealtimeProvider';
 import type { CurrentUser } from '../src/services/api';
 import type { OverviewResponse } from '../src/services/overview-api';
 
+stubDesktopMatchMedia();
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const user: CurrentUser = {
@@ -21,6 +23,7 @@ const user: CurrentUser = {
 
 const staffOverview: OverviewResponse = {
   scope: 'staff',
+  generatedAt: '2026-07-26T08:15:00Z',
   range: { from: '2026-07-01', to: '2026-07-26', timezone: 'Europe/Istanbul' },
   openJobCards: 4,
   waitingApproval: 2,
@@ -36,6 +39,7 @@ const staffOverview: OverviewResponse = {
 
 const managementOverview: OverviewResponse = {
   scope: 'management',
+  generatedAt: '2026-07-26T08:15:00Z',
   range: { from: '2026-07-01', to: '2026-07-26', timezone: 'Europe/Istanbul' },
   active: 9, overdue: 2, waitingApproval: 3, revisionRequested: 1,
   completedInPeriod: 6, cancelledInPeriod: 1,
@@ -105,9 +109,14 @@ describe('OverviewPage', () => {
   it('renders MetricStatistic KPI cards for staff scope', async () => {
     const html = await render(staffOverview);
     expect(html).toContain('Açık işler');
-    expect(html).toContain('Kontrol bekleyen');
+    expect(html).toContain('Yönetici kontrolünde');
     expect(html).toContain('Düzeltme gereken');
     expect(html).toContain('Tamamlanan');
+    expect(html.indexOf('Düzeltme gereken')).toBeLessThan(html.indexOf('Açık işlerim'));
+    expect(html).toContain('11:15 itibarıyla');
+    expect(html).toContain('1 Temmuz 2026 – 26 Temmuz 2026');
+    expect(html).toMatch(/status=COMPLETED[^>]*>Tüm tamamlanan işlerim/);
+    expect(html).not.toMatch(/status=COMPLETED[^>]*>7</);
     expect(html).not.toContain('Geciken');
     expect(html).not.toContain('Aktif işler');
   });
@@ -116,7 +125,7 @@ describe('OverviewPage', () => {
     const html = await render(managementOverview);
     expect(html).toContain('Aktif işler');
     expect(html).toContain('Geciken');
-    expect(html).toContain('Kontrol bekleyen');
+    expect(html).toContain('Onay kuyruğu');
     expect(html).not.toContain('Açık işler');
   });
 
@@ -129,11 +138,11 @@ describe('OverviewPage', () => {
   it('renders the manager approval queue with its oldest wait and no duplicate trend sentence', async () => {
     const html = await render(managementOverview);
     expect(html).toContain('Onay kuyruğu');
-    expect(html).toContain('3</strong> iş onay bekliyor');
+    expect(html).toMatch(/status=WAITING_APPROVAL[^>]*>3<\/a>/);
     expect(html).toContain('En eskisi 2 sa 0 dk bekliyor.');
-    // Both the KPI and the queue card open the actionable Jobs queue, never
+    // A single KPI opens the actionable queue, never
     // the analysis report.
-    expect(html.match(/href="\/jobs\?status=WAITING_APPROVAL"/g)).toHaveLength(2);
+    expect(html.match(/href="\/jobs\?status=WAITING_APPROVAL"/g)).toHaveLength(1);
     expect(html).not.toContain('/reports/approvals');
     expect(html).toContain('Tamamlanma eğilimi');
     expect(html).not.toContain('Kontrol kuyruğunda');
@@ -150,6 +159,8 @@ describe('OverviewPage', () => {
     });
     expect(neverMeasured).toContain('En eski bekleme süresi henüz ölçülmedi.');
     expect(neverMeasured).not.toContain('null');
+    expect(neverMeasured).toContain('Özeti yenile');
+    expect(neverMeasured).toMatch(/status=WAITING_APPROVAL[^>]*>2<\/a>/);
 
     const empty = await render({
       ...managementOverview,
@@ -160,11 +171,24 @@ describe('OverviewPage', () => {
     expect(empty).not.toContain('iş onay bekliyor');
   });
 
-  it('renders OperationalCards for recent completed work', async () => {
-    const html = await render(staffOverview);
-    expect(html).toContain('Ürün teslimi');
-    expect(html).toContain('Klinik A');
-    expect(html).toContain('Ayşe Personel');
+  it('shows the assignee avatar and name before the customer for recent completed work', async () => {
+    const job = staffOverview.recentCompletedWork[0]!;
+    const html = await render({
+      ...staffOverview,
+      recentCompletedWork: [
+        { ...job, avatar: { userId: 'staff-1', version: 'abc' } },
+        { ...job, id: 'j-unassigned', assigneeName: null, customerName: null },
+      ],
+    });
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const rows = page.querySelectorAll('[aria-labelledby="recent-work-title"] .overview-row');
+    expect(rows[0].querySelector('a')?.textContent).toBe('Ürün teslimi');
+    const meta = rows[0].querySelector('.overview-row-meta')!;
+    expect(meta.firstElementChild?.querySelector('img')?.getAttribute('src')).toBe('/api/users/staff-1/avatar?v=abc');
+    expect(meta.firstChild).toBe(meta.firstElementChild);
+    expect(meta.textContent).toBe('Ayşe Personel · Klinik A');
+    expect(rows[1].querySelector('.inline-avatar')).toBeNull();
+    expect(rows[1].querySelector('.overview-row-meta')?.textContent).toBe('Atanmamış · Müşteri bağlantısı yok');
   });
 
   it('renders canonical Turkish work-type labels without raw enums', async () => {
@@ -190,8 +214,8 @@ describe('OverviewPage', () => {
   it('adds readable second-channel phrases to colored metrics', async () => {
     const html = await render(managementOverview);
     expect(html).toContain('Termin süresi aşıldı');
-    expect(html).toContain('Düzeltme bekleyen kayıtlar');
-    expect(html).toContain('Yönetici değerlendirmesinde');
+    expect(html).toContain('Personelden düzeltme istendi');
+    expect(html).toContain('En eskisi 2 sa 0 dk bekliyor.');
     expect(html).not.toContain('Europe/Istanbul');
   });
 
@@ -200,11 +224,12 @@ describe('OverviewPage', () => {
       ...managementOverview,
       overdue: 0,
       waitingApproval: 0,
+      approvalQueueSummary: { pendingCount: 0, oldestWaitingMinutes: null },
       revisionRequested: 0,
       messageUnreadSummary: { unreadTotal: 0 },
     });
     expect(html).toContain('Geciken iş yok');
-    expect(html).toContain('Bekleyen onay yok');
+    expect(html).toContain('Kontrol bekleyen iş yok.');
     expect(html).toContain('Düzeltme bekleyen iş yok');
     expect(html).not.toContain('Termin süresi aşıldı');
     expect(html).not.toContain('servora-metric-statistic--overdue');
@@ -228,9 +253,10 @@ describe('OverviewPage', () => {
   it('keeps lateness as the strongest KPI tone and approval waiting neutral', async () => {
     const html = await render(managementOverview);
     expect((html.match(/servora-metric-statistic--overdue/g) ?? []).length).toBe(1);
-    expect((html.match(/servora-metric-statistic--warning/g) ?? []).length).toBe(1);
+    expect((html.match(/servora-metric-statistic--warning/g) ?? []).length).toBe(0);
+    expect(await render(staffOverview)).toContain('servora-metric-statistic--warning');
     expect(html).not.toContain('servora-metric-statistic--attention');
-    expect(html).toContain('Yönetici değerlendirmesinde');
+    expect(html).toContain('En eskisi 2 sa 0 dk bekliyor.');
   });
 
   it('renders record timestamps without seconds and with a readable shape', async () => {
@@ -271,15 +297,19 @@ describe('OverviewPage', () => {
     expect(html).toContain('Yaklaşan iş bulunmuyor');
   });
 
-  it('renders OperationalCards for upcoming work', async () => {
+  it('shows the assignee avatar, name and local start time in order for upcoming work', async () => {
     const html = await render({
       ...staffOverview,
       upcomingWork: {
-        items: [{ id: 'u-1', source: 'JOB' as const, title: 'Planlı ziyaret', startsAt: '2026-07-28T09:00:00.000Z', endsAt: null, assignedUserName: 'Ayşe Personel', path: '/jobs/u-1' }],
+        items: [{ id: 'u-1', source: 'JOB' as const, title: 'Planlı ziyaret', startsAt: '2026-07-28T09:00:00.000Z', endsAt: null, assignedUserName: 'Ayşe Personel', avatar: { userId: 'staff-1', version: 'abc' }, path: '/jobs/u-1' }],
         window: { from: '2026-07-27', to: '2026-08-03' },
       },
     });
     expect(html).toContain('Planlı ziyaret');
-    expect(html).toContain('Ayşe Personel');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const meta = page.querySelector('[aria-labelledby="upcoming-work-title"] .overview-row-meta')!;
+    expect(meta.firstElementChild?.querySelector('img')?.getAttribute('src')).toBe('/api/users/staff-1/avatar?v=abc');
+    expect(meta.firstChild).toBe(meta.firstElementChild);
+    expect(meta.textContent).toBe('Ayşe Personel · Sal 28 Tem · 12:00');
   });
 });

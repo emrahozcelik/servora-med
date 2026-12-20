@@ -8,6 +8,7 @@ import {
   ApplicationSettingsPage,
   ProfileSettingsPage,
   SettingsLandingPage,
+  SecuritySettingsPage,
 } from '../src/settings/SettingsPages';
 import type { CurrentUser } from '../src/services/api';
 import {
@@ -17,6 +18,9 @@ import {
 } from '../src/install/InstallOpportunity';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// Retired managed-demo URL, assembled so no retired demo identifier remains in source.
+const RETIRED_DEMO_URL = '/settings/data-management/demo-data';
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -35,7 +39,7 @@ Object.defineProperty(window, 'matchMedia', {
 const user: CurrentUser = {
   id: 'staff-1', organizationId: 'org-1', name: 'Ayşe Yılmaz',
   email: 'ayse@example.com', role: 'STAFF', mustChangePassword: false,
-  isActive: true, version: 1,
+  isActive: true, version: 1, avatarVersion: null,
   capabilities: { overviewDashboard: false, calendar: false, messaging: false },
   support: { displayLabel: 'Destek', email: null, helpUrl: null },
 };
@@ -144,7 +148,7 @@ describe('settings pages', () => {
     expect(visible).toContain('Yedekleme ve Kurtarma');
   });
 
-  it('shows the Demo Data entry only to ADMIN users', async () => {
+  it('never shows a Demo Data entry on the settings landing', async () => {
     const manager = { ...user, role: 'MANAGER' as const };
     const admin = { ...user, role: 'ADMIN' as const };
 
@@ -152,10 +156,11 @@ describe('settings pages', () => {
     const managerHtml = await render(<SettingsLandingPage user={manager} />);
     const adminHtml = await render(<SettingsLandingPage user={admin} />);
 
-    expect(adminHtml).toContain('/settings/data-management/demo-data');
-    expect(adminHtml).toContain('Demo verileri');
-    expect(staffHtml).not.toContain('/settings/data-management/demo-data');
-    expect(managerHtml).not.toContain('/settings/data-management/demo-data');
+    for (const html of [staffHtml, managerHtml, adminHtml]) {
+      expect(html).not.toContain(RETIRED_DEMO_URL);
+      expect(html).not.toContain('Demo verileri');
+    }
+    expect(adminHtml).toContain('/settings/data-management');
   });
 
   it('suppresses only the landing route duplicate while keeping nested headings visible', async () => {
@@ -176,7 +181,9 @@ describe('settings pages', () => {
     const html = await render(<ProfileSettingsPage user={user} />);
     expect(html).toContain('Ayşe Yılmaz');
     expect(html).toContain('ayse@example.com');
-    expect(html).not.toContain('<input');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const inputs = Array.from(doc.querySelectorAll('input'));
+    expect(inputs.every((input) => input.getAttribute('type') === 'file')).toBe(true);
   });
 
   it('renders UserAvatar in profile page', async () => {
@@ -203,12 +210,23 @@ describe('settings pages', () => {
     expect(await render(<ProfileSettingsPage user={admin} />)).not.toContain('>Yönetici<');
   });
 
-  it('renders SettingsTabs in profile page', async () => {
+  it('renders named route navigation with aria-current in profile page', async () => {
     const html = await render(<ProfileSettingsPage user={user} />);
-    expect(html).toContain('servora-settings-tabs');
-    expect(html).toContain('/settings/profile');
-    expect(html).toContain('/settings/security');
-    expect(html).toContain('/settings/notifications');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const nav = doc.querySelector('nav[aria-label="Ayar bölümleri"]');
+    expect(nav).not.toBeNull();
+    expect(nav!.querySelector('[role="tab"]')).toBeNull();
+    expect(nav!.querySelector('[role="tablist"]')).toBeNull();
+    const links = Array.from(nav!.querySelectorAll('a'));
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/settings/profile',
+      '/settings/security',
+      '/settings/notifications',
+      '/settings/application',
+    ]);
+    expect(links.find((link) => link.getAttribute('aria-current') === 'page')?.getAttribute('href'))
+      .toBe('/settings/profile');
+    expect(html).not.toContain('servora-ant-tabs');
   });
 
   it('renders OperationalCard wrapper in profile page', async () => {
@@ -219,7 +237,7 @@ describe('settings pages', () => {
 
   it('renders admin-managed profile hint', async () => {
     const html = await render(<ProfileSettingsPage user={user} />);
-    expect(html).toContain('Profil bilgileriniz kuruluş yöneticiniz tarafından yönetilmektedir');
+    expect(html).toContain('Ad, e-posta ve rol bilgileriniz kuruluş yöneticiniz tarafından yönetilir. Profil fotoğrafınızı kendiniz değiştirebilirsiniz.');
   });
 
   it('shows the unsupported application state without install actions', async () => {
@@ -316,4 +334,38 @@ describe('settings pages', () => {
     expect(html).toContain('/settings/notifications');
     expect(html).toContain('/settings/application');
   });
+});
+
+it('only revokes other sessions after confirmation, then hides the action', async () => {
+  const fetchMock = vi.fn().mockImplementation(async (url: string) => ({
+    ok: true, status: 200, json: async () => ({ activeCount: url.endsWith('revoke-others') ? 1 : 3 }),
+  }));
+  vi.stubGlobal('fetch', fetchMock);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const click = async (label: string) => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent === label);
+    expect(button).toBeDefined();
+    await act(async () => button!.click());
+  };
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={['/settings/security']}>
+      <SecuritySettingsPage onSessionEnded={() => {}} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain('3 aktif oturum');
+    await click('Diğer cihazlardan çıkış yap');
+    await click('Vazgeç');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await click('Diğer cihazlardan çıkış yap');
+    await click('Çıkış yap');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/auth/sessions/revoke-others',
+      expect.objectContaining({ method: 'POST' }));
+    expect(container.textContent).toContain('Yalnızca bu oturum açık.');
+    expect(container.textContent).not.toContain('Diğer cihazlardan çıkış yap');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
 });

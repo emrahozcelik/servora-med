@@ -2,19 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { withSaleFixture } from './support/sale-harness.js';
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Sale V1 source/reference policy', () => {
-  it.each(['job_cards', 'customers', 'products'])('rejects DEMO %s without backfilling or mixing records', async (table) => {
-    await withSaleFixture(async (f) => {
-      const dataset = (await f.pool.query(`INSERT INTO demo_datasets(organization_id,dataset_key,seed_version,created_by)
-        VALUES ($1,'sale-policy','v1',$2) RETURNING id`, [f.organizationId, f.admin.id])).rows[0].id;
-      const id = table === 'job_cards' ? f.visitId : table === 'customers' ? f.customerId : f.products[0];
-      await f.pool.query(`UPDATE ${table} SET data_class='DEMO',demo_dataset_id=$2 WHERE id=$1`, [id, dataset]);
-      await expect(f.service.createSaleFromVisit(f.staff, f.visitId, f.input)).rejects.toMatchObject({
-        code: table === 'job_cards' ? 'SALE_FROM_VISIT_SOURCE_NOT_ELIGIBLE' : 'SALE_REFERENCE_NOT_ELIGIBLE',
-      });
-      expect((await f.pool.query("SELECT count(*)::int AS n FROM job_cards WHERE type='SALE'")).rows[0].n).toBe(0);
-    });
-  });
-  it.each(['CUSTOMER_VISIT', 'SALES_MEETING', 'PRODUCT_DEMO', 'FOLLOW_UP'])('accepts BUSINESS IN_PROGRESS %s and management creates NEW for source staff', async (kind) => {
+  it.each(['CUSTOMER_VISIT', 'SALES_MEETING', 'PRODUCT_DEMO', 'FOLLOW_UP'])('accepts IN_PROGRESS %s and management creates NEW for source staff', async (kind) => {
     await withSaleFixture(async (f) => {
       await f.pool.query('UPDATE job_cards SET engagement_kind=$2 WHERE id=$1', [f.visitId, kind]);
       const sale = await f.service.createSaleFromVisit(f.manager, f.visitId, { ...f.input, saleContactId: null });

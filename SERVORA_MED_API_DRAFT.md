@@ -107,7 +107,6 @@ STAFF_PROFILE_VERSION_CONFLICT
 USER_NOT_FOUND
 USER_PERMANENT_DELETE_BLOCKED
 SELF_DELETE_FORBIDDEN
-DEMO_USER_DELETE_FORBIDDEN
 OFFBOARDING_REQUIRED
 OFFBOARDED_STAFF_REACTIVATION_FORBIDDEN
 OFFBOARDING_UNAVAILABLE
@@ -241,7 +240,13 @@ Response:
 }
 ```
 
+Optional boolean `rememberMe` defaults to false. The application cookie Max-Age and server TTL use the configured duration (1–604800 seconds, default 28800) or exactly 604800 seconds when selected, for every application role. Expiry is absolute. Operator sessions remain separate.
+
 Email comparison is case-insensitive. Failure returns a generic `401 UNAUTHORIZED` message. The response never reveals whether the email exists.
+
+### GET `/api/auth/sessions` and POST `/api/auth/sessions/revoke-others`
+
+Both require a valid session and completed password change. GET returns `{ "activeCount": 2 }` including this session, excluding expired and revoked sessions. POST takes no parameters, preserves the authenticated session by ID, revokes other active sessions of that user and returns `{ "activeCount": 1 }`. No tokens or session identifiers are exposed.
 
 ### POST `/api/auth/logout`
 
@@ -254,7 +259,7 @@ Logout is safe to repeat. It revokes the current session when present and clears
 | GET | `/` | admin | safe organization user list |
 | POST | `/` | admin | create user and required or forbidden Staff profile according to role |
 | GET | `/:userId` | admin | safe organization user detail |
-| DELETE | `/:userId` | admin | permanently delete an eligible pristine BUSINESS user; returns `204` |
+| DELETE | `/:userId` | admin | permanently delete an eligible pristine user; returns `204` |
 | PATCH | `/:userId` | admin | update only `name` |
 | POST | `/:userId/change-role` | admin | apply an allowed Admin/Manager role command |
 | POST | `/:userId/activate` | admin | activate an eligible user |
@@ -266,11 +271,29 @@ Logout is safe to repeat. It revokes the current session when present and clears
 
 Staff reads their identity through `/api/auth/me` and profile through `/api/staff/me`.
 
+**Controlled address allocation (PL-D5.3).** An ADMIN creating a new user
+may supply `reassignEmailFromUserId` (UUID) alongside the normal creation
+fields. The server rechecks the current ADMIN and requires the exact same
+organization, normalized address and unused reservation version recorded by
+a committed Staff departure. A malformed ID returns 400. A missing, foreign,
+active, legacy, mismatched or consumed source returns the same
+`409 EMAIL_REALLOCATION_UNAVAILABLE`. There is no fallback to ordinary creation.
+Omitting the field keeps the existing `EMAIL_ALREADY_EXISTS` conflict.
+PATCH remains name-only.
+
+At departure the server replaces the email with a random non-deliverable
+alias and removes name and email from the creation audit payload. The
+reservation blocks ordinary creation and imports before allocation.
+On allocation the historical account keeps its inactive state and alias. The new holder has a fresh ID, explicit role, new temporary credential
+and mandatory password change. The creation audit records both identities.
+Allocation is operational history for permanent deletion. No session, device,
+message, assignment or historical permission moves with the address.
+
 Safe user responses include `id`, `organizationId`, `name`, normalized `email`, `role`, `isActive`, `mustChangePassword`, `lastLoginAt`, `version`, `createdAt`, and `updatedAt`. `GET /api/users/:userId` additionally returns the server-derived `canPermanentlyDelete` boolean and `permanentDeleteBlockers` array. Password hashes, temporary passwords, tokens, cookies, and session data are never returned.
 
 PATCH and the ordinary named user commands require `expectedVersion`, perform an atomic version-predicate update, and increment `version`. A stale mutation returns `409 USER_VERSION_CONFLICT`. Named commands accept only the fields required for that command; role and activation changes cannot be combined with a general patch. `DELETE /api/users/:userId` accepts an optional body containing only `expectedVersion` and returns `204` on success.
 
-Permanent deletion is Admin-only and succeeds only for a pristine `BUSINESS` user with no meaningful business or operational history and no blocking active responsibilities. The server computes `permanentDeleteBlockers` from `SELF`, `LAST_ADMIN`, `HAS_BUSINESS_HISTORY`, `HAS_ACTIVE_RESPONSIBILITIES`, and `DEMO_USER`; the UI must not infer eligibility. Self-delete, deletion of the last active Admin, Demo-user deletion, and deletion with business blockers return their corresponding `409` error codes, including `USER_PERMANENT_DELETE_BLOCKED` where applicable. Technical login/session history alone does not create a business-history blocker. A successful deletion writes the `USER_DELETED` audit event with `metadata.deletionMode=PERMANENT` and returns no user payload.
+Permanent deletion is Admin-only and succeeds only for a pristine user with no meaningful business or operational history and no blocking active responsibilities. The server computes `permanentDeleteBlockers` from `SELF`, `LAST_ADMIN`, `HAS_BUSINESS_HISTORY`, and `HAS_ACTIVE_RESPONSIBILITIES`; the UI must not infer eligibility. Self-delete, deletion of the last active Admin, and deletion with business blockers return their corresponding `409` error codes, including `USER_PERMANENT_DELETE_BLOCKED` where applicable. Technical login/session history alone does not create a business-history blocker. A successful deletion writes the `USER_DELETED` audit event with `metadata.deletionMode=PERMANENT` and returns no user payload.
 
 Role changes to or from `STAFF` are rejected with `STAFF_ROLE_CHANGE_NOT_SUPPORTED`. An Admin cannot change their own role or deactivate their own account. Generic deactivation of a Staff user returns `409 OFFBOARDING_REQUIRED`; history-bearing Staff users must use the dedicated offboarding flow. Activating an inactive (offboarded) Staff user returns `409 OFFBOARDED_STAFF_REACTIVATION_FORBIDDEN`; Admin and Manager users can still be reactivated. Offboarding revokes the target's sessions, resolves explicitly planned jobs, customers, calendar assignments, follow-ups, and reminders, deactivates the Staff user, preserves historical attribution, and appends `USER_OFFBOARDED`.
 
@@ -503,9 +526,8 @@ or audit.
 Deactivation prevents new delivery selection and Product replacement only. Existing
 delivery rows and snapshots remain unchanged. Quantity or note may still be edited when
 the existing delivery item's `productId` is not replaced. A supplied replacement Product
-must be active, belong to the authenticated organization and be eligible for the
-job's data class: a BUSINESS delivery accepts only BUSINESS products, a DEMO
-delivery also accepts a DEMO product from its own dataset (DELIVERY-QTY-001).
+must be active and belong to the authenticated organization, the same rule as
+initial selection (DELIVERY-QTY-001).
 
 Web clients use this endpoint as the canonical Product catalog source. JobCard backend
 transactions use a transaction-scoped Product read and never call the Product HTTP API.
@@ -561,6 +583,12 @@ offset
 
 `type` accepts exactly `PRODUCT_DELIVERY`, `GENERAL_TASK`, or `SALES_MEETING`. Repeated scalar filters,
 unknown values, and unknown query keys return `400 VALIDATION_ERROR`.
+
+The list-only `status=openWork` covers NEW, ACCEPTED and IN_PROGRESS.
+`status=completedThisMonth` covers COMPLETED productive work (excluding WEEKLY_REPORT)
+with `manager_approved_at` in the organization-local calendar month of the request,
+including the first midnight and excluding the next. Both support `assignedTo`
+within the authenticated scope. Neither changes the five-state `active` filter.
 
 `overdue=true` is a server-owned filter: the backend resolves the authoritative request
 time through the organization timezone and applies `status IN (active statuses)` with
@@ -708,6 +736,43 @@ the moment it actually applies.
 A management reassignment or reschedule that opens a new assignment offer may also record
 RESCUE-005/C2 recovery evidence in that offer's activity metadata at the same instant; see
 the note under the reoffer endpoint (JOB-017). The request and response are unchanged.
+
+### PATCH for an accepted sales meeting
+
+When the outcome review reports `resetCheck: true`, a manager changing the time
+or assignee must confirm the meeting did not take place with `meetingNotHeld: true`.
+This PATCH intent is never persisted as a JobCard field. Any other supplied value
+returns 400. An open change request also requires a schedule change and
+`changeRequestResolution: { changeRequestId, resolution: 'RESCHEDULED' }` for
+that request in the same PATCH. Keeping the time and changing only the assignee
+cannot satisfy this condition. These conflicts retain HTTP 409 and
+`VERSION_CONFLICT`. Clients distinguish them using `details.reason`.
+
+- `MEETING_EVIDENCE_EXISTS` takes precedence when a meeting time or outcome
+  already exists. A negative answer cannot override the evidence. Keep other
+  management decisions available.
+- `MEETING_RESET_CONFIRMATION_REQUIRED` means the negative declaration is
+  missing or the required schedule change and matching request resolution were
+  not supplied together. Reload the job and review before retrying, even if
+  the job version has not changed.
+
+### Structured `VERSION_CONFLICT` reasons on outcome-protected JobCard writes
+
+Other outcome-review and held-slot domain conflicts on JobCard writes also keep
+HTTP 409 and `code: 'VERSION_CONFLICT'` for legacy-client compatibility and
+identify the rule in `details.reason`:
+
+- `OUTCOME_REVIEW_OPEN` — an open outcome review reserves the `NEW` card until
+  the review is resolved or withdrawn.
+- `OUTCOME_REVIEW_CONFLICT` — a database-level outcome-review guard rejected a
+  conflicting write; reload the card before retrying.
+- `OUTCOME_CORRECTION_NOT_ALLOWED` — changing an outcome-origin actual time
+  (`meetingAt` or `deliveredAt`) is only allowed by the declarant during a
+  revision and within the original evidence window.
+- `HELD_SLOT_CHANGED`, `HELD_SLOT_ELAPSED`, `HELD_SLOT_EXPIRED_DECISION_REQUIRED`,
+  `HELD_SLOT_REPLACEMENT_INVALID`, `HELD_SLOT_RELEASE_MATCHES_HELD_TIME`,
+  `HELD_SLOT_MISMATCH` — `APPROVE` rejected because the reserved `FOLLOW_UP_HOLD`
+  plan state, expiry or chosen follow-up slot does not match the approval intent.
 
 ### PATCH deadline extension and change-request resolution (OVR-5b)
 
@@ -857,11 +922,11 @@ type SaleStandaloneCreateInput = {
   clientActionId: string
   title: string                        // 1–255 code points after trim
   description?: string | null         // ≤ 4000
-  customerId: string                  // active, BUSINESS, same organization
+  customerId: string                  // active, same organization
   assignedTo: string                  // STAFF: must equal the actor
   soldAt: string                      // ISO instant, not in the future
   saleContactId?: string | null       // active, belongs to customerId
-  items: Array<{ productId: string; quantity: number }>  // 1–25 distinct BUSINESS lines
+  items: Array<{ productId: string; quantity: number }>  // 1–25 distinct active product lines
 }
 ```
 
@@ -1040,7 +1105,7 @@ delivery is `409 CLIENT_ACTION_REUSED`.
 | `ASSIGNMENT_WINDOW_TOO_SHORT` (`409`) | the planned window ends within the JOB-010 minimum window | `{ fieldErrors: { 'delivery.scheduledAt' } }` |
 | `PAST_START_ACKNOWLEDGEMENT_REQUIRED` (`409`) | the planned start already passed and no acknowledgement was sent | `{ fieldErrors: { 'delivery.scheduledAt' } }` |
 | `CUSTOMER_INACTIVE` (`409`) | the sale's customer is inactive; blocks the whole approval | - |
-| `PRODUCT_NOT_FOUND` (`404`) | unknown, inactive, cross-organization or non-BUSINESS product | - |
+| `PRODUCT_NOT_FOUND` (`404`) | unknown, inactive or cross-organization product | - |
 | `FORBIDDEN` / `ASSIGNEE_NOT_FOUND` | assignee is not an active same-organization STAFF user | - |
 | `SALE_DELIVERY_ALREADY_EXISTS` (`409`) | the sale already has a delivery (unique index `job_cards_one_delivery_per_sale_idx`) | - |
 
@@ -1066,6 +1131,170 @@ the JobCard detail DTO on every card type (null where not applicable); the
 activity timeline projects `SALE_DELIVERY_CREATED` as
 `{ kind: 'SALE_DELIVERY', deliveryJobCardId, assignedTo, scheduledAt, itemCount, items }`
 for sale-capable readers and as `{ kind: 'NONE' }` for every other reader.
+
+### Delivery continuity read (SALE-003.1B)
+
+From SALE-003.1B, `linkedDelivery` is the sale's **current** delivery attempt in chain order
+(`delivery_predecessor_id`): a live attempt, else the completed one, else the last attempt.
+Its shape and id-hiding are unchanged. Until slice C replaces 071's index a sale still has
+at most one linked delivery. When the chain is invalid, or longer than the technical read
+bound, the same priority is applied to creation order instead (newest live attempt, else
+newest completed, else newest attempt). The field carries no attempt number, so it never
+claims a chain position, and the job detail never fails because of the bound.
+
+`GET /api/job-cards/:saleId/delivery-continuity` is a read-only, dedicated surface (no
+`includeSaleCapability` opt-in). Access matches `sale-details`: management reads any sale of
+its organization, STAFF only a sale assigned to them; anything else is `404
+JOB_CARD_NOT_FOUND`. One SQL statement reads the sale and its linked attempts, so the
+versions, chain and evidence class come from one view. The statement itself reads at most
+21 attempts (the read bound plus one) and only their items.
+
+```json
+{
+  "saleId": "uuid", "saleVersion": 7,
+  "chainStatus": "VALID | INVALID",
+  "current": null | { "attemptNumber": 1, "id": "uuid|null", "version": 3, "status": "COMPLETED", "scheduledAt": "iso|null" },
+  "previous": [ { "attemptNumber": 1, "id": "uuid|null", "status": "CANCELLED", "scheduledAt": "iso|null", "reason": "text|null" } ],
+  "evidenceClass": "NONE | STARTED | DECLARED | UNVERIFIABLE",
+  "reconciliationRequired": false,
+  "availableAction": "NONE",
+  "blockedReason": "FEATURE_DISABLED | null",
+  "confirmationRequired": false
+}
+```
+
+- `previous` is in chain order (oldest first) and excludes `current`.
+- STAFF see an attempt id and its cancel reason only for attempts assigned to them; only
+  management receives `current.version`.
+- `evidenceClass` is the highest class of the sale's attempts (SALE-003A).
+  `reconciliationRequired` is computed on every read: the evidence class is `DECLARED` or
+  `UNVERIFIABLE` and there is no live or completed attempt. It is a warning, not a lifecycle
+  status.
+- `chainStatus: "INVALID"` means the predecessor links do not form one trustworthy history
+  (fork, cycle, another sale, a non-replaceable predecessor, more than one root). No order is
+  invented: `current` is `null`, `previous` is `[]`, `evidenceClass` is `UNVERIFIABLE` and
+  `reconciliationRequired` is `true` even when a live or completed attempt exists. The UI
+  shows a data-integrity warning with the legacy `linkedDelivery` facts.
+- The action is computed by the server, never by the client (SALE-003.1C). STAFF always get
+  `availableAction: "NONE"`, `blockedReason: null`. For management, the first matching row
+  wins:
+
+  | Condition | `availableAction` | `blockedReason` |
+  |---|---|---|
+  | `SALE_DELIVERY_ATTEMPTS_ENABLED` is off | `NONE` | `FEATURE_DISABLED` |
+  | Sale not `COMPLETED` or its customer is inactive | `NONE` | `SALE_NOT_ELIGIBLE` |
+  | A live attempt exists | `NONE` | `LIVE_ATTEMPT` |
+  | A completed attempt exists | `NONE` | `COMPLETED` |
+  | `chainStatus` is `INVALID`, or `evidenceClass` is `DECLARED` / `UNVERIFIABLE` | `NONE` | `RECONCILIATION` |
+  | No attempt | `OPEN_FIRST` | `null` |
+  | Otherwise (class `NONE` or `STARTED`) | `OPEN_REPLACEMENT` | `null` |
+
+  `confirmationRequired` is `true` only for `OPEN_REPLACEMENT` with `evidenceClass:
+  "STARTED"`. `current.version` (management only) is the `expectedPreviousVersion` of a
+  replacement. An `INVALIDATED` sale is not `COMPLETED`, so it is `SALE_NOT_ELIGIBLE`.
+- More than 20 linked attempts returns `409 DELIVERY_CHAIN_LIMIT`, a technical read bound,
+  not a product rule and not reconciliation. The delivery-attempt command refuses a new
+  attempt when the sale already has 20, so it never creates a chain this read cannot read.
+- Realtime: an event on a linked delivery card also invalidates `job-detail:<saleId>`. The
+  link is resolved at replay against current access: management and the delivery assignee
+  get the full event (management also the sale key); the current STAFF sale owner who does
+  not carry the delivery gets a sale-only `job.updated` signal (sale id, that one key, no
+  actor, no delivery identity) even when the stored audience names them (SALE-002 §5.5),
+  unless they are a participant of that very delivery handover; a delivery assignee who does
+  not own the sale gets no sale key. Every job-card event of a linked delivery, from any
+  producer including staff offboarding, stores a never-delivered hint key at insert time, so
+  the live stream wakes the sale owner through the existing current-access probe.
+  Offboarding publishes its job-card events after commit like every other producer. The sale page re-reads this endpoint whenever it commits a
+  canonical job detail (realtime, reconnect, reload).
+
+### POST `/api/job-cards/:saleId/delivery-attempts` (SALE-003.1C)
+
+Opens the first delivery of an approved sale that has none (late delivery, C-1) or a
+replacement attempt after a cancelled or invalidated attempt (C-2). Behind
+`SALE_DELIVERY_ATTEMPTS_ENABLED` (default `false`). Migration `079` replaces 071's
+`job_cards_one_delivery_per_sale_idx` with `job_cards_one_open_or_completed_delivery_per_sale_idx`
+(at most one live attempt and no new attempt after a completed one).
+
+Authorization runs before the critical-action receipt lookup: the request actor's current
+role must be MANAGER or ADMIN and the sale must be readable in their organization. A user who
+lost the role or access gets the same error with or without a stored receipt, so a replay
+never returns a receipt, sale id or delivery id to them. Operation key
+`SALE_DELIVERY_ATTEMPT:<saleId>`. Unknown top-level or `delivery` keys are rejected.
+
+```json
+{
+  "clientActionId": "uuid",
+  "expectedVersion": 7,
+  "previousDeliveryId": "uuid",
+  "expectedPreviousVersion": 4,
+  "reason": "Müşteri yerinde bulunamadı",
+  "notDeliveredConfirmed": true,
+  "delivery": {
+    "assignedTo": "uuid",
+    "scheduledAt": "iso",
+    "scheduledEndsAt": "iso",
+    "deliveryPurpose": "SALE",
+    "note": "text|null",
+    "items": [{ "productId": "uuid", "quantity": 20 }],
+    "pastStartAcknowledgement": { "...": "same shape as the approval delivery" }
+  }
+}
+```
+
+- `expectedVersion` is the sale version. `previousDeliveryId` and `expectedPreviousVersion` are
+  both required when the sale has attempts and both forbidden when it has none (one without
+  the other is `400`). The previous attempt must be the chain tip.
+- `reason` (the lifecycle note bound, not blank) is required for a replacement and optional for
+  the first late delivery.
+- `notDeliveredConfirmed` must be `true` when the attempts' evidence class is `STARTED`; `true`
+  in any other class is `400 VALIDATION_ERROR` on `notDeliveredConfirmed`. `false` means the
+  same as omitting it. The confirmation
+  text is "Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum."
+- `delivery` is parsed exactly like the approval `delivery` object (SALE-002 §5): same fields,
+  same validation, field errors under `delivery.`, JOB-010 offer window and past-start
+  acknowledgement unchanged. `assignedTo` omitted means the sale's assignee.
+
+Steps, in one transaction after authorization and replay: lock order assignee user → customer →
+products (`FOR SHARE`, sorted) → sale `FOR UPDATE` → the sale's attempts `FOR UPDATE` by id →
+re-read the attempt set (a different set is `409 SALE_DELIVERY_ATTEMPTS_CHANGED`, retryable).
+The sale is locked before its attempts on purpose: every writer of a sale-linked delivery locks
+the sale first, so the set cannot grow after that lock. Then: sale checks; chain and live/completed
+checks; the evidence class from the markers **and** a fresh re-read of every attempt's history
+(`deriveDeliveryEvidenceFromHistory`; a marker/history mismatch blocks and is logged); the
+delivery is created through the same internal path as the approval delivery with
+`delivery_predecessor_id = previousDeliveryId`, status `NEW`, offer reason
+`SALE_DELIVERY_ATTEMPT`; the sale version is bumped; `JOB_CREATED` on the new card and
+`SALE_DELIVERY_CREATED` on the sale with `origin` (`LATE` | `REPLACEMENT`; the approval path now
+writes `APPROVAL`, and a missing `origin` in older rows reads as `APPROVAL`), `predecessorId`,
+`reason`, `evidenceClass` and `notDeliveredConfirmed`. Realtime is published after commit and
+carries no name, contact or reason text.
+
+`201` response (replay returns the original receipt):
+
+```json
+{ "saleId": "uuid", "saleVersion": 8, "deliveryId": "uuid", "deliveryVersion": 3, "attemptNumber": 2 }
+```
+
+`deliveryVersion` is the delivery's version after every item was added.
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Shape, unknown keys, field rules above, `delivery.*` field errors |
+| 403 | `FORBIDDEN` | Current role is STAFF |
+| 404 | `JOB_CARD_NOT_FOUND` | Sale missing, not a sale, other organization, or no longer readable |
+| 409 | `SALE_DELIVERY_ATTEMPTS_DISABLED` | Flag off |
+| 409 | `VERSION_CONFLICT` | Sale or previous attempt version differs |
+| 409 | `SALE_NOT_ELIGIBLE` | Sale not `COMPLETED` (incl. `INVALIDATED`) or its customer is inactive |
+| 409 | `SALE_DELIVERY_OPEN_OR_COMPLETED` | A live or completed attempt exists (also the new partial index) |
+| 409 | `SALE_DELIVERY_CHAIN_CONFLICT` | Previous attempt given without attempts, missing with attempts, not the tip, or the root/successor index |
+| 409 | `SALE_DELIVERY_RECONCILIATION_REQUIRED` | Chain invalid, or class `DECLARED` / `UNVERIFIABLE` (markers or history) |
+| 409 | `SALE_DELIVERY_CONFIRMATION_REQUIRED` | Class `STARTED` without `notDeliveredConfirmed: true` |
+| 409 | `SALE_DELIVERY_ATTEMPTS_CHANGED` | Attempt set changed between lock and re-read |
+| 409 | `DELIVERY_CHAIN_LIMIT` | The sale already has 20 attempts (the read bound); a technical bound, not a product rule |
+
+Customer, calendar, product and offer-window errors keep their existing codes and the
+`delivery.*` field. `23505` is mapped only by constraint name; any other integrity error is
+raised unchanged. No stock, accounting or finance row is written.
 
 ### Database note: SALE without START (SALE-002 R9, migration `072`)
 
@@ -1158,6 +1387,8 @@ Successful commands append `DELIVERY_ITEM_ADDED`, `DELIVERY_ITEM_UPDATED`, or `D
 | --- | --- | --- | --- |
 | GET | `/:jobCardId/meeting-details` | visible Sales Meeting | canonical structured result |
 | PATCH | `/:jobCardId/meeting-details` | edit policy | target-scoped idempotent update |
+| GET | `/:jobCardId/meeting-submissions` | visible Sales Meeting | ENG-2a submission history page |
+| GET | `/:jobCardId/meeting-submissions/:submissionId` | visible Sales Meeting | ENG-2a frozen submission and resolution |
 
 Canonical response:
 
@@ -1193,6 +1424,40 @@ A body without any result field returns `400 VALIDATION_ERROR`; a valid canonica
 A successful transaction locks
 JobCard then detail, updates the result, increments the parent version once, and appends
 one `MEETING_DETAILS_UPDATED` event containing only ordered changed-field names.
+
+### 12.1 Versioned meeting reader (ENG-2a)
+
+The owning contract is
+[ENG-2 başlangıç planı](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-2-uygulama-baslangic-plani.md)
+§3–4. Every request first applies the GET access rules above (concealment, Sales Meeting
+type guard, meeting-result visibility); only then is the version or paging input checked.
+
+- `GET /:jobCardId/meeting-details` without `meetingContractVersion`, or with `1`, keeps the
+  V1 shape above and the 056 `includeMetContactCapability` gate. On a typed card
+  (`detail_format = 1`) V1 answers only when the K3 projection is lossless; otherwise
+  `409 MEETING_CONTRACT_UPGRADE_REQUIRED`. A stored legacy value that contradicts K3 returns
+  `500 MEETING_HISTORY_INTEGRITY_VIOLATION`.
+- `meetingContractVersion=2` returns `{ contractVersion: 2, jobCardId, jobCardVersion,
+  detailFormat, legacy, declaration, effectConfirmation, classification, history }`, read in
+  one statement. `classification` is one of `TYPED`, `NOT_ENTERED`, `LEGACY_HELD`,
+  `LEGACY_NOT_HELD_2A`, `UNKNOWN_LEGACY`; `UNKNOWN_LEGACY` is a valid result, not an error.
+  `history` is `{ openSubmissionId, writerCoverage: 'NONE' | 'PARTIAL' }`. Any other value
+  returns `400 MEETING_CONTRACT_VERSION_UNSUPPORTED`.
+- `GET /:jobCardId/meeting-submissions?limit=&beforeVersion=` returns
+  `{ items, nextBeforeVersion, writerCoverage }`, newest `submittedVersion` first. `limit` is
+  1–50 (default 20); `beforeVersion` is a positive integer. A malformed, repeated or unknown
+  query parameter returns `400 VALIDATION_ERROR`. A submission created between pages never
+  repeats an earlier row.
+- `GET /:jobCardId/meeting-submissions/:submissionId` returns the frozen snapshot and its
+  resolution (`null` while open). An id outside the card, organization or UUID format returns
+  `404 MEETING_SUBMISSION_NOT_FOUND`. Sale participant ids appear only with
+  `includeSaleCapability=true` and when the caller can read that sale card; internal intent
+  and receipt ids are never serialized, including inside `resolution.proposalChangeEvidence`,
+  which is projected with an explicit field list (`activityId`, `previousActivityId`,
+  `actorId`, `previousJobVersion`, `resultingJobVersion`, `source`, `before`, `after`).
+- History evidence that does not match the physical rows returns
+  `500 MEETING_HISTORY_INTEGRITY_VIOLATION` with a fixed generic message; no name, summary,
+  customer statement or receipt body is placed in the error.
 
 ## 13. Notes and Activity
 
@@ -1333,8 +1598,7 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
 
 - `RESCHEDULE` cancels the visit and creates its replacement follow-up visit in the same
   transaction. `scheduledAt` must be in the future; the replacement keeps customer, contact,
-  assignee, title, priority, source link, instructions and data class (a DEMO visit's
-  replacement stays in its demo dataset), and passes the normal calendar
+  assignee, title, priority, source link and instructions, and passes the normal calendar
   availability and customer frequency checks.
 - `END_CYCLE` persists `endReason` (`NOT_INTERESTED`, `WORKS_WITH_COMPETITOR`,
   `CUSTOMER_INACTIVE`, `DUPLICATE_RECORD`, `OTHER`) on the cancelled JobCard, exposed as
@@ -1346,6 +1610,64 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
   (`field: followUpContinuity`).
 - The decision is part of the idempotent request identity; a cancel without it keeps its
   previous request hash.
+
+### Past-meeting recovery (PM PR-1)
+
+Behind `PAST_MEETING_RECOVERY_ENABLED` (default `false`). When disabled, `POST
+/api/job-cards/:id/record-past-meeting` returns `409 PAST_MEETING_RECOVERY_DISABLED`
+after syntax and `STAFF` role checks, and `pastMeetingRecordAvailable` is always `false`.
+
+`POST /api/job-cards/:id/record-past-meeting`
+
+```json
+{
+  "clientActionId": "uuid",
+  "expectedVersion": 3,
+  "meetingAt": "2026-12-01T10:15:00.000Z"
+}
+```
+
+- **Authorization & eligibility.** Non-`STAFF` callers and `STAFF` callers who are not the
+  current `assignedTo` receive `403 FORBIDDEN` (same actor guard semantics as `START`). Unknown
+  or cross-org cards return `404 JOB_CARD_NOT_FOUND`. `RECORD_PAST_MEETING` never appears in
+  `workflowContext.allowedCommands`. Eligibility is evaluated by one shared policy function
+  (`evaluatePastMeetingRecordEligibility`): flag on; `SALES_MEETING` in `ACCEPTED` with
+  `startedAt === null` and `retrospectiveRecordedAt === null`; assigned `STAFF` with the
+  START offer rule holding (no open offer, or latest offer is this acceptance); late by the
+  `LATE_START` rule (`scheduledEndsAt` present and `requestTime >= lateStartBreachAt`); and a
+  current-cycle related change request (`job_status_at_request = 'ACCEPTED'`,
+  `requested_by = assignedTo`, `requested_at >= accepted_at`, and `state = 'OPEN'` or
+  `resolution = 'MEETING_HELD'`). Ineligible cards return
+  `409 PAST_MEETING_RECORD_NOT_ELIGIBLE`.
+- **Bounds & idempotency.** `meetingAt` is required (non-null ISO instant) and must satisfy
+  `accepted_at <= meetingAt <= requestTime` (where `requestTime` is the 049 `reserved_at`
+  instant); outside this window returns `400 VALIDATION_ERROR` on `meetingAt`. Runs through
+  the 049 lifecycle runner (`operationKey: JOB_RECORD_PAST_MEETING`): stale `expectedVersion`
+  returns `409 VERSION_CONFLICT`, exact replay returns the stored receipt, and reusing
+  `clientActionId` with a different `meetingAt` returns `409 CLIENT_ACTION_REUSED`.
+- **Effects (one transaction under the JobCard lock).** Transitions status to `IN_PROGRESS`,
+  sets `retrospective_recorded_at = reserved_at` (first-wins), keeps `started_at = NULL`,
+  writes no `STARTED` accountability fact and no location row, upserts
+  `job_card_meeting_details.meeting_at = meetingAt`, materializes (if absent) and recovers
+  `LATE_START` episode 1 at `reserved_at`, leaves any `OPEN` change request open, and appends
+  `JOB_PAST_MEETING_RECORDED` (`metadata: { meetingAt }`) plus its `job.updated` realtime
+  event.
+- **Retrospective actual-time rule.** While `retrospectiveRecordedAt !== null`, both
+  `PATCH /api/job-cards/:id/meeting-details` and submission readiness (`MEETING_TIME_VALID`
+  / `MEETING_NOT_READY`) enforce `accepted_at <= meeting_at <= requestTime` (no +15 min future
+  tolerance); normal cards keep `meeting_at <= now + 15 min`.
+- **Detail and projection DTO facts.** `GET /api/job-cards/:id` and lifecycle receipts include
+  `retrospectiveRecordedAt: string | null`, `pastMeetingRecordAvailable: boolean`
+  (viewer-specific), `pastMeetingResultPending: boolean` (`retrospectiveRecordedAt !== null`
+  and status in `IN_PROGRESS` | `REVISION_REQUESTED`), `meetingHeldDecisionAvailable: boolean`
+  (viewer-specific: `PAST_MEETING_RECOVERY_ENABLED`, viewer satisfies the resolve
+  authorization check in the organization, card is `SALES_MEETING` in `ACCEPTED`, and an
+  `OPEN` current-cycle request exists), and `meetingHeldDeclaration: { changeRequestId,
+  reportedMeetingAt, declaredBy: { id, name } | null, declaredAt, note } | null` (the latest closed
+  `MEETING_HELD` decision on the card, preserved across all statuses). Job list
+  (`GET /api/job-cards`), board (`GET /api/job-cards/board`), and follow-up
+  (`GET /api/job-cards/:id/follow-ups`) items carry `pastMeetingResultPending: boolean`
+  with the same definition.
 
 ### Change/termination request (JOB-010 release 2a, decision D1)
 
@@ -1386,23 +1708,34 @@ Response `201`:
 
 - MANAGER/ADMIN only: STAFF gets `403 FORBIDDEN` before any lookup; cross-org and unknown
   jobs or requests return `404`.
-- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED` or
-  `ACKNOWLEDGED_ONLY` (RESCUE-003/B). Both `REJECTED` and `ACKNOWLEDGED_ONLY` require
-  `note` (trimmed, 1–2000 code points) and forbid `linkedJobCardId`; `LINKED_JOB_CREATED`
-  requires a `linkedJobCardId` that belongs to the same organization and is not this job
-  (and forbids `linkedJobCardId` on every other resolution). Violations return
-  `400 VALIDATION_ERROR`.
+- `resolution` is `CORRECTED`, `RESCHEDULED`, `LINKED_JOB_CREATED`, `REJECTED`,
+  `ACKNOWLEDGED_ONLY` (RESCUE-003/B), or `MEETING_HELD` (when `PAST_MEETING_RECOVERY_ENABLED`
+  is on; when off, `MEETING_HELD` returns `400 VALIDATION_ERROR` on `resolution`). Both
+  `REJECTED` and `ACKNOWLEDGED_ONLY` require `note` (trimmed, 1–2000 code points) and forbid
+  `linkedJobCardId`; `LINKED_JOB_CREATED` requires a `linkedJobCardId` that belongs to the
+  same organization and is not this job (and forbids `linkedJobCardId` on every other
+  resolution). `reportedMeetingAt` (ISO instant) is required for `MEETING_HELD` and forbidden
+  for every other resolution; `note` is optional on `MEETING_HELD`. `MEETING_HELD` is valid
+  only for an `OPEN` current-cycle related request (`job_status_at_request = 'ACCEPTED'`,
+  `requested_by = current assigned_to`, `requested_at >= current accepted_at`) on a
+  `SALES_MEETING` in `ACCEPTED`, with `accepted_at <= reportedMeetingAt <= requestTime` (bounds
+  violations return `400 VALIDATION_ERROR` on `reportedMeetingAt`, inapplicable card/cycle
+  returns `400 VALIDATION_ERROR` on `resolution` and leaves the request `OPEN`). Violations
+  return `400 VALIDATION_ERROR`.
 - An already closed request returns `409 CHANGE_REQUEST_NOT_OPEN`.
 - It records the decision only; correcting, rescheduling, creating the linked job and
-  cancelling stay the existing commands. `ACKNOWLEDGED_ONLY` leaves the JobCard,
-  assignee, planned interval, deadline, assignment offer, and overdue incidents and
-  their attribution unchanged, clears `open.changeRequestOpenSince`, and allows eligible
-  undelivered OVR-4/OVR-6 alerts to resume under their original due times and quiet
-  hours while preserving already-delivered suppression. The `JOB_CHANGE_REQUEST_RESOLVED`
-  activity (projected as `details: { kind: 'CHANGE_REQUEST_RESOLVED', resolution }`, or
-  `{ kind: 'NONE' }` when metadata is missing/invalid), its realtime `job.updated` event
-  and a `job.change_request_resolved` notification to the requester (while still active)
-  commit in the same transaction.
+  cancelling stay the existing commands. `ACKNOWLEDGED_ONLY` and `MEETING_HELD` leave the
+  JobCard, assignee, planned interval, deadline, assignment offer, and overdue incidents and
+  their attribution unchanged; `ACKNOWLEDGED_ONLY` clears `open.changeRequestOpenSince`, and
+  allows eligible undelivered OVR-4/OVR-6 alerts to resume under their original due times and
+  quiet hours while preserving already-delivered suppression. `MEETING_HELD` persists
+  `reported_meeting_at` on the closed request and keeps `RECORD_PAST_MEETING` eligible for the
+  assigned `STAFF` member (intervention history maps `MEETING_HELD` → `REQUEST_MEETING_HELD`
+  as a management decision unit). The `JOB_CHANGE_REQUEST_RESOLVED` activity (projected as
+  `details: { kind: 'CHANGE_REQUEST_RESOLVED', resolution }`, or `{ kind: 'NONE' }` when
+  metadata is missing/invalid), its realtime `job.updated` event and a
+  `job.change_request_resolved` notification to the requester (while still active) commit in
+  the same transaction.
 
 Response `200`:
 
@@ -1410,6 +1743,9 @@ Response `200`:
 { "jobCardId": "uuid", "changeRequestId": "uuid", "resolution": "LINKED_JOB_CREATED",
   "resolvedAt": "2026-11-20T11:00:00.000Z" }
 ```
+
+(`reportedMeetingAt` is included on the resolve receipt only when `resolution` is
+`MEETING_HELD`; every other resolution keeps the exact four-key receipt.)
 
 An open request is closed by the command that ends the job's open question, inside that
 command's transaction: `cancel` writes `CANCELLED` with the cancelling actor, `approve` and
@@ -1423,7 +1759,9 @@ requestedAt, requestedBy: { id, name }, customer: { id, name } | null, jobPath }
 `total`, `limit`, `offset`.
 
 The job detail exposes the currently open request as
-`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name } } | null`,
+`changeRequest: { id, reasonCode, reasonText, requestedAt, requestedBy: { id, name } } | null`
+(with no PM-specific fields; `ResolveChangeRequestReceipt` includes `reportedMeetingAt?: string`
+only when `resolution === 'MEETING_HELD'`),
 and `workflowContext.allowedActions` gains `REQUEST_CHANGE` (assigned STAFF, active job, no
 open request) and `RESOLVE_CHANGE_REQUEST` (MANAGER/ADMIN, open request).
 
@@ -1862,7 +2200,10 @@ This read works with optional modules and the assignment worker disabled.
 Responses use `Cache-Control: private, no-store` so refreshes are canonical reads.
 `limit` defaults to 25 and may be 1–100. Valid filters are `ALL` (default),
 `APPOINTMENT_RISK`, `CHANGE_REQUEST`, `ASSIGNMENT_OFFER` and
-`UNACCEPTED_PAST_START`. Unknown or repeated query fields are rejected.
+`UNACCEPTED_PAST_START`. There is one operational data universe: the retired
+JOB-018 `dataScope` key is no longer accepted and is rejected with the ordinary
+`400 VALIDATION_ERROR` (`DECISIONS.md` DATA-001 B-D2). Unknown or repeated query
+fields are rejected.
 
 The response is `{ evaluatedAt, nextRefreshAt, policyVersion: 1, items,
 nextCursor, totals: { jobs, cases }, filterCounts }`. Totals and overlapping
@@ -1880,9 +2221,15 @@ request includes `reasonCode`. An unaccepted past-start case uses the job
 ID. Free-text reasons remain in the authorized detail endpoint. `proposal`
 and unverified schedule or age fields may be null.
 
-Continuation uses the first page's `evaluatedAt`. A valid cursor expires
-15 minutes after that instant with `409 CURSOR_RESTART_REQUIRED`. Invalid
-or mismatched cursors receive `400 VALIDATION_ERROR`, including a cursor
+Continuation uses the first page's `evaluatedAt`. Intervention cursors are
+version 2 and never reinterpreted. A cursor minted before the slice B release
+fails the per-process signature check and returns `400 VALIDATION_ERROR` with a
+`cursor` field error; a version 1 payload signed by the current process would
+return `409 CURSOR_RESTART_REQUIRED`. Clients restart from the first page on
+either answer (`DECISIONS.md` DATA-001 B-D3). A valid cursor expires 15 minutes
+after that instant with
+`409 CURSOR_RESTART_REQUIRED`. Invalid or mismatched cursors receive
+`400 VALIDATION_ERROR`, including a cursor
 signed by a previous server process after restart. In either case request
 a new first page. `nextRefreshAt` is a server hint for the full queue,
 including future membership. A cursor is not a snapshot of concurrent
@@ -1902,14 +2249,26 @@ matrix, typed DTO, date boundary, redaction and continuation behavior.
 Each episode's `currentContext` carries the tenant-scoped current job title,
 customer summary, historical actor and offer-assignee identity summaries, and
 linked-job availability. Context is resolved after the page limit in the same
-snapshot. Existing episode fields and cursor semantics stay stable.
+snapshot. JOB-018 `dataScope` is retired (`DECISIONS.md` DATA-001 B-D2): the key
+is rejected with `400 VALIDATION_ERROR` and the read covers one data universe.
+Cursors are version 2. A cursor minted before the slice B release fails the
+per-process signature check and returns `400 VALIDATION_ERROR` with a `cursor`
+field error; a version 1 payload signed by the current process would return `409
+CURSOR_RESTART_REQUIRED`. Clients restart from the first page on either answer
+(`DECISIONS.md` DATA-001 B-D3).
 
 ### RESCUE-005/C3 intervention tracking
 
 `GET /api/job-cards/interventions/tracking?limit=25` is a read-only
 ADMIN/MANAGER endpoint scoped to the authenticated organization. STAFF
 receives 403. Every response has `Cache-Control: private, no-store`. The
-endpoint accepts only scalar `limit` (1–100, default 25) and `cursor`.
+endpoint accepts scalar `limit` (1–100, default 25) and `cursor`. The retired
+JOB-018 `dataScope` key is rejected with `400 VALIDATION_ERROR`
+(`DECISIONS.md` DATA-001 B-D2). Cursors are version 2. A cursor minted before
+the slice B release fails the per-process signature check and returns `400
+VALIDATION_ERROR` with a `cursor` field error; a version 1 payload signed by the
+current process would return `409 CURSOR_RESTART_REQUIRED`. Clients restart from
+the first page on either answer (`DECISIONS.md` DATA-001 B-D3).
 
 The response is `{ evaluatedAt, totalJobs, items, nextCursor, nextRefreshAt }`.
 Each item includes the job ID, type, title, priority, current customer and
@@ -1926,6 +2285,56 @@ microseconds in the signed tenant-specific cursor. Invalid or mismatched
 cursors receive 400. At 15 minutes a valid cursor receives
 `409 CURSOR_RESTART_REQUIRED`. Each continuation reads current persisted data
 again at the original logical evaluation instant.
+
+### JOB-018 intervention operations report
+
+`GET /api/job-cards/interventions/operations-report?fromDate=2026-11-26&toDate=2026-12-02`
+
+ADMIN and MANAGER read the authenticated organization. STAFF receives 403.
+All responses use `Cache-Control: private, no-store`.
+
+| Query key | Values |
+| --- | --- |
+| `fromDate`, `toDate` | Paired inclusive organization-local dates, default today and the previous six days, maximum 31 days. |
+| `metric` | Optional detail cohort, one of `REASONS`, `DECISIONS`, `ACCEPTANCE`, `REPEAT`, `WAITING`, `TRACKING`, `CONTINUITY`. |
+| `limit`, `cursor` | Detail page size 1–100 (default 25) and optional signed continuation. |
+
+The response is `{ evaluatedAt, range, summary, detail }`.
+`range` includes `fromDate`, `toDate`, `timeZone`, `startAt` and
+`endExclusiveAt`. Historical metric anchors and participation rules are in
+the [report contract](docs/features/intervention-operations-report.md#5-metrics).
+`summary` contains `reasons`, `decisions`, `acceptance`, `repeat`, `waiting`,
+`tracking` and `continuity` for the full matching cohorts. Duration values
+are seconds. Acceptance `rate` is between 0 and 1, or null for an empty
+denominator. `unverifiedCandidates` counts PATCH/REOFFER candidates with
+unknown recovery evidence, including routine changes. Those candidates
+contribute to neither the verified offer count nor the rate.
+`repeat.liveReenteredJobs` counts distinct JOB-016 active jobs whose current
+active offer case is a verified C2 or JOB-012 successor with a C1 refusal,
+release or expiry at evaluation. The report reads one data universe across all
+dates. `REPEAT` detail lists successor offer events in the selected window.
+Its `inLiveQueue` flag matches the same offer to the job's current active
+offer case.
+
+`detail` is null without a metric. Otherwise it is
+`{ metric, total, items, nextCursor }`. Each item includes `metric`,
+`sourceId`, `jobCardId`, `jobType`, `at` and the selected metric's facts.
+`at` may be null for a live case with unknown timing. The report payload
+contains no employee names, private text or raw audit rows. Summary, detail
+total and page use a single PostgreSQL read snapshot. The version 2 cursor keeps
+the evaluation instant, tenant, metric, local date bounds and a
+fingerprint of the summary and full selected detail cohort. A cursor minted
+before the slice B release fails the per-process signature check and returns
+`400 VALIDATION_ERROR` with a `cursor` field error; a version 1 payload signed
+by the current process would return `409 CURSOR_RESTART_REQUIRED`. Clients
+restart from the first page on either answer (`DECISIONS.md` DATA-001 B-D3). A
+continuation
+returns `409 CURSOR_RESTART_REQUIRED` after 15 minutes, when resolved calendar
+bounds change or when the report fingerprint changes. For example, an
+acceptance followed by a release between pages may invalidate the cursor.
+On 409, discard the summary and all accumulated detail rows and request page
+one with the selected filters and no cursor. A malformed cursor or explicit
+selection mismatch returns 400.
 
 ## 15. Board Read Projection
 
@@ -2098,6 +2507,18 @@ type JobCardDetail = {
   // REQUEST_REVISION with a stored value and the job is REVISION_REQUESTED or
   // IN_PROGRESS; otherwise null.
   correctionDueAt: string | null
+  // PM past-meeting recovery facts (contract §8).
+  retrospectiveRecordedAt: string | null
+  pastMeetingRecordAvailable: boolean
+  pastMeetingResultPending: boolean
+  meetingHeldDecisionAvailable: boolean
+  meetingHeldDeclaration: {
+    changeRequestId: string
+    reportedMeetingAt: string
+    declaredBy: { id: string; name: string | null } | null
+    declaredAt: string
+    note: string | null
+  } | null
 }
 ```
 

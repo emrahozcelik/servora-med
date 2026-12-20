@@ -42,8 +42,8 @@ through the existing detail, submission, PDF and personnel-history paths.
   trimmed reason (1–2000 Unicode code points). Unknown fields are rejected.
 - Current actor and owner, root/report ownership, versions, removal state and
   active follow-up blockers are revalidated under User → JobCard → WeeklyReport
-  locks. No historical mismatch is repaired. The lock-order fix in `5167736`
-  places the acting Admin and Staff owner in one ordered user-lock acquisition
+  locks. No historical mismatch is repaired. Removal locks the acting Admin
+  and Staff owner in one ordered user-lock acquisition
   using `FOR NO KEY UPDATE`. Removal serializes with creation and submission
   on the Staff row before acquiring the JobCard lock.
 - Removal, invalidation when needed, append-only activity/audit, version changes,

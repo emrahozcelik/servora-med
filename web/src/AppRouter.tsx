@@ -1,8 +1,11 @@
+import { viewerKey } from './services/viewer-key';
+import { bypassUnsavedChanges } from './navigation/unsaved-changes';
 import { lazy, Suspense } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { JobWorkspace } from './jobs/JobWorkspace';
 import { paths } from './paths';
+import { buildContextState } from './shell/context-return';
 import { resolveHomePath } from './shell/navigation-model';
 import { canAccessRoute } from './shell/route-access';
 import { readStaffPerformanceSearch } from './reports/report-search';
@@ -130,6 +133,10 @@ const StaffOperationalReportScreen = lazy(() =>
   })),
 );
 
+const InterventionOperationsReport = lazy(() =>
+  import('./reports/InterventionOperationsReport').then(module => ({ default: module.InterventionOperationsReport })),
+);
+
 const ReportsDashboard = lazy(() =>
   import('./reports/ReportsDashboard').then((module) => ({
     default: module.ReportsDashboard,
@@ -196,9 +203,6 @@ const ApplicationSettingsPage = lazy(() =>
 const DataManagementPage = lazy(() =>
   import('./settings/DataManagementPage').then((module) => ({ default: module.DataManagementPage })),
 );
-const DemoDataPage = lazy(() =>
-  import('./settings/DemoDataPage').then((module) => ({ default: module.DemoDataPage })),
-);
 const BackupRecoveryPage = lazy(() =>
   import('./settings/BackupRecoveryPage').then((module) => ({ default: module.BackupRecoveryPage })),
 );
@@ -214,6 +218,8 @@ type AppRouterProps = {
   onSessionEnded: () => void;
   /** Module endpoint answered 404 (module switched off): ask the shell to revalidate the identity once. */
   onModuleUnavailable?: () => void;
+  /** Profile photo or other identity attribute changed: ask the shell to re-read /api/auth/me. */
+  onIdentityChanged?: () => void;
 };
 
 function ForbiddenView() {
@@ -244,7 +250,7 @@ function NotFoundView() {
   );
 }
 
-function JobDetailRoute({ user }: Pick<AppRouterProps, 'user'>) {
+function JobDetailRoute({ user, onIdentityChanged }: Pick<AppRouterProps, 'user' | 'onIdentityChanged'>) {
   const { jobCardId } = useParams();
   const navigate = useNavigate();
   const [search] = useSearchParams();
@@ -254,7 +260,7 @@ function JobDetailRoute({ user }: Pick<AppRouterProps, 'user'>) {
     <Link className="secondary-button" to={`${paths.user(offboardingTarget)}?offboarding=refresh`}>
       Personel ayrılma ekranına dön ve planı yenile
     </Link>
-  </nav>}<JobDetailScreen jobId={jobCardId} user={user}
+  </nav>}<JobDetailScreen onRevalidate={onIdentityChanged} jobId={jobCardId} user={user}
     onCreateFollowUp={() => navigate(paths.followUpCreate(jobCardId))} onChanged={() => {}}
     onOpenMessaging={(conversationId) => navigate(`${paths.messages}?conversation=${encodeURIComponent(conversationId)}`)} /></>;
 }
@@ -281,16 +287,16 @@ function SaleStandaloneCreateRoute({ user }: Pick<AppRouterProps, 'user'>) {
     onCancel={() => navigate(paths.jobs)} onCreated={(id) => navigate(paths.job(id))} />;
 }
 
-function StaffRoute({ user }: Pick<AppRouterProps, 'user'>) {
+function StaffRoute({ user, onIdentityChanged }: Pick<AppRouterProps, 'user' | 'onIdentityChanged'>) {
   const { staffUserId } = useParams();
   const navigate = useNavigate();
   if (staffUserId && !canAccessRoute('staffProfile', user, { staffUserId })) return <ForbiddenView />;
-  return <StaffProfilesScreen user={user} initialStaffUserId={staffUserId}
+  return <StaffProfilesScreen onRevalidate={onIdentityChanged} user={user} initialStaffUserId={staffUserId}
     onOpenProfile={(id) => navigate(paths.staffProfile(id))} onProfileBack={() => navigate(paths.staff)}
     onOpenReport={(id) => navigate(paths.staffReport(id))} />;
 }
 
-function StaffReportRoute({ user }: Pick<AppRouterProps, 'user'>) {
+function StaffReportRoute({ user, onIdentityChanged }: Pick<AppRouterProps, 'user' | 'onIdentityChanged'>) {
   const { staffUserId } = useParams();
   const [search] = useSearchParams();
   const rangeState = readStaffPerformanceSearch(search);
@@ -299,7 +305,7 @@ function StaffReportRoute({ user }: Pick<AppRouterProps, 'user'>) {
   const requestedRange = rangeState.from && rangeState.to
     ? { from: rangeState.from, to: rangeState.to }
     : null;
-  return <StaffOperationalReportScreen staffUserId={staffUserId}
+  return <StaffOperationalReportScreen staffUserId={staffUserId} onRevalidate={onIdentityChanged}
     requestedRange={requestedRange} />;
 }
 
@@ -393,8 +399,9 @@ export function FollowUpCreateRoute({ user, navigate }: {
     onCreated={(jobCardId) => navigate(paths.job(jobCardId))} />;
 }
 
-export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onModuleUnavailable }: AppRouterProps) {
+export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onModuleUnavailable, onIdentityChanged }: AppRouterProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const overviewAllowed = canAccessRoute('overview', user);
   const calendarAllowed = canAccessRoute('calendar', user);
   const messagingAllowed = canAccessRoute('messages', user);
@@ -402,29 +409,27 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
   return (
     <Suspense fallback={<RouteLoading />}>
       <Routes>
-        <Route path="/" element={<Navigate to={landingPath} replace />} />
-        <Route path="/login" element={<Navigate to={landingPath} replace />} />
+        <Route path="/" element={<Navigate to={landingPath} replace state={bypassUnsavedChanges()} />} />
+        <Route path="/login" element={<Navigate to={landingPath} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.overview} element={overviewAllowed
-          ? <OverviewPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace />} />
+          ? <OverviewPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.calendar} element={calendarAllowed
-          ? <CalendarPage user={user} /> : <Navigate to={paths.jobs} replace />} />
+          ? <CalendarPage user={user} /> : <Navigate to={paths.jobs} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.messages} element={messagingAllowed
-          ? <MessagingPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace />} />
+          ? <MessagingPage user={user} onUnavailable={onModuleUnavailable} /> : <Navigate to={paths.jobs} replace state={bypassUnsavedChanges()} />} />
         <Route path={paths.docs} element={<DocumentationPage user={user} />} />
         <Route path={paths.help} element={<HelpCenterPage user={user} />} />
         <Route path={paths.settings} element={<SettingsLandingPage user={user} />} />
-        <Route path={paths.settingsProfile} element={<ProfileSettingsPage user={user} />} />
+        <Route path={paths.settingsProfile} element={<ProfileSettingsPage user={user} onIdentityChanged={onIdentityChanged} />} />
         <Route path={paths.settingsSecurity} element={<SecuritySettingsPage onSessionEnded={onSessionEnded} />} />
         <Route path={paths.settingsNotifications} element={<NotificationSettingsPage />} />
         <Route path={paths.settingsApplication} element={<ApplicationSettingsPage />} />
         <Route path={paths.settingsDataManagement} element={canAccessRoute('settingsDataManagement', user)
           ? <DataManagementPage user={user} /> : <ForbiddenView />} />
-        <Route path={paths.settingsDemoData} element={canAccessRoute('settingsDemoData', user)
-          ? <DemoDataPage user={user} /> : <ForbiddenView />} />
         <Route path={paths.settingsBackupRecovery} element={canAccessRoute('settingsBackupRecovery', user)
           ? <BackupRecoveryPage /> : <ForbiddenView />} />
-        <Route path={paths.jobs} element={<JobWorkspace user={user} notice={notice}
-          onCommand={(intent) => navigate(paths.job(intent.jobId))} />} />
+        <Route path={paths.jobs} element={<JobWorkspace onRevalidate={onIdentityChanged} user={user} notice={notice}
+          onCommand={(intent) => navigate(paths.job(intent.jobId), { state: buildContextState(location) })} />} />
         <Route path={paths.interventions} element={canAccessRoute('interventions', user)
           ? <InterventionCenterPage key={`${user.organizationId}:${user.id}`} user={user} /> : <ForbiddenView />} />
         <Route path={paths.newDelivery} element={<DeliveryCreateRoute user={user}
@@ -439,22 +444,24 @@ export function AppRouter({ user, notice, onDeliveryCreated, onSessionEnded, onM
           navigate={navigate} />} />
         <Route path="/jobs/:jobCardId/new-sale" element={<SaleCreateRoute user={user} />} />
         <Route path={paths.newStandaloneSale} element={<SaleStandaloneCreateRoute user={user} />} />
-        <Route path="/jobs/:jobCardId" element={<JobDetailRoute user={user} />} />
+        <Route path="/jobs/:jobCardId" element={<JobDetailRoute user={user} onIdentityChanged={onIdentityChanged} />} />
         <Route path={paths.users} element={canAccessRoute('users', user) ? <UserListScreen /> : <ForbiddenView />} />
         <Route path={paths.newUser} element={canAccessRoute('userCreate', user) ? <UserCreateScreen /> : <ForbiddenView />} />
-        <Route path="/users/:userId" element={canAccessRoute('userDetail', user) ? <UserDetailScreen key={JSON.stringify([user.organizationId, user.id])} viewer={user} /> : <ForbiddenView />} />
-        <Route path={paths.staff} element={<StaffRoute user={user} />} />
-        <Route path="/staff/:staffUserId" element={<StaffRoute user={user} />} />
-        <Route path="/staff/:staffUserId/reports" element={<StaffReportRoute user={user} />} />
-        <Route path={paths.reports} element={canAccessRoute('reports', user) ? <ReportsDashboard /> : <ForbiddenView />} />
+        <Route path="/users/:userId" element={canAccessRoute('userDetail', user) ? <UserDetailScreen key={JSON.stringify([user.organizationId, user.id])} viewer={user} onIdentityChanged={onIdentityChanged} /> : <ForbiddenView />} />
+        <Route path={paths.staff} element={<StaffRoute user={user} onIdentityChanged={onIdentityChanged} />} />
+        <Route path="/staff/:staffUserId" element={<StaffRoute user={user} onIdentityChanged={onIdentityChanged} />} />
+        <Route path="/staff/:staffUserId/reports" element={<StaffReportRoute key={viewerKey(user)} user={user} onIdentityChanged={onIdentityChanged} />} />
+        <Route path={paths.interventionReports} element={canAccessRoute('reportInterventions', user)
+          ? <InterventionOperationsReport onRevalidate={onIdentityChanged} key={viewerKey(user)} /> : <ForbiddenView />} />
+        <Route path={paths.reports} element={canAccessRoute('reports', user) ? <ReportsDashboard key={viewerKey(user)} onRevalidate={onIdentityChanged} /> : <ForbiddenView />} />
         <Route path={paths.staffPerformanceReports} element={canAccessRoute('reportStaff', user)
-          ? <StaffPerformanceReport />
+          ? <StaffPerformanceReport key={viewerKey(user)} onRevalidate={onIdentityChanged} />
           : <ForbiddenView />} />
-        <Route path={paths.deliveryReports} element={canAccessRoute('reportDeliveries', user) ? <DeliveryReport user={user} /> : <ForbiddenView />} />
-        <Route path={paths.customerReports} element={canAccessRoute('reportCustomers', user) ? <CustomerReport /> : <ForbiddenView />} />
-        <Route path={paths.approvalReports} element={canAccessRoute('reportApprovals', user) ? <ApprovalReport /> : <ForbiddenView />} />
-        <Route path={paths.salesFollowUpReports} element={canAccessRoute('reportSalesFollowUp', user) ? <SalesFollowUpReport /> : <ForbiddenView />} />
-        <Route path={paths.customers} element={<CustomerListScreen user={user} />} />
+        <Route path={paths.deliveryReports} element={canAccessRoute('reportDeliveries', user) ? <DeliveryReport user={user} key={viewerKey(user)} onRevalidate={onIdentityChanged} /> : <ForbiddenView />} />
+        <Route path={paths.customerReports} element={canAccessRoute('reportCustomers', user) ? <CustomerReport key={viewerKey(user)} onRevalidate={onIdentityChanged} /> : <ForbiddenView />} />
+        <Route path={paths.approvalReports} element={canAccessRoute('reportApprovals', user) ? <ApprovalReport key={viewerKey(user)} onRevalidate={onIdentityChanged} /> : <ForbiddenView />} />
+        <Route path={paths.salesFollowUpReports} element={canAccessRoute('reportSalesFollowUp', user) ? <SalesFollowUpReport key={viewerKey(user)} onRevalidate={onIdentityChanged} /> : <ForbiddenView />} />
+        <Route path={paths.customers} element={<CustomerListScreen onRevalidate={onIdentityChanged} user={user} />} />
         <Route path={paths.duplicateCustomers} element={canAccessRoute('duplicateCustomers', user) ? <DuplicateCustomersScreen user={user} /> : <ForbiddenView />} />
         <Route path={paths.duplicateReviewRegister} element={canAccessRoute('duplicateReviewRegister', user) ? <DuplicateReviewRegisterScreen user={user} /> : <ForbiddenView />} />
         <Route path="/customers/duplicate-review-pairs/:aId/:bId" element={canAccessRoute('duplicateComparison', user) ? <DuplicateComparisonScreen user={user} /> : <ForbiddenView />} />

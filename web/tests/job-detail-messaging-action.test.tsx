@@ -71,6 +71,11 @@ function jobWith(status: JobCard['status'], lifecycle: Partial<JobLifecycleFacts
     assignee: { id: 's1', name: 'Ayşe Personel' }, customer: null, contact: null,
     followUpContext: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     workflowContext: contextWith({
       allowedCommands: commandsByStatus[status],
       allowedActions: status === 'COMPLETED' || status === 'CANCELLED'

@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { createServer as createViteServer } from 'vite';
+import { createApi } from './ui-009-s3b-fixtures.mjs';
 import * as fixture from './customer-pagination-fixture.ts';
 
 // Run from web/. All responses and identities are synthetic; mutations fail.
@@ -58,6 +59,10 @@ async function open(width, role = 'MANAGER') {
       if (u.searchParams.get('q')) rows = rows.filter(c => c.name.includes(u.searchParams.get('q')));
       return route.fulfill({ json: { items: rows.slice(offset, offset + limit), total: rows.length, limit, offset } });
     }
+    if (path === '/api/reports/lateness') {
+      const result = createApi({ role, state: 'populated' })('GET', path, u.searchParams);
+      return route.fulfill({ status: result.status, json: result.json });
+    }
     const responses = {
       '/api/staff': [fixture.profile], '/api/reports/staff': fixture.staffPerformance,
       [`/api/reports/staff/${fixture.staffId}`]: fixture.report,
@@ -72,7 +77,7 @@ async function open(width, role = 'MANAGER') {
   return { page, releaseOld, goto: path => page.goto(`${origin}${path}${path.includes('?') ? '&' : '?'}reviewRole=${role}`) };
 }
 async function ready(page, count = 6) {
-  await page.waitForFunction(n => document.querySelectorAll('.customer-list > li').length === n && !document.querySelector('.customer-loading'), count);
+  await page.waitForFunction(n => document.querySelectorAll('.customer-list > li').length === n && !document.querySelector('.customer-workspace [data-servora-loading-skeleton]'), count);
 }
 async function inspect(page, name) {
   await page.evaluate(() => document.fonts.ready);

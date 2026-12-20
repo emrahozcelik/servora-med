@@ -8,15 +8,9 @@ export type CustomerDataManagementCount = DataManagementCount & Readonly<{
   prospect: number;
 }>;
 
-export type DemoDatasetDataManagementCount = Readonly<{
-  total: number;
-  active: number;
-}>;
-
 export type DataManagementSummary = Readonly<{
   customers: CustomerDataManagementCount;
   contacts: DataManagementCount;
   products: DataManagementCount;
   staff: DataManagementCount;
-  demoDataset: DemoDatasetDataManagementCount;
 }>;

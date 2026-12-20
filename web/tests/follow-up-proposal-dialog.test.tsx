@@ -320,6 +320,11 @@ describe('JobDetail follow-up proposal integration', () => {
       origin: 'SYSTEM',
       proposedBy: { id: 's1', name: 'Ayşe Personel' },
     },
+      retrospectiveRecordedAt: null,
+      pastMeetingRecordAvailable: false,
+      pastMeetingResultPending: false,
+      meetingHeldDecisionAvailable: false,
+      meetingHeldDeclaration: null,
   };
 
   const manager = {

@@ -264,7 +264,7 @@ describe('MeetingDetailsSection', () => {
     await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(container.querySelector('form')).toBeNull();
     expect(document.activeElement).toBe(entry);
-    expect(container.querySelector('dl')?.textContent).toContain('Kayıtlı özet');
+    expect(container.querySelector('.meeting-result-more')?.textContent).toContain('Kayıtlı özet');
 
     await openMeetingDrawer(container);
     expect(container.querySelector('#meeting-summary')).toHaveProperty('value', 'Yerel özet');
@@ -461,7 +461,7 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
     expect(container.querySelector('form fieldset')).toHaveProperty('disabled', false);
     expect(summaryValue()).toBe('Özgün özet');
     expect(container.querySelector('#meeting-outcome')).toHaveProperty('value', 'NO_DECISION');
-    expect(container.querySelector('details')?.textContent).toContain('Eşzamanlı özet');
+    expect(container.querySelector('.detail-feedback details')?.textContent).toContain('Eşzamanlı özet');
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('Görüşme sonucu doğrulanamadı.');
 
     await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit());
@@ -470,7 +470,7 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
       expectedVersion: 4, meetingSummary: 'Özgün özet', outcome: 'NO_DECISION', meetingAt: canonical.meetingAt,
     });
     expect(onSave.mock.calls[2]?.[0].clientActionId).not.toBe(onSave.mock.calls[0]?.[0].clientActionId);
-    expect(container.querySelector('details')).toBeNull();
+    expect(container.querySelector('.detail-feedback details')).toBeNull();
   });
 
   it('RECON-C: definitive rejection without deferred canonical preserves the user draft', async () => {
@@ -596,5 +596,16 @@ describe('MeetingDetailsSection post-retry canonical reconciliation', () => {
     await renderSection(onSave, 3, details);
     await renderSection(onSave, 4, { ...details, meetingSummary: 'Doğrudan özet', jobCardVersion: 4 });
     expect(summaryValue()).toBe('Doğrudan özet');
+  });
+
+  it('renders drawer footer actions in DOM order (Cancel before Save)', async () => {
+    const onSave = vi.fn();
+    await renderSection(onSave, 3, details);
+    const buttons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('.meeting-result-form .form-actions.meeting-result-actions button'),
+    );
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'Görüşme sonucunu kaydet']);
+    expect(buttons[0]?.className).toContain('secondary-button');
+    expect(buttons[1]?.className).toContain('primary-button');
   });
 });

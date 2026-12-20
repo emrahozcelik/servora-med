@@ -1,3 +1,4 @@
+import { InlineAvatar } from '../InlineAvatar';
 import './staff-performance.css';
 import { Table, Tag, Tooltip, type TableColumnsType } from 'antd';
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
@@ -8,6 +9,7 @@ type WorkTypeSummary = ReadonlyArray<{ label: string; count: number }>;
 export type StaffPerformanceTableRecord = Readonly<{
   key: string;
   name: string;
+  avatarVersion?: string;
   isActive: boolean;
   completedJobs: number;
   authoredOperationalNotes: number;
@@ -218,7 +220,7 @@ function sortableColumn(
     ...(key === 'name' ? {
       render: (_value: unknown, record: StaffPerformanceTableRecord) => (
         <span className="staff-performance-person">
-          <strong>{record.name}</strong>
+          <strong><InlineAvatar name={record.name} id={record.key} avatarVersion={record.avatarVersion} />{record.name}</strong>
           <Tag>{record.isActive ? 'Aktif' : 'Pasif'}</Tag>
         </span>
       ),
@@ -251,7 +253,7 @@ function MobileRecord({ record }: { record: StaffPerformanceTableRecord }) {
   return (
     <li className="staff-performance-mobile-record">
       <div className="staff-performance-mobile-heading">
-        <h2>{record.name}</h2>
+        <h2><InlineAvatar name={record.name} id={record.key} avatarVersion={record.avatarVersion} />{record.name}</h2>
         <Tag>{record.isActive ? 'Aktif' : 'Pasif'}</Tag>
       </div>
       <section aria-label={`${record.name} şu an`}>

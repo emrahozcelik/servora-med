@@ -27,7 +27,7 @@ vi.mock('../src/services/people-api', async (importOriginal) => ({
 }));
 
 const user: ManagedUser = { id: 'staff-1', organizationId: 'org-1', name: 'Ayşe', email: 'staff@example.com',
-  role: 'STAFF', mustChangePassword: true, isActive: true, version: 1, lastLoginAt: null,
+  role: 'STAFF', mustChangePassword: true, isActive: true, version: 1, avatarVersion: null, lastLoginAt: null,
   createdAt: '2026-07-12T08:00:00Z', updatedAt: '2026-07-12T08:00:00Z' };
 
 describe('Admin user management views', () => {
@@ -44,6 +44,16 @@ describe('Admin user management views', () => {
     const html = renderToStaticMarkup(<UserCreateForm managers={[]} onCancel={() => {}} onCreated={() => {}} />);
     expect(html).toContain('Yeni kullanıcı'); expect(html).toContain('Geçici parola');
     expect(html).toContain('Unvan'); expect(html).toContain('Bölge'); expect(html).toContain('Yönetici');
+  });
+
+  it('offers the staff profile only to an admin viewing staff in the same organization', () => {
+    const render = (role: ManagedUser['role'], target: ManagedUser) => renderToStaticMarkup(
+      <UserDetailView viewer={{ id: 'viewer', organizationId: 'org-1', role }} user={target}
+        onChanged={() => {}} onOpenProfile={() => {}} />);
+    expect(render('ADMIN', { ...user, isActive: false })).toContain('Personel profilini aç');
+    expect(render('MANAGER', user)).not.toContain('Personel profilini aç');
+    expect(render('ADMIN', { ...user, role: 'MANAGER' })).not.toContain('Personel profilini aç');
+    expect(render('ADMIN', { ...user, organizationId: 'other' })).not.toContain('Personel profilini aç');
   });
 
   it('keeps security commands separate and exposes the active Staff lifecycle only to Admin', () => {
@@ -401,7 +411,7 @@ describe('User detail route race protection', () => {
       onBack={() => {}} onChanged={() => {}} /></MemoryRouter>));
     fill(container.querySelector('#reset-password'), 'Serv1!');
     const resetForm = Array.from(container.querySelectorAll('form')).find((form) => form.querySelector('#reset-password'))!;
-    const trigger = resetForm.querySelector<HTMLButtonElement>('button')!;
+    const trigger = resetForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     trigger.focus();
     await act(async () => {
       resetForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -451,7 +461,7 @@ describe('User status filter and activation commands', () => {
     await act(async () => root.unmount());
     container.remove();
   });
-  const tab = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((el) => el.textContent === label)!;
+  const filter = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Kullanıcı durumu"] button')).find((el) => el.textContent === label)!;
   const button = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((el) => el.textContent === label);
   const names = () => Array.from(container.querySelectorAll('.people-title-link')).map((el) => el.textContent);
   const renderDetail = (target: ManagedUser, viewer: { id: string; organizationId: string; role: 'ADMIN' | 'MANAGER' | 'STAFF' } = admin) =>
@@ -459,23 +469,23 @@ describe('User status filter and activation commands', () => {
 
   it('defaults to active users and reveals inactive users through Pasif and Tümü', async () => {
     await act(async () => root.render(<MemoryRouter><UserListView users={[user, manager, inactiveStaff, inactiveManager]} onCreate={() => {}} onOpen={() => {}} /></MemoryRouter>));
-    expect(tab('Aktif').getAttribute('aria-selected')).toBe('true');
+    expect(filter('Aktif').getAttribute('aria-pressed')).toBe('true');
     expect(names()).toEqual(['Ayşe', 'Murat']);
-    await act(async () => tab('Pasif').click());
-    expect(tab('Pasif').getAttribute('aria-selected')).toBe('true');
+    await act(async () => filter('Pasif').click());
+    expect(filter('Pasif').getAttribute('aria-pressed')).toBe('true');
     expect(names()).toEqual(['Bora Ayrılan', 'Pasif Yönetici']);
     expect(container.textContent).toContain('· Pasif');
     expect(container.textContent).not.toContain('Devre dışı');
-    await act(async () => tab('Tümü').click());
+    await act(async () => filter('Tümü').click());
     expect(names()).toHaveLength(4);
   });
 
   it('uses empty-state copy that matches the selected filter', async () => {
     await act(async () => root.render(<MemoryRouter><UserListView users={[user]} onCreate={() => {}} onOpen={() => {}} /></MemoryRouter>));
-    await act(async () => tab('Pasif').click());
+    await act(async () => filter('Pasif').click());
     expect(container.textContent).toContain('Pasif kullanıcı yok');
     await act(async () => root.render(<MemoryRouter><UserListView users={[inactiveStaff]} onCreate={() => {}} onOpen={() => {}} /></MemoryRouter>));
-    await act(async () => tab('Aktif').click());
+    await act(async () => filter('Aktif').click());
     expect(container.textContent).toContain('Aktif kullanıcı yok');
   });
 
@@ -559,10 +569,10 @@ describe('User status filter and activation commands', () => {
     await act(async () => container.querySelector<HTMLElement>('[class*="pagination-next"] button')!.click());
     expect(names()).toHaveLength(2);
     expect(container.textContent).toContain('Sayfa 2 / 2');
-    await act(async () => tab('Pasif').click());
+    await act(async () => filter('Pasif').click());
     expect(names()).toEqual(['Pasif Yönetici']);
     expect(container.querySelector('.servora-list-pagination')).toBeNull();
-    await act(async () => tab('Aktif').click());
+    await act(async () => filter('Aktif').click());
     expect(names()).toHaveLength(6);
     expect(names()[0]).toBe('Aktif 0');
   });

@@ -56,20 +56,10 @@ beforeAll(async () => {
 
   const startedAt = performance.now();
   await pool!.query(
-    `INSERT INTO customers(id,organization_id,name,customer_type,status,data_class,phone)
-     SELECT ('10000000-0000-4000-8000-' || lpad(g::text,12,'0'))::uuid, $1, 'Perf Klinik ' || (g/2), 'clinic','active','BUSINESS',
+    `INSERT INTO customers(id,organization_id,name,customer_type,status,phone)
+     SELECT ('10000000-0000-4000-8000-' || lpad(g::text,12,'0'))::uuid, $1, 'Perf Klinik ' || (g/2), 'clinic','active',
             '+90532' || lpad(g::text,7,'0')
      FROM generate_series(1,40000) g`, [organizationId],
-  );
-  // 1m DEMO rows must never surface in the register projection.
-  const dataset = await pool!.query<{ id: string }>(
-    `INSERT INTO demo_datasets(organization_id,dataset_key,seed_version,created_by)
-     VALUES($1,'perf-dataset','v1',$2) RETURNING id`, [organizationId, actorUserId],
-  );
-  await pool!.query(
-    `INSERT INTO customers(id,organization_id,name,customer_type,status,data_class,demo_dataset_id,phone)
-     SELECT gen_random_uuid(), $1, 'Demo Klinik ' || g, 'clinic','active','DEMO',$2, '+90555' || lpad(g::text,7,'0')
-     FROM generate_series(1,1000000) g`, [organizationId, dataset.rows[0]!.id],
   );
   // One customer holds 1m contacts: the bounded read must expose overflow, not transport them.
   await pool!.query(
@@ -96,7 +86,7 @@ beforeAll(async () => {
   );
   await pool!.query('SET CONSTRAINTS ALL IMMEDIATE');
   await pool!.query('COMMIT');
-  report.seed = { ms: Math.round(performance.now() - startedAt), businessCustomers: 40000, demoCustomers: 1000000, contacts: 1000000, reviews: 20000 };
+  report.seed = { ms: Math.round(performance.now() - startedAt), customers: 40000, contacts: 1000000, reviews: 20000 };
 }, 1_800_000);
 
 afterAll(async () => {
@@ -167,7 +157,7 @@ it.skipIf(!enabled)('PERF-03/05: a 1m-contact source is read with the 201 sentin
   report.contactSentinel = { comparisonStatus: overBudget!.comparisonStatus, ms: Math.round(elapsed) };
 });
 
-it.skipIf(!enabled)('PERF-04: register heads use the canonical pair index and never touch DEMO customers', { timeout: 600_000 }, async () => {
+it.skipIf(!enabled)('PERF-04: register heads use the canonical pair index', { timeout: 600_000 }, async () => {
   const client = (await pool!.connect()) as Client;
   try {
     await client.query(`SET LOCAL statement_timeout = 5000`).catch(() => undefined);
@@ -178,11 +168,6 @@ it.skipIf(!enabled)('PERF-04: register heads use the canonical pair index and ne
     const text = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
     expect(text).not.toMatch(/Seq Scan on customers/);
     expect(text).toMatch(/customer_duplicate_reviews/);
-    expect(text).not.toMatch(/demo/i);
-    const demoProbe = await client.query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM customers WHERE organization_id=$1 AND data_class='DEMO'", [organizationId],
-    );
-    expect(demoProbe.rows[0]!.count).toBe('1000000');
     report.plan = text.split('\n').slice(0, 12);
   } finally { client.release(); }
 });

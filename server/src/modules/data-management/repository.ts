@@ -20,24 +20,22 @@ type SummaryRow = {
   staff_total: string | number;
   staff_active: string | number;
   staff_inactive: string | number;
-  demo_dataset_total: string | number;
-  demo_dataset_active: string | number;
 };
 
 export const DATA_MANAGEMENT_SUMMARY_SQL = `
 WITH customer_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS') AS customer_total,
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS' AND c.status = 'prospect') AS customer_prospect,
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS' AND c.status = 'active') AS customer_active,
-    COUNT(*) FILTER (WHERE c.data_class = 'BUSINESS' AND c.status = 'inactive') AS customer_inactive
+    COUNT(*) AS customer_total,
+    COUNT(*) FILTER (WHERE c.status = 'prospect') AS customer_prospect,
+    COUNT(*) FILTER (WHERE c.status = 'active') AS customer_active,
+    COUNT(*) FILTER (WHERE c.status = 'inactive') AS customer_inactive
   FROM customers c
   WHERE c.organization_id = $1
 ), contact_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE customer.data_class = 'BUSINESS') AS contact_total,
-    COUNT(*) FILTER (WHERE customer.data_class = 'BUSINESS' AND contact.is_active = TRUE) AS contact_active,
-    COUNT(*) FILTER (WHERE customer.data_class = 'BUSINESS' AND contact.is_active = FALSE) AS contact_inactive
+    COUNT(*) AS contact_total,
+    COUNT(*) FILTER (WHERE contact.is_active = TRUE) AS contact_active,
+    COUNT(*) FILTER (WHERE contact.is_active = FALSE) AS contact_inactive
   FROM contacts contact
   JOIN customers customer
     ON customer.organization_id = contact.organization_id
@@ -45,36 +43,28 @@ WITH customer_counts AS (
   WHERE contact.organization_id = $1
 ), product_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE p.data_class = 'BUSINESS') AS product_total,
-    COUNT(*) FILTER (WHERE p.data_class = 'BUSINESS' AND p.is_active = TRUE) AS product_active,
-    COUNT(*) FILTER (WHERE p.data_class = 'BUSINESS' AND p.is_active = FALSE) AS product_inactive
+    COUNT(*) AS product_total,
+    COUNT(*) FILTER (WHERE p.is_active = TRUE) AS product_active,
+    COUNT(*) FILTER (WHERE p.is_active = FALSE) AS product_inactive
   FROM products p
   WHERE p.organization_id = $1
 ), staff_counts AS (
   SELECT
-    COUNT(*) FILTER (WHERE u.data_class = 'BUSINESS' AND u.role = 'STAFF') AS staff_total,
-    COUNT(*) FILTER (WHERE u.data_class = 'BUSINESS' AND u.role = 'STAFF' AND u.is_active = TRUE) AS staff_active,
-    COUNT(*) FILTER (WHERE u.data_class = 'BUSINESS' AND u.role = 'STAFF' AND u.is_active = FALSE) AS staff_inactive
+    COUNT(*) FILTER (WHERE u.role = 'STAFF') AS staff_total,
+    COUNT(*) FILTER (WHERE u.role = 'STAFF' AND u.is_active = TRUE) AS staff_active,
+    COUNT(*) FILTER (WHERE u.role = 'STAFF' AND u.is_active = FALSE) AS staff_inactive
   FROM users u
   WHERE u.organization_id = $1
-), demo_dataset_counts AS (
-  SELECT
-    COUNT(*) AS demo_dataset_total,
-    COUNT(*) FILTER (WHERE d.status = 'ACTIVE') AS demo_dataset_active
-  FROM demo_datasets d
-  WHERE d.organization_id = $1
 )
 SELECT
   customer_total, customer_prospect, customer_active, customer_inactive,
   contact_total, contact_active, contact_inactive,
   product_total, product_active, product_inactive,
-  staff_total, staff_active, staff_inactive,
-  demo_dataset_total, demo_dataset_active
+  staff_total, staff_active, staff_inactive
 FROM customer_counts
 CROSS JOIN contact_counts
 CROSS JOIN product_counts
-CROSS JOIN staff_counts
-CROSS JOIN demo_dataset_counts`;
+CROSS JOIN staff_counts`;
 
 function count(value: string | number, field: string): number {
   const parsed = typeof value === 'number' ? value : Number(value);
@@ -112,10 +102,6 @@ export class PostgresDataManagementRepository implements DataManagementReadModel
         total: count(row.staff_total, 'staff_total'),
         active: count(row.staff_active, 'staff_active'),
         inactive: count(row.staff_inactive, 'staff_inactive'),
-      },
-      demoDataset: {
-        total: count(row.demo_dataset_total, 'demo_dataset_total'),
-        active: count(row.demo_dataset_active, 'demo_dataset_active'),
       },
     };
   }

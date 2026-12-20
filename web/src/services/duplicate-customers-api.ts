@@ -7,7 +7,7 @@ export const duplicateReasonLabels = {
 } as const;
 export type DuplicateMatchCode = keyof typeof duplicateReasonLabels;
 export const duplicateDecisionLabels = {
-  CONFIRMED_DUPLICATE: 'Mükerrer olarak doğrula',
+  CONFIRMED_DUPLICATE: 'Yinelenen kayıt olarak doğrula',
   DISMISSED: 'Eşleşmeyi reddet',
 } as const;
 export type DuplicateDecision = keyof typeof duplicateDecisionLabels;
@@ -27,7 +27,7 @@ export const duplicateFreshnessLabels = {
   NOT_APPLICABLE: 'Henüz karar yok', CURRENT: 'Kanıt güncel', STALE: 'Kanıt eskidi', UNVERIFIABLE: 'Kanıt doğrulanamıyor',
 } as const;
 export const duplicateEffectiveLabels = {
-  PENDING_REVIEW: 'İnceleme bekliyor', CONFIRMED_DUPLICATE: 'Mükerrer doğrulandı', DISMISSED: 'Eşleşme reddedildi',
+  PENDING_REVIEW: 'İnceleme bekliyor', CONFIRMED_DUPLICATE: 'Yinelenen kayıt doğrulandı', DISMISSED: 'Eşleşme reddedildi',
   REVIEW_REQUIRED: 'Yeniden inceleme gerekli', BLOCKED: 'İnceleme engellendi', UNAVAILABLE: 'Kaynak kullanılamıyor',
 } as const;
 export const duplicateFreshnessReasonLabels = {
@@ -77,9 +77,9 @@ export function parseReview(value: unknown) {
 
 export function parseDuplicatePage(value: unknown) {
   const v = object(value); const scope = object(v.scope); const page = object(v.page);
-  if (scope.dataClass !== 'BUSINESS' || scope.includesInactive !== true || v.coverage !== 'COMPLETE_SOURCE' || typeof v.rawPairCount !== 'string' || !/^\d+$/.test(v.rawPairCount)) invalid();
+  if (scope.includesInactive !== true || v.coverage !== 'COMPLETE_SOURCE' || typeof v.rawPairCount !== 'string' || !/^\d+$/.test(v.rawPairCount)) invalid();
   const result = {
-    scope: { dataClass: 'BUSINESS' as const, includesInactive: true as const, anchorCustomerId: nullableString(scope.anchorCustomerId, 'anchorCustomerId') },
+    scope: { includesInactive: true as const, anchorCustomerId: nullableString(scope.anchorCustomerId, 'anchorCustomerId') },
     asOf: string(v.asOf, 'asOf'), matchingRuleVersion: string(v.matchingRuleVersion, 'matchingRuleVersion'), coverage: 'COMPLETE_SOURCE' as const,
     rawPairCount: v.rawPairCount as string, largestNameGroupSize: number(v.largestNameGroupSize, 'largestNameGroupSize'), largestPhoneGroupSize: number(v.largestPhoneGroupSize, 'largestPhoneGroupSize'),
     items: list(v.items).map((item) => { const row = object(item); return {

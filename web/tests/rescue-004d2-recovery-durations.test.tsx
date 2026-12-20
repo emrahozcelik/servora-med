@@ -132,6 +132,11 @@ function makeJob(overrides: Partial<JobCard> = {}): JobCard {
     assignmentOffer: makeOffer(),
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     recoveryTiming: {
       evaluatedAt: '2026-11-26T11:00:00.000Z',
       proposalStatus: 'NONE',

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { paths } from '../paths';
 import type { CurrentUser } from '../services/api';
+import { userAvatarSrc } from '../services/avatar-api';
 import { UserAvatar } from '../ui/antd/UserAvatar';
 import { NavigationIcon } from './navigation-icons';
 
@@ -88,7 +89,7 @@ export function ShellUserMenu({
         aria-controls={menuId}
         onClick={() => setOpen((current) => !current)}
       >
-        <UserAvatar name={user.name} size="small" />
+        <UserAvatar name={user.name} size="small" src={userAvatarSrc(user.id, user.avatarVersion)} />
         <span className="shell-user-menu-name">{user.name}</span>
         <NavigationIcon id="chevron-down" className="shell-user-menu-chevron" />
       </button>

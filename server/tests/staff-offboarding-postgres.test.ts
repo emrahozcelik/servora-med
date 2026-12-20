@@ -1,4 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { inactiveStaffImpact } from '../scripts/inactive-staff-impact.js';
+import { importPersonnel } from '../src/modules/people/personnel-onboarding-import.js';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { capturePeopleLedger, checkpoint, reconcilePeople } from '../src/modules/backup/restore/people.js';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
@@ -18,6 +25,13 @@ import { parseJobCardCreateInput } from '../src/modules/job-cards/create-input.j
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { gatePoolStatements, waitFor } from './support/lifecycle-intent-harness.js';
+import { AuthCredentialAdministration, PostgresSessionRevocationPort } from '../src/modules/auth/admin-ports.js';
+import { PostgresPeopleRepository } from '../src/modules/people/repository.js';
+import { PostgresWebPushRepository, PostgresWebPushTransaction } from '../src/modules/web-push/repository.js';
+import { PostgresReportsRepository } from '../src/modules/reports/repository.js';
+import { PostgresReportReadSnapshot } from '../src/modules/reports/read-snapshot.js';
+import { PeopleService } from '../src/modules/people/service.js';
+import { jpegAvatarBytes } from './avatar-fixtures.js';
 import {
   PostgresStaffOffboardingService,
   type OffboardingDecisionInput,
@@ -781,6 +795,52 @@ describe.skipIf(!databaseUrl)('R4A Staff offboarding on real PostgreSQL', () => 
     });
   });
 
+  it('PL-D6 S4 replays a lost offboarding response once across concurrent retries and the 24h boundary', async () => {
+    await withFixture(async f => {
+      const { pool, admin, target, service, disconnectUser } = f;
+      const input = actualDecisions(f, await service.preview(admin, target.id), randomUUID());
+      const gate = gatePoolStatements(pool, "UPDATE processed_actions SET status = 'completed'");
+      const writer = new PostgresStaffOffboardingService(gate.pool, { disconnectUser }, () => new Date(at));
+      // The original caller loses the result. A retry reaches the uncommitted unique key.
+      const first = writer.execute(admin, target.id, input).then(() => undefined);
+      const retry = () => service.execute(admin, target.id, input);
+      let waiting: ReturnType<typeof retry> | undefined;
+      try {
+        await timeout(gate.arrived, 'departure awaiting receipt completion');
+        waiting = retry();
+        await waitFor(async () => (await pool.query(`
+          SELECT 1 FROM pg_stat_activity a JOIN pg_locks l ON l.pid=a.pid
+           WHERE a.datname=current_database() AND l.relation='processed_actions'::regclass
+             AND a.query LIKE '%INSERT INTO processed_actions%'
+             AND cardinality(pg_blocking_pids(a.pid)) > 0`)).rows.length > 0,
+        3_000, 'retry blocked on the original receipt');
+      } finally {
+        gate.release();
+        await Promise.allSettled([first, waiting]);
+      }
+      await first;
+      const receipt = await waiting;
+      expect(receipt).toMatchObject({ status: 'OFFBOARDED', targetUserId: target.id });
+      // Only age the synthetic timestamps. The durable key, hash and result must survive.
+      const aged = await pool.query(`
+        UPDATE processed_actions SET created_at=$4::timestamptz-interval '24 hours 1 second',
+          completed_at=$4::timestamptz-interval '24 hours'
+        WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3
+        RETURNING status, response_body`, [f.organizationId, admin.id, input.clientActionId, at]);
+      expect(aged.rows).toEqual([{ status: 'completed', response_body: receipt }]);
+      const changed = { ...input, planHash: '0'.repeat(64) };
+      await Promise.all([
+        expect(retry()).resolves.toEqual(receipt),
+        expect(retry()).resolves.toEqual(receipt),
+        expect(service.execute(admin, target.id, changed)).rejects.toMatchObject({ code: 'CLIENT_ACTION_REUSED' }),
+      ]);
+      expect(disconnectUser).toHaveBeenCalledTimes(1);
+      expect((await pool.query(`SELECT count(*)::int AS exits FROM audit_events
+        WHERE organization_id=$1 AND subject_id=$2 AND event_type='USER_OFFBOARDED'`,
+      [f.organizationId, target.id])).rows).toEqual([{ exits: 1 }]);
+    });
+  }, 20_000);
+
   it('serializes same-action and different-action concurrency to one durable completion', async () => {
     await withFixture(async (fixture) => {
       const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
@@ -1212,4 +1272,730 @@ describe.skipIf(!databaseUrl)('SOF-1 terminal offboarding history integrity', ()
     });
   });
 
+});
+
+describe.skipIf(!databaseUrl)('PEOPLE offboarding cleanup', () => {
+  async function insertAvatarRow(pool: Pool, organizationId: string, userId: string) {
+    const bytes = Buffer.from('offboarding-avatar-fixture-bytes');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    await pool.query(
+      `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+       VALUES ($1, $2, 'image/webp', $3, $4, $5)`,
+      [organizationId, userId, bytes, bytes.length, sha256],
+    );
+    return { bytes, byteSize: bytes.length, sha256, contentType: 'image/webp' };
+  }
+
+  it('removes user_avatars and writes one USER_AVATAR_REMOVED audit in the same commit as USER_OFFBOARDED, and replay does not re-audit', async () => {
+    await withFixture(async (fixture) => {
+      const avatar = await insertAvatarRow(fixture.pool, fixture.organizationId, fixture.target.id);
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const clientActionId = randomUUID();
+      const input = actualDecisions(fixture, plan, clientActionId);
+
+      const response = await fixture.service.execute(fixture.admin, fixture.target.id, input);
+      expect(response.status).toBe('OFFBOARDED');
+
+      const remaining = await fixture.pool.query(
+        'SELECT 1 FROM user_avatars WHERE organization_id = $1 AND user_id = $2',
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(remaining.rows).toHaveLength(0);
+
+      const audits = await fixture.pool.query<{
+        event_type: string;
+        actor_user_id: string | null;
+        subject_type: string;
+        subject_id: string | null;
+        old_value: unknown;
+        new_value: unknown;
+        metadata: unknown;
+      }>(
+        `SELECT event_type, actor_user_id, subject_type, subject_id, old_value, new_value, metadata
+           FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type IN ('USER_AVATAR_REMOVED', 'USER_OFFBOARDED')
+          ORDER BY event_type ASC`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(audits.rows).toEqual([
+        {
+          event_type: 'USER_AVATAR_REMOVED',
+          actor_user_id: fixture.admin.id,
+          subject_type: 'USER',
+          subject_id: fixture.target.id,
+          old_value: { sha256: avatar.sha256, contentType: avatar.contentType, byteSize: avatar.byteSize },
+          new_value: null,
+          metadata: { reason: 'OFFBOARDING' },
+        },
+        expect.objectContaining({
+          event_type: 'USER_OFFBOARDED',
+          actor_user_id: fixture.admin.id,
+          subject_type: 'USER',
+          subject_id: fixture.target.id,
+        }),
+      ]);
+
+      // Idempotent replay with the same clientActionId must return the stored
+      // response without writing a second USER_AVATAR_REMOVED audit.
+      const replayed = await fixture.service.execute(fixture.admin, fixture.target.id, input);
+      expect(replayed).toEqual(response);
+
+      const avatarAuditCount = await fixture.pool.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count
+           FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(Number(avatarAuditCount.rows[0]?.count)).toBe(1);
+    });
+  });
+
+  it('writes no USER_AVATAR_REMOVED audit when the offboarded STAFF has no photo', async () => {
+    await withFixture(async (fixture) => {
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const response = await fixture.service.execute(
+        fixture.admin,
+        fixture.target.id,
+        actualDecisions(fixture, plan, randomUUID()),
+      );
+      expect(response.status).toBe('OFFBOARDED');
+
+      const avatarAudits = await fixture.pool.query(
+        `SELECT 1 FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
+
+  async function pushFixture(f: Fixture) {
+    const { pool, organizationId, target, admin } = f;
+    const push = new PostgresWebPushRepository(pool);
+    const sessionId = (await pool.query('SELECT id FROM sessions WHERE user_id = $1', [target.id])).rows[0].id;
+    const binding = {
+      organizationId, userId: target.id, sessionId, endpoint: 'https://example.invalid/test',
+      auth: 'test-auth', p256dh: 'test-key', expirationTime: null,
+      vapidPublicKeyFingerprint: 'a'.repeat(64), now: new Date(at),
+    };
+    const notification = await pool.query<{ id: string }>(
+      `WITH activity AS (
+         INSERT INTO job_card_activity_logs (organization_id, job_card_id, actor_id, event_type)
+         VALUES ($1, $2, $3, 'JOB_ASSIGNED') RETURNING id
+       ), event AS (
+         INSERT INTO realtime_events (organization_id, source_activity_id, event_type, entity_type,
+           entity_id, actor_user_id, audience_roles, audience_user_ids, resource_keys)
+         SELECT $1, id, 'job.cancelled', 'job-card', $2, $3, ARRAY[]::varchar[], ARRAY[$4]::uuid[],
+           ARRAY['notifications'] FROM activity RETURNING id
+       )
+       INSERT INTO in_app_notifications (organization_id, recipient_user_id, source_realtime_event_id,
+         kind, entity_type, entity_id)
+       SELECT $1, $4, id, 'job.assigned', 'job-card', $2 FROM event RETURNING id`,
+      [organizationId, f.ids.activeJob, admin.id, target.id],
+    );
+    const enqueue = () => new PostgresWebPushTransaction(pool).appendDeliveries({
+      organizationId, notificationIds: [notification.rows[0]!.id], at: new Date(at),
+    });
+    return { push, binding, enqueue };
+  }
+
+  it.each([true, false])('PL-D5 serializes departing staff push writes (existing subscription: %s)', async existing => {
+    await withFixture(async f => {
+      const { pool, target, admin } = f;
+      const { push, binding, enqueue } = await pushFixture(f);
+      if (existing) await push.upsert(binding);
+      const gate = gatePoolStatements(pool, 'UPDATE users SET is_active = FALSE');
+      const service = new PostgresStaffOffboardingService(gate.pool, undefined, () => new Date(at));
+      const plan = await service.preview(admin, target.id);
+      const execution = service.execute(admin, target.id, actualDecisions(f, plan, randomUUID()));
+      let writes: Promise<unknown[]> | undefined;
+      try {
+        await timeout(gate.arrived, 'departure holds the user and any subscription locks');
+        writes = Promise.all([
+          push.upsert(binding).catch((e: unknown) => e),
+          push.rebindExisting(binding).catch((e: unknown) => e),
+          enqueue().catch((e: unknown) => e),
+        ]);
+        await waitFor(async () => {
+          const result = await pool.query(
+            `SELECT count(*) FILTER (WHERE query LIKE '%FROM users%is_active FOR SHARE%') AS recipients,
+                    count(*) FILTER (WHERE query LIKE 'INSERT INTO web_push_deliveries%') AS queue
+               FROM pg_stat_activity WHERE datname = current_database()
+                AND cardinality(pg_blocking_pids(pid)) > 0`,
+          );
+          return Number(result.rows[0].recipients) >= 2 && (!existing || Number(result.rows[0].queue) >= 1);
+        }, 2_000, 'push writers waiting for departure');
+        gate.release();
+        expect((await execution).status).toBe('OFFBOARDED');
+        expect(await writes).toEqual([
+          expect.objectContaining({ code: 'UNAUTHENTICATED' }),
+          expect.objectContaining({ code: 'UNAUTHENTICATED' }),
+          [],
+        ]);
+        const live = await pool.query(
+          `SELECT s.id FROM web_push_subscriptions s LEFT JOIN web_push_deliveries d ON d.subscription_id = s.id
+            WHERE s.recipient_user_id = $1 AND (s.disabled_at IS NULL OR d.state IN ('PENDING', 'CLAIMED'))`,
+          [target.id],
+        );
+        expect(live.rows).toEqual([]);
+      } finally {
+        gate.release();
+        await execution.catch(() => undefined);
+        await writes;
+      }
+    });
+  });
+
+  it.each(['PENDING', 'CLAIMED'])('PL-D5 rolls back and retries cleanup with a %s delivery', async state => {
+    await withFixture(async f => {
+      const { pool, target, admin } = f;
+      await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [target.id]);
+      await pool.query("UPDATE staff_profiles SET phone = '123', region = 'Test' WHERE user_id = $1", [target.id]);
+      const { push, binding, enqueue } = await pushFixture(f);
+      const sub = await push.upsert(binding);
+      expect(await enqueue()).toHaveLength(1);
+      const read = async () => (await pool.query(
+        `SELECT u.name, u.email, u.password_hash, u.last_login_at, u.version, p.title, p.phone, p.region,
+                p.manager_user_id, p.version AS profile_version, s.endpoint, s.endpoint_hash, s.auth,
+                s.p256dh, s.disabled_at, d.state, d.lease_token, d.lease_until
+           FROM users u JOIN staff_profiles p ON p.user_id = u.id
+           JOIN web_push_subscriptions s ON s.recipient_user_id = u.id
+           JOIN web_push_deliveries d ON d.subscription_id = s.id WHERE u.id = $1`, [target.id],
+      )).rows[0];
+      const before = await read();
+      expect(before.state).toBe('PENDING');
+      const plan = await f.service.preview(admin, target.id);
+      const input = actualDecisions(f, plan, randomUUID());
+      await pool.query(`CREATE FUNCTION fail_exit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'late exit failure'; END $$;
+        CREATE TRIGGER fail_exit BEFORE UPDATE OF is_active ON users
+        FOR EACH ROW WHEN (NOT NEW.is_active) EXECUTE FUNCTION fail_exit()`);
+      await expect(f.service.execute(admin, target.id, input)).rejects.toThrow('late exit failure');
+      expect(await read()).toEqual(before);
+      await pool.query('DROP TRIGGER fail_exit ON users');
+      if (state === 'CLAIMED') {
+        await pool.query(`UPDATE web_push_deliveries SET state = 'CLAIMED', lease_token = gen_random_uuid(),
+                          lease_until = NOW() + interval '1 minute' WHERE subscription_id = $1`, [sub.id]);
+      }
+      await f.service.execute(admin, target.id, input);
+      const after = await read();
+      expect(after).toMatchObject({
+        name: expect.stringMatching(/^Ayrılan personel · [0-9a-f]{12}$/), email: expect.stringMatching(/^retired-.*@staff\.invalid$/),
+        password_hash: '!offboarded', last_login_at: null, title: null, phone: null, region: null,
+        manager_user_id: null, profile_version: before.profile_version + 1,
+        endpoint: 'removed:' + sub.id, p256dh: 'removed', auth: 'removed', disabled_at: expect.any(Date),
+        state: 'ABANDONED', lease_token: null, lease_until: null,
+      });
+      expect(after.endpoint_hash).not.toBe(before.endpoint_hash);
+      await f.service.execute(admin, target.id, input);
+      expect(await read()).toEqual(after);
+      await expect(push.upsert(binding)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      await expect(push.rebindExisting(binding)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      const people = peopleService(pool);
+      await expect(people.updateUser(admin, target.id, { expectedVersion: after.version, name: target.name }))
+        .rejects.toMatchObject({ code: 'USER_INACTIVE' });
+      await expect(people.updateStaffProfile(admin, target.id, { expectedVersion: after.profile_version, phone: '123', title: null, region: null, managerUserId: null }))
+        .rejects.toMatchObject({ code: 'USER_INACTIVE' });
+      await expect(people.resetPassword(admin, target.id, { expectedVersion: after.version, temporaryPassword: 'unused' }))
+        .rejects.toMatchObject({ code: 'USER_INACTIVE' });
+      expect(await read()).toEqual(after);
+    });
+  });
+
+  it.each(['demotion', 'deactivation'])('PL-D5.6 rechecks the initiating ADMIN after a concurrent %s', async change => {
+    await withFixture(async f => {
+      const actor = await insertUser(f.pool, f.organizationId, 'ADMIN', 'Outgoing admin');
+      const plan = await f.service.preview(actor, f.target.id);
+      const input = actualDecisions(f, plan, randomUUID());
+      const writer = await f.pool.connect();
+      let execution: Promise<unknown> | undefined;
+      let committed = false;
+      try {
+        await writer.query('BEGIN');
+        const { pid } = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0];
+        await writer.query(change === 'demotion'
+          ? "UPDATE users SET role='MANAGER' WHERE id=$1"
+          : 'UPDATE users SET is_active=false WHERE id=$1', [actor.id]);
+        execution = f.service.execute(actor, f.target.id, input).catch((error: unknown) => error);
+        // Poll outside the writer transaction so each read sees new backends.
+        await waitFor(async () => (await f.pool.query(
+          `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database()
+             AND $1::int=ANY(pg_blocking_pids(pid))) AS blocked`, [pid],
+        )).rows[0].blocked, 3_000, 'departure waiting for the initiating ADMIN');
+        await writer.query('COMMIT');
+        committed = true;
+        expect(await execution).toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+      } finally {
+        if (!committed) await writer.query('ROLLBACK');
+        writer.release();
+        await execution;
+      }
+      expect((await f.service.preview(f.admin, f.target.id)).planHash).toBe(plan.planHash);
+      expect((await f.pool.query(
+        `SELECT is_active, email,
+           EXISTS (SELECT FROM processed_actions WHERE user_id=$2 AND client_action_id=$3) AS receipt,
+           EXISTS (SELECT FROM audit_events WHERE subject_id=$1 AND event_type='USER_OFFBOARDED') AS departed
+           FROM users WHERE id=$1`, [f.target.id, actor.id, input.clientActionId],
+      )).rows).toEqual([{ is_active: true, email: f.target.email, receipt: false, departed: false }]);
+    });
+  });
+
+  it('PL-D5.6 limits exit to the current ADMIN and shows only the departure code in staff and report reads', async () => {
+    await withFixture(async ({ pool, admin, manager, otherAdmin, organizationId, replacementB }) => {
+      const staff = await peopleService(pool).createUser(admin, {
+        name: 'Private former name', email: 'private-former@example.invalid', temporaryPassword: 'temporary',
+        role: 'STAFF', staffProfile: { title: 'Private title', phone: '+90 555 010 90 10', region: 'Private region', managerUserId: manager.id },
+      });
+      await insertJob(pool, { organizationId, assignedTo: staff.id, createdBy: admin.id, status: 'COMPLETED' });
+      const credentials = new AuthCredentialAdministration();
+      const app = await buildApp(sseConfig, {
+        pool, authRepository: new PostgresAuthRepository(pool),
+        peopleRepository: new PostgresPeopleRepository(pool, credentials, new PostgresSessionRevocationPort()),
+        reportsRepository: new PostgresReportsRepository(pool),
+        reportReadSnapshot: new PostgresReportReadSnapshot(pool, new PostgresJobCardRepository(pool)),
+      });
+      try {
+        const session = async (id: string) => ({ cookie: `servora_session=${await insertSession(pool, id)}` });
+        const owner = await session(admin.id);
+        const supervisor = await session(manager.id);
+        const foreign = await session(otherAdmin.id);
+        const worker = await session(replacementB.id);
+        const base = `/api/users/${staff.id}/offboarding`;
+        const reportUrl = `/api/reports/staff/${staff.id}?from=2026-08-01&to=2026-08-31`;
+        const get = (headers: { cookie: string }, url: string) => app.inject({ method: 'GET', headers, url });
+        const before = await get(supervisor, reportUrl);
+        expect(before.statusCode).toBe(200);
+        expect(before.json().performance.completedJobs).toBe(1);
+        const preview = await app.inject({ method: 'POST', headers: owner, url: base + '/preview', payload: {} });
+        expect(preview.statusCode).toBe(200);
+        const payload = decisions(preview.json(), { clientActionId: randomUUID() });
+        const execute = (headers: { cookie: string }) =>
+          app.inject({ method: 'POST', headers, url: base + '/execute', payload });
+        for (const headers of [supervisor, worker]) {
+          expect((await execute(headers)).statusCode).toBe(403);
+        }
+        expect((await execute(foreign)).statusCode).toBe(404);
+        const result = await execute(owner);
+        expect(result.statusCode).toBe(200);
+        expect(result.json().status).toBe('OFFBOARDED');
+        const detail = await get(owner, `/api/users/${staff.id}`);
+        expect(detail.statusCode).toBe(200);
+        const code = detail.json().name;
+        expect(code).toMatch(/^Ayrılan personel · [0-9a-f]{12}$/);
+        const assertPrivate = (body: string) => {
+          for (const value of [staff.name, staff.email, 'Private title', 'Private region', '+90 555 010 90 10']) {
+            expect(body).not.toContain(value);
+          }
+        };
+        assertPrivate(detail.body);
+        for (const headers of [owner, supervisor]) {
+          const profile = await get(headers, `/api/staff/${staff.id}`);
+          expect(profile.statusCode).toBe(200);
+          expect(profile.json()).toMatchObject({ user: { id: staff.id, name: code, isActive: false },
+            title: null, phone: null, region: null, managerUserId: null });
+          assertPrivate(profile.body);
+          const report = await get(headers, reportUrl);
+          expect(report.statusCode).toBe(200);
+          expect(report.json().staff.name).toBe(code);
+          expect(report.json().performance).toEqual(before.json().performance);
+          assertPrivate(report.body);
+          const active = await get(headers, '/api/staff?status=active');
+          expect(active.statusCode).toBe(200);
+          expect(active.body).not.toContain(staff.id);
+        }
+        expect((await get(foreign, `/api/staff/${staff.id}`)).statusCode).toBe(404);
+        expect((await get(supervisor, `/api/users/${staff.id}`)).statusCode).toBe(403);
+        const audit = await pool.query(`SELECT actor_user_id, created_at, metadata->>'reasonCode' AS reason
+          FROM audit_events WHERE subject_id=$1 AND event_type='USER_OFFBOARDED'`, [staff.id]);
+        expect(audit.rows).toEqual([{ actor_user_id: admin.id, created_at: expect.any(Date), reason: 'ACCESS_ENDED' }]);
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
+  it('PL-D5.5 projects legacy-only impact without writes or identifying output', async () => {
+    await withFixture(async f => {
+      const { pool, admin, organizationId, target } = f;
+      expect(await inactiveStaffImpact(pool)).toMatchObject({ inactiveStaff: 0, legacyStaff: 0 });
+      const plan = await f.service.preview(admin, target.id);
+      await f.service.execute(admin, target.id, actualDecisions(f, plan, randomUUID()));
+      const people = peopleService(pool);
+      await people.createUser(admin, allocation(target));
+      const old = await insertUser(pool, organizationId, 'STAFF', 'Sensitive fixture', false);
+      await insertUser(pool, f.otherAdmin.organizationId, 'MANAGER', 'Inactive manager', false);
+      await insertSession(pool, old.id);
+      await insertAvatarRow(pool, organizationId, old.id);
+      const job = await insertJob(pool, { organizationId, assignedTo: old.id, createdBy: admin.id, status: 'COMPLETED' });
+      await pool.query('UPDATE job_cards SET staff_completed_by=$1 WHERE id=$2', [admin.id, job]);
+      await pool.query("UPDATE staff_profiles SET phone='sensitive-phone' WHERE user_id=$1", [old.id]);
+      await pool.query(`INSERT INTO audit_events (organization_id, actor_user_id, subject_type, subject_id, event_type, new_value)
+        VALUES ($1,$2,'USER',$3,'USER_CREATED',jsonb_build_object('email',$4::text))`,
+      [organizationId, admin.id, old.id, old.email]);
+      const result = await inactiveStaffImpact(pool);
+      expect(result).toMatchObject({
+        inactiveStaff: 2, legacyStaff: 1, identityChanges: 0, expectedWorkTotalDelta: 0,
+        completedBefore: 1, completedProjected: 1,
+        residual: { name: 1, email: 1, title: 1, phone: 1, credential: 1, avatars: 1,
+          unrevokedSessions: 1, creationPayloads: 1 },
+        exceptions: { missingExit: 1, unexpectedClaim: 0, openJobs: 0, unverifiedReservation: 0 },
+        linked: { jobs: 1, completedJobs: 1 }, reservations: { retained: 1, previouslyAllocated: 1 },
+        releasedByCleanup: 0,
+      });
+      function countsOnly(value: unknown): boolean {
+        if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0;
+        return !!value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(countsOnly);
+      }
+      expect(countsOnly(result)).toBe(true);
+      expect(await inactiveStaffImpact(pool)).toEqual(result);
+      await expect(people.createUser(f.otherAdmin, { ...allocation(old), email: old.email.toUpperCase(),
+        reassignEmailFromUserId: undefined })).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+      await expect(people.createUser(admin, allocation(old))).rejects.toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+      expect((await pool.query('SELECT email, name, is_active FROM users WHERE id=$1', [old.id])).rows)
+        .toEqual([{ email: old.email, name: old.name, is_active: false }]);
+      await pool.query(`INSERT INTO audit_events (organization_id,actor_user_id,subject_type,subject_id,event_type,metadata)
+        VALUES ($1,$2,'USER',$3,'USER_CREATED',jsonb_build_object('reassignEmailFromUserId',$4::text))`,
+        [organizationId, admin.id, f.replacementB.id, old.id]);
+      expect(await inactiveStaffImpact(pool)).toMatchObject({
+        exceptions: { unexpectedClaim: 1 }, reservations: { retained: 0, heldForReview: 1 },
+        releasedByCleanup: 0, completedBefore: 1, completedProjected: 1,
+      });
+      await pool.query("UPDATE audit_events SET metadata='{}' WHERE subject_id=$1 AND event_type='USER_OFFBOARDED'", [target.id]);
+      expect(await inactiveStaffImpact(pool)).toMatchObject({ legacyStaff: 1, exceptions: { unverifiedReservation: 1 } });
+    });
+  });
+
+  it('PL-D5 replays a real pre-exit dump against independent exit and allocation checkpoints', async () => {
+    await withFixture(async f => {
+      const { pool, organizationId, admin } = f;
+      const people = peopleService(pool);
+      // #739 already invalidated credentials but kept email and had no marker.
+      const legacy = await insertUser(pool, organizationId, 'STAFF', 'Legacy', false);
+      await pool.query("UPDATE users SET password_hash='!offboarded' WHERE id=$1", [legacy.id]);
+      await pool.query(`INSERT INTO audit_events (organization_id, actor_user_id, subject_type, subject_id, event_type)
+        VALUES ($1,$2,'USER',$3,'USER_OFFBOARDED')`, [organizationId, admin.id, legacy.id]);
+      const email = 'former@example.test';
+      const staff = await people.createUser(admin, {
+        name: 'Former employee', email, temporaryPassword: 'temporary', role: 'STAFF',
+        staffProfile: { title: 'Former', phone: '123', region: 'Test', managerUserId: null },
+      });
+      const job = await insertJob(pool, { organizationId, assignedTo: staff.id, createdBy: admin.id, status: 'COMPLETED' });
+      await insertSession(pool, staff.id);
+      await insertAvatarRow(pool, organizationId, staff.id);
+      const session = (await pool.query('SELECT id FROM sessions WHERE user_id=$1', [staff.id])).rows[0].id;
+      await new PostgresWebPushRepository(pool).upsert({
+        organizationId, userId: staff.id, sessionId: session, endpoint: 'https://example.invalid/retired',
+        p256dh: 'old-key', auth: 'old-secret', expirationTime: null, vapidPublicKeyFingerprint: 'a'.repeat(64), now: at,
+      });
+      const schema = (await pool.query('SELECT current_schema() AS name')).rows[0].name;
+      if (!/^r4a_offboarding_[a-f0-9]{32}$/.test(schema)) throw new Error('isolated fixture schema required');
+      const root = await mkdtemp(join(tmpdir(), 'staff-restore-'));
+      const file = join(root, 'ledger.json');
+      const dump = join(root, 'before.dump');
+      const url = new URL(databaseUrl!);
+      const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port || '5432', PGDATABASE: url.pathname.slice(1),
+        PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password) };
+      const client = await pool.connect();
+      try {
+        execFileSync(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc', '--no-owner', '--no-acl', '-n', schema, '-f', dump], { env });
+        const before = await capturePeopleLedger(client);
+        const plan = await f.service.preview(admin, staff.id);
+        await f.service.execute(admin, staff.id, decisions(plan, { clientActionId: randomUUID() }));
+        const exit = await capturePeopleLedger(client);
+        expect(exit).not.toContain(email);
+        expect(exit).not.toContain(staff.name);
+        const holder = await people.createUser(admin, allocation(staff));
+        const allocated = await capturePeopleLedger(client);
+        const expected = checkpoint(await capturePeopleLedger(client));
+        // Fresh schema with the original name, while the later synthetic state
+        // stays separate as the source of verified point-in-time rows.
+        await client.query(`ALTER SCHEMA ${schema} RENAME TO ${schema}_later`);
+        execFileSync(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error', '--no-owner', '--no-acl',
+          '--dbname', env.PGDATABASE, dump], { env });
+        await client.query(`SET search_path TO ${schema}, public`);
+        const blocked = { code: 'RESTORE_INTEGRITY_FAILED' };
+        await expect(reconcilePeople(client)).rejects.toMatchObject(blocked);
+        // Simulate each commit surviving a crash before the next ledger publication.
+        await writeFile(file, before);
+        await expect(reconcilePeople(client, file, checkpoint(exit))).rejects.toMatchObject(blocked);
+        await writeFile(file, exit);
+        await expect(reconcilePeople(client, file, expected)).rejects.toMatchObject(blocked);
+        await writeFile(file, allocated);
+        await expect(reconcilePeople(client, file, expected)).rejects.toMatchObject(blocked);
+        expect((await client.query('SELECT is_active FROM users WHERE id=$1', [staff.id])).rows[0].is_active).toBe(true);
+        await writeFile(file, exit);
+        const archived = async () => ({ data: exit, expected: checkpoint(exit) });
+        await expect(reconcilePeople(client, file, checkpoint(exit), archived)).rejects.toMatchObject(blocked);
+        await expect(reconcilePeople(client, undefined, undefined, async () => {
+          throw new Error('Missing witness');
+        })).rejects.toMatchObject(blocked);
+        await reconcilePeople(client, undefined, undefined, archived);
+        expect(await capturePeopleLedger(client)).toBe(exit);
+        expect((await client.query('SELECT email, is_active FROM users WHERE id=$1', [legacy.id])).rows)
+          .toEqual([{ email: legacy.email, is_active: false }]);
+        await expect(people.createUser(admin, allocation(legacy))).rejects.toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+        await client.query("UPDATE audit_events SET metadata='{}' WHERE subject_id=$1 AND event_type='USER_OFFBOARDED'", [staff.id]);
+        await expect(capturePeopleLedger(client)).rejects.toMatchObject(blocked);
+        await client.query(`UPDATE audit_events e SET metadata=a.metadata FROM ${schema}_later.audit_events a
+          WHERE e.id=a.id AND e.subject_id=$1 AND e.event_type='USER_OFFBOARDED'`, [staff.id]);
+        // A stale copy must not reinstate a readable name or creation payload.
+        await client.query("UPDATE users SET name='Former employee' WHERE id=$1", [staff.id]);
+        await client.query(`UPDATE audit_events SET new_value=jsonb_build_object('email', $2::text)
+          WHERE subject_id=$1 AND event_type='USER_CREATED'`, [staff.id, email]);
+        // Roll forward the authenticated new account and its actual creation
+        // event. The recovery code must never manufacture these from an email.
+        await client.query(`INSERT INTO users SELECT * FROM ${schema}_later.users WHERE id=$1`, [holder.id]);
+        await client.query(`INSERT INTO staff_profiles SELECT * FROM ${schema}_later.staff_profiles WHERE user_id=$1`, [holder.id]);
+        await client.query(`INSERT INTO audit_events SELECT * FROM ${schema}_later.audit_events WHERE subject_id=$1`, [holder.id]);
+        await writeFile(file, allocated);
+        await reconcilePeople(client, file, expected);
+        await reconcilePeople(client, file, expected);
+        expect((await client.query(
+          `SELECT u.is_active, u.email, u.password_hash, p.phone,
+             EXISTS (SELECT FROM sessions WHERE user_id=u.id AND revoked_at IS NULL) AS sessions,
+             EXISTS (SELECT FROM user_avatars WHERE user_id=u.id) AS avatar,
+             EXISTS (SELECT FROM web_push_subscriptions WHERE recipient_user_id=u.id
+                       AND (disabled_at IS NULL OR auth='old-secret')) AS device,
+             EXISTS (SELECT FROM audit_events WHERE subject_id=u.id AND (new_value ? 'email' OR new_value ? 'name')) AS readable,
+             (SELECT count(*)::int FROM job_cards WHERE staff_completed_by=u.id AND status='COMPLETED') AS total,
+             (SELECT assigned_to FROM job_cards WHERE id=$2) AS owner,
+             (SELECT id FROM users WHERE email=$3 AND is_active) AS holder
+           FROM users u JOIN staff_profiles p ON p.user_id=u.id WHERE u.id=$1`,
+          [staff.id, job, email],
+        )).rows[0]).toEqual({
+          is_active: false, email: expect.stringMatching(/@staff\.invalid$/), password_hash: '!offboarded', phone: null,
+          sessions: false, avatar: false, device: false, readable: false, total: 1, owner: staff.id, holder: holder.id,
+        });
+        await client.query("UPDATE job_cards SET title = 'Drift' WHERE id=$1", [job]);
+        await expect(reconcilePeople(client, file, expected)).rejects.toMatchObject(blocked);
+      } finally {
+        client.release(true);
+        await pool.query(`DROP SCHEMA IF EXISTS ${schema}_later CASCADE`);
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  }, 60_000);
+
+  function allocation(target: SafeUser) {
+    return {
+      reassignEmailFromUserId: target.id, email: target.email, name: 'New staff',
+      role: 'STAFF' as const, temporaryPassword: 'new-password',
+      staffProfile: { phone: null, title: null, region: null, managerUserId: null },
+    };
+  }
+
+  it('PL-D5.3 requires a committed, marked exit and a current same-organization ADMIN', async () => {
+    await withFixture(async f => {
+      const people = peopleService(f.pool);
+      const input = allocation(f.target);
+      const unavailable = { code: 'EMAIL_REALLOCATION_UNAVAILABLE', statusCode: 409 };
+      await expect(people.createUser(f.admin, input)).rejects.toMatchObject(unavailable);
+      const earlier = await insertUser(f.pool, f.organizationId, 'STAFF', 'Legacy', false);
+      await f.pool.query(
+        `INSERT INTO audit_events (organization_id, actor_user_id, subject_type, subject_id, event_type)
+         VALUES ($1, $2, 'USER', $3, 'USER_OFFBOARDED')`, [f.organizationId, f.admin.id, earlier.id],
+      );
+      await expect(people.createUser(f.admin, allocation(earlier))).rejects.toMatchObject(unavailable);
+      const plan = await f.service.preview(f.admin, f.target.id);
+      await f.service.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+      await expect(people.createUser(f.otherAdmin, input)).rejects.toMatchObject(unavailable);
+      await expect(people.createUser(f.manager, input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(people.createUser({ ...f.manager, role: 'ADMIN' }, input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(people.createUser(f.admin, { ...input, email: 'different@example.org' })).rejects.toMatchObject(unavailable);
+      await expect(people.createUser(f.admin, { ...input, reassignEmailFromUserId: undefined }))
+        .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+
+      const batch = {
+        organizationId: f.organizationId, actorUserId: f.admin.id,
+        manifest: {
+          version: 1 as const, sourceOrganizationId: randomUUID(), sourceOrganizationName: 'Synthetic',
+          personnel: [{ sourceUserId: randomUUID(), name: 'Other', email: input.email,
+            role: 'MANAGER' as const, staffProfile: null }],
+        },
+      };
+      expect((await importPersonnel(f.pool, { ...batch, apply: false })).result).toMatchObject({ create: 0, conflict: 1 });
+      await expect(importPersonnel(f.pool, { ...batch, apply: true, credentials: [] }))
+        .rejects.toMatchObject({ code: 'PERSONNEL_IMPORT_BLOCKED' });
+      await expect(people.createUser(f.otherAdmin, { ...input, reassignEmailFromUserId: undefined }))
+        .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+
+      await f.pool.query(`CREATE FUNCTION fail_allocation() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'allocation audit failure'; END $$;
+        CREATE TRIGGER fail_allocation BEFORE INSERT ON audit_events
+        FOR EACH ROW WHEN (NEW.event_type = 'USER_CREATED') EXECUTE FUNCTION fail_allocation()`);
+      await expect(people.createUser(f.admin, input)).rejects.toThrow('allocation audit failure');
+      const owners = await f.pool.query('SELECT id, is_active FROM users WHERE lower(email) = $1', [input.email]);
+      expect(owners.rows).toEqual([]);
+      await expect(people.createUser(f.admin, { ...input, reassignEmailFromUserId: undefined }))
+        .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+      await f.pool.query('DROP TRIGGER fail_allocation ON audit_events');
+      await expect(people.createUser(f.admin, input)).resolves.toMatchObject({ email: input.email });
+    });
+  });
+
+  it('PL-D5.3 assigns an address once to a fresh identity without transferring history or credentials', async () => {
+    await withFixture(async f => {
+      const { pool, admin, target, organizationId } = f;
+      const other = await insertUser(pool, organizationId, 'ADMIN', 'Second admin');
+      const plan = await f.service.preview(admin, target.id);
+      const exit = actualDecisions(f, plan, randomUUID());
+      await f.service.execute(admin, target.id, exit);
+      const people = peopleService(pool);
+      const input = allocation(target);
+      const gate = gatePoolStatements(pool, 'INSERT INTO users');
+      const first = peopleService(gate.pool).createUser(admin, input);
+      let second: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'allocation before replacement insert');
+        second = people.createUser(other, { ...input, email: ' ' + input.email.toUpperCase() + ' ' })
+          .catch((e: unknown) => e);
+        await waitFor(async () => (await pool.query(
+          `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
+             AND cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE 'UPDATE users u%addressDigest%') AS blocked`,
+        )).rows[0].blocked, 2_000, 'second ADMIN waiting for the reserved address');
+        // Other transactions see no unreserved gap between UPDATE and INSERT.
+        await expect(people.createUser(other, { ...input, reassignEmailFromUserId: undefined }))
+          .rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+        gate.release();
+        await expect(first).resolves.toMatchObject({ email: target.email });
+        expect(await second).toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+      } finally {
+        gate.release();
+        await first.catch(() => undefined);
+        await second;
+      }
+      const holder = (await pool.query(
+        `SELECT id, role, must_change_password, is_active, password_hash FROM users WHERE lower(email) = $1`,
+        [input.email],
+      )).rows[0];
+      expect(holder).toMatchObject({ role: 'STAFF', is_active: true, must_change_password: true, password_hash: 'unused' });
+      expect(holder.id).not.toBe(target.id);
+      const previous = await people.getUser(admin, target.id);
+      expect(previous).toMatchObject({ isActive: false, email: expect.stringMatching(/^retired-.*@staff\.invalid$/) });
+      await expect(people.createUser(admin, { ...input, email: previous.email }))
+        .rejects.toMatchObject({ code: 'EMAIL_REALLOCATION_UNAVAILABLE' });
+      await expect(people.deleteUser(admin, holder.id)).rejects.toMatchObject({ code: 'USER_PERMANENT_DELETE_BLOCKED' });
+      await expect(f.service.execute(admin, target.id, exit)).resolves.toMatchObject({ status: 'OFFBOARDED' });
+      const audit = await pool.query(
+        `SELECT actor_user_id, subject_id FROM audit_events WHERE organization_id = $1 AND event_type = 'USER_CREATED'
+           AND metadata->>'reassignEmailFromUserId' = $2`, [organizationId, target.id],
+      );
+      expect(audit.rows).toEqual([{ actor_user_id: admin.id, subject_id: holder.id }]);
+      expect((await pool.query(
+        `SELECT (SELECT assigned_to FROM job_cards WHERE id = $1) AS historical_owner,
+                EXISTS (SELECT FROM sessions WHERE user_id = $2) AS sessions,
+                EXISTS (SELECT FROM conversation_participants WHERE user_id = $2) AS conversations,
+                EXISTS (SELECT FROM web_push_subscriptions WHERE recipient_user_id = $2) AS devices`,
+        [f.ids.completedJob, holder.id],
+      )).rows[0]).toEqual({ historical_owner: target.id, sessions: false, conversations: false, devices: false });
+    });
+  });
+
+  function peopleService(pool: Pool) {
+    const passwords = { validateNewPassword() {}, hashPassword: async () => 'unused' };
+    return new PeopleService(
+      new PostgresPeopleRepository(pool, passwords, new PostgresSessionRevocationPort()),
+      passwords,
+      {} as never,
+      () => new Date(at),
+    );
+  }
+
+  async function avatarState(pool: Pool, organizationId: string, userId: string) {
+    const rows = await pool.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM user_avatars WHERE organization_id = $1 AND user_id = $2',
+      [organizationId, userId],
+    );
+    const audits = await pool.query<{ event_type: string; metadata: unknown }>(
+      `SELECT event_type, metadata FROM audit_events
+        WHERE organization_id = $1 AND subject_id = $2
+          AND event_type IN ('USER_AVATAR_SET', 'USER_AVATAR_REMOVED')
+        ORDER BY created_at, event_type`,
+      [organizationId, userId],
+    );
+    return { photos: rows.rows[0]!.n, audits: audits.rows };
+  }
+
+  it.each(['target', 'admin'] as const)('P2-1: rejects a %s avatar PUT that waited behind a committing offboarding and never recreates the photo', async (actor) => {
+    await withFixture(async (f) => {
+      const gate = gatePoolStatements(f.pool, 'UPDATE users SET is_active = FALSE');
+      const offboarding = new PostgresStaffOffboardingService(gate.pool, undefined, () => new Date(at));
+      const plan = await offboarding.preview(f.admin, f.target.id);
+      const execution = offboarding.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+      let upload: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'offboarding holds the target user row');
+        upload = peopleService(f.pool)
+          .putUserAvatar(f[actor], f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(7) })
+          .catch((error: unknown) => error);
+        await waitFor(async () => (await f.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM users%FOR UPDATE%') AS blocked`)).rows[0]!.blocked,
+        2_000, 'avatar PUT waiting on the offboarding user lock');
+        gate.release();
+        expect((await execution).status).toBe('OFFBOARDED');
+        expect(await upload).toMatchObject({ code: 'USER_INACTIVE', statusCode: 409 });
+        expect(await avatarState(f.pool, f.organizationId, f.target.id)).toEqual({ photos: 0, audits: [] });
+      } finally { gate.release(); await execution.catch(() => undefined); await upload; }
+    });
+  });
+
+  it.each(['target', 'admin'] as const)('P2-1: deletes a photo whose %s PUT committed first, inside the offboarding that waited for it', async (actor) => {
+    await withFixture(async (f) => {
+      const plan = await f.service.preview(f.admin, f.target.id);
+      const gate = gatePoolStatements(f.pool, 'INSERT INTO user_avatars');
+      const upload = peopleService(gate.pool)
+        .putUserAvatar(f[actor], f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(8) });
+      let execution: Promise<unknown> | undefined;
+      try {
+        await timeout(gate.arrived, 'avatar PUT holds the target user row');
+        execution = f.service.execute(f.admin, f.target.id, actualDecisions(f, plan, randomUUID()));
+        await waitFor(async () => (await f.pool.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE '%FROM users%FOR UPDATE%') AS blocked`)).rows[0]!.blocked,
+        2_000, 'offboarding waiting on the avatar PUT user lock');
+        gate.release();
+        await upload;
+        expect(await execution).toMatchObject({ status: 'OFFBOARDED' });
+        const state = await avatarState(f.pool, f.organizationId, f.target.id);
+        expect(state.photos).toBe(0);
+        expect(state.audits).toEqual([
+          { event_type: 'USER_AVATAR_SET', metadata: {} },
+          { event_type: 'USER_AVATAR_REMOVED', metadata: { reason: 'OFFBOARDING' } },
+        ]);
+        await expect(peopleService(f.pool)
+          .putUserAvatar(f[actor], f.target.id, { contentType: 'image/jpeg', bytes: jpegAvatarBytes(9) }))
+          .rejects.toMatchObject({ code: 'USER_INACTIVE', statusCode: 409 });
+      } finally { gate.release(); await upload.catch(() => undefined); await execution?.catch(() => undefined); }
+    });
+  });
+
+  it('leaves user_avatars intact and writes no audit when offboarding fails with STALE_PLAN', async () => {
+    await withFixture(async (fixture) => {
+      const avatar = await insertAvatarRow(fixture.pool, fixture.organizationId, fixture.target.id);
+      const plan = await fixture.service.preview(fixture.admin, fixture.target.id);
+      const staleInput: OffboardingDecisionInput = {
+        ...actualDecisions(fixture, plan, randomUUID()),
+        planHash: '0'.repeat(64),
+      };
+
+      await expect(fixture.service.execute(fixture.admin, fixture.target.id, staleInput))
+        .rejects.toMatchObject({ code: 'STALE_PLAN' });
+
+      const stored = await fixture.pool.query<{ sha256: string; byte_size: number; content_type: string }>(
+        `SELECT sha256, byte_size, content_type
+           FROM user_avatars
+          WHERE organization_id = $1 AND user_id = $2`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(stored.rows).toEqual([
+        { sha256: avatar.sha256, byte_size: avatar.byteSize, content_type: avatar.contentType },
+      ]);
+
+      const avatarAudits = await fixture.pool.query(
+        `SELECT 1 FROM audit_events
+          WHERE organization_id = $1 AND subject_id = $2 AND event_type = 'USER_AVATAR_REMOVED'`,
+        [fixture.organizationId, fixture.target.id],
+      );
+      expect(avatarAudits.rows).toHaveLength(0);
+    });
+  });
 });

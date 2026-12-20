@@ -134,8 +134,8 @@ initial card state and `JOB_CREATED` activity. The card, report, activity and
 idempotency receipt commit in one transaction.
 
 Weekly Report detail, submission history and PDF rendering live in
-`weekly-reports/read.ts`. The read service uses the owning JobCard's status
-and assignee to scope access. Detail reads live work for the stored reporting
+`weekly-reports/read.ts`. Staff access requires both the owning JobCard's
+assignee and the original report owner to match the actor. Detail reads live work for the stored reporting
 period while editable. History and PDF use immutable submissions, with PDF
 selecting the requested sequence and resolving the submitter's display name.
 
@@ -152,7 +152,8 @@ realtime events. JobCard owns the lifecycle transition and calendar cleanup.
 The Weekly Report HTTP plugin in `weekly-reports/routes.ts` registers the
 existing `/api/job-cards` URLs with the same authentication and JobCard
 visibility checks. The period reference reads the authenticated organization's
-timezone through `weekly-reports/reference.ts`.
+timezone through `weekly-reports/reference.ts` and uses the same injected clock
+as single creation and bulk requests.
 
 ## 6. Frontend Contract
 
@@ -399,7 +400,7 @@ If the stored version differs, the operation performs no mutation and returns `4
 
 - PostgreSQL migrations are append-only after application.
 - Migrations are grouped by executable slice dependency, not one monolithic initial schema and not one file per table.
-- Development/demo data is loaded by `npm run db:seed:dev`, which refuses production execution.
+- Development seed data is loaded by `npm run db:seed:dev`, which refuses production execution.
 - Production first-admin setup uses a separate bootstrap CLI or environment-controlled one-shot operation.
 - Critical relational and numeric invariants use database constraints where practical.
 - DTO, row type, and schema draft terminology stay aligned.
@@ -496,7 +497,7 @@ Critical UI coverage includes mobile width, keyboard completion, visible focus, 
 
 - warehouse and stock movements
 - accounting, invoices, payments, and financial performance
-- attachment upload in pilot core
+- attachment upload in pilot core (narrow exception: user profile photos, `DECISIONS.md` PEOPLE-001)
 - native mobile and offline-first database
 - multi-tenant SaaS administration
 - user-defined tables, custom fields, and workflow design

@@ -30,6 +30,7 @@ export const MANAGER_RECOVERY_DECISION_IDS = [
   'REOFFER',
   'CORRECT',
   'CANCEL',
+  'MEETING_HELD',
   'REJECT_CHANGE_REQUEST',
   'ACKNOWLEDGED_ONLY',
 ] as const;
@@ -44,6 +45,7 @@ export const MANAGER_RECOVERY_DECISION_LABELS: Record<ManagerRecoveryDecisionId,
   REOFFER: 'Yeniden teklif gönder',
   CORRECT: 'İş bilgilerini düzelt',
   CANCEL: 'İptal et',
+  MEETING_HELD: 'Görüşme gerçekleşti, sonuç kaydı bekleniyor',
   REJECT_CHANGE_REQUEST: 'Talebi reddet',
   ACKNOWLEDGED_ONLY: 'Talebi kayda al ve kapat',
 };
@@ -639,6 +641,8 @@ function decisionDescription(
       return 'Yetkili iş bilgilerini günceller.';
     case 'CANCEL':
       return 'İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir.';
+    case 'MEETING_HELD':
+      return 'Görüşmenin yapıldığı zamanı beyan ederek talebi kapatır; iş durumu, plan ve gecikme kaydı değişmez.';
     case 'REJECT_CHANGE_REQUEST':
       return 'Personelin talebini açıklama ile reddeder; iş kaydı değişmez.';
     case 'ACKNOWLEDGED_ONLY':
@@ -678,6 +682,8 @@ function describeRiskNote(riskStatus: ManagerRecoveryRiskStatus): string | null 
 }
 
 export function buildManagerRecoveryPlan(input: {
+  /** Server requires a negative meeting declaration before resetting acceptance. */
+  resetCheck?: boolean;
   job: JobCard;
   presentation: JobWorkflowPresentation;
   /** JOB-015: a stale risk snapshot must never back a recommendation. */
@@ -694,6 +700,11 @@ export function buildManagerRecoveryPlan(input: {
   const timing = resolveJobRecoveryTiming(job);
   const proposalStatus = timing.proposalStatus;
 
+  const evaluated = Date.parse(timing.evaluatedAt ?? '');
+  const previous = offer ? Date.parse(offer.openedAt) + 1 : evaluated;
+  const ends = Date.parse(job.scheduledEndsAt ?? '');
+  const pastWindow = timing.scheduledEndPassed === true
+    || (offer !== null && ends <= Math.max(evaluated, previous) + 10 * 60_000);
   const eligible: Record<ManagerRecoveryDecisionId, boolean> = {
     ACCEPT_PROPOSED_TIME: proposalStatus === 'VALID',
     RESCHEDULE: presentation.scheduleEdit !== null,
@@ -701,13 +712,15 @@ export function buildManagerRecoveryPlan(input: {
       presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
       && job.type !== 'SALE'
       && !isStartedCase
-      && isPreStart,
+      && isPreStart && !pastWindow
+      // An open request must be resolved with an actual time change.
+      && !(input.resetCheck && hasOpenChangeRequest),
     REASSIGN_AND_RESCHEDULE:
       (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')
       && presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
       && presentation.scheduleEdit !== null,
     REOFFER:
-      job.status === 'NEW'
+      !pastWindow && job.status === 'NEW'
       && offer !== null
       && REOFFERABLE_OFFER_STATES.has(offer.state)
       && job.scheduledAt !== null,
@@ -715,6 +728,7 @@ export function buildManagerRecoveryPlan(input: {
       presentation.recordEditAction?.action === 'EDIT_JOB_FIELDS'
       && (job.type === 'SALES_MEETING' || job.type === 'GENERAL_TASK'),
     CANCEL: job.workflowContext.allowedCommands.includes('CANCEL'),
+    MEETING_HELD: job.meetingHeldDecisionAvailable === true,
     REJECT_CHANGE_REQUEST: hasOpenChangeRequest,
     ACKNOWLEDGED_ONLY: hasOpenChangeRequest,
   };
@@ -771,6 +785,7 @@ export function buildManagerRecoveryPlan(input: {
           'REOFFER',
           'CORRECT',
           'CANCEL',
+          'MEETING_HELD',
           'ACKNOWLEDGED_ONLY',
           'REJECT_CHANGE_REQUEST',
         ];
@@ -785,6 +800,7 @@ export function buildManagerRecoveryPlan(input: {
               'REOFFER',
               'CORRECT',
               'CANCEL',
+              'MEETING_HELD',
               'ACKNOWLEDGED_ONLY',
               'REJECT_CHANGE_REQUEST',
             ]
@@ -796,6 +812,7 @@ export function buildManagerRecoveryPlan(input: {
               'REOFFER',
               'CORRECT',
               'CANCEL',
+              'MEETING_HELD',
               'ACKNOWLEDGED_ONLY',
               'REJECT_CHANGE_REQUEST',
             ];
@@ -809,6 +826,7 @@ export function buildManagerRecoveryPlan(input: {
           'REOFFER',
           'ACCEPT_PROPOSED_TIME',
           'CANCEL',
+          'MEETING_HELD',
           'ACKNOWLEDGED_ONLY',
           'REJECT_CHANGE_REQUEST',
         ];
@@ -823,6 +841,7 @@ export function buildManagerRecoveryPlan(input: {
           'REASSIGN_AND_RESCHEDULE',
           'REOFFER',
           'CORRECT',
+          'MEETING_HELD',
           'ACKNOWLEDGED_ONLY',
           'REJECT_CHANGE_REQUEST',
         ];
@@ -838,6 +857,7 @@ export function buildManagerRecoveryPlan(input: {
             'REOFFER',
             'CORRECT',
             'CANCEL',
+            'MEETING_HELD',
             'ACKNOWLEDGED_ONLY',
             'REJECT_CHANGE_REQUEST',
           ];
@@ -854,6 +874,7 @@ export function buildManagerRecoveryPlan(input: {
             'CORRECT',
             'ACCEPT_PROPOSED_TIME',
             'CANCEL',
+            'MEETING_HELD',
             'ACKNOWLEDGED_ONLY',
             'REJECT_CHANGE_REQUEST',
           ];
@@ -867,6 +888,7 @@ export function buildManagerRecoveryPlan(input: {
                 'CORRECT',
                 'ACCEPT_PROPOSED_TIME',
                 'CANCEL',
+                'MEETING_HELD',
                 'ACKNOWLEDGED_ONLY',
                 'REJECT_CHANGE_REQUEST',
               ]
@@ -878,6 +900,7 @@ export function buildManagerRecoveryPlan(input: {
                 'CORRECT',
                 'ACCEPT_PROPOSED_TIME',
                 'CANCEL',
+                'MEETING_HELD',
                 'ACKNOWLEDGED_ONLY',
                 'REJECT_CHANGE_REQUEST',
               ];
@@ -895,6 +918,7 @@ export function buildManagerRecoveryPlan(input: {
         'REASSIGN_KEEP_TIME',
         'REASSIGN_AND_RESCHEDULE',
         'CORRECT',
+        'MEETING_HELD',
         'ACKNOWLEDGED_ONLY',
         'REJECT_CHANGE_REQUEST',
       ];
@@ -904,6 +928,7 @@ export function buildManagerRecoveryPlan(input: {
         'REASSIGN_AND_RESCHEDULE',
         'REASSIGN_KEEP_TIME',
         'CORRECT',
+        'MEETING_HELD',
         'ACKNOWLEDGED_ONLY',
         'REJECT_CHANGE_REQUEST',
         'CANCEL',
@@ -914,6 +939,7 @@ export function buildManagerRecoveryPlan(input: {
         'REASSIGN_KEEP_TIME',
         'RESCHEDULE',
         'REASSIGN_AND_RESCHEDULE',
+        'MEETING_HELD',
         'ACKNOWLEDGED_ONLY',
         'REJECT_CHANGE_REQUEST',
         'CANCEL',
@@ -924,6 +950,7 @@ export function buildManagerRecoveryPlan(input: {
         'RESCHEDULE',
         'REASSIGN_AND_RESCHEDULE',
         'CORRECT',
+        'MEETING_HELD',
         'ACKNOWLEDGED_ONLY',
         'REJECT_CHANGE_REQUEST',
         'CANCEL',
@@ -934,7 +961,8 @@ export function buildManagerRecoveryPlan(input: {
   }
 
   const eligibleOrdered = uniqueOrder(orderedIds).filter((id) => eligible[id]);
-  const firstNonDestructive = eligibleOrdered.find((id) => id !== 'CANCEL') ?? null;
+  const firstNonDestructive =
+    eligibleOrdered.find((id) => id !== 'CANCEL' && id !== 'MEETING_HELD') ?? null;
   const recommendedId = forceNoDefault ? null : firstNonDestructive;
   const defaultSelectedId = forceNoDefault ? null : recommendedId;
 
@@ -1263,6 +1291,22 @@ export function buildManagerRecoveryPreview(input: {
           ? 'İptal komutu açık talebi iptal kapsamında kapatır.'
           : null,
         tone: 'danger',
+      };
+
+    case 'MEETING_HELD':
+      return {
+        summary: scheduledTimeLabel
+          ? `Görüşme zamanı (${scheduledTimeLabel}) beyan edilerek personel talebi “Görüşme gerçekleşti” olarak kapatılacak.`
+          : 'Görüşmenin yapıldığı zaman beyan edilerek personel talebi “Görüşme gerçekleşti” olarak kapatılacak.',
+        effects: [
+          'Personelin görüşme sonucunu ayrıca kaydetmesi beklenir.',
+        ],
+        nonEffects: [
+          'İş durumu, planlanan zaman, atama teklifi ve gecikme kaydı değişmez.',
+        ],
+        offerOutcome: null,
+        requestDisposition: 'Talep “Görüşme gerçekleşti” olarak kapatılacak.',
+        tone: 'info',
       };
 
     case 'REJECT_CHANGE_REQUEST':

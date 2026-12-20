@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,7 +95,7 @@ async function render(user: CurrentUser) {
 async function addProduct(query = 'implant', productId = 'product-1') {
   const search = container.querySelector('.product-select input[type="search"]') as HTMLInputElement;
   await act(async () => changeInput(search, query));
-  await act(async () => button('Ürün ara').click());
+  await act(async () => submitProductSearch(container));
   await settle();
   await act(async () => (container.querySelector(`[data-product-id="${productId}"]`) as HTMLButtonElement).click());
 }
@@ -144,7 +145,7 @@ describe('standalone Sale create', () => {
     await submit();
 
     expect(productsApi.listProducts).toHaveBeenCalledWith({
-      status: 'active', q: 'implant', limit: 6, offset: 0, dataClass: 'BUSINESS',
+      status: 'active', q: 'implant', limit: 6, offset: 0,
     });
     expect(sale.createStandaloneSale).toHaveBeenCalledTimes(1);
     expect(sale.createStandaloneSale).toHaveBeenCalledWith({
@@ -177,6 +178,41 @@ describe('standalone Sale create', () => {
     expect(sale.createStandaloneSale).toHaveBeenCalledWith(expect.objectContaining({
       customerId: 'customer-a', assignedTo: 'staff-2', items: [{ productId: 'product-1', quantity: 1 }],
     }));
+  });
+
+  it('shows only current sale contact matches while typing and keeps selection explicit', async () => {
+    await render(staffUser);
+    await pickCustomerByName(container, 'sale-customer', 'A Klinik');
+    await settleCustomerSearch();
+    const input = container.querySelector<HTMLInputElement>('.sale-contact-search input')!;
+    const select = container.querySelector<HTMLSelectElement>('.sale-contact-select')!;
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    crm.listContacts.mockClear();
+    vi.useFakeTimers();
+    try {
+      await type('Dok');
+      expect(select.disabled).toBe(true);
+      expect(select.textContent).not.toContain('Doktor A');
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(crm.listContacts).toHaveBeenCalledExactlyOnceWith('customer-a', expect.objectContaining({
+        status: 'active', q: 'Dok', offset: 0,
+      }));
+      expect(select.value).toBe('');
+      const option = container.querySelector<HTMLButtonElement>('.sale-contact-matches button')!;
+      expect(option.textContent).toContain('Doktor A');
+      await act(async () => option.click());
+      expect(select.value).toBe('contact-a');
+      await type('geçici');
+      expect(container.querySelector('.sale-contact-matches')).toBeNull();
+      await act(async () => container.querySelector<HTMLButtonElement>('.sale-contact-search button')!.click());
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(crm.listContacts).toHaveBeenCalledTimes(2);
+      expect(select.value).toBe('contact-a');
+      expect(sale.createStandaloneSale).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
   });
 
   it('filters the optional sale contact to the selected customer and clears it when the customer changes', async () => {
@@ -234,5 +270,12 @@ describe('standalone Sale create', () => {
     expect(sale.createStandaloneSale).toHaveBeenCalledTimes(2);
     expect(sale.createStandaloneSale.mock.calls[1]![0].clientActionId)
       .not.toBe(sale.createStandaloneSale.mock.calls[0]![0].clientActionId);
+  });
+
+  it('orders form actions Vazgeç before primary submit in DOM order', async () => {
+    await render(staffUser);
+    const actions = [...container.querySelectorAll<HTMLButtonElement>('.form-actions button')];
+    expect(actions.map((b) => b.textContent)).toEqual(['Vazgeç', 'Satış kaydını oluştur']);
+    expect(actions.map((b) => b.type)).toEqual(['button', 'submit']);
   });
 });

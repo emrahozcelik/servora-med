@@ -1,0 +1,8 @@
+NOTICE:  database "servora_med_restore_081" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+Restore rehearsal succeeded against servora_med_restore_081
+NOTICE:  database "servora_med_restore_082" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+Restore rehearsal succeeded against servora_med_restore_082

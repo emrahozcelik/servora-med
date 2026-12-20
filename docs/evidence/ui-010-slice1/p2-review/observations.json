@@ -1,0 +1,30 @@
+{
+  "browser": "140.0.7339.186",
+  "viewport": {
+    "width": 1280,
+    "height": 900
+  },
+  "timezoneId": "Europe/Istanbul",
+  "locale": "tr-TR",
+  "scenarios": {
+    "accessLoss": {
+      "transferStatus": 200,
+      "realtimeReadStatus": 404,
+      "code": "JOB_CARD_NOT_FOUND",
+      "terminal": true,
+      "editorRemoved": true,
+      "staffWrites": 0
+    },
+    "scheduleRace": {
+      "firstReadStartedBeforeEdit": true,
+      "invalidationsBeforeFirstRelease": 3,
+      "fetchedVersions": [
+        2,
+        4,
+        5
+      ],
+      "preservedDraft": true,
+      "untouchedFieldAdopted": true
+    }
+  }
+}

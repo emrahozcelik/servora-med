@@ -108,6 +108,32 @@ describe.skipIf(!databaseUrl)('BR5 backup worker PostgreSQL concurrency', () => 
     );
   });
 
+  it('persists the manifest version only on the correct phase edge and lease', async () => {
+    const runId = randomUUID();
+    const token = randomUUID();
+    const now = new Date();
+    await pool.query(
+      `INSERT INTO backup_runs (id, status, phase, origin, scope, retention_class, created_at,
+                                started_at, lease_token, lease_until, heartbeat_at)
+       VALUES ($1, 'RUNNING', 'MANIFEST', 'SCHEDULED', 'DATABASE', 'DAILY', $2, $2, $3, $4, $2)`,
+      [runId, now, token, new Date(now.getTime() + 60_000)],
+    );
+    try {
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'CHECKSUM', randomUUID(), 2)).resolves.toBeNull();
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'CHECKSUM', undefined, 2)).resolves.toBeNull();
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'PACKAGE', token, 2)).resolves.toBeNull();
+      await expect(repository.findRunById(runId)).resolves.toMatchObject({ phase: 'MANIFEST', formatVersion: 1 });
+      await expect(repository.advancePhase(runId, 'MANIFEST', 'CHECKSUM', token, 2)).resolves.toMatchObject({
+        phase: 'CHECKSUM', formatVersion: 2,
+      });
+      await expect(repository.advancePhase(runId, 'CHECKSUM', 'PACKAGE', token)).resolves.toMatchObject({
+        phase: 'PACKAGE', formatVersion: 2,
+      });
+    } finally {
+      await pool.query('DELETE FROM backup_runs WHERE id = $1', [runId]);
+    }
+  });
+
   it('fences every lease-bound mutation after the lease expires', async () => {
     const runId = randomUUID();
     const staleToken = randomUUID();
@@ -342,5 +368,66 @@ describe.skipIf(!databaseUrl)('BR5 backup worker PostgreSQL concurrency', () => 
         WHERE id = ANY($1::uuid[])`,
       [[firstId, secondId]],
     );
+  });
+  it('keeps scheduled slot progress monotonic across a clock rollback', async () => {
+    const firstId = randomUUID();
+    const rolledBackId = randomUUID();
+    const sameDayId = randomUUID();
+    const followingId = randomUUID();
+    const slot = (id: string, localDate: string) => ({
+      id,
+      scope: 'DATABASE' as const,
+      retentionClass: 'DAILY' as const,
+      createdAt: new Date(`${localDate}T02:31:00Z`),
+      slotKey: `UTC|${localDate}|02:30`,
+      localDate,
+      scheduledFor: new Date(`${localDate}T02:30:00Z`),
+    });
+    try {
+      await expect(repository.enqueueScheduledRun(slot(firstId, '2026-09-04')))
+        .resolves.toMatchObject({ kind: 'created' });
+      // Terminalize the first run so a later valid day is not blocked by an
+      // intentionally still-queued test run.
+      await pool.query(
+        `UPDATE backup_runs
+            SET status = 'FAILED', failure_code = 'WORKER_LOST',
+                failure_summary = 'test fixture cleanup', completed_at = NOW()
+          WHERE id = $1`,
+        [firstId],
+      );
+      // The wall clock now points at an earlier local day. Its different slot
+      // key cannot consume or rewind the persisted last-scheduled pointer.
+      await expect(repository.enqueueScheduledRun(slot(rolledBackId, '2026-09-03')))
+        .resolves.toEqual({ kind: 'already-consumed' });
+      await expect(repository.enqueueScheduledRun({
+        ...slot(sameDayId, '2026-09-04'),
+        slotKey: 'Europe/Istanbul|2026-09-04|05:30',
+      })).resolves.toEqual({ kind: 'already-consumed' });
+      expect(await repository.getWorkerState()).toMatchObject({
+        lastScheduledRunId: firstId,
+        lastScheduledLocalDate: '2026-09-04',
+      });
+      const refused = await pool.query<{ id: string }>(
+        `SELECT id FROM backup_runs WHERE id = ANY($1::uuid[])`,
+        [[rolledBackId, sameDayId]],
+      );
+      expect(refused.rows).toHaveLength(0);
+      // Once the observed local date advances past the high-water mark, a new
+      // real scheduled slot is allowed without resetting or rewriting history.
+      await expect(repository.enqueueScheduledRun(slot(followingId, '2026-09-05')))
+        .resolves.toMatchObject({ kind: 'created' });
+      expect(await repository.getWorkerState()).toMatchObject({
+        lastScheduledRunId: followingId,
+        lastScheduledLocalDate: '2026-09-05',
+      });
+    } finally {
+      await pool.query(
+        `UPDATE backup_runs
+            SET status = 'FAILED', failure_code = 'WORKER_LOST',
+                failure_summary = 'test fixture cleanup', completed_at = NOW()
+          WHERE id = ANY($1::uuid[]) AND status IN ('QUEUED', 'RUNNING')`,
+        [[firstId, rolledBackId, sameDayId, followingId]],
+      );
+    }
   });
 });

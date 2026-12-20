@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { ReportDenied, useReportRead, type ReportIdentity } from './report-read';
+import { useEffect, useId, useState } from 'react';
 
 import { formatDurationSeconds } from '../ui/duration';
 import type {
@@ -117,32 +118,20 @@ function LatenessSummaryView({
  * like the business trend, so a failure here never hides the operational
  * summary.
  */
-export function LatenessSummaryCard({ range }: { range: ResolvedReportRange }) {
-  const [summary, setSummary] = useState<OrganizationLatenessSummary | null>(null);
-  const [error, setError] = useState('');
+export function LatenessSummaryCard({ range, onRevalidate }: ReportIdentity & { range: ResolvedReportRange }) {
   const [attempt, setAttempt] = useState(0);
   const from = range.from;
   const to = range.to;
-  const shownRange = useRef<string | null>(null);
-
+  const { begin, report: summary, error, access } = useReportRead<OrganizationLatenessSummary>(JSON.stringify([from, to]));
   useEffect(() => {
-    let current = true;
-    // "Yenile" for the same range keeps the card (and the focused button)
-    // mounted; only a new range shows the loading state.
-    const rangeKey = `${from}|${to}`;
-    if (shownRange.current !== rangeKey) {
-      shownRange.current = rangeKey;
-      setSummary(null);
-    }
-    setError('');
-    getLatenessSummary({ from, to }).then((next) => {
-      if (current) setSummary(next);
-    }).catch((reason: unknown) => {
-      if (current) setError(reason instanceof Error ? reason.message : 'Gecikme kayıtları yüklenemedi.');
-    });
-    return () => { current = false; };
-  }, [from, to, attempt]);
-
+    const read = begin(true);
+    void getLatenessSummary({ from, to }).then(
+      next => read.succeed(next),
+      reason => read.fail(reason, 'Gecikme kayıtları yüklenemedi.'),
+    );
+  }, [begin, from, to, attempt]);
+  if (access) return <ReportDenied status={access} onRevalidate={onRevalidate}
+    onRetry={() => setAttempt(n => n + 1)} />;
   if (error) {
     return <ReportErrorState
       title="Gecikme kayıtları yüklenemedi"

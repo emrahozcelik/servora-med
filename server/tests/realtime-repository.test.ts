@@ -9,6 +9,7 @@ import {
   PostgresRealtimeEventRepository,
   PostgresRealtimeEventTransaction,
 } from '../src/modules/realtime/repository.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 
 const row = {
   id: '42',
@@ -95,6 +96,7 @@ describe.skipIf(!databaseUrl)('Postgres realtime repository (PostgreSQL)', () =>
         );
         await pool.query(await readFile(path, 'utf8'));
       }
+      await addRealtimeDeliveryLinkColumn(pool);
 
       const organizationId = (await pool.query<{ id: string }>(
         `INSERT INTO organizations (name) VALUES ('Realtime conc') RETURNING id`,
@@ -223,6 +225,7 @@ describe.skipIf(!databaseUrl)('Postgres realtime repository (PostgreSQL)', () =>
         );
         await pool.query(await readFile(path, 'utf8'));
       }
+      await addRealtimeDeliveryLinkColumn(pool);
 
       const organizationId = (await pool.query<{ id: string }>(
         `INSERT INTO organizations (name) VALUES ('Realtime repo') RETURNING id`,

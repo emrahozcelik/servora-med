@@ -72,6 +72,16 @@ describe('StaffJobHistory concurrency', () => {
     });
   }
 
+  it('restores the selected history scope and page independently of weekly reports', async () => {
+    people.listStaffJobs.mockResolvedValueOnce(page('Sayfa iki', 20, 40));
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/staff/staff-1?history=completed&jobOffset=20&weeklyOffset=40']}>
+        <StaffJobHistory actor={manager} staffUserId="staff-1" />
+      </MemoryRouter>));
+    expect(people.listStaffJobs).toHaveBeenCalledWith('staff-1', { status: 'completed', limit: 20, offset: 20 });
+    expect(container.textContent).toContain('Sayfa iki');
+  });
+
   it('keeps the fast Open response when the older All response resolves later', async () => {
     const all = deferred<Paginated<JobHistoryItem>>();
     const open = deferred<Paginated<JobHistoryItem>>();

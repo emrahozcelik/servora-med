@@ -46,6 +46,13 @@ export async function withRetirementFixture(run, evidenceDirectory) {
     const { runMigrations } = await load('db/migrate-runner.js');
     const { PostgresMigrationStore } = await load('db/index.js');
     await runMigrations({ migrationsDirectory: resolve(server, 'dist/db/migrations'), store: new PostgresMigrationStore(pool) });
+    // MOD-011 starts on an existing installation. Seed its recorded decisions
+    // and matching audit events in this disposable schema before booting the API.
+    const { legacyModuleValues, takeOverInstallationModules } = await load('modules/installation-modules/takeover.js');
+    await takeOverInstallationModules(pool, legacyModuleValues(undefined, {
+      pastMeetingRecovery: { enabled: true },
+      outcomeReview: { enabled: true },
+    }));
     const { hashPassword } = await load('modules/auth/crypto.js');
     const password = `Acceptance-${randomUUID()}!`;
     const hash = await hashPassword(password);
@@ -90,7 +97,18 @@ export async function withRetirementFixture(run, evidenceDirectory) {
     const childUrl = new URL(url); childUrl.searchParams.set('application_name', applicationName);
     const httpPort = await port(); const origin = `http://127.0.0.1:${httpPort}`;
     const childRoot = resolve(process.env.WRRET_BASE_SERVER ?? server);
-    child = spawn(process.execPath, ['dist/index.js'], {cwd:childRoot,env:{...process.env,NODE_ENV:'test',HOST:'127.0.0.1',PORT:String(httpPort),DATABASE_URL:childUrl.href,CORS_ORIGIN:'http://127.0.0.1:5173',HEALTH_SCHEMA_VERSION:'',SERVORA_RELEASE_SHA:'dev',WEB_PUSH_ENABLED:'false',BACKUP_PROVIDER:'none',OVERDUE_SCANNER_ENABLED:'false',OVERDUE_REMINDER_ENABLED:'false',ACTION_SCOPED_GEOLOCATION_ENABLED:'false'},stdio:['ignore','pipe','pipe']});
+    child = spawn(process.execPath, ['dist/index.js'], {
+      cwd: childRoot,
+      env: {
+        ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: String(httpPort),
+        DATABASE_URL: childUrl.href, CORS_ORIGIN: 'http://127.0.0.1:5173',
+        HEALTH_SCHEMA_VERSION: '', SERVORA_RELEASE_SHA: 'dev', WEB_PUSH_ENABLED: 'false',
+        BACKUP_PROVIDER: 'none', OVERDUE_SCANNER_ENABLED: 'false', OVERDUE_REMINDER_ENABLED: 'false',
+        ACTION_SCOPED_GEOLOCATION_ENABLED: 'false',
+        JOB_ASSIGNMENT_WINDOW_ENABLED: 'true', LATENESS_ALERTS_ENABLED: 'true',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     for (const stream of [child.stdout,child.stderr]) stream.on('data', b => { logs += b.toString(); });
     await until(async () => { assert.equal(child.exitCode,null,logs); try {return (await fetch(`${origin}/api/health`)).ok;}catch{return false;} },'actual dist/index.js HTTP readiness');
     const cookies = new Map();

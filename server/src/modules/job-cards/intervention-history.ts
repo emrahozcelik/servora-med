@@ -42,6 +42,7 @@ export const INTERVENTION_HISTORY_OUTCOME_CODES = [
   'REQUEST_REJECTED',
   'REQUEST_SUPERSEDED',
   'REQUEST_ACKNOWLEDGED',
+  'REQUEST_MEETING_HELD',
 ] as const;
 export type InterventionHistoryOutcomeCode = (typeof INTERVENTION_HISTORY_OUTCOME_CODES)[number];
 
@@ -57,6 +58,7 @@ export const INTERVENTION_HISTORY_MANAGER_RESOLUTION_KINDS = [
   'LINKED_JOB_CREATED',
   'REJECTED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type InterventionHistoryManagerResolutionKind =
   (typeof INTERVENTION_HISTORY_MANAGER_RESOLUTION_KINDS)[number];
@@ -64,7 +66,7 @@ export type InterventionHistoryManagerResolutionKind =
 export const INTERVENTION_HISTORY_CURSOR_AGE_MS = 15 * 60_000;
 export const INTERVENTION_HISTORY_DEFAULT_RANGE_DAYS = 7;
 export const INTERVENTION_HISTORY_MAX_RANGE_DAYS = 31;
-const CURSOR_VERSION = 1;
+const CURSOR_VERSION = 2;
 const CURSOR_MAX_LENGTH = 2048;
 
 export type InterventionHistorySourceKind = 'ASSIGNMENT_OFFER' | 'CHANGE_REQUEST';
@@ -196,7 +198,7 @@ function parseQuery(raw: unknown) {
   if ((fromDate === undefined) !== (toDate === undefined)) {
     throw validation(fromDate === undefined ? 'fromDate' : 'toDate');
   }
-  if (fromDate !== undefined && toDate !== undefined) assertLocalRange(fromDate, toDate);
+  if (fromDate !== undefined && toDate !== undefined) assertInterventionLocalRange(fromDate, toDate);
   const rawLimit = query.limit ?? '25';
   const limit = Number(rawLimit);
   if (typeof rawLimit !== 'string' || !/^\d{1,3}$/.test(rawLimit) || limit < 1 || limit > 100) {
@@ -211,7 +213,7 @@ function parseQuery(raw: unknown) {
 }
 
 /** Inclusive local calendar days; both bounds are required together. */
-function assertLocalRange(fromDate: string, toDate: string) {
+export function assertInterventionLocalRange(fromDate: string, toDate: string) {
   const from = Date.parse(`${fromDate}T00:00:00Z`);
   const to = Date.parse(`${toDate}T00:00:00Z`);
   // Leave room for a zone offset around each bound without leaving the
@@ -261,7 +263,7 @@ function cursorUuid(value: unknown): string {
 
 function cursorRange(fromDate: string, toDate: string) {
   try {
-    assertLocalRange(fromDate, toDate);
+    assertInterventionLocalRange(fromDate, toDate);
   } catch {
     throw validation('cursor');
   }
@@ -411,12 +413,22 @@ export class InterventionHistoryService {
     } catch {
       throw validation('cursor');
     }
-    if (!Array.isArray(decoded) || decoded.length !== 12) throw validation('cursor');
+    if (!Array.isArray(decoded) || decoded.length === 0) throw validation('cursor');
+    // A version 1 cursor carries the retired scope element; restart instead of
+    // reinterpreting it.
+    if (decoded[0] !== CURSOR_VERSION) {
+      throw new AppError(
+        'CURSOR_RESTART_REQUIRED',
+        409,
+        'Müdahale geçmişi güncel değil. İlk sayfadan başlayın.',
+      );
+    }
+    if (decoded.length !== 12) throw validation('cursor');
     const [
-      version, organization, filter, fromDate, toDate, timeZone,
+      , organization, filter, fromDate, toDate, timeZone,
       startAt, endExclusiveAt, evaluatedAt, eventAt, kindRank, sourceId,
     ] = decoded as unknown[];
-    if (version !== CURSOR_VERSION || organization !== organizationId) {
+    if (organization !== organizationId) {
       throw validation('cursor');
     }
     if (typeof filter !== 'string'

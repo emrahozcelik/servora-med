@@ -11,11 +11,10 @@ describe('Data Management API contract', () => {
       contacts: { total: 2, active: 1, inactive: 1 },
       products: { total: 2, active: 1, inactive: 1 },
       staff: { total: 2, active: 1, inactive: 1 },
-      demoDataset: { total: 0, active: 0 },
     });
 
     expect(result.customers).toEqual({ total: 3, prospect: 1, active: 1, inactive: 1 });
-    expect(Object.keys(result)).toEqual(['customers', 'contacts', 'products', 'staff', 'demoDataset']);
+    expect(Object.keys(result)).toEqual(['customers', 'contacts', 'products', 'staff']);
     expect(JSON.stringify(result)).not.toMatch(/name|email|phone|address/i);
   });
 
@@ -25,12 +24,11 @@ describe('Data Management API contract', () => {
       contacts: { total: 0, active: 0, inactive: 0 },
       products: { total: 0, active: 0, inactive: 0 },
       staff: { total: 0, active: 0, inactive: 0 },
-      demoDataset: { total: 0, active: 0 },
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(getDataManagementSummary()).resolves.toMatchObject({
-      customers: { total: 0 }, demoDataset: { total: 0 },
+      customers: { total: 0 },
     });
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/data-management/summary', {
       credentials: 'include',

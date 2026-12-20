@@ -1,10 +1,11 @@
+import { JOB_CARD_TYPES, PRODUCTIVE_JOB_CARD_TYPES } from './job-card-types';
 import {
   ApiError, boolean, items, json, nullableString, number, object, request as apiRequest, string,
 } from '../services/api';
 import type { ActionLocationCapture, StartLocationCapture } from './start-location-capture.js';
 
 // Sale-aware root/workflow readers and the operational subresources used by Sale detail opt in.
-const request: typeof apiRequest = (path, options) => {
+const request: typeof apiRequest = (path, options, onHeaders) => {
   const pathname = path.split('?')[0]!;
   const method = options?.method ?? 'GET';
   const root = /^\/api\/job-cards\/[^/]+$/.test(pathname)
@@ -12,7 +13,7 @@ const request: typeof apiRequest = (path, options) => {
   const gated = (pathname === '/api/job-cards' || pathname === '/api/job-cards/board') && method === 'GET'
     || root || /\/(activity|notes|submission-lateness|submission-reminder|overdue-incidents)$/.test(pathname)
     || /\/(accept|decline|release|start|submit-for-approval|approve|request-revision|withdraw-from-approval|resume|cancel|invalidate)$/.test(pathname);
-  return apiRequest(gated ? path + (path.includes('?') ? '&' : '?') + 'includeSaleCapability=true' : path, options);
+  return apiRequest(gated ? path + (path.includes('?') ? '&' : '?') + 'includeSaleCapability=true' : path, options, onHeaders);
 };
 
 export const JOB_CARD_STATUSES = [
@@ -30,14 +31,7 @@ export type JobCardInvalidationReasonCode = (typeof JOB_CARD_INVALIDATION_REASON
 export const JOB_CARD_ACTIVITY_STATUSES = [...JOB_CARD_STATUSES, 'PLANNED'] as const;
 export const JOB_CARD_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export const DELIVERY_PURPOSES = ['SALE', 'SAMPLE', 'CONSIGNMENT', 'RETURN', 'OTHER'] as const;
-/**
- * Productive work types only. Server completion/performance/type-bucket
- * aggregates never contain weekly reports, so bucket parsers and bucket
- * displays must use this list (server parity) — never the full union below.
- */
-export const PRODUCTIVE_JOB_CARD_TYPES = [
-  'PRODUCT_DELIVERY', 'GENERAL_TASK', 'SALES_MEETING', 'SALE',
-] as const;
+export { JOB_CARD_TYPES, PRODUCTIVE_JOB_CARD_TYPES };
 /**
  * Follow-up children can never be `SALE`: migration 057 requires
  * `source_job_card_id IS NULL` for every SALE, so a SALE child bucket would
@@ -45,12 +39,6 @@ export const PRODUCTIVE_JOB_CARD_TYPES = [
  */
 export const FOLLOW_UP_CHILD_JOB_CARD_TYPES = PRODUCTIVE_JOB_CARD_TYPES
   .filter((type) => type !== 'SALE');
-/**
- * Every JobCard type the API can return, including administrative weekly
- * reports. Job-row parsers, filters and labels use this list so a
- * WEEKLY_REPORT row can never crash exact parsing.
- */
-export const JOB_CARD_TYPES = [...PRODUCTIVE_JOB_CARD_TYPES, 'WEEKLY_REPORT'] as const;
 export const JOB_CARD_ENGAGEMENT_KINDS = [
   'SALES_MEETING',
   'CUSTOMER_VISIT',
@@ -86,7 +74,7 @@ export const MEETING_DETAIL_FIELDS = [
   'meetingAt', 'outcome', 'unsuccessfulReason', 'meetingSummary', 'nextFollowUpAt', 'metContactId',
 ] as const;
 export const JOB_CARD_STATUS_FILTERS = [
-  'active', 'closed', 'all', ...JOB_CARD_STATUSES,
+  'active', 'openWork', 'completedThisMonth', 'closed', 'all', ...JOB_CARD_STATUSES,
 ] as const;
 export const LIFECYCLE_COMMANDS = [
   'ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT', 'RELEASE_ASSIGNMENT', 'START',
@@ -117,7 +105,7 @@ export const CHANGE_REQUEST_REASON_CODES = [
 export type ChangeRequestReasonCode = (typeof CHANGE_REQUEST_REASON_CODES)[number];
 /** The management decisions release 2a / RESCUE-003/B lets a manager record. */
 export const CHANGE_REQUEST_RESOLUTIONS = [
-  'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED', 'ACKNOWLEDGED_ONLY',
+  'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED', 'ACKNOWLEDGED_ONLY', 'MEETING_HELD',
 ] as const;
 export type ChangeRequestResolution = (typeof CHANGE_REQUEST_RESOLUTIONS)[number];
 /**
@@ -180,7 +168,7 @@ export type JobCardEngagementKind = (typeof JOB_CARD_ENGAGEMENT_KINDS)[number];
 export type MeetingOutcome = (typeof MEETING_OUTCOMES)[number];
 export type UnsuccessfulVisitReasonCode = (typeof UNSUCCESSFUL_VISIT_REASON_CODES)[number];
 export type MeetingDetailField = (typeof MEETING_DETAIL_FIELDS)[number];
-export type Paginated<T> = { items: T[]; total: number; limit: number; offset: number };
+export type Paginated<T> = { outcomeReader?: true; items: T[]; total: number; limit: number; offset: number };
 export type RelatedName = { id: string; name: string };
 export type SubmissionRequirement = {
   code: (typeof SUBMISSION_REQUIREMENT_CODES)[number];
@@ -313,7 +301,15 @@ export type FollowUpSuggestion = {
 };
 /** SALE-002 §5: the delivery a sale approval opened, as the sale card exposes it. */
 export type LinkedDelivery = { id: string | null; status: JobCardStatus };
+export type MeetingHeldDeclaration = {
+  changeRequestId: string;
+  reportedMeetingAt: string;
+  declaredBy: { id: string; name: string | null } | null;
+  declaredAt: string;
+  note: string | null;
+};
 export type JobCard = {
+  outcomeReader?: true;
   id: string; organizationId: string; organizationTimezone?: string;
   type: JobCardType; status: JobCardStatus;
   version: number; title: string; description: string | null; customerId: string | null;
@@ -371,6 +367,12 @@ export type JobCard = {
    * otherwise null.
    */
   correctionDueAt: string | null;
+  /** PM past-meeting recovery DTO facts (contract §8). */
+  retrospectiveRecordedAt: string | null;
+  pastMeetingRecordAvailable: boolean;
+  pastMeetingResultPending: boolean;
+  meetingHeldDecisionAvailable: boolean;
+  meetingHeldDeclaration: MeetingHeldDeclaration | null;
   /**
    * RESCUE-004/D1: optional top-level server timing snapshot evaluated at
    * `evaluatedAt` (presentDetail / 049 receipt). Absent or malformed values
@@ -609,7 +611,7 @@ export type PersistedJobCardListItem = {
   scheduledEndsAt?: string | null;
   engagementKind: JobCardEngagementKind | null;
   createdAt: string; updatedAt: string; staffCompletedAt: string | null;
-  customer: RelatedName | null; contact: RelatedName | null; assignee: RelatedName;
+  customer: RelatedName | null; contact: RelatedName | null; assignee: RelatedName & { avatarVersion?: string };
   deliveryItemCount: number;
   /**
    * Derived current-overdue snapshot. The server sends these ONLY on the
@@ -621,12 +623,14 @@ export type PersistedJobCardListItem = {
   latenessSeconds?: number | null;
 };
 export type JobCardListItem = PersistedJobCardListItem & {
+  pastMeetingResultPending?: boolean;
   allowedCommands: LifecycleCommand[];
 };
 export type FollowUpListItem = JobCardListItem & {
   followUp: { sourceJobCardId: string } | null;
 };
 export type JobCardBoard = {
+  outcomeReader?: true;
   columns: Record<'NEW' | 'ACCEPTED' | 'IN_PROGRESS' | 'WAITING_APPROVAL' | 'REVISION_REQUESTED', {
     items: JobCardListItem[]; count: number;
   }>;
@@ -726,6 +730,7 @@ export type PatchMeetingDetailsInput = {
   metContactId?: string | null;
 };
 export type PatchJobCardInput = {
+  meetingNotHeld?: true;
   expectedVersion: number;
   title?: string;
   description?: string | null;
@@ -889,6 +894,13 @@ function positiveFiniteNumber(value: unknown, field: string) {
 function related(value: unknown, field: string): RelatedName {
   const v = object(value);
   return { id: string(v.id, `${field}.id`), name: string(v.name, `${field}.name`) };
+}
+function jobAssignee(value: unknown) {
+  const { avatarVersion } = object(value);
+  return {
+    ...related(value, 'assignee'),
+    ...(avatarVersion !== undefined && { avatarVersion: string(avatarVersion, 'assignee.avatarVersion') }),
+  };
 }
 function nullableRelated(value: unknown, field: string) {
   return value === null ? null : related(value, field);
@@ -1691,6 +1703,27 @@ export function parseFollowUpSuggestion(value: unknown): FollowUpSuggestion {
     evaluation: parseCustomerScheduleEvaluation(v.evaluation),
   };
 }
+function parseMeetingHeldDeclaration(value: unknown): MeetingHeldDeclaration | null {
+  if (value === null) return null;
+  const v = exactObject(value, 'meetingHeldDeclaration', [
+    'changeRequestId', 'reportedMeetingAt', 'declaredBy', 'declaredAt', 'note',
+  ]);
+  let declaredBy: MeetingHeldDeclaration['declaredBy'] = null;
+  if (v.declaredBy !== null) {
+    const declarer = exactObject(v.declaredBy, 'meetingHeldDeclaration.declaredBy', ['id', 'name']);
+    declaredBy = {
+      id: string(declarer.id, 'meetingHeldDeclaration.declaredBy.id'),
+      name: nullableString(declarer.name, 'meetingHeldDeclaration.declaredBy.name'),
+    };
+  }
+  return {
+    changeRequestId: string(v.changeRequestId, 'meetingHeldDeclaration.changeRequestId'),
+    reportedMeetingAt: canonicalInstant(v.reportedMeetingAt, 'meetingHeldDeclaration.reportedMeetingAt'),
+    declaredBy,
+    declaredAt: canonicalInstant(v.declaredAt, 'meetingHeldDeclaration.declaredAt'),
+    note: nullableString(v.note, 'meetingHeldDeclaration.note'),
+  };
+}
 function parseJobCard(value: unknown): JobCard {
   const v = object(value);
   if ('sourceJobCardId' in v || 'followUpInstructions' in v) invalid('jobCard');
@@ -1717,7 +1750,7 @@ function parseJobCard(value: unknown): JobCard {
     invalidatedBy: v.invalidatedBy === undefined || v.invalidatedBy === null ? null : string(v.invalidatedBy, 'invalidatedBy'),
     invalidationReasonCode: v.invalidationReasonCode === undefined || v.invalidationReasonCode === null
       ? null : oneOf(v.invalidationReasonCode, 'invalidationReasonCode', JOB_CARD_INVALIDATION_REASON_CODES),
-    assignee: related(v.assignee, 'assignee'), customer: nullableRelated(v.customer, 'customer'),
+    assignee: jobAssignee(v.assignee), customer: nullableRelated(v.customer, 'customer'),
     contact: nullableRelated(v.contact, 'contact'),
     workflowContext: parseWorkflowContext(v.workflowContext),
     followUpContext: parseFollowUpContext(v.followUpContext),
@@ -1730,6 +1763,11 @@ function parseJobCard(value: unknown): JobCard {
     assignmentOffer: parseAssignmentOffer(v.assignmentOffer),
     hasOpenOverdueIncident: parseHasOpenOverdueIncident(v.hasOpenOverdueIncident),
     correctionDueAt: parseCorrectionDueAt(v.correctionDueAt),
+    retrospectiveRecordedAt: nullableCanonicalInstant(v.retrospectiveRecordedAt, 'retrospectiveRecordedAt'),
+    pastMeetingRecordAvailable: boolean(v.pastMeetingRecordAvailable, 'pastMeetingRecordAvailable'),
+    pastMeetingResultPending: boolean(v.pastMeetingResultPending, 'pastMeetingResultPending'),
+    meetingHeldDecisionAvailable: boolean(v.meetingHeldDecisionAvailable, 'meetingHeldDecisionAvailable'),
+    meetingHeldDeclaration: parseMeetingHeldDeclaration(v.meetingHeldDeclaration),
     ...(recoveryTiming !== undefined ? { recoveryTiming } : {}),
     ...('linkedDelivery' in v ? { linkedDelivery: parseLinkedDelivery(v.linkedDelivery) } : {}),
     ...('deliverySourceSaleId' in v && v.deliverySourceSaleId !== undefined
@@ -1765,7 +1803,7 @@ export function parsePersistedJobCardListItem(value: unknown): PersistedJobCardL
     createdAt: string(v.createdAt, 'createdAt'),
     updatedAt: string(v.updatedAt, 'updatedAt'), staffCompletedAt: nullableString(v.staffCompletedAt, 'staffCompletedAt'),
     customer: nullableRelated(v.customer, 'customer'), contact: nullableRelated(v.contact, 'contact'),
-    assignee: related(v.assignee, 'assignee'), deliveryItemCount: count(v.deliveryItemCount, 'deliveryItemCount'),
+    assignee: jobAssignee(v.assignee), deliveryItemCount: count(v.deliveryItemCount, 'deliveryItemCount'),
     ...(v.overdueSince === undefined ? {} : {
       overdueSince: nullableCanonicalInstant(v.overdueSince, 'overdueSince'),
     }),
@@ -1778,6 +1816,9 @@ export function parseJobCardListItem(value: unknown): JobCardListItem {
   const v = object(value);
   return {
     ...parsePersistedJobCardListItem(value),
+    ...(v.pastMeetingResultPending === undefined ? {} : {
+      pastMeetingResultPending: boolean(v.pastMeetingResultPending, 'pastMeetingResultPending'),
+    }),
     allowedCommands: uniqueValues(
       array(v.allowedCommands, 'allowedCommands').map((entry) =>
         oneOf(entry, 'allowedCommands', LIFECYCLE_COMMANDS)),
@@ -2047,11 +2088,15 @@ function query(filters: Record<string, string | number | boolean | undefined>) {
 const segment = (value: string) => encodeURIComponent(value);
 const jobPath = (id: string) => `/api/job-cards/${segment(id)}`;
 
-export const listJobCards = async (filters: JobCardListFilters = {}) => parsePage(
-  await request(`/api/job-cards${query(filters)}`), parseJobCardListItem,
-);
+async function collection<T extends object>(path:string,parse:(value:unknown)=>T) {
+  let available=false;
+  const result=parse(await request(path,undefined,h=>{available=h.get('x-job-outcome-review')==='1';}));
+  return available ? {...result,outcomeReader:true as const} : result;
+}
+export const listJobCards = async (filters: JobCardListFilters = {}) =>
+  collection(`/api/job-cards${query(filters)}`,value=>parsePage(value,parseJobCardListItem));
 export const getJobCardBoard = async (filters: JobCardBoardFilters = {}) =>
-  parseBoard(await request(`/api/job-cards/board${query(filters)}`));
+  collection(`/api/job-cards/board${query(filters)}`,parseBoard);
 export const listJobCardBoard = getJobCardBoard;
 /**
  * Slice 1 reader gate: the backend only serializes the SUBMIT capability flag
@@ -2059,10 +2104,13 @@ export const listJobCardBoard = getJobCardBoard;
  * parsers) keep receiving the shape they understand. This bundle always opts
  * in on the detail screens that can submit.
  */
-export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}) =>
-  parseJobCard(await request(`${jobPath(id)}${query({
+export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}): Promise<JobCard> => {
+  let outcomeReader = false;
+  const job = parseJobCard(await request(`${jobPath(id)}${query({
     includeSubmitLocationCapability: options.includeSubmitLocationCapability === true ? 'true' : undefined,
-  })}`));
+  })}`, undefined, headers => { outcomeReader = headers.get('x-job-outcome-review') === '1'; }));
+  return outcomeReader ? {...job,outcomeReader:true} : job;
+};
 export const createJobCard = async (input: JobCardCreateInput) =>
   parseJobCard(await request('/api/job-cards', json('POST', input)));
 export const createProductDelivery = async (input: ProductDeliveryCreateInput) =>
@@ -2270,32 +2318,42 @@ export type ResolveChangeRequestInput = {
   note?: string | null;
   /** Required by the server for LINKED_JOB_CREATED. */
   linkedJobCardId?: string | null;
+  /** Required by the server for MEETING_HELD. */
+  reportedMeetingAt?: string | null;
 };
 export type ResolveChangeRequestReceipt = {
   jobCardId: string;
   changeRequestId: string;
   resolution: ChangeRequestResolution;
   resolvedAt: string;
+  reportedMeetingAt?: string;
 };
 export const resolveChangeRequest = async (
   id: string,
   requestId: string,
   input: ResolveChangeRequestInput,
 ) => {
+  const keys = input.resolution === 'MEETING_HELD'
+    ? ['jobCardId', 'changeRequestId', 'resolution', 'resolvedAt', 'reportedMeetingAt'] as const
+    : ['jobCardId', 'changeRequestId', 'resolution', 'resolvedAt'] as const;
   const v = exactObject(
     await request(
       `${jobPath(id)}/change-requests/${segment(requestId)}/resolve`,
       json('POST', input),
     ),
     'changeRequest',
-    ['jobCardId', 'changeRequestId', 'resolution', 'resolvedAt'],
+    keys,
   );
-  const receipt = {
+  const resolution = oneOf(v.resolution, 'resolution', CHANGE_REQUEST_RESOLUTIONS);
+  const receipt: ResolveChangeRequestReceipt = {
     jobCardId: string(v.jobCardId, 'jobCardId'),
     changeRequestId: string(v.changeRequestId, 'changeRequestId'),
-    resolution: oneOf(v.resolution, 'resolution', CHANGE_REQUEST_RESOLUTIONS),
+    resolution,
     resolvedAt: canonicalInstant(v.resolvedAt, 'resolvedAt'),
-  } satisfies ResolveChangeRequestReceipt;
+    ...(resolution === 'MEETING_HELD'
+      ? { reportedMeetingAt: canonicalInstant(v.reportedMeetingAt, 'reportedMeetingAt') }
+      : {}),
+  };
   if (receipt.jobCardId !== id
     || receipt.changeRequestId !== requestId
     || receipt.resolution !== input.resolution) invalid('changeRequest');
@@ -2703,6 +2761,19 @@ export const acceptAssignmentProposal = async (
   if (receipt.jobCardId !== id) invalid('assignmentProposal');
   return receipt;
 };
+export type RecordPastMeetingInput = {
+  clientActionId: string;
+  expectedVersion: number;
+  meetingAt: string;
+};
+export const recordPastMeeting = (id: string, input: RecordPastMeetingInput) =>
+  // Like START (#347/P2): the receipt replaces local state before a
+  // same-screen SUBMIT, so it carries the reader-gated SUBMIT capability.
+  lifecycle(id, 'record-past-meeting', {
+    clientActionId: input.clientActionId,
+    expectedVersion: input.expectedVersion,
+    meetingAt: input.meetingAt,
+  }, { includeSubmitLocationCapability: true });
 export const startJobCard = (id: string, input: StartJobCardInput) =>
   // #347/P2: the START response replaces local state, so it must also carry
   // the reader-gated SUBMIT capability; otherwise a same-screen SUBMIT would
@@ -2711,6 +2782,8 @@ export const startJobCard = (id: string, input: StartJobCardInput) =>
 export const submitJobCardForApproval = (id: string, input: SubmitJobCardInput) =>
   lifecycle(id, 'submit-for-approval', input, { includeSubmitLocationCapability: true });
 export const approveJobCard = async (id: string, input: PairLifecycleInput & {
+  fieldVerification?: import('./FieldVerification').FieldVerificationInput;
+  releaseHeldSlot?: true;
   note?: string; followUp?: ApproveFollowUpInput; delivery?: ApproveDeliveryInput;
 }) => {
   const raw = await request(`${jobPath(id)}/approve`, json('POST', input));

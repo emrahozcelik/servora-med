@@ -93,6 +93,20 @@ function serviceWith(repository: ReturnType<typeof repositoryDouble>) {
 }
 
 describe('Weekly Report submission PDF — authorization matrix', () => {
+  it.each(['detail', 'history', 'pdf'] as const)('denies STAFF %s read if owner metadata disagrees', async (surface) => {
+    const repository = {
+      ...repositoryDouble({ report: reportRow({ staff_user_id: 'another-staff' }), submission: null }),
+      listWeeklyReportSubmissionRows: vi.fn(),
+    };
+    const service = serviceWith(repository);
+    const read = surface === 'detail' ? () => service.getWeeklyReport(staffActor, 'job-1')
+      : surface === 'history' ? () => service.listWeeklyReportSubmissions(staffActor, 'job-1')
+      : () => service.weeklyReportSubmissionPdf(staffActor, 'job-1', 2);
+    await expect(read()).rejects.toMatchObject({ code: 'WEEKLY_REPORT_NOT_FOUND', statusCode: 404 });
+    expect(repository.listWeeklyReportSubmissionRows).not.toHaveBeenCalled();
+    expect(repository.getWeeklyReportSubmissionBySeq).not.toHaveBeenCalled();
+  });
+
   it('serves the owning STAFF user for the explicit immutable seq', async () => {
     const repository = repositoryDouble();
     const result = await serviceWith(repository).weeklyReportSubmissionPdf(staffActor, 'job-1', 2);
@@ -225,7 +239,6 @@ async function createApp(service: ReturnType<typeof routesServiceDouble>) {
     prefix: '/api/job-cards',
     service: service as never,
     authenticate,
-    timezones: { getOrganizationTimezone: async () => 'Europe/Istanbul' },
   });
   apps.push(app);
   return app;

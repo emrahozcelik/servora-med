@@ -146,6 +146,14 @@ function trPhoneBuffer(value: string): TrPhoneBuffer {
   return { digits: national, explicitForeign: false, unsupported: false };
 }
 
+/** Only a local trunk followed by a non-zero national prefix has a certain deficit. */
+export function missingLocalPhoneDigits(value: string): number | null {
+  const { digits, explicitForeign, unsupported } = trPhoneBuffer(value);
+  if (unsupported || explicitForeign || !/^0[1-9]/.test(digits)) return null;
+  const missing = TR_PHONE_MASK_LENGTH - digits.length;
+  return missing > 0 ? missing : null;
+}
+
 /** Digits of the resolved buffer, used by the caret logic. */
 export function trPhoneDigits(value: string): string {
   return trPhoneBuffer(value).digits;

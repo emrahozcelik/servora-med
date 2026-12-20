@@ -101,13 +101,14 @@ function mapParticipantSummaries(value: unknown): readonly ConversationParticipa
   if (!Array.isArray(value)) return [];
   return value.map((entry) => {
     if (typeof entry !== 'object' || entry === null) {
-      return { userId: '', name: '', isActive: false };
+      return { userId: '', name: '', isActive: false, avatarVersion: null };
     }
     const record = entry as Record<string, unknown>;
     return {
       userId: typeof record.userId === 'string' ? record.userId : '',
       name: typeof record.name === 'string' ? record.name : '',
       isActive: record.isActive === true,
+      avatarVersion: typeof record.avatarVersion === 'string' ? record.avatarVersion : null,
     };
   });
 }
@@ -431,8 +432,12 @@ export class PostgresMessagingRepository implements MessagingRepository {
       user_id: string;
       name: string;
       is_active: boolean;
+      avatar_version: string | null;
     }>(
-      `SELECT u.id AS user_id, u.name, u.is_active
+      `SELECT u.id AS user_id,
+              u.name,
+              u.is_active,
+              (SELECT a.sha256 FROM user_avatars a WHERE a.organization_id = u.organization_id AND a.user_id = u.id) AS avatar_version
          FROM conversation_participants cp
          JOIN users u
            ON u.organization_id = cp.organization_id AND u.id = cp.user_id
@@ -444,6 +449,7 @@ export class PostgresMessagingRepository implements MessagingRepository {
       userId: row.user_id,
       name: row.name,
       isActive: row.is_active,
+      avatarVersion: row.avatar_version ?? null,
     }));
   }
 
@@ -527,7 +533,8 @@ export class PostgresMessagingRepository implements MessagingRepository {
                     jsonb_build_object(
                       'userId', u.id,
                       'name', u.name,
-                      'isActive', u.is_active
+                      'isActive', u.is_active,
+                      'avatarVersion', (SELECT a.sha256 FROM user_avatars a WHERE a.organization_id = u.organization_id AND a.user_id = u.id)
                     ) ORDER BY p.created_at ASC, u.id ASC
                   ) AS participants
              FROM conversation_participants p
@@ -1065,8 +1072,12 @@ export class PostgresMessagingTransaction {
       user_id: string;
       name: string;
       is_active: boolean;
+      avatar_version: string | null;
     }>(
-      `SELECT u.id AS user_id, u.name, u.is_active
+      `SELECT u.id AS user_id,
+              u.name,
+              u.is_active,
+              (SELECT a.sha256 FROM user_avatars a WHERE a.organization_id = u.organization_id AND a.user_id = u.id) AS avatar_version
          FROM conversation_participants cp
          JOIN users u
            ON u.organization_id = cp.organization_id AND u.id = cp.user_id
@@ -1078,6 +1089,7 @@ export class PostgresMessagingTransaction {
       userId: row.user_id,
       name: row.name,
       isActive: row.is_active,
+      avatarVersion: row.avatar_version ?? null,
     }));
   }
 

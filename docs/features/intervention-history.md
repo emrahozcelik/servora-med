@@ -68,7 +68,14 @@ RELEASED updates the same offer ID and its physical closure.
 GET /api/job-cards/interventions/history is authenticated. ADMIN and MANAGER
 can read their organization. STAFF receives 403. Requests accept filter ALL,
 ASSIGNMENT_OFFER or CHANGE_REQUEST, limit 1–100 (default 25), cursor, and paired
-fromDate/toDate in YYYY-MM-DD. The selected local dates are inclusive, with a
+fromDate/toDate in YYYY-MM-DD. The retired JOB-018 `dataScope` key is rejected
+with `400 VALIDATION_ERROR`; the read covers one data universe
+(`DECISIONS.md` DATA-001 B-D2). Cursors are version 2. A cursor minted before
+the slice B release fails the per-process signature check and returns `400
+VALIDATION_ERROR` with a `cursor` field error; a version 1 payload signed by the
+current process would return `409 CURSOR_RESTART_REQUIRED`. Clients restart from
+the first page on either answer (`DECISIONS.md` DATA-001 B-D3).
+The selected local dates are inclusive, with a
 seven-day default through today and a 31-day maximum. Explicit dates are
 bounded to 0001-01-02 through 9999-12-30 so the UTC bounds keep four-digit years. The UTC interval starts
 at the first real instant of fromDate and ends before the first real instant of
@@ -104,6 +111,6 @@ a single PostgreSQL snapshot per response. The keyset order is event_at DESC,
 source kind (offers first) ASC, source UUID ASC. PostgreSQL event precision is
 preserved in the signed sort tuple. The 15-minute cursor binds the authenticated
 organization, normalized filter, dates, timezone, UTC bounds and evaluatedAt.
-Timestamp, scope or signature errors follow documented cursor restart rules.
+Timestamp, version or signature errors follow documented cursor restart rules.
 Every page gets a new database snapshot, so writes may legitimately change
 membership. Responses are private and no-store.

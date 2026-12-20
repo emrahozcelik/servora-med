@@ -14,7 +14,7 @@ export const INTERVENTION_FILTERS = [
 ] as const;
 export type InterventionFilter = (typeof INTERVENTION_FILTERS)[number];
 export const INTERVENTION_CURSOR_AGE_MS = 15 * 60_000;
-const CURSOR_VERSION = 1;
+const CURSOR_VERSION = 2;
 const CURSOR_MAX_LENGTH = 2048;
 
 export type InterventionCase =
@@ -147,11 +147,17 @@ export class InterventionQueueService {
     let decoded: unknown;
     try { decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
     catch { throw validation('cursor'); }
-    if (!Array.isArray(decoded) || decoded.length !== 5 || decoded[1] !== org || decoded[2] !== filter
+    if (!Array.isArray(decoded) || decoded.length === 0) throw validation('cursor');
+    // A version 1 cursor carries the retired scope element; restart instead of
+    // reinterpreting it.
+    if (decoded[0] !== CURSOR_VERSION) {
+      throw new AppError('CURSOR_RESTART_REQUIRED', 409, 'Müdahale listesi güncel değil. İlk sayfadan başlayın.');
+    }
+    if (decoded.length !== 5 || decoded[1] !== org || decoded[2] !== filter
       || !validCursorTimestamp(decoded[3]) || !validSortKey(decoded[4])) throw validation('cursor');
     const evaluatedAt = new Date(decoded[3]);
     const age = now.valueOf() - evaluatedAt.valueOf();
-    if (decoded[0] !== CURSOR_VERSION || age < 0 || age >= INTERVENTION_CURSOR_AGE_MS) {
+    if (age < 0 || age >= INTERVENTION_CURSOR_AGE_MS) {
       throw new AppError('CURSOR_RESTART_REQUIRED', 409, 'Müdahale listesi güncel değil. İlk sayfadan başlayın.');
     }
     return { evaluatedAt, after: decoded[4] };

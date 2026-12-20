@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -124,11 +124,51 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
           `INSERT INTO organizations (name, timezone)
            VALUES ('Backup Fixture Org', 'Europe/Istanbul') RETURNING id`,
         )).rows[0]!;
-        await sourcePool.query(
+        const fixtureUser = (await sourcePool.query<{ id: string }>(
           `INSERT INTO users (organization_id, name, email, password_hash, role)
-           VALUES ($1, 'Backup Admin', $2, 'hash', 'ADMIN')`,
+           VALUES ($1, 'Backup Admin', $2, 'hash', 'ADMIN') RETURNING id`,
           [org.id, `${randomUUID()}@test.local`],
+        )).rows[0]!;
+
+        const avatarBytes = Buffer.from('backup-restore-avatar-fixture-bytes');
+        const avatarSha256 = createHash('sha256').update(avatarBytes).digest('hex');
+        await sourcePool.query(
+          `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+           VALUES ($1, $2, 'image/webp', $3, $4, $5)`,
+          [org.id, fixtureUser.id, avatarBytes, avatarBytes.length, avatarSha256],
         );
+
+        // SALE-003.1A (078): the dump/restore must carry the four
+        // delivery_evidence columns. Direct SQL is deliberate: the verification
+        // job, not a live command, writes these values. The fixture stays valid
+        // slice-A data: 071's unconditional one-delivery-per-sale index is still
+        // in force, so there is one linked delivery per sale and no predecessor.
+        // Multi-attempt chains and invalid-chain detection belong to slice C and
+        // the verification-job test respectively.
+        const customer = (await sourcePool.query<{ id: string }>(
+          `INSERT INTO customers (organization_id, name, customer_type, status)
+           VALUES ($1, 'Backup Klinik', 'clinic', 'active') RETURNING id`,
+          [org.id],
+        )).rows[0]!;
+        const saleId = (await sourcePool.query<{ id: string }>(
+          `INSERT INTO job_cards
+             (organization_id, type, status, title, assigned_to, created_by, customer_id)
+           VALUES ($1, 'SALE', 'NEW', 'Backup sale', $2, $2, $3) RETURNING id`,
+          [org.id, fixtureUser.id, customer.id],
+        )).rows[0]!.id;
+        const evidenceDeliveryId = (await sourcePool.query<{ id: string }>(
+          `INSERT INTO job_cards
+             (organization_id, type, status, title, assigned_to, created_by,
+              delivery_source_sale_id, delivery_predecessor_id, started_at,
+              delivery_evidence, delivery_evidence_source,
+              delivery_evidence_occurred_at, delivery_evidence_recorded_at)
+           VALUES ($1, 'PRODUCT_DELIVERY', 'IN_PROGRESS', 'Backup delivery',
+                   $2, $2, $3, NULL, '2026-01-05T07:00:00.000Z',
+                   'DECLARED', 'LEGACY_DERIVED',
+                   '2026-01-05T08:00:00.000Z', '2026-01-06T08:00:00.000Z')
+           RETURNING id`,
+          [org.id, fixtureUser.id, saleId],
+        )).rows[0]!.id;
 
         const env = {
           ...process.env,
@@ -193,7 +233,7 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
           const versions = await targetPool.query<{ version: string }>(
             'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
           );
-          expect(versions.rows[0]?.version).toBe('077_change_request_acknowledged_only');
+          expect(versions.rows[0]?.version).toBe('087_eng_meeting_history');
           const users = await targetPool.query<{ count: string }>(
             'SELECT COUNT(*)::text AS count FROM users',
           );
@@ -202,6 +242,43 @@ describe.skipIf(!databaseUrl)('PostgreSQL backup and restore acceptance', () => 
             `SELECT COUNT(*)::text AS count FROM organizations WHERE name='Backup Fixture Org'`,
           );
           expect(Number(orgs.rows[0]?.count)).toBe(1);
+          // SALE-003.1A (078): the restored row keeps the exact marker values
+          // the dump carried, and a slice-A row still has no predecessor.
+          const evidence = (await targetPool.query<{
+            delivery_predecessor_id: string | null;
+            delivery_evidence: string | null;
+            delivery_evidence_source: string | null;
+            delivery_evidence_occurred_at: Date | null;
+            delivery_evidence_recorded_at: Date | null;
+          }>(
+            `SELECT delivery_predecessor_id, delivery_evidence, delivery_evidence_source,
+                    delivery_evidence_occurred_at, delivery_evidence_recorded_at
+               FROM job_cards WHERE id = $1`,
+            [evidenceDeliveryId],
+          )).rows[0]!;
+          expect(evidence).toEqual({
+            delivery_predecessor_id: null,
+            delivery_evidence: 'DECLARED',
+            delivery_evidence_source: 'LEGACY_DERIVED',
+            delivery_evidence_occurred_at: new Date('2026-01-05T08:00:00.000Z'),
+            delivery_evidence_recorded_at: new Date('2026-01-06T08:00:00.000Z'),
+          });
+
+          const restoredAvatar = (await targetPool.query<{
+            sha256: string;
+            byte_size: number;
+            content_type: string;
+            image: Buffer;
+          }>(
+            `SELECT sha256, byte_size, content_type, image
+               FROM user_avatars
+              WHERE organization_id = $1 AND user_id = $2`,
+            [org.id, fixtureUser.id],
+          )).rows[0]!;
+          expect(restoredAvatar.sha256).toBe(avatarSha256);
+          expect(restoredAvatar.byte_size).toBe(avatarBytes.length);
+          expect(restoredAvatar.content_type).toBe('image/webp');
+          expect(Buffer.compare(restoredAvatar.image, avatarBytes)).toBe(0);
         } finally {
           await targetPool.end();
         }

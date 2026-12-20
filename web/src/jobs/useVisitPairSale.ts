@@ -35,12 +35,15 @@ export function useVisitPairSale(input: {
   visitStatus: JobCardStatus;
   visitAssignedTo: string;
   visitVersion: number;
-}): [VisitPairState, () => void] {
+}): [VisitPairState, () => void, boolean] {
   const { visitId, visitType, visitStatus, visitAssignedTo, visitVersion } = input;
   const applicable = visitType === 'SALES_MEETING'
     && COORDINATING_VISIT_STATUSES.includes(visitStatus);
   const [state, setState] = useState<VisitPairState>({ kind: applicable ? 'loading' : 'idle' });
   const [reloadKey, setReloadKey] = useState(0);
+  // Keep display guidance off a previous snapshot before the loading effect runs.
+  const queryKey = JSON.stringify([applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey]);
+  const [snapshotKey, setSnapshotKey] = useState<string>();
   const saleIdRef = useRef<string | null>(null);
   const reload = useCallback(() => setReloadKey((value) => value + 1), []);
 
@@ -56,6 +59,7 @@ export function useVisitPairSale(input: {
       return;
     }
     let current = true;
+    setSnapshotKey(queryKey);
     setState({ kind: 'loading' });
     void (async () => {
       try {
@@ -107,7 +111,7 @@ export function useVisitPairSale(input: {
       }
     })();
     return () => { current = false; };
-  }, [applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey]);
+  }, [applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey, queryKey]);
 
-  return [state, reload];
+  return [state, reload, snapshotKey === queryKey];
 }

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ApiError } from '../src/services/api';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -26,6 +27,17 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const render = async (node: React.ReactNode) => { await act(async () => root.render(<MemoryRouter>{node}</MemoryRouter>)); };
 
 describe('Business trend', () => {
+  it.each([401, 403])('handles getBusinessTrendReport HTTP %i in the affected surface', async status => {
+    const revalidate = vi.fn();
+    vi.mocked(getBusinessTrendReport).mockRejectedValueOnce(new ApiError(status, 'ACCESS', 'private'));
+    await act(async () => root.render(<MemoryRouter>
+      <BusinessTrend range={report.range} onRevalidate={revalidate} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain(status === 401 ? 'Oturum doğrulanamadı' : 'Bu rapora erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(revalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+  });
+
   it('shows independent counts, explicit deltas, a daily table and partial-day/relationship scope', async () => {
     await render(<BusinessTrendView report={report} />);
     expect(container.querySelectorAll('.business-trend-line')).toHaveLength(3);

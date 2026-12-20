@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { listProducts, type Paginated, type Product, type ProductFilters } from './services/products-api';
+import { ListSearch } from './ui/ListFilters';
+import { SEARCH_DEBOUNCE_MS } from './ui/live-search';
 import { DEFAULT_LIST_PAGE_SIZE } from './ui/pagination';
 import { ServoraListPagination } from './ui/antd/ServoraPagination';
 import { createRequestGate } from './services/request-gate';
 
 const PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
-/** Search-as-you-type pause; typing another character restarts the wait. */
-const SEARCH_DEBOUNCE_MS = 300;
 
 type ProductSelectState =
   | { kind: 'idle' }
@@ -69,9 +69,11 @@ export function ProductSelect(props: ProductSelectProps) {
     : (props as SingleProductSelectProps).onChange;
   const removeProduct = isMulti ? (props as MultiProductSelectProps).onRemove : undefined;
   const renderQuantity = isMulti ? (props as MultiProductSelectProps).renderQuantity : undefined;
-  const [state, setState] = useState<ProductSelectState>({ kind: 'idle' });
+  const [result, setState] = useState<ProductSelectState>({ kind: 'idle' });
   const [draftQuery, setDraftQuery] = useState('');
   const [query, setQuery] = useState('');
+  // Invalidate visible choices immediately, before the next request starts.
+  const state: ProductSelectState = draftQuery.trim() === query ? result : { kind: 'loading' };
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -107,13 +109,14 @@ export function ProductSelect(props: ProductSelectProps) {
       setState({ kind: 'idle' });
       return;
     }
+    setState({ kind: 'loading' });
     setSearchOpen(true);
     if (nextQuery === query && offset === 0) setReload((value) => value + 1);
     else setQuery(nextQuery);
   }, [draftQuery, offset, query]);
 
   // Search-as-you-type (UI audit F-09): the field no longer needs its own
-  // submit step. The button and Enter stay as an immediate explicit search.
+  // submit step. Enter runs the search immediately.
   useEffect(() => {
     const nextQuery = draftQuery.trim();
     if (nextQuery === query) return;
@@ -128,19 +131,15 @@ export function ProductSelect(props: ProductSelectProps) {
     const timer = window.setTimeout(() => {
       requestGate.current.next();
       setOffset(0);
+      setState({ kind: 'loading' });
       setSearchOpen(true);
       setQuery(nextQuery);
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [draftQuery, query]);
 
-  function searchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    submitSearch();
-  }
-
   function selectProduct(product: Product) {
+    if (disabled || state.kind !== 'ready') return;
     if (selectedProducts.some((selected) => selected.id === product.id)) return;
     addProduct(product);
     requestGate.current.next();
@@ -156,12 +155,9 @@ export function ProductSelect(props: ProductSelectProps) {
     {!isMulti && <input type="hidden" name="productId" value={selectedProducts[0]?.id ?? ''} />}
     <div className="product-select-search" role="search">
       <label id={labelId} htmlFor={searchId}>Ürünler</label>
-      <div className="product-select-search-controls">
-        <input ref={searchInputRef} id={searchId} type="search" value={draftQuery} disabled={disabled}
-          onChange={(event) => setDraftQuery(event.target.value)} onKeyDown={searchKeyDown}
-          placeholder="Ad, SKU, marka veya model" />
-        <button className="secondary-button" type="button" disabled={disabled} onClick={submitSearch}>Ürün ara</button>
-      </div>
+      <ListSearch inputRef={searchInputRef} id={searchId} value={draftQuery} disabled={disabled}
+        onChange={setDraftQuery} onClear={() => setDraftQuery('')} onEnter={submitSearch}
+        busy={state.kind === 'loading'} placeholder="Ad, SKU, marka veya model" />
     </div>
     <div className="product-select-results" aria-live="polite" aria-busy={state.kind === 'loading'}
       hidden={state.kind === 'idle' && selectedProducts.length > 0}>

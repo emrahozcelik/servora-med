@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +12,12 @@ import { InterventionTrackingService } from '../../../server/dist/modules/job-ca
 
 const require = createRequire(new URL('../../../server/package.json', import.meta.url));
 const { Pool } = require('pg');
-const database = new URL(process.env.TEST_DATABASE_URL);
-const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(database.hostname);
-if (!loopback || !database.password || !/^\/servora_med_test_[a-z0-9_]+$/.test(database.pathname)) {
-  throw Error('The tracking benchmark requires a password-bearing, isolated loopback test database.');
+const database = URL.parse(process.env.TEST_DATABASE_URL ?? '');
+if (!database || !['postgres:', 'postgresql:'].includes(database.protocol)
+    || !['127.0.0.1', 'localhost', '[::1]'].includes(database.hostname)
+    || !database.username || !database.password || !/^\/servora_med_test_[a-z0-9_]+$/.test(database.pathname)
+    || database.search || database.hash) {
+  throw Error('The tracking benchmark requires a password-bearing, isolated loopback PostgreSQL URL without options or fragments.');
 }
 
 const now = new Date('2026-12-02T12:00:00Z');
@@ -89,6 +93,7 @@ async function fixture(n) {
   return { organizationId: org.id, id: manager.id, role: 'MANAGER' };
 }
 
+const plans = {};
 let statement;
 let reads = 0;
 const instrumented = {
@@ -122,17 +127,22 @@ async function measure(actor, label, query, expectedTotal) {
   timings.sort((a, b) => a - b);
   const { rows } = await pool.query('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + statement.text, statement.values);
   const plan = rows[0]['QUERY PLAN'][0];
+  plans[label] = plan;
   console.log('C3_BENCHMARK ' + JSON.stringify({
-    label, p50Ms: timings[5], p95Ms: timings[10], planMs: plan['Execution Time'],
+    label, reads, samples: timings.length, planningMs: plan['Planning Time'], p50Ms: timings[5], p95Ms: timings[10], planMs: plan['Execution Time'],
     total: page.totalJobs, returned: page.items.length, bytes: Buffer.byteLength(JSON.stringify(page)),
     sharedHit: plan.Plan['Shared Hit Blocks'], sharedRead: plan.Plan['Shared Read Blocks'],
-    tempWritten: plan.Plan['Temp Written Blocks'], indexes: [...new Set(indexes(plan.Plan))],
+    tempRead: plan.Plan['Temp Read Blocks'], tempWritten: plan.Plan['Temp Written Blocks'], indexes: [...new Set(indexes(plan.Plan))],
   }));
   return page;
 }
 
+let ownsSchema = false;
 try {
+  const { rows: [version] } = await admin.query('SHOW server_version_num');
+  if (!/^17[0-9]{4}$/.test(version.server_version_num)) throw Error('PostgreSQL 17 is required.');
   await admin.query('CREATE SCHEMA ' + schema);
+  ownsSchema = true;
   await runMigrations({
     migrationsDirectory: fileURLToPath(new URL('../../../server/src/db/migrations', import.meta.url)),
     store: new PostgresMigrationStore(pool),
@@ -146,6 +156,8 @@ try {
   }
 } finally {
   await pool.end();
-  await admin.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
+  if (ownsSchema) await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
   await admin.end();
 }
+
+if (process.argv[2]) writeFileSync(process.argv[2], gzipSync(JSON.stringify(plans, null, 2)));

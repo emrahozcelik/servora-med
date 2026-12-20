@@ -1,0 +1,253 @@
+{
+  "run": {
+    "createdAt": "2026-12-08T20:16:02.058Z",
+    "gitHead": "01460ccac7b6336f757a5bee16742122b755c66a",
+    "gitDirty": true,
+    "harnessSha256": {
+      "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+      "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+    },
+    "node": "v26.11.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "PA4-M-participant-photos-390x844",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-390x844-viewport.png",
+          "sha256": "78f671a4aa2986d4027d329fcd491a42119eafab5594748e11d9568aed8f1f9d",
+          "bytes": 38061
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-390x844-full.png",
+          "sha256": "78f671a4aa2986d4027d329fcd491a42119eafab5594748e11d9568aed8f1f9d",
+          "bytes": 38061
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-390x844-probe.json",
+          "sha256": "6b695741e97ba49f3a0a5da988f663b2370d13ab7f29923c84041125f2974847",
+          "bytes": 5915
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-M-participant-photos-1440x960",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-1440x960-viewport.png",
+          "sha256": "ea11f8664643d9f0dbd1e917f55a70d42794c70b8313cd1632981995c56a0490",
+          "bytes": 94499
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-1440x960-full.png",
+          "sha256": "ea11f8664643d9f0dbd1e917f55a70d42794c70b8313cd1632981995c56a0490",
+          "bytes": 94499
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-1440x960-probe.json",
+          "sha256": "b0768e993bb7b1f9c9448286a258f9bc88d8beb678943104cd81ce3ded9ffafb",
+          "bytes": 9526
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-M-participant-photos-320x800",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-320x800-viewport.png",
+          "sha256": "1ef8eec95460bc036488ecadf2913b8b7663482e602209fb8ca1cbd4767379b1",
+          "bytes": 31804
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-320x800-full.png",
+          "sha256": "1ef8eec95460bc036488ecadf2913b8b7663482e602209fb8ca1cbd4767379b1",
+          "bytes": 31804
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-320x800-probe.json",
+          "sha256": "9a6dee371bc34c68791bd10a40cff3fd5c59c0982271b99d8b8e006c9418446e",
+          "bytes": 416
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-M-participant-photos-text200-390x844",
+      "row": "PA4-M",
+      "route": "/messages",
+      "role": "MANAGER",
+      "state": "participant-photos-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-M/manager-participant-photos-text200-390x844-viewport.png",
+          "sha256": "1c584281479700700bbb81b1151da981e11bf9a177ac86c100ae85aeac95e23c",
+          "bytes": 34271
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-text200-390x844-full.png",
+          "sha256": "1c584281479700700bbb81b1151da981e11bf9a177ac86c100ae85aeac95e23c",
+          "bytes": 34271
+        },
+        {
+          "path": "PA4-M/manager-participant-photos-text200-390x844-probe.json",
+          "sha256": "374955d6ea3c853c7d6c153c6cf0d4df872368de160e066f53cac578c59acfd5",
+          "bytes": 432
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-390x844",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-390x844-viewport.png",
+          "sha256": "0cd6135d91d74321e1c361b7b798797384e5800e786c4d96ee51cf7c05947032",
+          "bytes": 35846
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-390x844-full.png",
+          "sha256": "0cd6135d91d74321e1c361b7b798797384e5800e786c4d96ee51cf7c05947032",
+          "bytes": 35846
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-390x844-probe.json",
+          "sha256": "aa9ad712e43ecbbacae2d5e3e2972a0852bc7a33ce292e518edecaaa0dc5dda0",
+          "bytes": 5559
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-1440x960",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos",
+      "viewport": "1440x960",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-1440x960-viewport.png",
+          "sha256": "c37b4ad073fe209a36b2b8bc0f2efd0e26897154592fc8081fbe9cd301af1dfd",
+          "bytes": 90079
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-1440x960-full.png",
+          "sha256": "c37b4ad073fe209a36b2b8bc0f2efd0e26897154592fc8081fbe9cd301af1dfd",
+          "bytes": 90079
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-1440x960-probe.json",
+          "sha256": "f33fcc3b39e0269b52a9edd6c3f4f173b9f6c22c7a1de7bc5044a8dc8d1ccd9e",
+          "bytes": 8827
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-320x800",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos",
+      "viewport": "320x800",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-320x800-viewport.png",
+          "sha256": "9ad0cd7564b7ce5a0172ec8474277ae9cd334d1a77ea9116660323177415d93f",
+          "bytes": 29621
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-320x800-full.png",
+          "sha256": "9ad0cd7564b7ce5a0172ec8474277ae9cd334d1a77ea9116660323177415d93f",
+          "bytes": 29621
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-320x800-probe.json",
+          "sha256": "03592a51d2569628bf817ebc6fd363470434a0ddbae1cf0f0c7dc80c25c152a3",
+          "bytes": 414
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    },
+    {
+      "caseId": "PA4-S-participant-photos-text200-390x844",
+      "row": "PA4-S",
+      "route": "/messages",
+      "role": "STAFF",
+      "state": "participant-photos-text200",
+      "viewport": "390x844",
+      "files": [
+        {
+          "path": "PA4-S/staff-participant-photos-text200-390x844-viewport.png",
+          "sha256": "2e883461f240787065d9bbf1caceca4a5d08466647de3bbf4b31cdfbd459315a",
+          "bytes": 34547
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-text200-390x844-full.png",
+          "sha256": "2e883461f240787065d9bbf1caceca4a5d08466647de3bbf4b31cdfbd459315a",
+          "bytes": 34547
+        },
+        {
+          "path": "PA4-S/staff-participant-photos-text200-390x844-probe.json",
+          "sha256": "39360d6aba1dd6fd49ca35b904e8e80f7b1e2f58b8532ae1e9ce6fe32713c2eb",
+          "bytes": 430
+        }
+      ],
+      "pageErrors": [],
+      "unexpectedRequests": [],
+      "status": "CAPTURED",
+      "blockedReason": null
+    }
+  ]
+}

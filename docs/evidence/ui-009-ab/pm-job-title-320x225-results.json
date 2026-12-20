@@ -1,0 +1,3098 @@
+{
+  "measuredAt": "2026-12-18T20:49:23.013Z",
+  "sourceCommitNote": "Current workspace web/dist built from 484ef29 (B merged; only uncommitted change in repo is docs/backlog/2026-12-12-ui-009-standardization-roadmap.md)",
+  "scopeBoundary": "Synthetic approximation of PM Scenario C (C-flag-off and C-flag-on on /jobs with STAFF role, 2 synthetic cards) at 320x225; does NOT execute full #679 (33 PM targets + V3 target coverage).",
+  "viewport": {
+    "width": 320,
+    "height": 225
+  },
+  "locale": "tr-TR",
+  "timezoneId": "Europe/Istanbul",
+  "clock": "2026-12-01T13:00:00.000Z",
+  "engines": {
+    "chromium": {
+      "available": true,
+      "version": "140.0.7339.186"
+    },
+    "webkit": {
+      "available": true,
+      "version": "26.0"
+    }
+  },
+  "runs": [
+    {
+      "engine": "chromium",
+      "textVariant": "doubled-text-200",
+      "textScale": 200,
+      "scenario": "C-flag-off",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "32px",
+        "scrollPaddingTop": "0px",
+        "scrollPaddingBottom": "0px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile authenticated-shell--mobile-in-flow",
+        "barsInFlow": true,
+        "topBar": {
+          "position": "relative",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 197.36,
+          "bottom": 197.36
+        },
+        "bottomNav": {
+          "position": "relative",
+          "x": 0,
+          "y": 3265.55,
+          "width": 320,
+          "height": 120,
+          "bottom": 3385.55
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "chromium-C-flag-off-card1-doubled-before-320.png",
+            "after": "chromium-C-flag-off-card1-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2269,
+            "rect": {
+              "left": 36.8,
+              "top": 65.61,
+              "right": 283.2,
+              "bottom": 159.2,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.41
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2269,
+            "rect": {
+              "left": 36.8,
+              "top": 65.61,
+              "right": 283.2,
+              "bottom": 159.2,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.41
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "chromium-C-flag-off-card2-doubled-before-320.png",
+            "after": "chromium-C-flag-off-card2-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2269,
+            "rect": {
+              "left": 36.8,
+              "top": 65.61,
+              "right": 283.2,
+              "bottom": 159.2,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.41
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2269,
+            "rect": {
+              "left": 36.8,
+              "top": 65.61,
+              "right": 283.2,
+              "bottom": 159.2,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.41
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    },
+    {
+      "engine": "chromium",
+      "textVariant": "doubled-text-200",
+      "textScale": 200,
+      "scenario": "C-flag-on",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "32px",
+        "scrollPaddingTop": "0px",
+        "scrollPaddingBottom": "0px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile authenticated-shell--mobile-in-flow",
+        "barsInFlow": true,
+        "topBar": {
+          "position": "relative",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 197.36,
+          "bottom": 197.36
+        },
+        "bottomNav": {
+          "position": "relative",
+          "x": 0,
+          "y": 3384.72,
+          "width": 320,
+          "height": 120,
+          "bottom": 3504.72
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "chromium-C-flag-on-card1-doubled-before-320.png",
+            "after": "chromium-C-flag-on-card1-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1369,
+            "rect": {
+              "left": 36.8,
+              "top": 65.52,
+              "right": 283.2,
+              "bottom": 159.11,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.31
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2388,
+            "rect": {
+              "left": 36.8,
+              "top": 65.78,
+              "right": 283.2,
+              "bottom": 159.38,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2388,
+            "rect": {
+              "left": 36.8,
+              "top": 65.78,
+              "right": 283.2,
+              "bottom": 159.38,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "chromium-C-flag-on-card2-doubled-before-320.png",
+            "after": "chromium-C-flag-on-card2-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2388,
+            "rect": {
+              "left": 36.8,
+              "top": 65.78,
+              "right": 283.2,
+              "bottom": 159.38,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 2388,
+            "rect": {
+              "left": 36.8,
+              "top": 65.78,
+              "right": 283.2,
+              "bottom": 159.38,
+              "width": 246.41,
+              "height": 93.59
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    },
+    {
+      "engine": "chromium",
+      "textVariant": "reflow-100",
+      "textScale": 100,
+      "scenario": "C-flag-off",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "16px",
+        "scrollPaddingTop": "72px",
+        "scrollPaddingBottom": "104px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile",
+        "barsInFlow": false,
+        "topBar": {
+          "position": "sticky",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 61,
+          "bottom": 61
+        },
+        "bottomNav": {
+          "position": "fixed",
+          "x": 0,
+          "y": 163.3,
+          "width": 320,
+          "height": 61.7,
+          "bottom": 225
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 950,
+            "rect": {
+              "left": 18.39,
+              "top": 74.63,
+              "right": 231.34,
+              "bottom": 118.63,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.63
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 950,
+            "rect": {
+              "left": 18.39,
+              "top": 74.63,
+              "right": 231.34,
+              "bottom": 118.63,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.63
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 950,
+            "rect": {
+              "left": 18.39,
+              "top": 74.63,
+              "right": 231.34,
+              "bottom": 118.63,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.63
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 950,
+            "rect": {
+              "left": 18.39,
+              "top": 74.63,
+              "right": 231.34,
+              "bottom": 118.63,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.63
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    },
+    {
+      "engine": "chromium",
+      "textVariant": "reflow-100",
+      "textScale": 100,
+      "scenario": "C-flag-on",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "16px",
+        "scrollPaddingTop": "72px",
+        "scrollPaddingBottom": "104px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile",
+        "barsInFlow": false,
+        "topBar": {
+          "position": "sticky",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 61,
+          "bottom": 61
+        },
+        "bottomNav": {
+          "position": "fixed",
+          "x": 0,
+          "y": 163.3,
+          "width": 320,
+          "height": 61.7,
+          "bottom": 225
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 559,
+            "rect": {
+              "left": 18.39,
+              "top": 74.58,
+              "right": 242.91,
+              "bottom": 118.58,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.58
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 984,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 231.34,
+              "bottom": 118.2,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 984,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 231.34,
+              "bottom": 118.2,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 984,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 231.34,
+              "bottom": 118.2,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 984,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 231.34,
+              "bottom": 118.2,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    },
+    {
+      "engine": "webkit",
+      "textVariant": "doubled-text-200",
+      "textScale": 200,
+      "scenario": "C-flag-off",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "32px",
+        "scrollPaddingTop": "0px",
+        "scrollPaddingBottom": "0px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile authenticated-shell--mobile-in-flow",
+        "barsInFlow": true,
+        "topBar": {
+          "position": "relative",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 196.77,
+          "bottom": 196.77
+        },
+        "bottomNav": {
+          "position": "relative",
+          "x": 0,
+          "y": 2604.95,
+          "width": 320,
+          "height": 120,
+          "bottom": 2724.95
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "webkit-C-flag-off-card1-doubled-before-320.png",
+            "after": "webkit-C-flag-off-card1-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1612,
+            "rect": {
+              "left": 36.8,
+              "top": 66.02,
+              "right": 283.2,
+              "bottom": 158.02,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.02
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1612,
+            "rect": {
+              "left": 36.8,
+              "top": 66.02,
+              "right": 283.2,
+              "bottom": 158.02,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.02
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "webkit-C-flag-off-card2-doubled-before-320.png",
+            "after": "webkit-C-flag-off-card2-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1612,
+            "rect": {
+              "left": 36.8,
+              "top": 66.02,
+              "right": 283.2,
+              "bottom": 158.02,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.02
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1612,
+            "rect": {
+              "left": 36.8,
+              "top": 66.02,
+              "right": 283.2,
+              "bottom": 158.02,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.02
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    },
+    {
+      "engine": "webkit",
+      "textVariant": "doubled-text-200",
+      "textScale": 200,
+      "scenario": "C-flag-on",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "32px",
+        "scrollPaddingTop": "0px",
+        "scrollPaddingBottom": "0px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile authenticated-shell--mobile-in-flow",
+        "barsInFlow": true,
+        "topBar": {
+          "position": "relative",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 196.77,
+          "bottom": 196.77
+        },
+        "bottomNav": {
+          "position": "relative",
+          "x": 0,
+          "y": 2724.13,
+          "width": 320,
+          "height": 120,
+          "bottom": 2844.13
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "webkit-C-flag-on-card1-doubled-before-320.png",
+            "after": "webkit-C-flag-on-card1-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 716,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1731,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1731,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": "webkit-C-flag-on-card2-doubled-before-320.png",
+            "after": "webkit-C-flag-on-card2-doubled-after-320.png"
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1731,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 1731,
+            "rect": {
+              "left": 36.8,
+              "top": 66.19,
+              "right": 283.2,
+              "bottom": 158.19,
+              "width": 246.41,
+              "height": 92
+            },
+            "computedMinWidth": "88px",
+            "computedMinHeight": "88px",
+            "centerPoint": {
+              "x": 160,
+              "y": 112.19
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    },
+    {
+      "engine": "webkit",
+      "textVariant": "reflow-100",
+      "textScale": 100,
+      "scenario": "C-flag-off",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "16px",
+        "scrollPaddingTop": "72px",
+        "scrollPaddingBottom": "104px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile",
+        "barsInFlow": false,
+        "topBar": {
+          "position": "sticky",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 61,
+          "bottom": 61
+        },
+        "bottomNav": {
+          "position": "fixed",
+          "x": 0,
+          "y": 163.64,
+          "width": 320,
+          "height": 61.36,
+          "bottom": 225
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 229,
+            "rect": {
+              "left": 18.39,
+              "top": 77.2,
+              "right": 242.91,
+              "bottom": 121.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 99.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 232,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 242.91,
+              "bottom": 118.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 232,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 242.91,
+              "bottom": 118.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 232,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 242.91,
+              "bottom": 118.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 618,
+            "rect": {
+              "left": 18.39,
+              "top": 77.09,
+              "right": 231.34,
+              "bottom": 121.09,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 99.09
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 621,
+            "rect": {
+              "left": 18.39,
+              "top": 74.09,
+              "right": 231.34,
+              "bottom": 118.09,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.09
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 621,
+            "rect": {
+              "left": 18.39,
+              "top": 74.09,
+              "right": 231.34,
+              "bottom": 118.09,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.09
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 621,
+            "rect": {
+              "left": 18.39,
+              "top": 74.09,
+              "right": 231.34,
+              "bottom": 118.09,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 96.09
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    },
+    {
+      "engine": "webkit",
+      "textVariant": "reflow-100",
+      "textScale": 100,
+      "scenario": "C-flag-on",
+      "errors": [],
+      "shell": {
+        "innerWidth": 320,
+        "innerHeight": 225,
+        "scrollWidth": 320,
+        "horizontalOverflow": false,
+        "rootFontSize": "16px",
+        "scrollPaddingTop": "72px",
+        "scrollPaddingBottom": "104px",
+        "shellClassName": "authenticated-shell authenticated-shell--mobile",
+        "barsInFlow": false,
+        "topBar": {
+          "position": "sticky",
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 61,
+          "bottom": 61
+        },
+        "bottomNav": {
+          "position": "fixed",
+          "x": 0,
+          "y": 163.64,
+          "width": 320,
+          "height": 61.36,
+          "bottom": 225
+        }
+      },
+      "linkResults": [
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "secondary-button filter-sheet-trigger",
+              "neighborText": ""
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 229,
+            "rect": {
+              "left": 18.39,
+              "top": 77.2,
+              "right": 242.91,
+              "bottom": 121.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 99.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 232,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 242.91,
+              "bottom": 118.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card1",
+          "jobId": "11111111-1111-4111-8111-111111111111",
+          "title": "Anadolu Dental ürün sunumu",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 232,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 242.91,
+              "bottom": 118.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Anadolu Dental ürün sunumu",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 232,
+            "rect": {
+              "left": 18.39,
+              "top": 74.2,
+              "right": 242.91,
+              "bottom": 118.2,
+              "width": 224.52,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 130.65,
+              "y": 96.2
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Anadolu Dental ürün sunumu",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "forward",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "Kontrole göndermek için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 652,
+            "rect": {
+              "left": 18.39,
+              "top": 76.67,
+              "right": 231.34,
+              "bottom": 120.67,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 98.67
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 655,
+            "rect": {
+              "left": 18.39,
+              "top": 73.67,
+              "right": 231.34,
+              "bottom": 117.67,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 95.67
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        },
+        {
+          "targetKey": "card2",
+          "jobId": "11111111-1111-4111-8111-111111111112",
+          "title": "Boğaziçi Diş kontrol ziyareti",
+          "direction": "reverse",
+          "tabStep": {
+            "reached": true,
+            "key": "Alt+Shift+Tab",
+            "neighborInfo": {
+              "ok": true,
+              "neighborTag": "button",
+              "neighborClass": "primary-button btn-full job-row-command-primary",
+              "neighborText": "İşi başlatmak için aç"
+            }
+          },
+          "beforeCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 655,
+            "rect": {
+              "left": 18.39,
+              "top": 73.67,
+              "right": 231.34,
+              "bottom": 117.67,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 95.67
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "afterCentering": {
+            "found": true,
+            "text": "Boğaziçi Diş kontrol ziyareti",
+            "activeElementIsLink": true,
+            "focusVisible": true,
+            "scrollY": 655,
+            "rect": {
+              "left": 18.39,
+              "top": 73.67,
+              "right": 231.34,
+              "bottom": 117.67,
+              "width": 212.95,
+              "height": 44
+            },
+            "computedMinWidth": "44px",
+            "computedMinHeight": "44px",
+            "centerPoint": {
+              "x": 124.87,
+              "y": 95.67
+            },
+            "centerInViewport": true,
+            "fullyInViewport": true,
+            "centerHitSelf": true,
+            "hitElement": {
+              "tag": "a",
+              "className": "job-row-title-link",
+              "text": "Boğaziçi Diş kontrol ziyareti",
+              "insideTopBar": false,
+              "insideBottomNav": false
+            }
+          },
+          "shots": {
+            "before": null,
+            "after": null
+          }
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "chromium-C-flag-off-card1-doubled-before-320.png",
+      "hash": "123e7b43ad037a3e042d233c254ac05f8e40aa25da21c2cc1051c3b64b9ae710",
+      "bytes": 10349,
+      "engine": "chromium",
+      "scenario": "C-flag-off",
+      "target": "card1",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "chromium-C-flag-off-card1-doubled-after-320.png",
+      "hash": "123e7b43ad037a3e042d233c254ac05f8e40aa25da21c2cc1051c3b64b9ae710",
+      "bytes": 10349,
+      "engine": "chromium",
+      "scenario": "C-flag-off",
+      "target": "card1",
+      "phase": "after-centering",
+      "textScale": 200
+    },
+    {
+      "file": "chromium-C-flag-off-card2-doubled-before-320.png",
+      "hash": "c093ef31ee74c252df2508dd933a3923ca7adb8e704b6fea5d4901f286bc1021",
+      "bytes": 12817,
+      "engine": "chromium",
+      "scenario": "C-flag-off",
+      "target": "card2",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "chromium-C-flag-off-card2-doubled-after-320.png",
+      "hash": "c093ef31ee74c252df2508dd933a3923ca7adb8e704b6fea5d4901f286bc1021",
+      "bytes": 12817,
+      "engine": "chromium",
+      "scenario": "C-flag-off",
+      "target": "card2",
+      "phase": "after-centering",
+      "textScale": 200
+    },
+    {
+      "file": "chromium-C-flag-on-card1-doubled-before-320.png",
+      "hash": "123e7b43ad037a3e042d233c254ac05f8e40aa25da21c2cc1051c3b64b9ae710",
+      "bytes": 10349,
+      "engine": "chromium",
+      "scenario": "C-flag-on",
+      "target": "card1",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "chromium-C-flag-on-card1-doubled-after-320.png",
+      "hash": "123e7b43ad037a3e042d233c254ac05f8e40aa25da21c2cc1051c3b64b9ae710",
+      "bytes": 10349,
+      "engine": "chromium",
+      "scenario": "C-flag-on",
+      "target": "card1",
+      "phase": "after-centering",
+      "textScale": 200
+    },
+    {
+      "file": "chromium-C-flag-on-card2-doubled-before-320.png",
+      "hash": "98a0dda9208b6eeb9faabc031e9d21f8fe23dcf5658d0e5a45fbee9ff03cff04",
+      "bytes": 12818,
+      "engine": "chromium",
+      "scenario": "C-flag-on",
+      "target": "card2",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "chromium-C-flag-on-card2-doubled-after-320.png",
+      "hash": "98a0dda9208b6eeb9faabc031e9d21f8fe23dcf5658d0e5a45fbee9ff03cff04",
+      "bytes": 12818,
+      "engine": "chromium",
+      "scenario": "C-flag-on",
+      "target": "card2",
+      "phase": "after-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-off-card1-doubled-before-320.png",
+      "hash": "8d8d5a8d2d1bbbd0ce669627a06bc681a81b1ab4bb63212dbf8248e6b7aa4a01",
+      "bytes": 12828,
+      "engine": "webkit",
+      "scenario": "C-flag-off",
+      "target": "card1",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-off-card1-doubled-after-320.png",
+      "hash": "8d8d5a8d2d1bbbd0ce669627a06bc681a81b1ab4bb63212dbf8248e6b7aa4a01",
+      "bytes": 12828,
+      "engine": "webkit",
+      "scenario": "C-flag-off",
+      "target": "card1",
+      "phase": "after-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-off-card2-doubled-before-320.png",
+      "hash": "e4b10986255aadb425de163922bea2509c7c1959c6757a239f20fbbe3bbec36c",
+      "bytes": 15297,
+      "engine": "webkit",
+      "scenario": "C-flag-off",
+      "target": "card2",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-off-card2-doubled-after-320.png",
+      "hash": "e4b10986255aadb425de163922bea2509c7c1959c6757a239f20fbbe3bbec36c",
+      "bytes": 15297,
+      "engine": "webkit",
+      "scenario": "C-flag-off",
+      "target": "card2",
+      "phase": "after-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-on-card1-doubled-before-320.png",
+      "hash": "8d8d5a8d2d1bbbd0ce669627a06bc681a81b1ab4bb63212dbf8248e6b7aa4a01",
+      "bytes": 12828,
+      "engine": "webkit",
+      "scenario": "C-flag-on",
+      "target": "card1",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-on-card1-doubled-after-320.png",
+      "hash": "8d8d5a8d2d1bbbd0ce669627a06bc681a81b1ab4bb63212dbf8248e6b7aa4a01",
+      "bytes": 12828,
+      "engine": "webkit",
+      "scenario": "C-flag-on",
+      "target": "card1",
+      "phase": "after-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-on-card2-doubled-before-320.png",
+      "hash": "e4b10986255aadb425de163922bea2509c7c1959c6757a239f20fbbe3bbec36c",
+      "bytes": 15297,
+      "engine": "webkit",
+      "scenario": "C-flag-on",
+      "target": "card2",
+      "phase": "before-centering",
+      "textScale": 200
+    },
+    {
+      "file": "webkit-C-flag-on-card2-doubled-after-320.png",
+      "hash": "e4b10986255aadb425de163922bea2509c7c1959c6757a239f20fbbe3bbec36c",
+      "bytes": 15297,
+      "engine": "webkit",
+      "scenario": "C-flag-on",
+      "target": "card2",
+      "phase": "after-centering",
+      "textScale": 200
+    }
+  ]
+}

@@ -45,8 +45,8 @@ const order = 'acceptance_due_at, opened_at, job_card_id';
 const utc = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-const trackingSql = `
-  WITH candidates AS (
+export function interventionTrackingMembershipCtes() {
+  return `candidates AS (
     SELECT latest.id, j.organization_id, j.id AS job_card_id, j.type, j.title, j.priority,
            j.customer_id, j.assigned_to, j.scheduled_at, j.scheduled_ends_at,
            latest.opened_at, latest.opened_by, latest.opened_reason, latest.acceptance_due_at
@@ -59,7 +59,8 @@ const trackingSql = `
       LEFT JOIN job_card_change_requests cr
         ON cr.organization_id = j.organization_id AND cr.job_card_id = j.id
        AND ${openChangeRequestStateSql('cr')}
-     WHERE j.organization_id = $1::uuid AND j.status = 'NEW'
+     WHERE j.organization_id = $1::uuid
+       AND j.status = 'NEW'
        AND j.type IN ('PRODUCT_DELIVERY', 'SALES_MEETING')
        AND latest.state = 'OPEN' AND latest.urgent_reason IS NULL
        AND isfinite(latest.acceptance_due_at) AND latest.acceptance_due_at > ${ownership.requestTime}
@@ -74,7 +75,11 @@ const trackingSql = `
       FROM candidates candidate
   ), members AS MATERIALIZED (
     SELECT * FROM verified WHERE evidence IS NOT NULL
-  ), page AS (
+  )`;
+}
+
+const trackingSql = `
+  WITH ${interventionTrackingMembershipCtes()}, page AS (
     SELECT *
       FROM members
      WHERE $4::timestamptz IS NULL OR (acceptance_due_at, opened_at, job_card_id)

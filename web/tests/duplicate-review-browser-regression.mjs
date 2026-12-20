@@ -18,7 +18,7 @@ const customerB = { ...customerA, id: '10000000-0000-4000-8000-000000000002', st
 const pair = { customerAId: customerA.id, customerBId: customerB.id };
 const review = { id: null, version: 0, reviewStatus: 'PENDING_REVIEW', effectiveStatus: 'PENDING_REVIEW', freshness: 'NOT_APPLICABLE', freshnessReason: null, currentDecision: null, lastDecision: null };
 const pageFor = (comparisonStatus, nextCursor = null) => ({
-  scope: { dataClass: 'BUSINESS', includesInactive: true, anchorCustomerId: null },
+  scope: { includesInactive: true, anchorCustomerId: null },
   asOf: '2026-10-19T10:00:00.000Z',
   matchingRuleVersion: 'crm-duplicate-v1',
   coverage: 'COMPLETE_SOURCE',
@@ -189,7 +189,7 @@ try {
   assert.equal(returnLinks.length, 1);
   assert.equal(returnLinks[0].href, `/customers/duplicate-candidates?anchorCustomerId=${customerA.id}`);
   assert.equal(await returnPage.getByText('Aday listesine dön').count(), 0);
-  await returnPage.getByRole('link', { name: "Olası mükerrerler'e dön" }).click();
+  await returnPage.getByRole('link', { name: "Olası yinelenenlere dön" }).click();
   await returnPage.getByText(customerA.name).first().waitFor({ timeout: 10000 });
   await returnPage.waitForFunction((id) => document.activeElement?.id === id, focusId, { timeout: 5000 });
   pass('F08 canonical return preserves list context and focus', returnLinks[0].href);

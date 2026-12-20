@@ -102,7 +102,6 @@ html .servora-select:has(:focus-visible) {
 .brand-lockup { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 0; }
 .dunya-dental-brand { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; color: var(--muted); font-size: 0.75rem; font-weight: 700; }
 .dunya-dental-brand img { display: block; width: auto; max-width: 100%; object-fit: contain; }
-.dunya-dental-brand--login-hero { margin-inline-start: -0.75rem; }
 .dunya-dental-brand--login-hero img {
   width: clamp(8rem, 18vw, 12rem);
   height: auto;
@@ -198,7 +197,11 @@ html .servora-select:has(:focus-visible) {
 }
 /* Auto margins centre the column without ever clipping an overflowing
    first line (forced-password-change forms on short screens). */
-.login-form-wrap { width: min(100%, 25rem); margin: auto; }
+.login-form-wrap { width: min(100%, 25rem); min-width: 0; margin: auto; }
+.login-form-wrap h1 { overflow-wrap: anywhere; }
+@media (max-height: 600px) {
+  .login-panel { padding-block: 1rem; }
+}
 .login-brand { margin-bottom: clamp(0.75rem, 2.2vh, 1.25rem); }
 .login-form-wrap h1, .workspace-empty h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.025em; }
 .form-intro { margin: 0.75rem 0 2rem; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
@@ -274,6 +277,93 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .password-toggle:hover:not(:disabled) { background: var(--canvas); border-color: var(--accent); }
 /* aria-pressed is the programmatic channel; the toggle text is the second one. */
 .password-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+/* Only the customer sign-in screen owns this card and integrated eye button. */
+.login-panel.sign-in {
+  background: var(--frame);
+  padding-inline: clamp(0.75rem, 4vw, 1rem);
+  grid-template-columns: minmax(0, 1fr);
+}
+.sign-in .login-form-wrap {
+  width: min(100%, 30rem);
+  padding: clamp(1.25rem, 5vw, 2.375rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-raised);
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+}
+.sign-in-brand { margin-bottom: 1.75rem; text-align: center; }
+.sign-in-brand .login-brand { display: flex; justify-content: center; margin: 0; line-height: 0; }
+.sign-in-brand .eyebrow {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.sign-in .login-form-wrap h1 { font-size: 1.5rem; }
+.sign-in .field-group { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
+.sign-in .field-group label { font-weight: 600; }
+.sign-in .password-field {
+  gap: 0;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.sign-in .password-field:hover { border-color: var(--border-control-hover); }
+.sign-in .password-field:focus-within { border-color: var(--accent); }
+.sign-in .password-field input { border: 0; width: 0; flex: 1; }
+.sign-in .password-field input:focus-visible { outline: none; }
+.sign-in .password-field:has(input:focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+.sign-in .password-toggle {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  width: var(--control-height);
+  color: var(--muted);
+}
+.sign-in .password-toggle:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--accent); }
+.sign-in .password-toggle:focus-visible { outline-offset: -3px; }
+.sign-in .form-checkbox-row { margin-top: 0.375rem; min-height: 44px; font-weight: 500; }
+.sign-in .form-checkbox-row label { min-height: 44px; }
+.sign-in .form-checkbox-row + .form-checkbox-row { margin-top: 0; }
+.sign-in #account-hint { margin: 0 0 0 1.7rem; color: var(--muted); }
+.sign-in .login-form-wrap .primary-button { margin-top: 1rem; }
+.remembered-account { margin-top: 1rem; }
+.account-preview { display: flex; align-items: center; gap: 0.75rem; }
+.account-preview strong { min-width: 0; overflow-wrap: anywhere; font-size: 0.9375rem; }
+.account-actions { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 0.5rem; }
+.account-actions button {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.account-actions button:hover { text-decoration: underline; }
+@media (max-width: 23rem) {
+  .account-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-actions button { text-wrap: balance; }
+}
+.remembered-account + .field-group { margin-top: 0.25rem; }
+.sign-in .password-caps-hint:empty { margin-top: -0.375rem; }
+.sign-in .form-help { color: var(--muted); margin: 1rem 0 0; text-align: center; overflow-wrap: anywhere; }
+@media (max-height: 620px) {
+  .login-panel.sign-in { padding-block: 0.5rem; }
+  .sign-in .login-form-wrap { padding: 0.5rem 1rem; }
+  .sign-in-brand { margin-bottom: 0.5rem; }
+  .sign-in .login-brand img { width: 5rem; }
+  .sign-in-brand .eyebrow { margin-top: 0.25rem; }
+  .sign-in .field-group, .sign-in .login-form-wrap .primary-button,
+  .sign-in .form-help, .remembered-account { margin-top: 0.5rem; }
+  .sign-in .form-checkbox-row { margin-top: 0; }
+  .sign-in .remembered-account + .field-group { margin-top: 0; }
+  .sign-in #account-hint { margin-left: 0; }
+}
 .password-caps-hint { color: var(--warning); }
 .field-hint,
 .form-help {
@@ -308,6 +398,33 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .secondary-button { border: 1px solid var(--rule); color: var(--ink); background: var(--paper); }
 .secondary-button:hover:not(:disabled) { background: var(--canvas); border-color: var(--border-control); }
 .secondary-button.btn-full { width: 100%; }
+.recovery-time-range {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.recovery-time-range strong { color: var(--ink); overflow-wrap: anywhere; }
+.recovery-time-range--draft {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+}
+[data-manager-recovery-form] .available-slots-notice {
+  margin-block: 1rem;
+}
+[data-manager-recovery-form] .available-slots-notice h2 { font-size: 1rem; margin: 0; }
+[data-manager-recovery-form] .available-slots-notice > p {
+  font-size: 0.9375rem;
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+}
 .available-slots-notice {
   min-width: 0;
 }
@@ -418,12 +535,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .destructive-button.compact-button {
   min-width: 7.5rem;
-  min-height: 2.5rem;
+  min-height: var(--control-height);
   padding: 0.55rem 0.85rem;
   margin-top: 0;
   width: auto;
 }
-.btn-sm, .compact-button { min-width: 7.5rem; min-height: 2.5rem; padding: 0.55rem 0.85rem; margin-top: 0; width: auto; }
+.btn-sm, .compact-button { min-width: 7.5rem; min-height: var(--control-height); padding: 0.55rem 0.85rem; margin-top: 0; width: auto; }
 .btn-md { min-height: var(--control-height); }
 .form-help {
   margin: 1rem 0 0;
@@ -464,7 +581,6 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .people-list { padding: 0; border-top: 1px solid var(--rule); list-style: none; }
 .people-list > li { border-bottom: 1px solid var(--rule); }
 .people-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0.25rem; }
-.people-row.people-list-card { position: relative; }
 .people-identity { min-width: 0; }
 .people-row h2 { margin: 0.45rem 0 0; font-size: 1rem; }
 .people-row h2 a,
@@ -476,6 +592,116 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   z-index: 0;
 }
 .people-row p { margin: 0.2rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.people-row.people-list-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem 0.85rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.people-list-card h2 { margin: 0; }
+.people-list-card:has(:focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+.people-list-card .people-title-link:focus-visible { outline: none; }
+.staff-directory { container: directory / inline-size; }
+.staff-toolbar { display: grid; gap: 0.75rem; margin-block: 1.25rem; }
+.staff-toolbar .people-filters { margin: 0; }
+.staff-search { display: grid; min-width: 0; gap: 0.625rem; }
+.staff-search label { min-width: 0; }
+.staff-query { min-width: 0; }
+.staff-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.625rem 0.375rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  background: var(--paper);
+  font-size: 0.875rem;
+}
+.staff-choice select {
+  min-width: 0;
+  min-height: var(--control-height);
+  flex: 1;
+  border: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 1rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+.staff-choice select:focus-visible { outline: none; }
+.staff-choice:has(select:focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+.staff-results {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-raised);
+  background: var(--paper);
+  --staff-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1.8fr);
+}
+.staff-columns { display: none; }
+.staff-results .people-list { margin: 0; border-top: none; }
+.staff-results .people-list > li:last-child { border-bottom: none; }
+.staff-results .people-list-card { grid-template-columns: minmax(0, 1fr); padding: 1rem; gap: 0.35rem; }
+.staff-results .people-list-card:hover { background: var(--surface-hover); }
+.staff-results .people-identity { display: flex; align-items: center; gap: 0.75rem; }
+.staff-name, .staff-counts, .staff-position { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; }
+.staff-name { min-width: 0; }
+.staff-name h2 { font-size: 1rem; line-height: 1.3; }
+.staff-position, .staff-manager { font-size: 0.9375rem; }
+.staff-manager, .staff-region { color: var(--muted); }
+.staff-region::before { content: "· "; }
+.staff-manager strong { font-weight: 600; }
+.staff-counts { font-size: 0.875rem; font-variant-numeric: tabular-nums; margin-top: 0.375rem; }
+.staff-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-chip);
+  background: var(--frame);
+  padding: 0.2rem 0.55rem;
+}
+.staff-counts .staff-late { background: var(--warning-soft); color: var(--warning); border-color: currentColor; font-weight: 650; }
+@container directory (min-width: 22rem) {
+  .staff-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-query, .staff-search > button { grid-column: 1 / -1; }
+}
+@container directory (min-width: 42rem) {
+  .staff-search { grid-template-columns: 1.5fr 1fr 1.15fr auto; }
+  .staff-query, .staff-search > button { grid-column: auto; }
+}
+@container directory (42rem <= width < 50rem) {
+  .staff-results .people-list-card { grid-template-columns: 1fr 1fr; }
+  .staff-counts { grid-column: 2; grid-row: 1 / 4; justify-content: flex-end; }
+}
+@container directory (min-width: 50rem) {
+  .staff-columns, .staff-results .people-list-card {
+    display: grid;
+    grid-template-columns: var(--staff-columns);
+    gap: 1rem;
+    padding-inline: 1.125rem;
+  }
+  .staff-columns {
+    padding-block: 0.875rem;
+    background: var(--frame);
+    border-radius: var(--radius-raised) var(--radius-raised) 0 0;
+    border-bottom: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+  .staff-position { display: grid; gap: 0.125rem; }
+  .staff-region::before { content: none; }
+  .staff-manager { color: var(--ink); }
+  .staff-manager strong { position: absolute; clip-path: inset(50%); }
+  .staff-counts { margin-top: 0; }
+}
+@container directory (min-width: 60rem) {
+  .staff-toolbar { display: flex; align-items: center; gap: 1rem; }
+  .staff-toolbar .people-filters { flex: none; }
+  .staff-search { flex: 1; }
+}
 .people-actions { position: relative; z-index: 1; }
 .people-actions { display: flex; align-items: center; gap: 1rem; }.command-button { width: 100%; margin-top: 1rem; }
 .back-link { margin: 1rem; min-height: var(--control-height); border: 0; color: var(--accent); background: transparent; font-weight: 700; }
@@ -504,22 +730,29 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-loading { max-width: 42rem; }.report-loading h1 { margin: 0 0 1.5rem; font-size: 1.5rem; }
 .report-loading h2 { margin: 0 0 1.5rem; font-size: 1.25rem; }
 .staff-report-identity { margin-bottom: 2rem; }.staff-report-identity h2 { margin: 0; font-size: 1.75rem; letter-spacing: -0.025em; }
-.report-nav { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.report-nav a { display: inline-flex; align-items: center; min-height: var(--control-height); padding: 0.55rem 0.75rem; border-radius: 0.5rem; color: var(--accent-hover); font-weight: 700; text-decoration: none; }
+.report-workspace > .page-header { margin-bottom: .5rem; }
+.report-workspace > .page-header .page-header-main { align-items: center; }
+.report-workspace .report-refresh-status { margin: 0; }
+.report-sections { min-width: 0; margin-bottom: .5rem; padding-bottom: .375rem; border-bottom: 1px solid var(--rule); }
+.report-nav { gap: .35rem; }
+.report-nav a { display: inline-flex; min-width: var(--control-height); align-items: center; min-height: var(--control-height); padding: .5rem .625rem; border-radius: .5rem; color: var(--accent-hover); font-weight: 700; text-decoration: none; }
+@media (width < 23rem) {
+  .report-nav a { padding-inline: .375rem; }
+}
 .report-nav a:hover { background: var(--accent-soft); }
-/* Mobile/tablet: one horizontally scrollable row of report sections instead of a
-   two-row wrap; the next tab stays partly visible as the scroll cue. */
+.report-nav a:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
 @media (width < 64rem) {
-  .page-header-actions:has(> .report-nav) { min-width: 0; max-width: 100%; }
-  .report-nav { flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 0.5rem; }
-  .report-nav a { flex: 0 0 auto; white-space: nowrap; }
+  .report-workspace > .page-header { display: flex; align-items: center; flex-wrap: wrap; column-gap: .75rem; }
+  .report-workspace > .page-header .route-return-link { margin: 0; min-width: var(--control-height); min-height: var(--control-height); }
+  .report-workspace > .page-header .page-header-main { min-width: 0; margin-inline-start: auto; }
+  .report-workspace > .page-header .page-header-description { flex-basis: 100%; margin-top: 0; }
 }
 .report-filters { display: grid; grid-template-columns: repeat(2, minmax(10rem, 1fr)) auto; align-items: end; gap: 0.75rem; padding-block: 1rem; margin-bottom: 1.5rem; border-block: 1px solid var(--rule); }
 .report-filters-wide { grid-template-columns: repeat(4, minmax(9rem, 1fr)) auto; }
 .report-filters-wide--customer { grid-template-columns: repeat(4, minmax(8rem, 1fr)); }
-.report-filters-wide--customer > label:nth-child(n + 3) { grid-row: 2; }
+.report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3) { grid-row: 2; }
 .report-filters-wide--customer > button { grid-row: 2; }
-.report-filters label { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
+.report-filters label, .report-query { display: grid; gap: 0.4rem; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
 .report-range-field { display: grid; gap: 0.4rem; min-width: 0; }
 .report-range-field > label { display: block; }
 .report-filters button, .report-filters input, .report-filters select { min-height: var(--control-height); }
@@ -566,7 +799,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .report-customer-metrics dt { color: var(--muted); font-size: 0.8125rem; }
 .report-customer-metrics dd { margin: 0.2rem 0 0; font-size: 1.2rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .report-customer-work-types { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
-.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--surface); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.report-customer-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); background: var(--canvas); color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
 
 /* R3: proposal expand control — compact square chevron, scoped (not a global
    button restyle). Overrides the global `button { min-height }` within this
@@ -597,6 +830,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 @media (min-width: 64rem) {
   .report-customer-metrics--current { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .report-customer-metrics--period { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* At large text sizes the sidebar can leave less than a mobile column for metrics. */
+  .report-customer-collection, .report-customer-unassigned { container: customer-summary / inline-size; }
+  @container customer-summary (width < 32rem) {
+    .report-customer-row,
+    .report-customer-metrics,
+    .report-customer-unassigned-metrics {
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
+    }
+  }
 }
 .report-active-filters { display: flex; justify-content: flex-end; margin-bottom: 0.75rem; }
 .report-customer-recovery { padding: 1.5rem; border: 1px solid var(--rule); border-radius: 0.85rem; background: var(--paper); }
@@ -935,6 +1178,23 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .servora-result-state,
 .servora-empty-state,
 .servora-loading-skeleton { width: 100%; min-width: 0; max-width: 40rem; }
+.customer-options-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-block: 1rem;
+  padding: .875rem;
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-control);
+  background: var(--warning-wash);
+  color: var(--ink);
+}
+.customer-options-warning p { margin: .25rem 0 0; }
+.customer-options-warning button[aria-disabled="true"] { cursor: progress; }
+.empty-list-actions { display: flex; flex-wrap: wrap; gap: 0.625rem; }
+.servora-empty-state__description h2 { overflow-wrap: anywhere; }
 .servora-result-state__content,
 .servora-empty-state__content { padding: 2rem 0; text-align: left; }
 .servora-result-state__content h1,
@@ -967,8 +1227,13 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   /* 44px notification target + 0.5rem block padding = 3.75rem; the bar still
      grows with text resize because min-height never caps content. */
   min-height: calc(3.75rem + env(safe-area-inset-top, 0px));
-  padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.85rem 0.5rem;
+  padding:
+    calc(0.5rem + env(safe-area-inset-top, 0px))
+    max(0.85rem, env(safe-area-inset-right, 0px))
+    0.5rem
+    max(0.85rem, env(safe-area-inset-left, 0px));
 }
+.compact-shell-header.mobile-top-bar:has(.notification-center-backdrop) { z-index: 40; }
 .mobile-top-bar-start { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 /* Keep the title zone flexible while action targets keep their 44px floor. */
 .mobile-top-bar-actions {
@@ -989,6 +1254,16 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   width: min(1.2rem, 20px);
   height: min(1.2rem, 20px);
 }
+/* Record and report titles can wrap. A very tall bar scrolls with the page so even a
+   fully enlarged title cannot trap the content below it. */
+.mobile-top-bar[data-wrap-title] .mobile-top-bar-start { overflow: visible; }
+.mobile-top-bar[data-wrap-title] .mobile-shell-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  overflow: visible;
+}
+.mobile-top-bar[data-wrap-title][data-tall] { position: relative; }
 .mobile-shell-title {
   margin: 0;
   min-width: 0;
@@ -1024,7 +1299,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   grid-auto-columns: minmax(0, 1fr);
   gap: 0.15rem;
   min-height: calc(3.75rem + env(safe-area-inset-bottom, 0px));
-  padding: 0.35rem 0.35rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+  padding:
+    0.35rem
+    max(0.35rem, env(safe-area-inset-right, 0px))
+    calc(0.35rem + env(safe-area-inset-bottom, 0px))
+    max(0.35rem, env(safe-area-inset-left, 0px));
   border-top: 1px solid var(--rule);
   background: var(--canvas);
 }
@@ -1139,6 +1418,97 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   .mobile-bottom-nav-create .new-job-menu-trigger {
     font-size: 0.75rem;
   }
+}
+
+.mobile-bottom-nav[data-text-scaled="true"] {
+  gap: 0;
+}
+.mobile-bottom-nav[data-text-scaled="true"] .mobile-bottom-nav-item,
+.mobile-bottom-nav[data-text-scaled="true"] .mobile-bottom-nav-create .new-job-menu-trigger {
+  padding: 0.35rem 0.15rem;
+  font-size: 0.75rem;
+}
+.mobile-bottom-nav[data-text-scaled="true"] .mobile-nav-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.mobile-bottom-nav[data-text-scaled="true"] .mobile-bottom-nav-label,
+.mobile-bottom-nav[data-text-scaled="true"] .new-job-menu-trigger-label {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+.mobile-top-bar-menu-trigger {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  flex: 0 0 auto;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.55rem;
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+}
+.mobile-top-bar-menu-trigger:hover:not(:disabled) {
+  border-color: var(--border-control);
+  background: var(--canvas);
+}
+.mobile-top-bar-menu-trigger[aria-expanded="true"] {
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.mobile-top-bar-menu-trigger .mobile-nav-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.mobile-top-bar-menu-label {
+  white-space: nowrap;
+}
+
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow {
+  display: flex;
+  flex-direction: column;
+}
+.authenticated-shell--mobile-in-flow .compact-shell-header.mobile-top-bar {
+  position: relative;
+  top: auto;
+  flex-wrap: wrap;
+}
+.authenticated-shell--mobile-in-flow .mobile-top-bar-start {
+  flex: 1 1 8rem;
+  overflow: visible;
+}
+.authenticated-shell--mobile-in-flow .mobile-top-bar-actions {
+  margin-left: auto;
+}
+.authenticated-shell--mobile-in-flow .mobile-shell-title {
+  white-space: normal;
+  overflow-wrap: normal;
+  overflow: visible;
+}
+.authenticated-shell--mobile-in-flow .mobile-top-bar[data-wrap-title] .mobile-shell-title {
+  overflow-wrap: anywhere;
+}
+.authenticated-shell--mobile-in-flow .shell-content {
+  flex: 1 0 auto;
+  padding-bottom: 0.75rem;
+}
+.authenticated-shell--mobile-in-flow .mobile-bottom-nav {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  left: auto;
 }
 
 .filter-sheet-root { position: fixed; z-index: 55; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
@@ -1294,12 +1664,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   .structured-job-row.job-list-card {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0.85rem;
-    padding: 1rem 0.15rem 1.15rem;
-  }
-  .job-list-card .job-row-facts {
-    grid-template-columns: 1fr 1fr;
-    gap: 0.65rem;
+    gap: 0.7rem;
+    padding: 0.75rem 0.15rem;
   }
   .job-row-mobile-primary {
     display: block;
@@ -1601,6 +1967,21 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   border-radius: var(--radius-control);
   background: var(--canvas);
 }
+.notification-center-panel .servora-ant-popconfirm,
+.notification-center-panel .ant-popconfirm { max-width: min(23rem, calc(88vw - 2rem)); }
+.notification-center-panel .servora-ant-popconfirm-buttons,
+.notification-center-panel .ant-popconfirm-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.notification-center-panel .servora-ant-popconfirm-buttons button,
+.notification-center-panel .ant-popconfirm-buttons button { min-height: var(--control-height); min-width: 5.5rem; margin: 0; }
+.notification-center-message--receipt {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  background: var(--warning-soft);
+  color: var(--ink);
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-control);
+}
 .notification-center-message--error {
   display: grid;
   gap: 0.65rem;
@@ -1719,6 +2100,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 /* Slice 3B route navigation: desktop hierarchy breadcrumb, mobile ReturnLink,
    desktop contextual-return control. Visibility is viewport-driven; the 64rem
    shell breakpoint is unchanged. */
+/* Keep keyboard focus below the sticky bar as its controls wrap. */
+html:has(.authenticated-shell--desktop) {
+  scroll-padding-top: calc(var(--shell-desktop-top-height, 0px) + 8px);
+}
+
 .route-breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0 0 0.6rem; padding: 0; list-style: none; }
 .route-breadcrumb li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .route-breadcrumb li + li::before { content: "/"; color: var(--muted); }
@@ -1803,7 +2189,103 @@ label.field-group > input, label.field-group > select, label.field-group > texta
     pointer-events: none;
   }
 }
-.job-quick-views a, .job-filter-disclosure summary { min-height: var(--control-height); }
+/* P-06 · search and applied criteria stay within the list's own toolbar. */
+.list-search-field { position: relative; min-width: 0; display: grid; align-items: center; }
+.list-search-field input[type=search] { font-size: 1rem; min-width: 0; width: 100%; padding-inline: 2.25rem var(--control-height); }
+.list-search-icon { position: absolute; inset-inline-start: .7rem; color: var(--muted); pointer-events: none; }
+.list-search-field:has(input[aria-busy=true]) .list-search-icon { color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .list-search-field:has(input[aria-busy=true]) .list-search-icon { animation: search-pulse 1s ease-in-out infinite alternate; }
+  @keyframes search-pulse { to { opacity: .5; } }
+}
+/* The compact Jobs action already supplies the magnifier. */
+.job-search-controls .list-search-icon { display: none; }
+.job-search-controls .list-search-field input[type=search] { padding-inline-start: .85rem; }
+.list-search-field input::-webkit-search-cancel-button { display: none; }
+.list-search-field button {
+  position: absolute;
+  inset-inline-end: 0;
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.applied-filters, .search-label-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.search-label-line { justify-content: space-between; gap: .25rem; }
+.search-label-line span, .filter-draft-note, .filter-sheet-actions p {
+  display: block;
+  font-size: .9rem;
+  font-weight: 550;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.applied-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  max-width: 100%;
+  padding: .25rem .7rem;
+  color: var(--accent-hover);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  font-size: .9375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.applied-filters button:hover, .list-search-field button:hover { background: var(--canvas); }
+.applied-filters [aria-hidden] { font-size: 1.15rem; line-height: 1; }
+.filter-sheet-trigger[data-filter-count]:not([data-filter-count="0"]) { border-color: var(--accent); color: var(--accent); }
+/* Only the body scrolls at regular sizes. Prevent scrollIntoView on
+   footer controls from scrolling a hidden overflow area past the header. */
+:is(.job-filters, .customer-filters) .filter-sheet { overflow: clip; }
+:is(.job-filters, .customer-filters) :is(.filter-sheet-header, .filter-sheet-actions) { flex: none; }
+.filter-sheet-actions p { grid-column: 1 / -1; margin: 0; }
+.filter-sheet-actions .primary-button:only-child { grid-column: 1 / -1; }
+.customer-origin { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+.customer-origin .route-context-control { min-height: var(--control-height); color: var(--accent); text-decoration: underline; }
+.customer-origin .route-return-link, .job-origin .route-return-link { min-height: var(--control-height); }
+.job-search-controls .job-filter-search { margin: 0; }
+.job-search-controls .primary-button { margin: 0; }
+.job-filters.job-filters--compact.surface-flat, .customer-filters.customer-filters--compact.surface-flat {
+  padding: .75rem .875rem;
+  gap: .5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container filter-region (max-width: 21rem) {
+  .job-search-controls { gap: .375rem; }
+  .applied-filters button { font-size: .875rem; padding-inline: .6rem; }
+}
+@container filter-region (max-width: 15rem) {
+  .job-search-controls, .customer-filter-compact-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .job-search-controls .field-group, .customer-filter-compact-bar .field-group { grid-column: 1 / -1; }
+  .filter-sheet-actions, .filter-sheet-body .job-view-switcher { grid-template-columns: minmax(0, 1fr); }
+  .filter-sheet-actions button, .filter-sheet-body .field-group { min-width: 0; overflow-wrap: anywhere; }
+  .filter-sheet-header { flex-wrap: wrap; }
+  :is(.job-filters, .customer-filters) .filter-sheet { overflow: auto; }
+  :is(.job-filters, .customer-filters) .filter-sheet > * { flex: none; }
+  :is(.job-filters, .customer-filters) .filter-sheet-body { overflow: visible; }
+  .filter-sheet-header h2 { overflow-wrap: anywhere; }
+}
+@media (max-height: 30rem) {
+  :is(.job-filters, .customer-filters) .filter-sheet { overflow: auto; }
+  :is(.job-filters, .customer-filters) .filter-sheet > * { flex: none; }
+}
+.job-quick-views a, .job-more-filters { min-height: var(--control-height); }
 .job-quick-views a {
   display: inline-flex;
   align-items: center;
@@ -1868,6 +2350,19 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .job-filter-primary .field-group,
 .job-filter-secondary .field-group { margin: 0; min-width: 0; }
+/* Let the owned combobox size its internal search input. */
+.job-filter-select { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
+.job-filter-select label { font-size: 0.9rem; font-weight: 680; }
+.job-filter-select .servora-select { min-height: var(--control-height); }
+.job-filter-select .servora-ant-select-input { min-height: 0; scroll-margin-block: 1.25rem; }
+.job-filter-select .servora-ant-select-clear {
+  top: 50%;
+  margin-top: 0;
+  transform: translateY(-50%);
+  inset-inline-end: 0;
+  width: var(--control-height);
+  height: var(--control-height);
+}
 .job-filter-search { min-width: 0; }
 /* Usable content width, not viewport: sidebar at 1024px leaves ~720px main.
    Collapse early enough for the 721–860 mid-band to avoid clipped controls. */
@@ -1880,12 +2375,12 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   .report-filters-wide--customer {
     grid-template-columns: 1fr;
   }
-  .report-filters-wide--customer > label:nth-child(n + 3),
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3),
   .report-filters-wide--customer > button {
     grid-row: auto;
   }
   .job-search-submit,
-  .report-filters button {
+  .report-filters > button {
     width: 100%;
   }
 }
@@ -1898,16 +2393,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   gap: 0.75rem;
   margin-top: 0.75rem;
 }
-.job-filter-disclosure { min-width: 0; max-width: 100%; flex: 1 1 18rem; margin-top: 0; }
-.job-filter-disclosure summary {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  cursor: pointer;
-  color: var(--accent-hover);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
+.job-more-filters { min-width: 0; max-width: 100%; gap: .5rem; color: var(--accent); }
+.job-filter-disclosure-row .filter-reset { margin-inline-start: auto; }
 .job-filter-secondary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1915,27 +2402,8 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   padding-top: 1rem;
   min-width: 0;
 }
-/* AntD checkbox owns its dimensions; this container only aligns it with the
-   other filter controls. Deliberately NOT a .field-group so the generic
-   full-width control rules cannot restyle the checkbox input, and the
-   global `input { min-height }` rule is scoped out here. */
-.job-filter-checkbox {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-height);
-  min-width: 0;
-}
-.job-filter-checkbox input {
-  min-height: 0;
-}
-.job-filter-checkbox .servora-ant-checkbox-wrapper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: 680;
-  font-size: 0.9rem;
-  color: var(--ink);
-}
+.job-filter-checkbox { min-width: 0; }
+.job-filter-checkbox .form-checkbox-row { margin-top: 0; }
 .job-results {
   min-width: 0;
   max-width: 100%;
@@ -1959,7 +2427,25 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   box-shadow: none;
 }
 .structured-job-row.job-list-card { position: relative; }
-.job-row-primary { min-width: 0; display: grid; gap: 0.35rem; align-content: start; }
+.job-row-primary { min-width: 0; display: grid; gap: 0.3rem; align-content: start; }
+.job-list-card .job-row-type { flex-wrap: wrap; font-size: 0.9375rem; }
+.job-list-card .job-row-relations { margin: 0; gap: 0.2rem 1rem; line-height: 1.33; }
+/* At 320px both facts fit side by side. Enlarged text stacks them by
+   intrinsic width, independently of the narrower detail-panel fallback. */
+.job-list-card .job-row-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.65rem;
+  align-items: start;
+}
+.job-list-card .job-row-facts > div { gap: 0.1rem; }
+.job-list-card .job-overdue-signal { margin-top: 0.25rem; max-width: 100%; }
+@media (min-width: 81rem) {
+  .structured-job-row.job-list-card {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.96fr) minmax(0, 0.74fr);
+  }
+  .job-list-card .job-row-commands { grid-column: 3; grid-row: 1; }
+  .job-list-card .job-row-commands button { max-width: 100%; }
+}
 .job-row-primary h2 {
   margin: 0;
   font-size: 1.125rem;
@@ -1974,11 +2460,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2rem;
 }
-.job-row-title-link::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
+/* Job commands are independent. Only the title itself opens detail. */
+.job-row-title-link {
+  display: flex;
+  align-items: center;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-inline-size: var(--control-height);
+  min-block-size: var(--control-height);
 }
 .job-row-type {
   display: inline-flex;
@@ -2008,6 +2497,17 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   min-width: 0;
 }
 /* Status/priority after title hierarchy — metadata, not competing headline. */
+.status-chip-stage {
+  border-inline-start: 1px solid currentColor;
+  padding-inline-start: 0.45rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.job-row-signals .priority-chip--normal,
+.job-row-signals .priority-chip--low {
+  background: var(--paper);
+  border-color: var(--rule);
+}
 .job-row-signals {
   display: flex;
   flex-wrap: wrap;
@@ -2038,6 +2538,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .status-chip-shape,
 .priority-chip-icon,
 .follow-up-badge-icon,
+.past-meeting-pending-badge-icon,
 .job-overdue-signal-icon,
 .button-leading-icon,
 .job-type-icon {
@@ -2366,7 +2867,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .shell-error { width: min(100% - 2rem, 68rem); margin: 0 auto 2rem; }
 .success-message { margin-bottom: 1.5rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border-success); border-radius: 0.6rem; color: var(--success); background: var(--success-soft); }
 .conflict-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; padding: 0.9rem; border: 1px solid var(--border-warning); border-radius: 0.6rem; background: var(--warning-wash); }
-.conflict-actions p { margin: 0; color: var(--text); line-height: 1.5; }
+.conflict-actions p { margin: 0; color: var(--ink); line-height: 1.5; }
 .record-commands:focus { outline: 3px solid var(--focus); outline-offset: 3px; }
 .delivery-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
 .task-create { width: min(100% - 2rem, 42rem); margin: clamp(2rem, 6vh, 4rem) auto; }
@@ -2849,6 +3350,31 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   font-size: 0.75rem;
   font-weight: 720;
 }
+.past-meeting-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 1.65rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-chip);
+  color: var(--info);
+  background: var(--info-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.job-board-card .past-meeting-pending-badge {
+  align-items: flex-start;
+  border-radius: var(--radius-control);
+}
+.job-board-card .past-meeting-pending-badge-icon {
+  margin-top: 0.15rem;
+}
 .follow-up-source-context,
 .follow-up-recommendation,
 .follow-up-create-action,
@@ -3004,9 +3530,18 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   z-index: 50;
   min-width: 0;
   max-height: min(70dvh, 28rem);
-  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding:
+    1rem
+    max(1rem, env(safe-area-inset-right, 0px))
+    calc(1rem + env(safe-area-inset-bottom, 0px))
+    max(1rem, env(safe-area-inset-left, 0px));
   border-radius: 0.9rem 0.9rem 0 0;
   gap: 0.35rem;
+}
+html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
+  max-height: calc(100dvh - 1rem);
 }
 .new-job-menu-sheet-title {
   margin: 0 0 0.35rem;
@@ -3403,6 +3938,25 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
+.job-origin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .625rem; }
+.job-origin .route-breadcrumb ol { margin: 0; }
+.job-origin .route-context-control { min-height: var(--control-height); margin: 0; color: var(--accent); font-weight: 650; font-size: 1rem; padding-inline: 1rem; }
+.job-origin .route-context-control::before { content: "‹" / ""; margin-right: .35rem; }
+.page-header:is([data-page-header="jobDetail"],[data-page-header="contactDetail"]) :is(.route-breadcrumb, .route-breadcrumb li, .route-breadcrumb a, .route-breadcrumb span, h1) { min-width: 0; overflow-wrap: anywhere; }
+.page-header[data-page-header="jobDetail"] .route-breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  min-inline-size: var(--control-height);
+}
+@media (width < 64rem) {
+  [data-job-detail-section="heading"] > .page-header { margin-bottom: .5rem; }
+  .job-detail .page-header .route-return-link, .detail-heading-meta .page-header-eyebrow { margin: 0; }
+  .job-detail .page-header + .detail-heading-meta { margin-top: 0; }
+}
+@media (width < 22rem) {
+  .detail-heading-meta .page-header-eyebrow { flex-basis: 100%; }
+}
 .detail-heading-meta {
   display: flex;
   flex-wrap: wrap;
@@ -3584,6 +4138,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   overflow-wrap: anywhere;
 }
 .delivery-line-product strong { overflow-wrap: anywhere; }
+.delivery-lines-list { container: delivery-lines / inline-size; }
+@container delivery-lines (width < 30rem) {
+  .delivery-lines > ul.delivery-lines-list > li.delivery-line-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+}
+.delivery-line-facts :is(dt, dd) { overflow-wrap: anywhere; }
 .delivery-lines dl,
 .delivery-line-facts {
   display: grid;
@@ -3599,6 +4161,28 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   align-content: start;
   gap: 0.25rem;
   min-width: 0;
+}
+/* P-01 R22.1: delivery item actual-time form spans full item width so
+   the datetime control and "Şimdi" helper share one row when space allows
+   and wrap cleanly without horizontal overflow on narrow/200% screens. */
+.delivery-actual-time-form {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.delivery-actual-time-form .field-group {
+  margin-top: 0.65rem;
+}
+.delivery-actual-time-form .meeting-actual-at-row .wheel-field-trigger {
+  flex: 1 1 12rem;
+  width: auto;
+  max-width: 100%;
+}
+.delivery-actual-time-form .meeting-actual-at-row .secondary-button {
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+.delivery-actual-time-form .review-buttons {
+  justify-content: flex-start;
 }
 .detail-action {
   display: flex;
@@ -3640,6 +4224,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   line-height: 1.45;
 }
 .location-notice-more > summary {
+  min-width: var(--control-height);
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
@@ -3661,6 +4246,14 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   font-size: 0.875rem;
   line-height: 1.5;
   overflow-wrap: normal;
+}
+/* The PM trigger meets the 44 × 44 target at every width; the shared
+   compact-button height in the same row is left unchanged (UI-009 D3-G). */
+.detail-action [data-past-meeting-record-trigger="true"] {
+  min-height: var(--control-height);
+}
+.detail-action .past-meeting-record-hint {
+  font-size: 0.875rem;
 }
 .detail-action-record-edit {
   margin-top: 0.75rem;
@@ -3684,6 +4277,9 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .review-buttons .destructive-button {
   order: 2;
+}
+.review-buttons.review-buttons--dom-order > button {
+  order: 0;
 }
 .review-buttons-separator {
   /* A full-row rule: destructive commands always start their own row, so the
@@ -3768,10 +4364,11 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   gap: 0.5rem;
   min-width: 0;
 }
-/* Narrow shells keep the presets in one scroll-snap row instead of wrapping
-   into extra height (owner: the schedule block must stay compact). */
+/* Narrow shells stay a single scroll-snap row instead of wrapping into extra
+   height (owner: the schedule block must stay compact). Standalone chips
+   (for example the revision deadline presets) keep wrapping from the base rule. */
 @media (width < 64rem) {
-  .schedule-quick-chips {
+  .schedule-quick-chips-shell .schedule-quick-chips {
     flex-wrap: nowrap;
     padding: 0 0 0.2rem;
     overflow-x: auto;
@@ -3788,6 +4385,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   justify-content: center;
   flex: 0 0 auto;
   min-height: var(--control-height);
+  max-width: 100%;
   padding: 0.4rem 0.85rem;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-chip);
@@ -3796,6 +4394,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   font-size: 0.8125rem;
   font-weight: 620;
   line-height: 1.25;
+  white-space: normal;
   scroll-snap-align: start;
 }
 .schedule-quick-chip:hover:not(:disabled) {
@@ -4107,8 +4706,37 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .change-request-guidance .review-buttons button,
 .change-request-form .review-buttons button,
 .assignment-transfer-form .review-buttons button,
-.change-request-closures .review-buttons button {
+.change-request-closures .review-buttons button,
+.past-start-acknowledgement-form .review-buttons button,
+.past-meeting-record-form .review-buttons button {
   min-height: var(--control-height);
+}
+.past-meeting-record-form {
+  display: grid;
+  gap: 1rem;
+}
+.past-meeting-record-form .meeting-actual-at-row .wheel-field-trigger {
+  flex: 1 1 12rem;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.past-meeting-record-drawer .form-drawer {
+  min-width: 0;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.past-meeting-record-drawer .form-drawer-body {
+  min-width: 0;
+}
+.past-meeting-record-drawer :is(button, input:not([tabindex="-1"])) {
+  min-height: var(--control-height);
+  max-width: 100%;
+}
+.past-meeting-record-drawer .form-drawer-backdrop,
+.past-meeting-record-drawer .wheel-sheet-backdrop {
+  min-height: 0;
 }
 .change-request-form,
 .assignment-transfer-form,
@@ -4134,6 +4762,37 @@ label.field-group > input, label.field-group > select, label.field-group > texta
   padding-top: 0.85rem;
   border-top: 1px solid var(--rule);
 }
+/* UI-009 P-02.3: compact job context and calm consequence preview in the
+   Staff change-request drawer. */
+.change-request-context {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--rule);
+}
+.change-request-context strong {
+  font-size: 1rem;
+  font-weight: 720;
+  overflow-wrap: anywhere;
+}
+.change-request-context span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.change-request-preview {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-control);
+  background: var(--info-soft);
+  color: var(--info);
+  overflow-wrap: anywhere;
+}
+.change-request-preview strong { font-weight: 720; }
+.change-request-preview p { margin: 0; font-size: 0.875rem; line-height: 1.5; }
 .workflow-responsibility-submission,
 .revision-loop-facts,
 .completed-job-facts {
@@ -4350,6 +5009,10 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .follow-up-staff-notice { background: var(--canvas); }
 .follow-up-staff-notice-instructions { margin: 0.5rem 0 0; line-height: 1.5; overflow-wrap: anywhere; }
 .follow-up-edit { margin-top: 0.6rem; border-top: 1px dashed var(--rule); padding-top: 0.5rem; }
+.follow-up-edit > summary {
+  min-block-size: var(--control-height);
+  align-content: center;
+}
 .follow-up-edit .field-group { margin-top: 0.5rem; }
 .follow-up-proposal-fields { display: grid; gap: 0.65rem; margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px dashed var(--rule); }
 .follow-up-recent-visit { margin-top: 0.5rem; padding: 0.5rem 0.65rem; border: 1px solid var(--border-warning); border-radius: 0.45rem; }
@@ -4363,8 +5026,18 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .follow-up-cancel-choice { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; }
 .follow-up-cancel-choice input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; }
 .workflow-dialog .review-buttons button, .reason-dialog .review-buttons button { min-height: var(--control-height); }
+.workflow-dialog .product-dialog-actions button { min-width: 5.5rem; }
 .workflow-dialog-details { margin: 0.85rem 0 0; padding-left: 1.2rem; color: var(--ink); line-height: 1.5; }
 .workflow-dialog-details li { margin: 0.25rem 0; }
+.workflow-dialog-context { display: grid; gap: 0.25rem; margin: 0.85rem 0; padding: 0.75rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); min-width: 0; }
+.workflow-dialog-subject { color: var(--ink); font-size: 0.95rem; font-weight: 680; line-height: 1.4; overflow-wrap: anywhere; }
+.workflow-dialog-meta { margin: 0; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; line-height: 1.4; overflow-wrap: anywhere; }
+.workflow-dialog-description { display: grid; gap: 0.5rem; margin: 0.85rem 0 0; }
+.workflow-dialog .workflow-dialog-warning { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0; color: var(--error); font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+.workflow-dialog .workflow-dialog-warning .signal-glyph { flex: 0 0 auto; margin-top: 0.15rem; }
+.workflow-dialog .workflow-dialog-note { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.reason-dialog-description { margin: 0.85rem 0; }
+.reason-dialog .field-group .form-help { margin: 0; }
 .approval-review {
   min-width: 0;
   display: grid;
@@ -4383,6 +5056,31 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 }
 .approval-review-summary > p { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .approval-review-type { color: var(--ink); font-weight: 700; }
+.approval-review-meeting-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.65rem 1rem;
+  margin: 0;
+  padding-block: 0.6rem;
+  border-block: 1px solid var(--rule);
+  min-width: 0;
+}
+.approval-review-meeting-times > div {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  min-width: 0;
+}
+.approval-review-meeting-times dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.approval-review-meeting-times dd {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
 .approval-review-requirements {
   margin-top: 0.35rem;
 }
@@ -4393,37 +5091,66 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .customer-filters.surface,
 .customer-filters.surface-flat { border-block: 0; margin-bottom: 1.5rem; box-shadow: none; }
 .customer-filters .field-group { margin: 0; }
-.customer-filter-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.customer-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.customer-filter-actions .customer-check { margin-inline-end: auto; }
 .customer-check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--control-height); color: var(--ink); font-size: 0.875rem; font-weight: 680; }
 .customer-check input { width: 1.25rem; min-height: 1.25rem; margin: 0; }
-.customer-loading { display: grid; gap: 0.7rem; padding-top: 1rem; }
-.customer-loading h2 { font-size: 1rem; }
-.customer-loading span { min-height: 4.5rem; border-block: 1px solid var(--rule); background: var(--canvas); }
 .customer-list { padding: 0; margin: 0; border-top: 1px solid var(--rule); list-style: none; }
 .customer-list > li { border-bottom: 1px solid var(--rule); }
 .customer-pagination { display: block; }
 .report-sales-created-types { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.customer-row { display: grid; grid-template-columns: minmax(13rem, 1.2fr) minmax(19rem, 1fr) auto; align-items: center; gap: 1.5rem; padding: 1.15rem 0.25rem; }
+.customer-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 1.6rem; padding: 1rem 0.25rem; overflow-wrap: anywhere; }
 .customer-row.customer-list-card { position: relative; }
-.customer-signals { display: flex; align-items: center; gap: 0.65rem; color: var(--muted); font-size: 0.78rem; }
-.customer-identity h2 { margin: 0.55rem 0 0; font-size: 1.0625rem; }
-.customer-identity h2 a,
-.customer-title-link { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 0.2rem; }
+.customer-signals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.56rem;
+  margin-top: 0.42rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.customer-signals .status, .staff-inactive {
+  font-size: 0.875rem;
+  font-weight: 680;
+  line-height: 1.4;
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  padding: 0.04rem 0.53rem;
+  color: var(--ink);
+  background: var(--canvas);
+}
+.customer-signals [data-status="prospect"] { border-style: dashed; }
+.customer-location, .job-delivery-count { font-weight: 500; }
+.customer-identity h2 { margin: 0; font-size: 1.125rem; font-weight: 720; line-height: 1.26; }
 .customer-title-link::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
 }
-.customer-identity p { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.875rem; }
-.customer-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0; }
-.customer-facts div { display: grid; gap: 0.25rem; }
-.customer-facts dt { color: var(--muted); font-size: 0.75rem; font-weight: 650; }
-.customer-facts dd { margin: 0; font-size: 0.875rem; }
+.customer-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 0.65rem; align-items: start; margin: 0; }
+.customer-facts div { display: grid; gap: 0.14rem; }
+.customer-facts dt { color: var(--muted); font-size: 0.875rem; font-weight: 650; line-height: 1.4; }
+.customer-facts dd { margin: 0; font-size: 1rem; line-height: 1.35; font-weight: 600; }
+.customer-facts .text-muted { font-weight: 400; }
 .customer-create { width: min(100% - 2rem, 48rem); margin: clamp(2rem, 6vh, 4rem) auto; }
 .customer-form { margin-top: 1.5rem; }
 .customer-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .field-error { margin: 0.4rem 0 0; color: var(--error); font-size: 0.85rem; }
+/* UI-009 P-02.3: explicit required/optional marking and isolated invalid
+   styling. The shared :focus-visible outline still carries keyboard focus. */
+.record-form .customer-form-pair { align-items: start; }
+.field-required-tag { color: var(--muted); font-size: 0.8125rem; font-weight: 450; }
+/* The :focus-visible pairs keep the second channel while the control is
+   focused; the shared focus ring remains on top of the error border. */
+.record-form :is(input, select, textarea)[aria-invalid="true"],
+.record-form :is(input, select, textarea)[aria-invalid="true"]:focus-visible,
+.change-request-form :is(input, select, textarea)[aria-invalid="true"],
+.change-request-form :is(input, select, textarea)[aria-invalid="true"]:focus-visible {
+  border-color: var(--border-error-strong);
+}
 .job-schedule-signal { color: var(--error); font-weight: 650; }
 .start-schedule-reason {
   margin: 0;
@@ -4454,6 +5181,23 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .similar-customers a { color: var(--accent-hover); }
 .form-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
 .customer-detail { width: min(100% - 2rem, 62rem); margin: 1.5rem auto 4rem; }
+.contact-detail .page-header-main, .contact-fields-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.contact-detail .page-header-title { overflow-wrap: anywhere; }
+.contact-save-status { display: inline-flex; align-items: center; gap: .375rem; color: var(--success); font-weight: 700; }
+.contact-save-status:empty { position: absolute; }
+.contact-fields-heading h2 { margin: 0; font-size: 1.125rem; }
+.contact-detail .page-header + .record-section { margin-top: 0; }
+@media (width < 64rem) {
+  .contact-detail .page-header { margin-bottom: .5rem; }
+  .contact-detail .route-return-link { margin: 0; overflow-wrap: anywhere; }
+  .contact-detail .record-section:has(.contact-fields-heading) { padding-top: 1rem; }
+}
 .record-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }
 .record-status span { display: inline-flex; align-items: center; min-height: 2rem; padding: 0.25rem 0.65rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); color: var(--muted); font-size: 0.8rem; font-weight: 680; }
 .record-section, .contact-section { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
@@ -4492,8 +5236,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .job-summaries li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 1rem; align-items: baseline; padding: 0.8rem 0.2rem; border-bottom: 1px solid var(--rule); }
 .job-summaries li span, .job-summaries li time { color: var(--muted); font-size: 0.78rem; }
 .job-summaries li time { grid-column: 1 / -1; }
-.history-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
-.history-tabs .is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.people-filters { margin-top: 1rem; }
 .job-history-list { margin: 1rem 0 0; padding: 0; border-top: 1px solid var(--rule); list-style: none; }
 .job-history-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.85rem 0.2rem; border-bottom: 1px solid var(--rule); }
 .job-history-row > div { min-width: 0; }
@@ -4563,7 +5306,6 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .product-select { display: grid; gap: 1rem; margin-top: 1.25rem; min-width: 0; }
 .product-select-search { display: grid; gap: 0.5rem; }
 .product-select-search > label { font-size: 0.9rem; font-weight: 680; }
-.product-select-search-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; }
 .product-select-search input { width: 100%; padding: 0.72rem 0.85rem; border: 1px solid var(--border-control); border-radius: var(--radius-control); color: var(--ink); background: var(--paper); }
 .product-select-search input:hover { border-color: var(--border-control-hover); }
 .product-select-search input:focus { border-color: var(--accent); }
@@ -4577,7 +5319,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .product-select-selected-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.8rem 0.9rem; border: 1px solid var(--rule); border-radius: var(--radius-control); background: var(--accent-soft); }
 .product-select-selected-list li > div { display: grid; gap: 0.25rem; min-width: 0; }
 .product-select-selected-list li.product-select-with-quantity { grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr) auto; align-items: start; }
-.product-select-quantity label { color: var(--muted); font-size: 0.8rem; }
+.product-select-quantity label { color: var(--muted); font-size: 0.8125rem; }
 .product-select-quantity input { width: 100%; min-width: 0; padding: 0.5rem; font-variant-numeric: tabular-nums; }
 .product-select-remove { display: inline-flex; align-items: center; justify-content: center; width: var(--control-height); min-width: var(--control-height); height: var(--control-height); padding: 0; margin: 0; border-radius: var(--radius-control); }
 .product-select-selected-list strong, .product-select-selected-list small { overflow-wrap: anywhere; }
@@ -4600,7 +5342,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .product-identity p { margin: 0.2rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
 .product-detail h1 { overflow-wrap: anywhere; }
 
-/* T4C: compact form-actions column for product and people forms */
+/* T4C: compact form-actions column for product and people forms (kept for browser font-size >= 20px where 40rem > 720px) */
 @media (max-width: 40rem) {
   .product-form .form-actions,
   .people-form .form-actions {
@@ -4645,7 +5387,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .product-filters {
     grid-template-columns: 1fr;
   }
-  .report-filters-wide--customer > label:nth-child(n + 3),
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3),
   .report-filters-wide--customer > button {
     grid-row: auto;
   }
@@ -4656,7 +5398,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .staff-analysis-metrics > div:nth-last-child(-n + 2) { border-bottom: 0; }
   .staff-period-metrics > div:last-child { grid-column: 1 / -1; border-right: 0; }
   .job-search-submit,
-  .report-filters button {
+  .report-filters > button {
     width: 100%;
   }
 }
@@ -4707,7 +5449,6 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 }
 
 @media (max-width: 720px) {
-  .dunya-dental-brand--login-hero { margin-inline-start: -0.25rem; }
   .dunya-dental-brand--login-hero img { width: clamp(7rem, 30vw, 9rem); height: auto; }
   .primary-button, .secondary-button, .destructive-button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .create-heading > div, .delivery-heading > div, .brand-lockup { min-width: 0; }
@@ -4732,6 +5473,9 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .delivery-lines > ul > li { grid-template-columns: 1fr; gap: 0.9rem; }
   .delivery-bulk-action { width: 100%; min-height: var(--control-height); }
   .delivery-line-item { grid-template-columns: 1fr; gap: 0.9rem; }
+  .delivery-actual-time-form .meeting-actual-at-row .secondary-button {
+    min-width: var(--control-height);
+  }
   .delivery-lines dl { grid-template-columns: 1fr 1fr; }
   .delivery-line-facts { grid-template-columns: 1fr 1fr; }
   .delivery-lines dl div:last-child { grid-column: 1 / -1; }
@@ -4772,10 +5516,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .report-filters-wide--customer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .report-filters-wide--customer > label:nth-child(n + 3) {
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(n + 3) {
     grid-row: auto;
   }
-  .report-filters-wide--customer > label:nth-child(3) {
+  .report-filters-wide--customer > :is(label, .report-query):nth-child(3) {
     grid-column: 1 / -1;
   }
   .report-filters-wide--customer > button {
@@ -4783,7 +5527,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
     grid-row: auto;
     width: 100%;
   }
-  .report-filters button { width: 100%; }
+  .report-filters > button { width: 100%; }
   .report-customer-row { grid-template-columns: 1fr; }
   .report-customer-metrics { grid-template-columns: 1fr; }
   .report-customer-unassigned-metrics { grid-template-columns: 1fr 1fr; }
@@ -4825,18 +5569,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .staff-r2-metric-list div:nth-child(even) { border-right: 0; }
   .staff-r2-metric-list div:nth-last-child(-n + 2) { border-bottom: 0; }
   .customer-filters { grid-template-columns: 1fr; gap: 0.75rem; }
-  .customer-row { grid-template-columns: 1fr; gap: 1rem; }
-  .customer-facts { grid-template-columns: 1fr 1fr; }
+  .customer-row { grid-template-columns: 1fr; gap: 0.8rem; }
   .customer-form-pair { grid-template-columns: 1fr; gap: 0; }
-  .form-actions { align-items: stretch; flex-direction: column-reverse; }
-  /* T4A repair: operational forms use column so DOM/tab order matches visual order (Cancel first). */
-  .task-form .form-actions,
-  .delivery-form .form-actions { flex-direction: column; }
-  /* T4B: CRM form actions use column so DOM/tab order matches visual order (Cancel first). */
-  .customer-form .form-actions,
-  .record-form .form-actions { flex-direction: column; }
-  /* T4B: inline contact-create form actions also use column for correct visual order. */
-  .inline-record-form .form-actions { flex-direction: column; }
+  /* P-01 Final C2: stack .form-actions in logical DOM/focus order on mobile. */
+  .form-actions { align-items: stretch; flex-direction: column; }
   .form-actions button { width: 100%; }
   .customer-detail { margin-top: 1rem; }
   .record-facts, .job-summary-grid { grid-template-columns: 1fr; }
@@ -4849,11 +5585,9 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .product-row { grid-template-columns: 1fr; gap: 0.9rem; padding-block: 1.1rem; }
   .product-form-pair { grid-template-columns: 1fr; }
   .product-detail .product-detail-facts { grid-template-columns: 1fr; }
-  .product-dialog-actions { align-items: stretch; flex-direction: column-reverse; }
+  .product-dialog-actions { align-items: stretch; flex-direction: column; }
   .product-dialog-actions button { width: 100%; }
-  .product-select-search-controls { grid-template-columns: 1fr; }
   .product-select-selected-list li.product-select-with-quantity { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr) auto; gap: 0.5rem; }
-  .product-select-search-controls button { width: 100%; }
   .product-select-results .field-error { align-items: stretch; flex-direction: column; }
   .product-select-pagination { align-items: stretch; flex-wrap: wrap; }
   .product-select-pagination span { order: -1; width: 100%; text-align: center; }
@@ -4902,10 +5636,10 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .authenticated-shell {
     display: grid;
     grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr);
-    grid-template-rows: 3.75rem minmax(0, 1fr);
+    grid-template-rows: minmax(3.75rem, auto) minmax(0, 1fr);
   }
   /* Quiet canvas shell frame; paper content column is the operational surface. */
-  .authenticated-shell--desktop { background: var(--canvas); }
+  .authenticated-shell--desktop { background: var(--canvas); container: desktop-shell / inline-size; }
   .shell-sidebar {
     display: flex;
     grid-row: 1 / -1;
@@ -4983,6 +5717,36 @@ a + .follow-up-badge { margin-left: 0.5rem; }
      so the page header does not repeat it: one primary create per viewport. */
   .page-create-action {
     display: none;
+  }
+  /* At enlarged desktop text, drop the decorative shortcut hint before the
+     search trigger shrinks to its icon-only minimum width. */
+  @container desktop-shell (width < 52rem) {
+    .desktop-shell-search-trigger {
+      padding-inline: 0.45rem;
+      gap: 0.35rem;
+    }
+    .desktop-shell-search-trigger .shell-kbd { display: none; }
+  }
+  /* Reserve 17rem for navigation and 25rem for actions and padding.
+     Container rem units follow the actual root text size. */
+  @container desktop-shell (width < 42rem) {
+    .desktop-shell-topbar {
+      display: grid;
+      grid-template-columns: var(--control-height) minmax(0, 1fr) minmax(8rem, auto);
+      justify-items: end;
+      row-gap: 0.25rem;
+    }
+    .desktop-shell-search-trigger {
+      grid-column: span 2;
+      width: 100%;
+      padding-inline: 0.35rem;
+      gap: 0.25rem;
+    }
+    .desktop-shell-topbar > .notification-center { padding-inline: 0; }
+    .desktop-shell-topbar > .shell-user-menu {
+      grid-column: span 2;
+      max-width: 100%;
+    }
   }
   .desktop-shell-create-icon {
     flex: 0 0 auto;
@@ -5188,6 +5952,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .content-search input:hover { border-color: var(--border-control-hover); }
 .content-search input:focus-visible { border-color: var(--accent); }
 
+.documentation-category-filters { margin-bottom: 1.25rem; }
+
 .content-categories {
   display: flex;
   flex-wrap: wrap;
@@ -5336,42 +6102,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .data-management-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.9rem; }
 .data-management-card-actions .secondary-button,
 .data-management-card-actions .inline-action { margin-top: 0; }
-.data-management-empty { margin: 0.75rem 0 0; color: var(--muted); font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
 .data-management-infrastructure { margin-top: 1rem; }
-.demo-data-layout { display: grid; grid-template-columns: minmax(16rem, 0.8fr) minmax(0, 1.6fr); gap: 1rem; align-items: start; }
-.demo-data-layout > *, .demo-data-preview-stack > *, .demo-data-detail-region { min-width: 0; }
-.demo-data-preview-stack, .demo-data-detail-region { display: grid; gap: 1rem; }
-.demo-data-dataset-list, .demo-data-blocker-list { display: grid; gap: 0.5rem; padding: 0; margin: 0; list-style: none; }
-.demo-data-dataset-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--rule); border-radius: 0.6rem; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; }
-.demo-data-dataset-row:hover, .demo-data-dataset-row.is-selected { border-color: var(--accent); background: var(--canvas); }
-.demo-data-dataset-row:disabled { cursor: wait; opacity: 0.68; }
-.demo-data-dataset-row:disabled:hover { border-color: var(--rule); background: var(--paper); }
-.demo-data-dataset-row > span:first-child { display: grid; gap: 0.25rem; min-width: 0; }
-.demo-data-dataset-row strong { overflow-wrap: anywhere; }
-.demo-data-dataset-row small, .demo-data-blocker-list small { color: var(--muted); overflow-wrap: anywhere; }
-.demo-data-status { flex: 0 0 auto; padding: 0.2rem 0.55rem; border: 1px solid var(--rule); border-radius: var(--radius-chip); font-size: 0.75rem; font-weight: 700; }
-.demo-data-status--active { color: var(--success); background: var(--success-soft); }
-.demo-data-status--purged { color: var(--muted); background: var(--canvas); }
-.demo-data-preview-message { margin-top: 0; line-height: 1.5; }
-.demo-data-facts, .demo-data-count-grid { display: grid; gap: 0.65rem; margin: 0; }
-.demo-data-facts > div, .demo-data-count-grid > div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--rule); padding-bottom: 0.45rem; }
-.demo-data-facts > div:last-child, .demo-data-count-grid > div:last-child { border-bottom: 0; padding-bottom: 0; }
-.demo-data-facts dt, .demo-data-count-grid dt { min-width: 0; color: var(--muted); }
-.demo-data-facts dd, .demo-data-count-grid dd { min-width: 0; margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.demo-data-count-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; }
-.demo-data-blocker-list li { padding: 0.7rem; border: 1px solid color-mix(in oklch, var(--warning) 35%, var(--rule)); border-radius: 0.6rem; background: var(--warning-soft); line-height: 1.5; overflow-wrap: anywhere; }
-.demo-data-result-copy { max-width: 44rem; margin-inline: auto; text-align: left; overflow-wrap: anywhere; }
-.demo-data-result-copy p { margin: 0; }
-.demo-data-result-copy ul { margin: 0.75rem 0 0; padding-inline-start: 1.25rem; }
-.demo-data-result-counts { columns: 2 14rem; column-gap: 1.5rem; font-variant-numeric: tabular-nums; }
-.demo-data-result-counts li { break-inside: avoid; margin-block-end: 0.25rem; }
-@media (max-width: 900px) {
-  .demo-data-layout { grid-template-columns: 1fr; }
-}
-@media (max-width: 560px) {
-  .demo-data-count-grid { grid-template-columns: 1fr; }
-  .demo-data-result-counts { columns: 1; }
-}
 .app-about { color: var(--muted); font-size: 0.875rem; line-height: 1.6; }
 .app-about h2 { margin: 0.25rem 0 0.25rem; font-size: 0.9rem; }
 .settings-form-panel form { display: grid; gap: 1rem; max-width: 32rem; }
@@ -5383,6 +6114,51 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 }
 .profile-header strong { font-size: 1.125rem; }
 .profile-header .text-muted { display: block; color: var(--muted); font-size: 0.875rem; }
+.profile-photo-region {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+.profile-photo-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  max-width: 65ch;
+}
+.profile-photo-preview-block { display: grid; gap: 0.75rem; max-width: 42rem; }
+.profile-photo-preview { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.avatar-crop-preview {
+  width: min(100%, 12rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  margin-inline: auto;
+  border: 1px solid var(--rule);
+}
+.avatar-crop-controls {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.avatar-crop-controls legend { padding: 0; margin-bottom: 0.75rem; font-weight: 700; }
+.avatar-crop-controls label { display: grid; grid-template-columns: 1fr auto; gap: 0 0.5rem; }
+.avatar-crop-controls label span:last-of-type { color: var(--muted); font-variant-numeric: tabular-nums; }
+.avatar-crop-controls input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.profile-photo-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.profile-photo-status { color: var(--muted); font-size: 0.875rem; }
+.user-avatar-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.user-avatar-row .text-muted { margin: 0; color: var(--muted); font-size: 0.875rem; }
 .profile-details { display: grid; gap: 0; margin: 0; }
 .profile-details > div {
   display: grid;
@@ -5490,27 +6266,8 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   .backup-detail-heading .ghost-button { align-self: start; }
 }
 
-/* Only the narrowest phones (320px class) stack KPIs; 360/390px keep two columns.
-   Container queries also reflow KPIs and columns when root font-size scales to 200%. */
-@media (max-width: 22rem) {
-  .overview-kpis {
-    grid-template-columns: 1fr;
-  }
-}
-
 @container (max-width: 48rem) {
-  .overview-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .overview-main-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@container (max-width: 21rem) {
-  .overview-kpis {
-    grid-template-columns: 1fr;
-  }
+  .overview-main-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6236,6 +6993,16 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   z-index: 101;
 }
 
+/* A locked dialog may be its own only focus target. Keep the ring inside
+   the panel and leave real scroll space after a last reachable action. */
+.form-drawer:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
+/* Keep the end padding reachable and reserve the ring when Tab scrolls a control into view. */
+.form-drawer:has(> .form-drawer-body > :is(.calendar-form, .manager-recovery-form)),
+.form-drawer:has(> .form-drawer-header .drawer-close:disabled) {
+  grid-template-rows: auto minmax(min-content, 1fr);
+  scroll-padding-block: calc(var(--focus-width) + 4px);
+}
+
 .form-drawer-header {
   align-items: center;
   border-bottom: 1px solid var(--rule);
@@ -6728,11 +7495,30 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   font-size: 0.8125rem;
 }
 
-.customer-search-select { width: 100%; min-width: 0; }
+.staff-select, .customer-search-select { width: 100%; min-width: 0; }
 .customer-option-label { display: inline-flex; gap: 0.25rem; min-width: 0; max-width: 100%; }
 .customer-option-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .customer-option-meta { flex: none; color: var(--muted); font-size: 0.8125rem; }
-.customer-search-more { padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8125rem; }
+/* Only the results popup expands. Keep the selected value compact. */
+.customer-search-popup .customer-option-label {
+  display: grid;
+  gap: 0.2rem;
+  line-height: 1.25;
+  padding-block: 0.25rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.customer-search-popup .customer-option-label > span:first-child {
+  white-space: normal;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.customer-search-popup .customer-option-meta {
+  font-size: 0.875rem;
+  white-space: normal;
+}
+.customer-search-more,
+.customer-search-status { padding: 0.4rem 0.75rem; color: var(--muted); font-size: 0.8125rem; }
 .customer-search-empty { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 
 
@@ -6760,8 +7546,13 @@ a + .follow-up-badge { margin-left: 0.5rem; }
   white-space: normal; overflow-wrap: anywhere;
 }
 .sale-contact-search summary { min-height: var(--control-height); padding-block: 0.7rem; cursor: pointer; }
-.sale-contact-search input { margin-bottom: 0.5rem; }
-.sale-contact-search button { width: auto; }
+.sale-contact-search .list-search-field { margin-bottom: 0.5rem; }
+.sale-contact-matches { margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow-y: auto; }
+.sale-contact-matches button {
+  min-height: var(--control-height); width: 100%; padding: .5rem; text-align: start;
+  overflow-wrap: anywhere; background: var(--paper); color: var(--ink); border: 0; border-bottom: 1px solid var(--rule);
+}
+.sale-contact-matches button:is(:hover, [aria-pressed=true]) { background: var(--accent-soft); }
 
 .sale-contact-select { height: var(--control-height); }
 
@@ -6802,7 +7593,7 @@ a + .follow-up-badge { margin-left: 0.5rem; }
 .job-list-card .job-row-relations dd { color: var(--ink); font-weight: 600; }
 .job-list-card .compact-workflow:not(.compact-workflow--attention) { font-weight: 400; }
 .job-list-card .compact-workflow:not(.compact-workflow--attention) p { color: var(--muted); font-weight: 400; }
-.job-list-card .compact-workflow { margin-top: 0.5rem; }
+.job-list-card .compact-workflow { margin-top: 0.14rem; }
 .staff-report-method .report-section-hint { max-width: 75ch; }
 @media (max-width: 40rem) {
   .own-staff-profile .profile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -6872,15 +7663,23 @@ html .servora-select .servora-ant-select-placeholder { color: var(--muted); opac
 .calendar-toolbar label { gap: 0.5rem; font-weight: 680; }
 .calendar-toolbar select { width: min(100%, 18rem); }
 
-/* A list row is one navigation target to the record detail (UI audit F-15).
-   The stretched title-link already covers the row; the title itself now reads
-   as a link without hover, and keeps a stronger cue when hovered or focused. */
+/* P-04 shares the detail-link cue. Customers and staff keep their
+   stretched links. Jobs keep a separate title target and command region. */
 .customer-list-card .customer-title-link,
+.staff-name .people-title-link,
+.job-list-card .job-row-title-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
 .product-list-card .product-title-link {
   text-decoration-line: underline;
   text-decoration-color: currentColor;
   text-decoration-thickness: 1px;
 }
+.staff-name .people-title-link:is(:hover, :focus-visible),
+.job-list-card .job-row-title-link:is(:hover, :focus-visible),
 .customer-list-card .customer-title-link:hover,
 .customer-list-card .customer-title-link:focus-visible,
 .product-list-card .product-title-link:hover,
@@ -7046,12 +7845,10 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   padding: 0.65rem 0.85rem;
   border-bottom: 1px solid var(--rule);
 }
-.command-palette-search-icon {
-  flex: 0 0 auto;
-  width: 1.2rem;
-  height: 1.2rem;
-  color: var(--muted);
-}
+/* Separate the clear action from the adjacent icon-only dialog close. */
+.command-palette-input-row .list-search-field { flex: 1 1 auto; }
+.command-palette-input-row .list-search-field input { padding-inline-end: 5rem; }
+.command-palette-input-row .list-search-field button { inline-size: 5rem; font-size: .875rem; }
 .command-palette-input {
   flex: 1 1 auto;
   min-width: 0;
@@ -7153,92 +7950,165 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   .review-buttons .compact-button { min-height: var(--control-height); }
 }
 
-@media (max-width: 63.9375rem) {
-  /* WR-WEEK mobile/tablet Staff save/submit bar: stays reachable while filling
-     the form without scrolling past the single-column rail (< 64rem); clears
-     .mobile-bottom-nav inside AppShell without duplicate safe-area padding. */
-  html:has(.weekly-editor-actions) {
-    scroll-padding-bottom: 9.5rem;
-  }
-  html:has(.authenticated-shell--mobile .weekly-editor-actions) {
-    scroll-padding-bottom: calc(13.5rem + env(safe-area-inset-bottom, 0px));
-  }
-  .weekly-report-editor textarea,
-  .weekly-report-editor input,
-  .weekly-report-editor button {
-    scroll-margin-bottom: 9.5rem;
-  }
-  .authenticated-shell--mobile .weekly-report-editor textarea,
-  .authenticated-shell--mobile .weekly-report-editor input,
-  .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: calc(13.5rem + env(safe-area-inset-bottom, 0px));
-  }
-  .weekly-editor-actions.form-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 15;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: stretch;
-    gap: 0.5rem;
-    margin: 1.25rem -1.15rem -1rem;
-    padding: 0.75rem 1.15rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--rule);
-    border-radius: 0 0 var(--radius-control) var(--radius-control);
-    background: var(--paper);
-    box-shadow: var(--shadow-raised);
-  }
-  .authenticated-shell--mobile .weekly-editor-actions.form-actions {
-    bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
-    padding-bottom: 0.75rem;
-  }
-  .weekly-editor-actions.form-actions button {
-    width: auto;
-    min-width: 0;
-    flex: 1 1 auto;
-    min-height: var(--control-height);
-    padding-inline: 0.6rem;
-  }
-  .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"] {
-    border-color: var(--rule);
-    color: var(--ink);
-    background: var(--paper);
-  }
-  .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"]:hover:not(:disabled) {
-    background: var(--canvas);
-    border-color: var(--border-control);
-  }
-  .weekly-mobile-sticky-submit {
-    display: inline-flex;
-  }
-  /* Avoid duplicate primary button in focus order while sticky primary is active. */
-  [data-weekly-report-detail="true"]:has(.weekly-mobile-sticky-submit) [data-job-decision-panel="true"] .review-buttons > .primary-button {
-    display: none;
-  }
+/* P-01 Option A (D2-a): shell-level focus/scroll clearance for every mobile
+   authenticated route. Keyboard focus scrolling and scrollIntoView keep the
+   target clear of the sticky .mobile-top-bar and the fixed .mobile-bottom-nav,
+   including 200% text resize where the bottom nav wraps. Values match the
+   accepted F31 / R22.1 / Final B blocks below; their more specific selectors
+   still apply on those surfaces. Desktop (>= 64rem) renders no
+   .authenticated-shell--mobile, so it is unaffected. */
+html:has(.authenticated-shell--mobile) {
+  /* Root em follows the computed font size in WebKit scroll-padding. */
+  scroll-padding-top: calc(4.5em + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5em + env(safe-area-inset-bottom, 0px));
 }
-@media (max-width: 63.9375rem) and (max-height: 540px), (max-width: 359px) {
-  html:has(.weekly-editor-actions),
-  html:has(.authenticated-shell--mobile .weekly-editor-actions) {
-    scroll-padding-bottom: 5.5rem;
-  }
-  .weekly-report-editor textarea,
-  .weekly-report-editor input,
-  .weekly-report-editor button,
-  .authenticated-shell--mobile .weekly-report-editor textarea,
-  .authenticated-shell--mobile .weekly-report-editor input,
-  .authenticated-shell--mobile .weekly-report-editor button {
-    scroll-margin-bottom: 5.5rem;
-  }
-  .weekly-editor-actions.form-actions,
-  .authenticated-shell--mobile .weekly-editor-actions.form-actions {
-    position: static;
-    bottom: auto;
-    margin: 1.25rem 0 0;
-    padding: 0.75rem 0 0;
-    border-radius: 0;
-    box-shadow: none;
-    background: transparent;
-  }
+
+/* The shell measures wrapping titles, including enlarged text. A bar that
+   scrolls out with the page reports zero sticky clearance. */
+html:has(.authenticated-shell--mobile .mobile-top-bar[data-wrap-title]) {
+  scroll-padding-top: max(calc(4.5em + env(safe-area-inset-top, 0px)), calc(var(--shell-mobile-top-height, 0px) + 8px));
+}
+.authenticated-shell--mobile :is(.job-detail, .contact-detail) .route-return-link {
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  overflow-wrap: anywhere;
+}
+
+/* P-01 F31: keep mobile weekly-report removal controls clear of the fixed
+   .mobile-bottom-nav and sticky .mobile-top-bar during Tab/Shift+Tab focus
+   scrolling (including 200% text resize where .mobile-bottom-nav wraps). */
+html:has(.authenticated-shell--mobile .weekly-report-removal) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .weekly-report-removal :is(textarea, button, a),
+.authenticated-shell--mobile .weekly-report-removal .form-actions {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* P-01 R22.1: keep mobile delivery actual-time controls clear of the fixed
+   .mobile-bottom-nav and sticky .mobile-top-bar during Tab/Shift+Tab focus
+   scrolling (including 200% text resize where .mobile-bottom-nav wraps). */
+html:has(.authenticated-shell--mobile .delivery-actual-time-form) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .delivery-actual-time-form :is(input, button, a),
+.authenticated-shell--mobile .delivery-actual-time-form .meeting-actual-at-row,
+.authenticated-shell--mobile .delivery-actual-time-form .review-buttons {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* P-01 Final B: keep F08/F10 compact submit actions at >= 44px target height and
+   keep product/people form controls clear of sticky/fixed navigation during
+   Tab/Shift+Tab focus scrolling (including 200% text resize). */
+.product-form .form-actions .compact-button,
+.people-form .form-actions .compact-button {
+  min-height: var(--control-height);
+}
+html:has(.authenticated-shell .product-form),
+html:has(.authenticated-shell .people-form) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+.authenticated-shell .product-form :is(input, select, textarea, button, a),
+.authenticated-shell .product-form .form-actions,
+.authenticated-shell .people-form :is(input, select, textarea, button, a),
+.authenticated-shell .people-form .form-actions {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+html:has(.authenticated-shell--mobile .product-form),
+html:has(.authenticated-shell--mobile .people-form) {
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+.authenticated-shell--mobile .product-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile .product-form .form-actions,
+.authenticated-shell--mobile .people-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile .people-form .form-actions {
+  scroll-margin-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* WR-WEEK uses AppShell's rendered mobile layout and measured chrome.
+   The editor's sticky bar reserves space only for controls outside the bar. */
+html:has(.authenticated-shell--mobile .weekly-editor-actions) {
+  scroll-padding-top: calc(var(--shell-mobile-top-height, calc(4.5em + env(safe-area-inset-top, 0px))) + 8px);
+  scroll-padding-bottom: calc(var(--shell-mobile-bottom-height, calc(3.75em + env(safe-area-inset-bottom, 0px))) + 8px);
+}
+html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow),
+html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .mobile-top-bar[data-wrap-title]),
+html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekly-report-removal),
+html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .delivery-actual-time-form),
+html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .product-form),
+html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .people-form),
+html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekly-editor-actions) {
+  scroll-padding-top: 0px;
+  scroll-padding-bottom: 0px;
+}
+/* UI-009 C3.3: under critical-short in-flow geometry both bars scroll with the
+   document, so fixed-bar clearance (4.5rem/6.5rem) would hide a focused
+   control's wrapping <label> heading or overshoot the 320x225 band. Keep
+   2.75rem as heading clearance above the focused control (it scales with the
+   root font, not a fixed bar height) and drop the fixed bottom-nav clearance. */
+.authenticated-shell--mobile-in-flow .shell-content :is(input, select, textarea) {
+  scroll-margin-top: 2.75rem;
+}
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekly-report-removal :is(textarea, input, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekly-report-removal .form-actions,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .delivery-actual-time-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .delivery-actual-time-form .meeting-actual-at-row,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .delivery-actual-time-form .review-buttons,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .product-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .product-form .form-actions,
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .people-form :is(input, select, textarea, button, a),
+.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .people-form .form-actions {
+  scroll-margin-top: 2.75rem;
+  scroll-margin-bottom: 0.5rem;
+}
+.authenticated-shell--mobile .weekly-report-editor :is(textarea, input, button):not(.weekly-editor-actions *) {
+  scroll-margin-bottom: var(--weekly-editor-actions-height, 0px);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: stretch;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--rule);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions[data-sticky-layout="sticky"] {
+  position: sticky;
+  bottom: var(--shell-mobile-bottom-height, calc(3.75rem + env(safe-area-inset-bottom, 0px)));
+  z-index: 9;
+  margin: 1.25rem -1.15rem -1rem;
+  padding: 0.75rem 1.15rem;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+}
+.authenticated-shell--mobile .weekly-editor-actions.form-actions button {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: var(--control-height);
+  padding-inline: 0.6rem;
+}
+.authenticated-shell--mobile .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"] {
+  border-color: var(--rule);
+  color: var(--ink);
+  background: var(--paper);
+}
+.authenticated-shell--mobile .weekly-editor-actions[data-dirty="false"]:has(.weekly-mobile-sticky-submit) > button[type="submit"]:hover:not(:disabled) {
+  background: var(--canvas);
+  border-color: var(--border-control);
+}
+.authenticated-shell--mobile .weekly-mobile-sticky-submit {
+  display: inline-flex;
+}
+/* Keep one primary action in the mobile focus order. */
+.authenticated-shell--mobile [data-weekly-report-detail="true"]:has(.weekly-mobile-sticky-submit) [data-job-decision-panel="true"] .review-buttons > .primary-button {
+  display: none;
 }
 @media (max-width: 479px) {
   [data-weekly-report-detail="true"] .servora-ant-descriptions.servora-ant-descriptions-bordered .servora-ant-descriptions-view > table,
@@ -7498,6 +8368,16 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   z-index: 110;
 }
 
+/* UI-GUARD-001: the shared leave confirmation stacks above form drawers (100)
+   and drawer-owned confirmations (110). */
+.unsaved-changes-guard {
+  display: contents;
+}
+
+.unsaved-changes-guard > .product-dialog-backdrop.dialog-backdrop {
+  z-index: 120;
+}
+
 .manager-recovery-form {
   display: grid;
   gap: 1.25rem;
@@ -7723,6 +8603,116 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
   border: 0;
 }
 
+[data-outcome-review] {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+[data-outcome-review] > legend { font-weight: 700; }
+.manager-recovery-grid[data-review-choices] .recovery-review-quote {
+  border-inline-start: 0.2rem solid var(--border-accent);
+  padding-inline-start: 0.75rem;
+}
+
+.manager-recovery-grid[data-review-choices] .manager-recovery-context {
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.manager-recovery-grid[data-review-choices] .job-row-facts {
+  gap: 0.5rem;
+}
+
+.manager-recovery-grid[data-review-choices] .job-row-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  justify-content: space-between;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.manager-recovery-grid[data-review-choices] .job-row-facts dd {
+  margin: 0;
+}
+
+.manager-recovery-grid[data-review-choices] .manager-recovery-decision-row--destructive .manager-recovery-decision-title {
+  color: var(--error);
+}
+
+.outcome-fields .manager-recovery-preview p {
+  margin: 0;
+}
+
+.outcome-fields .manager-recovery-decision-row:has(input:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.outcome-panel,
+.outcome-context,
+.field-verification,
+.outcome-queue-group {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.outcome-context:empty,
+.field-verification:empty {
+  display: none;
+}
+
+.outcome-context p,
+.field-verification p,
+.outcome-queue-group h3 {
+  margin: 0;
+}
+
+.outcome-queue-group a,
+.outcome-fields > label:not(.field-group) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--control-height);
+}
+
+.outcome-fields textarea {
+  min-block-size: 7em;
+  field-sizing: content;
+  max-block-size: 16em;
+}
+
+.outcome-fields > legend,
+.field-verification legend {
+  font-weight: 700;
+  margin-block-end: 0.5rem;
+}
+
+.field-verification legend {
+  color: var(--warning);
+}
+
+.field-verification h3 {
+  padding-top: 0.75rem;
+  border-block-start: 1px solid var(--rule);
+  margin: 0;
+}
+
+.outcome-fields legend:focus,
+.outcome-fields .field-error:focus,
+.field-verification:focus {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 2px;
+  scroll-margin-block: 1rem;
+}
+
+.manager-recovery-main[data-outcome-review] .manager-recovery-decision-list,
+.outcome-panel .manager-recovery-decision-list {
+  padding: calc(var(--focus-width) + 2px);
+}
+
 .manager-recovery-fieldset .field-group {
   gap: 0.5rem;
   min-width: 0;
@@ -7899,4 +8889,863 @@ html .servora-result-state .servora-ant-result-icon { text-align: left; }
 /* Keep the planned duration "(30 dk)" together in the compact schedule summary. */
 .job-schedule-summary-duration {
   white-space: nowrap;
+}
+
+.change-request-outcome {
+  background: var(--warning-wash);
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-control);
+  padding: .875rem;
+  overflow-wrap: anywhere;
+}
+.change-request-outcome strong { font-size: 1.125rem; color: var(--warning); }
+.change-request-outcome p { margin: .375rem 0 0; }
+.change-request-summary { margin: 0; overflow-wrap: anywhere; }
+.change-request-summary dt { font-weight: 700; }
+.change-request-summary dd { white-space: pre-wrap; margin: .25rem 0 .875rem; }
+
+.calendar-saving {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .5rem;
+  min-height: var(--control-height);
+  padding: .625rem 1rem;
+  background: var(--info-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--info);
+  font-weight: 700;
+  border-radius: var(--radius-control);
+  scroll-margin-block: .75rem;
+}
+
+/* UI-009 P-09: detail screens and information hierarchy. */
+.workflow-responsibility {
+  display: grid;
+  gap: 0.75rem;
+}
+.workflow-responsibility-next > p {
+  margin: 0;
+  line-height: 1.35;
+}
+.workflow-responsibility-next > .workflow-responsibility-consequence {
+  padding: 0.5rem 0.7rem;
+  font-size: 0.9375rem;
+}
+.workflow-responsibility-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.workflow-responsibility-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.6rem;
+}
+.workflow-responsibility-heading h2 {
+  margin: 0;
+}
+.workflow-responsibility-context,
+.workflow-responsibility-focus {
+  min-width: 0;
+}
+.workflow-responsibility-focus {
+  display: grid;
+  gap: 0.2rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.workflow-responsibility-customer {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.workflow-responsibility-plan,
+.workflow-responsibility-people,
+.workflow-responsibility-sale-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.workflow-responsibility-contact,
+.workflow-responsibility-assignee {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workflow-responsibility-focus .workflow-responsibility-assignee {
+  color: var(--muted);
+  font-size: inherit;
+}
+.workflow-responsibility-focus .workflow-responsibility-assignee strong {
+  color: var(--ink);
+}
+.workflow-context-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  min-width: 5.5rem;
+  color: var(--accent);
+  font-weight: 650;
+  text-underline-offset: 0.2rem;
+}
+.workflow-context-muted {
+  color: var(--muted);
+}
+.workflow-responsibility-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  min-width: 0;
+}
+.workflow-responsibility-actions:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workflow-responsibility-actions > * {
+  min-width: 0;
+}
+.workflow-responsibility-actions [data-change-request="staff"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  min-width: 0;
+}
+.workflow-responsibility-actions [data-change-request="staff"] > div {
+  min-width: 0;
+}
+.workflow-responsibility-actions [data-change-request="staff"] button,
+.workflow-responsibility-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  height: 100%;
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  line-height: 1.24;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+}
+.workflow-submit-ready {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-size: 1rem;
+}
+.workflow-responsibility-ready {
+  display: inline-flex;
+  align-items: center;
+}
+.workflow-requirements--ready {
+  padding: 0.85rem 1.1rem;
+}
+.workflow-requirements-disclosure {
+  min-width: 0;
+}
+.workflow-requirements-disclosure > summary {
+  min-height: var(--control-height);
+  padding-block: 0.45rem;
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.35;
+}
+.workflow-requirements-summary-title {
+  margin-right: 0.5rem;
+}
+.workflow-requirements-ready {
+  border-color: var(--border-success);
+  background: var(--success-soft);
+  color: var(--success);
+  font-weight: 700;
+}
+.workflow-requirements-ready-glyph {
+  flex: 0 0 auto;
+}
+.job-facts-disclosure {
+  min-width: 0;
+}
+.job-facts-disclosure > summary {
+  min-height: var(--control-height);
+  padding-block: 0.35rem;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--ink);
+}
+.job-facts-disclosure > summary:hover {
+  text-decoration: underline;
+}
+.job-facts-disclosure[open] > summary {
+  margin-bottom: 0.35rem;
+}
+.job-facts-disclosure .servora-record-descriptions-host,
+.job-facts-disclosure .servora-record-descriptions {
+  margin-top: 0;
+}
+.meeting-result-facts {
+  min-width: 0;
+}
+.meeting-result-more {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.25rem;
+  min-width: 0;
+}
+.meeting-result-more > summary {
+  min-height: var(--control-height);
+  padding-block: 0.45rem;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--ink);
+}
+.meeting-result-more .detail-summary {
+  margin-top: 0.5rem;
+}
+.approval-review-requirements-disclosure {
+  min-width: 0;
+}
+.approval-review-requirements-disclosure > summary {
+  min-height: var(--control-height);
+  padding-block: 0.45rem;
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 650;
+  line-height: 1.35;
+}
+.approval-review-requirements-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--success);
+  font-weight: 700;
+}
+.sale-details {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.sale-products-block,
+.sale-source-block {
+  min-width: 0;
+}
+.sale-products-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+.sale-products-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  scroll-margin-top: 5rem;
+}
+.sale-products-header h3:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 2px;
+}
+.sale-return-to-decision {
+  min-height: var(--control-height);
+}
+@media (min-width: 64rem) {
+  .workflow-responsibility {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: center;
+    gap: 1.25rem;
+    padding: 1rem 1.25rem;
+  }
+  .workflow-responsibility-ready {
+    display: none;
+  }
+  .workflow-responsibility-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .workflow-responsibility-actions > * {
+    flex: 1 1 9rem;
+  }
+  .workflow-responsibility-actions [data-change-request="staff"] button,
+  .workflow-responsibility-edit {
+    padding-inline: 0.85rem;
+  }
+}
+@media (max-width: 63.999rem) {
+  .workflow-responsibility {
+    gap: 0.6rem;
+    padding: 0.75rem 0.85rem;
+  }
+  .workflow-responsibility-context {
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--rule);
+  }
+}
+@media (max-width: 22rem) {
+  .workflow-responsibility-actions [data-change-request="staff"] button,
+  .workflow-responsibility-edit {
+    font-size: 0.875rem;
+    padding-inline: 0.4rem;
+  }
+}
+
+/* P-09.2: customer detail identity, plan and latest developments. */
+.customer-detail .record-status {
+  margin-bottom: 0.75rem;
+}
+.customer-detail-layout {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.customer-detail-identity,
+.customer-detail-secondary,
+.customer-detail-details-column,
+.customer-detail-contacts,
+.customer-detail-full {
+  min-width: 0;
+}
+.customer-detail-identity {
+  display: grid;
+  gap: 0.5rem;
+}
+.customer-identity-facts {
+  margin: 0;
+  gap: 0.9rem 1.25rem;
+}
+.customer-identity-facts dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.customer-identity-facts .contact-title-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  min-width: 5.5rem;
+  font-weight: 650;
+}
+.customer-identity-facts .contact-title-link::after {
+  content: none;
+}
+.customer-detail-secondary {
+  display: grid;
+  gap: 1.25rem;
+}
+.customer-detail-plan,
+.customer-detail-latest {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--rule);
+}
+.customer-detail-plan h3,
+.customer-detail-latest h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.customer-summary-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  margin: 0;
+}
+.customer-summary-facts dd p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.customer-detail-layout .record-section,
+.customer-detail-layout .contact-section {
+  margin-top: 0;
+  padding-top: 1.25rem;
+}
+.customer-detail-details-column {
+  display: grid;
+  gap: 1.25rem;
+}
+.customer-detail-details-column .record-section {
+  padding-top: 0;
+}
+.customer-general-disclosure {
+  border-top: 1px solid var(--rule);
+  min-width: 0;
+}
+.customer-general-disclosure > summary {
+  min-height: var(--control-height);
+  padding-block: 0.45rem;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--ink);
+}
+.customer-general-disclosure .record-facts {
+  margin-top: 0.5rem;
+}
+.customer-detail-general .customer-edit-disclosure {
+  margin-top: 0.75rem;
+}
+.customer-detail-enrichment {
+  padding-top: 0;
+}
+.customer-detail-full {
+  display: grid;
+  gap: 1.25rem;
+}
+.customer-detail-full > .record-section {
+  margin-top: 0;
+}
+@media (min-width: 64rem) {
+  .customer-detail-layout {
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+    column-gap: 2.25rem;
+    row-gap: 1.5rem;
+    align-items: start;
+  }
+  .customer-detail-identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .customer-detail-secondary {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-content: start;
+  }
+  .customer-detail-details-column {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .customer-detail-contacts {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .customer-detail-full {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+  .customer-identity-facts {
+    gap: 1.1rem 1.5rem;
+  }
+  .customer-summary-facts {
+    gap: 1.1rem;
+  }
+  .customer-detail-general .customer-edit-disclosure {
+    margin-top: 1rem;
+  }
+}
+
+/* P-09.4: staff profile summary and management details. */
+.people-form.staff-profile-detail {
+  width: min(100% - 2rem, 62rem);
+}
+.staff-profile-layout {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.staff-profile-main,
+.staff-profile-work {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  min-width: 0;
+}
+.staff-profile-summary {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.staff-profile-detail .page-header-main {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+.staff-profile-detail .page-header-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.staff-profile-detail .page-header-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.staff-profile-detail .page-header-actions > :is(a, button) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.staff-profile-detail .page-header-description {
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.staff-status {
+  padding: 0.25rem 0.625rem;
+  border-radius: 1rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  background: var(--canvas);
+  color: var(--muted);
+}
+.staff-status[data-active="true"],
+.staff-profile-detail [data-counter="completedThisMonth"] dd {
+  color: var(--success);
+}
+.staff-status[data-active="true"] { background: var(--success-soft); }
+.staff-profile-detail h2 { margin: 0; font-size: 1.125rem; }
+.staff-profile-detail .staff-profile-summary,
+.staff-profile-detail .staff-operations {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+.staff-profile-detail .staff-operations { margin-top: 1.5rem; }
+.staff-profile-detail .counter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0;
+  margin: 0.75rem 0 1.5rem;
+  border-block: 1px solid var(--rule);
+}
+.staff-profile-detail .counter-grid > div {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+  padding: 0.875rem 0.625rem;
+}
+.staff-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: -1.25rem 0 1.25rem;
+}
+.staff-related a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+.staff-operations .counter-grid > div { position: relative; }
+.staff-operations .counter-grid a { color: var(--accent); text-underline-offset: 0.2em; }
+.staff-operations .counter-grid a::after { content: ""; position: absolute; inset: 0; }
+.staff-operations .counter-grid > div:has(a:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.staff-operations .counter-grid a:focus-visible { outline: none; }
+.staff-operations .counter-grid > div:has(a):hover { background: var(--surface-hover); }
+.staff-profile-detail .counter-grid dd { font-variant-numeric: tabular-nums; }
+.staff-profile-detail [data-counter="overdue"][data-positive="true"] dd { color: var(--warning); }
+@media (max-width: 48rem) {
+  .staff-profile-detail .page-header-actions { margin-inline-start: 0; }
+  .staff-profile-detail .counter-grid > div { padding: 0.5rem 0.25rem; }
+  .staff-profile-detail .counter-grid > div:last-child { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.75rem; }
+  .staff-profile-detail .counter-grid > div:last-child dd { margin: 0; }
+  .staff-profile-detail .counter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.staff-profile-facts {
+  margin: 0;
+  gap: 0.9rem 1.25rem;
+}
+.staff-profile-facts dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.staff-profile-detail .record-section {
+  margin-top: 0;
+  padding-top: 1.25rem;
+}
+.staff-profile-work > .record-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.staff-profile-detail .user-avatar-section,
+.staff-profile-edit-disclosure,
+.staff-profile-notes-disclosure {
+  border-top: 1px solid var(--rule);
+  padding-top: 0.25rem;
+  min-width: 0;
+}
+.staff-profile-detail .user-avatar-section > summary,
+.staff-profile-edit-disclosure > summary,
+.staff-profile-notes-disclosure > summary {
+  min-height: var(--control-height);
+  padding-block: 0.5rem;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.staff-profile-detail .user-avatar-section > summary:hover,
+.staff-profile-edit-disclosure > summary:hover,
+.staff-profile-notes-disclosure > summary:hover {
+  text-decoration: underline;
+}
+.staff-profile-edit-disclosure > form {
+  display: grid;
+  gap: 0.85rem;
+  padding-top: 0.5rem;
+}
+.staff-profile-notes-disclosure .staff-confidential-notes {
+  margin-top: 0.75rem;
+  padding-top: 1rem;
+}
+@media (min-width: 64rem) {
+  .staff-profile-layout {
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+    column-gap: 2.25rem;
+    align-items: start;
+  }
+  .staff-profile-main {
+    grid-column: 1;
+  }
+  .staff-profile-work {
+    grid-column: 2;
+  }
+  .staff-profile-facts {
+    gap: 1.1rem 1.5rem;
+  }
+}
+
+.staff-profile-detail .staff-profile-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem;
+}
+.customer-detail .customer-identity-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+}
+.customer-detail .customer-identity-facts .contact-title-link {
+  color: var(--accent);
+}
+.customer-detail-secondary .customer-detail-plan {
+  border-top: 0;
+  padding-top: 0;
+}
+@media (max-width: 22rem) {
+  .job-detail .workflow-responsibility {
+    gap: 0.375rem;
+    padding: 0.625rem;
+  }
+  .workflow-responsibility-next {
+    gap: 0.25rem;
+  }
+  .workflow-responsibility-heading h2 {
+    font-size: 1rem;
+  }
+  .workflow-responsibility-heading {
+    gap: 0.25rem;
+  }
+  .workflow-responsibility-next > p {
+    font-size: 0.9375rem;
+  }
+  .job-detail [data-job-detail-section="actions"] > .detail-action {
+    padding: 0.625rem;
+  }
+}
+@media (min-width: 64rem) {
+  .job-detail:has(.sale-details) .approval-review {
+    gap: 0.375rem;
+    margin-bottom: 0;
+    padding: 0.875rem;
+  }
+  .job-detail:has(.sale-details) .approval-review-summary,
+  .job-detail:has(.sale-details) .job-detail-work-rail {
+    gap: 0.5rem;
+  }
+  .job-detail:has(.sale-details) .workflow-responsibility {
+    padding-block: 0.625rem;
+  }
+  .job-detail:has(.sale-details) .detail-action,
+  .job-detail:has(.sale-details) .detail-action .review-buttons {
+    padding-top: 0.5rem;
+    margin-top: 0;
+  }
+  .job-detail:has(.sale-details) .approval-review-summary > p {
+    font-size: 0.9375rem;
+    line-height: 1.35;
+  }
+  /* The review already has a sale-specific instruction and heading. */
+  .job-detail:has(.sale-details) .approval-review-instruction,
+  .job-detail:has(.sale-details) .job-detail-rail-heading {
+    display: none;
+  }
+  .job-detail:has(.sale-details) .job-detail-workflow-main .detail-action {
+    margin-top: 0;
+  }
+}
+
+/* UI-009 P-10 · Role-specific overview and report summary */
+.overview-workspace .overview-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.overview-kpis .servora-metric-statistic {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  overflow-wrap: anywhere;
+}
+.overview-kpis .servora-metric-statistic__status { margin-top: auto; font-size: .9375rem; }
+.overview-kpis[data-primary="true"] > :nth-child(2) {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.overview-kpis[data-scope="staff"] .servora-metric-statistic--warning { background: var(--warning-soft); }
+.overview-kpis .servora-metric-statistic:has(a) h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: .25rem;
+}
+.overview-kpis .servora-metric-statistic:has(a) h3::after {
+  content: '›' / '';
+  color: var(--accent);
+  font-size: 1.125rem;
+}
+.overview-kpis .servora-metric-statistic:has(a:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.overview-discrepancy, .dashboard-period summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .75rem;
+  border-radius: var(--radius-raised);
+  overflow-wrap: anywhere;
+}
+.overview-discrepancy { background: var(--warning-soft); color: var(--warning); margin: 0 0 .75rem; }
+.overview-discrepancy button { flex-shrink: 0; }
+.overview-section .overview-discrepancy h2 { margin: 0; font-size: 1rem; }
+.dashboard-period { margin-block: .75rem; }
+.dashboard-period summary {
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  flex-wrap: wrap;
+}
+.dashboard-period summary::-webkit-details-marker { display: none; }
+.dashboard-period[open] summary { margin-bottom: .75rem; }
+.period-label { color: var(--accent); font-weight: 700; }
+.period-label::after { content: ' ▾' / ''; }
+.dashboard-period[open] .period-label::after { content: ' ▴' / ''; }
+@media (max-width: 63.999rem) {
+  .overview-workspace .overview-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 43rem) {
+  .overview-workspace .overview-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+  .overview-kpis .servora-metric-statistic { padding: .75rem; }
+  .overview-kpis .servora-metric-statistic__status { font-size: .875rem; }
+}
+@container (max-width: 17rem) {
+  .overview-workspace .overview-kpis { grid-template-columns: minmax(0,1fr); }
+  .overview-discrepancy { flex-wrap: wrap; }
+}
+.overview-kpis[data-primary="true"] > :nth-child(2) :is(h3, .servora-ant-statistic-content) { color: var(--accent); }
+.overview-workspace .page-header { gap: .25rem; margin-bottom: .75rem; }
+.overview-kpis .servora-ant-statistic-title h3 { font-size: .9375rem; }
+.overview-kpis .servora-metric-statistic__status { line-height: 1.25; }
+.overview-discrepancy > div { min-width: 0; font-size: .875rem; }
+
+.inline-avatar { display: inline-flex; vertical-align: middle; margin-inline-end: 0.5rem; }
+
+/* UI-009 P-13 · Use the room left by the shell, including at enlarged text sizes. */
+.staff-performance-controls { container: staff-period / inline-size; }
+.staff-performance-controls .report-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.staff-performance-controls .report-preset-button { padding-inline: 0.25rem; overflow-wrap: anywhere; }
+.staff-performance-controls .report-filters {
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 0.75rem;
+  margin-bottom: 1rem;
+}
+.staff-performance-controls .report-filters > button { grid-column: 1 / -1; }
+@container staff-period (min-width: 21rem) {
+  .staff-performance-controls .report-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .staff-performance-controls .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-performance-controls .wheel-field-trigger { padding-inline: 0.5rem; gap: 0.375rem; }
+}
+@container staff-period (min-width: 32rem) {
+  .staff-performance-controls .report-presets { display: flex; }
+  .staff-performance-controls .report-preset-button { padding-inline: 0.75rem; }
+  .staff-performance-controls .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .staff-performance-controls .report-filters > button { grid-column: auto; }
+}
+@container staff-period (min-width: 58rem) {
+  .staff-performance-period {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    gap: 1.5rem;
+    padding-bottom: 1rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .staff-performance-controls .report-presets { margin: 0; }
+  .staff-performance-controls .report-filters { padding: 0; border: 0; margin: 0; }
+  .staff-performance-period > .form-error { grid-column: 1 / -1; margin: 0; }
+}
+
+.weekly-facts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 45%)), 1fr));
+  gap: 1rem 0.75rem;
+  padding-block: 1rem;
+  margin: 0;
+  border-block: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.weekly-facts dt { color: var(--muted); font-size: 0.875rem; font-weight: 650; }
+.weekly-facts dd { margin: 0.25rem 0 0; line-height: 1.35; font-weight: 650; }
+.weekly-instructions h2, .weekly-activity h2 { font-size: 1.1875rem; margin: 0 0 0.375rem; }
+.weekly-instructions .form-help, .weekly-activity .form-help { margin: 0 0 0.5rem; }
+.weekly-instructions .weekly-instructions-text { margin: 0.5rem 0 0; line-height: 1.45; }
+[data-weekly-report-detail] .job-detail-main { gap: 1.125rem; }
+
+.standalone-sale .task-form { container: sale-form / inline-size; }
+.standalone-sale .task-form > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+.standalone-sale .task-form > fieldset > .field-group { margin: 0; gap: 0.5rem; min-width: 0; }
+.standalone-sale .task-form .form-help { margin: 0; line-height: 1.4; }
+.standalone-sale .product-select { margin-top: 0; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.standalone-sale .product-select-results > p { padding-block: 0; }
+@container sale-form (min-width: 42rem) {
+  .standalone-sale .task-form > fieldset {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 1.25rem 1.5rem;
+    align-items: start;
+  }
+  .standalone-sale fieldset > :nth-child(n + 3) { grid-column: 1 / -1; }
+  .standalone-sale fieldset > .sale-time {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+  .standalone-sale .sale-time label { grid-column: 1 / -1; }
 }

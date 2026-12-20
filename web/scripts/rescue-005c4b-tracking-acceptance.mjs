@@ -112,23 +112,34 @@ export async function runTrackingAcceptance({ browser, baseUrl, shots, report, m
       assert.match(await card.locator('.intervention-case-facts').textContent(), /bu kararla çözülmedi/);
       assert.equal(await card.getByRole('link', { name: /^İşi incele/ }).count(), 1);
 
-      const geometry = await page.locator('.intervention-center').evaluate(root => ({
-        width: document.documentElement.scrollWidth,
-        font: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
-        targets: [...root.querySelectorAll('[role=tab], button, a[data-return-target]')]
-          .filter(node => node.getClientRects().length)
-          .map(node => {
-            const { width, height, x, y } = node.getBoundingClientRect();
-            return { label: node.getAttribute('aria-label') ?? node.textContent.trim(), width, height, x, y };
-          }),
-      }));
+      const geometry = await page.locator('.intervention-center').evaluate(root => {
+        const tablist = root.querySelector('[role=tablist]');
+        const bounds = tablist.getBoundingClientRect();
+        const selected = tablist.querySelector('[aria-selected="true"]').getBoundingClientRect();
+        return {
+          width: document.documentElement.scrollWidth,
+          tabs: {
+            clientWidth: tablist.clientWidth, scrollWidth: tablist.scrollWidth, scrollLeft: tablist.scrollLeft,
+            endHint: tablist.parentElement.dataset.overflowEnd === 'true',
+            selectedVisible: selected.left >= bounds.left - 1 && selected.right <= bounds.right + 1,
+          },
+          font: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+          targets: [...root.querySelectorAll('[role=tab], button, a[data-return-target]')]
+            .filter(node => node.getClientRects().length)
+            .map(node => {
+              const { width, height, x, y } = node.getBoundingClientRect();
+              return { label: node.getAttribute('aria-label') ?? node.textContent.trim(), width, height, x, y };
+            }),
+        };
+      });
       assert.ok(geometry.width <= sample.width + 1, `${sample.name}: unexpected horizontal overflow`);
       assert.ok(geometry.targets.every(target => target.width >= 44 && target.height >= 44),
         `${sample.name}: small targets ${JSON.stringify(geometry.targets)}`);
-      if (sample.width === 320 || sample.textScale) {
-        assert.ok(new Set(geometry.targets.slice(0, 3).map(target => target.y)).size > 1,
-          `${sample.name}: tabs should wrap to multiple rows`);
-      }
+      assert.equal(new Set(geometry.targets.slice(0, 3).map(target => target.y)).size, 1,
+        `${sample.name}: tabs must remain in one row`);
+      assert.equal(geometry.tabs.selectedVisible, true, `${sample.name}: current tab is clipped`);
+      assert.equal(geometry.tabs.endHint, geometry.tabs.scrollWidth - geometry.tabs.clientWidth - geometry.tabs.scrollLeft > 2,
+        `${sample.name}: tab overflow hint does not match remaining scroll`);
       report.captures.push({ ...sample, geometry, apiCalls: api.calls, trackingReads: reads, screenshot: await capture(page, sample.name) });
       if (sample.textScale || sample.dpr) {
         const action = card.getByRole('link', { name: /^İşi incele/ });

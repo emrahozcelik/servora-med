@@ -1,0 +1,44 @@
+{
+  "chromium-webp-lossy.webp": {
+    "engine": "chromium",
+    "version": "140.0.7339.186",
+    "requested": "image/webp",
+    "quality": 0.9,
+    "returned": "image/webp"
+  },
+  "chromium-webp-lossless.webp": {
+    "engine": "chromium",
+    "version": "140.0.7339.186",
+    "requested": "image/webp",
+    "quality": 1,
+    "returned": "image/webp"
+  },
+  "chromium-webp-alpha.webp": {
+    "engine": "chromium",
+    "version": "140.0.7339.186",
+    "requested": "image/webp",
+    "quality": 0.9,
+    "returned": "image/webp"
+  },
+  "chromium-jpeg.jpg": {
+    "engine": "chromium",
+    "version": "140.0.7339.186",
+    "requested": "image/jpeg",
+    "quality": 0.9,
+    "returned": "image/jpeg"
+  },
+  "webkit-webp-request.png": {
+    "engine": "webkit",
+    "version": "26.0",
+    "requested": "image/webp",
+    "quality": 0.9,
+    "returned": "image/png"
+  },
+  "webkit-jpeg.jpg": {
+    "engine": "webkit",
+    "version": "26.0",
+    "requested": "image/jpeg",
+    "quality": 0.9,
+    "returned": "image/jpeg"
+  }
+}

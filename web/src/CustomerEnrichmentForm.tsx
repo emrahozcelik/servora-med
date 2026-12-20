@@ -1,16 +1,22 @@
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, type FormEvent } from 'react';
 import type { CustomerDetail } from './services/crm-api';
 import { PhoneInput } from './ui/PhoneInput';
+import { samePathname } from './navigation/unsaved-changes';
+import { useGuardedForm } from './navigation/form-changes';
 
 export function CustomerEnrichmentForm({ customer, pending, blocked, unavailable = false, onSave, onCancel }: {
   customer: CustomerDetail; pending: boolean; blocked: boolean; unavailable?: boolean;
   onSave: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  // UI-GUARD-001 phase 5: contact details exist only in this open form.
+  const guarded = useGuardedForm(pending, 'Müşteri iletişim bilgileri', { sameRecord: samePathname });
+  const trackForm = guarded.ref;
+  const attachForm = useCallback((form: HTMLFormElement | null) => { formRef.current = form; trackForm(form); }, [trackForm]);
   useEffect(() => { (formRef.current?.elements.namedItem('phone') as HTMLInputElement | null)?.focus(); }, []);
-  return <form ref={formRef} className="record-form" aria-labelledby="customer-enrichment-title" onSubmit={onSave}>
+  return <form ref={attachForm} className="record-form" aria-labelledby="customer-enrichment-title" onSubmit={onSave}>
     <div className="customer-form-pair">
-      <label className="field-group" htmlFor="enrichment-phone">Telefon<PhoneInput id="enrichment-phone" name="phone" defaultValue={customer.phone} disabled={pending || unavailable} /></label>
+      <label className="field-group" htmlFor="enrichment-phone">Telefon<PhoneInput mode="free" id="enrichment-phone" name="phone" defaultValue={customer.phone} disabled={pending || unavailable} /></label>
       <label className="field-group" htmlFor="enrichment-email">E-posta<input id="enrichment-email" name="email" type="email" autoComplete="email" defaultValue={customer.email ?? ''} disabled={pending || unavailable} /></label>
     </div>
     <div className="customer-form-pair">

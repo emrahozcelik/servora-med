@@ -206,6 +206,31 @@ This record supersedes the conflicting lines of `DESIGN.md`:
   scrolling on small phones; the desktop sidebar brand and the login hero brand
   are unchanged.
 
+### Short-viewport and enlarged-text exception (user-approved)
+
+Normal mobile and tablet layouts (default text size and standard viewport
+heights) remain unchanged: the bottom navigation holds up to five slots and
+owns the sole `Menü` trigger, while the mobile top bar has none.
+
+Two responsive adaptations apply strictly under constrained geometry:
+
+1. **Enlarged-text 3/4-slot contraction:** When root text size exceeds
+   `16.5px` (e.g. 200% text scaling) and the measured bottom navigation cannot
+   fit five non-truncating slots at `>= 44 × 44` CSS px (`2.75rem`) targets,
+   `AppShell` / `selectMobileBottomItems` steps the slot budget down to **4**
+   (top two direct destinations + `Yeni iş` + `Menü`) or **3** (`İşler` +
+   `Yeni iş` + `Menü`, or `İşler` + `Yeni iş` when in flow). Dropped direct
+   destinations stay reachable inside the `Menü` panel.
+2. **Short-viewport top-bar `Menü` exception:** Only when critically short
+   mobile viewport geometry forces both bars out of fixed/sticky chrome and into
+   document flow (`barsInFlow`, setting `--shell-mobile-top-height` and
+   `--shell-mobile-bottom-height` to `0px`), the **single** `Menü` trigger
+   moves from the bottom navigation into the mobile top bar (`drawerAction`)
+   so the in-flow bottom bar stays compact. Only one `Menü` trigger exists in
+   the DOM at any time; when layout changes remove a focused `Menü` trigger or
+   a focused bottom-navigation link, focus transfers to the surviving `Menü`
+   opener, and closing the drawer restores focus to the active opener.
+
 ## UI-005: Mobile job work priority
 
 - **Date:** 2026-11-19
@@ -395,6 +420,190 @@ owns the rules.
 - Workflow stages remain those of the owning domain decisions. For example,
   recording a meeting outcome and creating its follow-up job stay separate
   stages (JOB-008).
+
+## UI-008: Vendored, scoped impeccable skill
+
+- **Date:** 2026-12-03
+- **Status:** Accepted by the product owner
+- **Scope:** UI design, review and implementation in `web/` by all contributors and agents
+
+### Context
+
+UI-001 names `impeccable` as the primary UI design and quality framework, but
+the repository did not ship it. Claude Code sessions could not load it, and
+other agent hosts used different, unpinned user-level copies (4.3.1 and 4.9.0
+at the time of this decision), so agents started UI work from different
+baselines.
+
+### Decision
+
+The upstream `impeccable` skill (`pbakaus/impeccable`, Apache-2.0, tag
+`skill-v4.13.1`, commit `1fa36c1d1b478d7bb3bc8ec51c9a5e94ce2e7b61`, Claude Code
+build) is vendored at `.claude/skills/impeccable/`. The binding OPNEX scope
+section at the top of its `SKILL.md` owns the details.
+
+- Only `SKILL.md`, `reference/`, `LICENSE` and `NOTICE.md` are vendored. The
+  launcher, native binary, design-detector hooks, live-browser scripts, sign-in
+  and update flows are not, so the skill adds no executable code, network
+  access or project hooks.
+- The authenticated product is an Operate surface. The skill refines work inside
+  the existing OPNEX design language; a redesign, a new visual world and the
+  expressive commands (`bolder`, `colorize`, `delight`, `overdrive`, `animate`)
+  need an explicit owner request.
+- `DESIGN.md`, `PRODUCT.md` and `DECISIONS.md` stay owner-approved policy. Skill
+  commands that would write them produce a proposed diff for owner review.
+- UI-001 precedence, UI-003 rendered evidence, UI-007 screen rules, accepted
+  feature gates and AGENTS.md dependency rules win over any skill instruction.
+
+### Consequences
+
+- UI work loads the skill together with the UI reading set in AGENTS.md §15.
+  A skill critique or audit is review input, not acceptance.
+- Updating the vendored copy is a deliberate change that pins a new upstream
+  commit, keeps the text-only scope and re-checks the scope section. The skill
+  must not be auto-updated.
+- User-level copies in other agent hosts are outside this repository; the
+  vendored copy and its scope section are the project baseline. Hosts that do
+  not discover `.claude/skills/` automatically, such as Codex, Gemini or
+  OpenCode, read the pinned `SKILL.md` and its references directly, as AGENTS.md
+  §15 states.
+
+## UI-009: OPNEX UI pattern catalog
+
+- **Date:** 2026-12-03
+- **Status:** Accepted by the product owner (2026-12-05), including the wording of the five Wave 1 cards P-05, P-01, P-02, P-03 and P-14. It takes effect when merged.
+- **Scope:** Wave 1 catalog selection/composition, review and incremental readiness for authenticated product UI. Documentation only; no implementation authorization.
+
+### Context
+
+The owner-approved structure in [UI-STANDARD-001 / S1](docs/backlog/2026-12-03-opnex-ui-pattern-catalog.md)
+(#595) and UI-008 (#597) preserves the existing design language and addresses
+repeated UI corrections by adding a pattern selection layer between design
+tokens and owned components. The reviewed
+[P-05 and enforcement proposal](docs/backlog/2026-12-03-ui-standard-001.md)
+is input, not a replacement authority.
+
+### Decision
+
+- Keep [Pattern catalog](DESIGN.md#pattern-catalog) in DESIGN.md as the
+  single owner of cross-screen pattern selection and composition; existing
+  detailed design, UI-001/003/004/005/007/008 and feature/domain contracts
+  remain binding. Adopt the five Wave 1 cards P-05, P-01, P-02, P-03 and P-14
+  only with explicit owner approval of their wording. Do not adopt Wave 2/3
+  candidates by implication. Existing accepted feature layout/behavior is
+  not retroactively rejected or redesigned.
+- P-14 is a protected OPNEX signature: existing UI-005 below-heading
+  position, mobile compact/expandable and desktop horizontal presentations,
+  attention semantics and domain-owned phases are retained. Extending or
+  changing it requires an explicit scoped owner decision.
+- Use the catalog selection, exception/owner-correction closure and evidence
+  procedure in DESIGN.md and AGENTS.md §15; keep the vendored impeccable
+  UI-008 baseline across agent hosts. Host-provided modern-web-guidance
+  remains optional, not vendored. Skill findings are review input.
+- Acceptance of a card is separate from readiness of a component or guard.
+  No new framework, dependency, generic workflow engine or React Button
+  wrapper. New owned layout primitives need a demonstrated gap, separate
+  owner approval, one per slice, and tests/fixture evidence. Scoped
+  ratchet and risk-tiered evidence never weaken existing acceptance.
+  Preserve all stricter feature gates; no broad migration or retroactive
+  forcing of a not-ready adapter.
+
+### Consequences
+
+S2 establishes the accepted policy text. S3 route/role
+audit, S4 E0-L/fixture/ratchet (including CI changes and measured red/green
+proof), S5 component hardening, S6 consumer adoption and later waves require
+separate approval; the E0-F full existing acceptance stays in force. The
+catalog does not change business state, permission, migration, release or
+production rules. Preserve accepted exceptions and evidence; owner must
+approve any new generalization, exception or supersession. S3–S6, runtime
+code, CI changes, migration and production remain HOLD.
+
+Amendment (2026-12-06, owner): delivery is restructured into per-pattern packets
+(P-05 -> P-01 -> P-02 -> P-03; P-14 protected) as recorded in the catalog plan
+§12. S3-B closes at its High/Medium scope; remaining Low rows are captured by
+the packet that needs them. This changes sequencing only; every packet step
+still needs separate approval and the HOLD list above is unchanged.
+
+### P-01 closeout amendment — 2026-12-11
+
+The owner accepted the [final P-01 report](docs/backlog/2026-12-08-ui-009-p01-closeout-review.md) and recorded **P-01 CLOSED — measured scope, tracked exceptions**. The closure exception covers the four recorded active PM-DRAWER-RETRY WebKit visible-focus cases. Those four cases and the two latent F39 reverse-focus cases retain **NOT PASS**. The F40/F36 focus-frame and NAV-200 follow-ups remain open. Existing measurement limits and NOT_RUN states are retained.
+
+The [shared overlay-focus correction](docs/backlog/2026-12-11-p02-overlay-focus-webkit-tracking.md) is the first prioritized P-02 implementation slice. P-02 and the next UI-010 slice remain HOLD, P-14 remains protected, and Production remains HOLD.
+
+### UI-GUARD-001 amendment — 2026-12-15
+
+The owner accepted the [UI-GUARD-001 shared unsaved-changes guard](docs/features/ui-guard-001/README.md)
+(data-router shell, one guard, `ConfirmationAction` leave confirmation and its
+three-state copy) and asked for it to become part of the catalog rather than
+stay a feature-only rule. P-02 now states how a form reports unsaved input and
+that the topmost dialog alone owns keyboard and focus; P-03 states which
+navigations the guard holds. This does not open a new packet, change a
+business rule or widen UI-010: an open edit still never holds back access
+loss (R-3), and an unconfirmed save keeps its original request (R-4). Other
+forms adopt the guard in the authorized UI-GUARD-001 phases 4–5; production
+HOLD is unchanged.
+
+### P-06.5 amendment — 2026-12-16
+
+The owner requested live results as the default across new modules and
+development. [DESIGN.md P-06.5](DESIGN.md#p-065--live-search) owns the rule.
+This supersedes the explicit-only Jobs search in #697. Keep advanced filters
+explicit and keep record selection distinct from free-text filtering. Initial
+adoption covers Customers, Products, Jobs and their shared search controls.
+The 2026-12-17 follow-up moves all nine remaining raw search fields to
+ListSearch. Scope, explicit selection, report filter drafts and palette
+keyboard behavior remain specific to each surface. The source test has no
+legacy exceptions. See the [migration checks](docs/evidence/ui-009-p065/README.md#remaining-nine-fields).
+No backend matching, permissions, data model or release policy changes.
+
+## UI-010: Clean-state auto-refresh and protected edit sessions
+
+- **Date:** 2026-12-10
+- **Status:** Accepted by the product owner (2026-12-10): architecture, the `F40` pilot, rules R-1..R-7, status text `A-2` and `A-3` (changed-field highlighting later, separate). Slice 1 implementation authorized on 2026-12-10. It takes effect when merged.
+- **Scope:** How a screen reacts when another session changes the record it shows. Slice 1 covers job detail and the `F40` manager recovery drawer only; other screens follow in later authorized slices.
+- **Builds on:** [ARC-001](#arc-001-jobcard-concurrency-and-command-idempotency), the Weekly Report V1 Slice 2 remediation rule F-2, [UI-007](#ui-007-screen-principles-screen-types-and-decision-form-surface) and [DESIGN.md Decision forms](DESIGN.md#decision-forms).
+
+### Context
+
+Two-session reproduction (2026-12-10) showed that a change in another session
+locks an open `F40` drawer and that its reload closes the drawer and drops the
+manager's selections (`G-d`); that a deferred update stays pending after the
+record editor is cancelled (`G-a`); and that a failed background read claims a
+kept draft that does not exist (`G-b`). Proposal, evidence and the Slice 1
+contract: [clean-state auto-refresh proposal](docs/backlog/2026-12-09-ui-clean-state-auto-refresh-proposal.md),
+[evidence](docs/evidence/ui-010-auto-refresh/README.md).
+
+### Decision
+
+- With no open edit session and nothing in flight, a realtime or conflict
+  signal reloads the canonical record automatically and the screen says
+  *"Güncel bilgiler yüklendi."* as a non-focus-stealing status. The browser
+  window is never reloaded.
+- An open edit session (record editor, form drawer or dialog with input) is
+  protected from the moment it opens, whether or not anything changed yet (R-6).
+  The draft is kept, the change is explained and the user reloads explicitly;
+  the reload keeps the form open and the draft, and re-validates it.
+- R-1: after `VERSION_CONFLICT` the record and the draft are reconciled; the
+  mutation is never resent automatically; the user confirms again.
+- R-2: the opening snapshot, the canonical record and the draft stay distinct.
+  Unchanged fields follow the record, changed fields are kept, and a same-field
+  change on both sides is shown, never resolved silently.
+- R-3: an open edit never holds back authorization loss, terminal status, offer
+  validity or the JOB-015 risk evaluation.
+- R-4: an ambiguous outcome is not a conflict; its original `clientActionId`,
+  `expectedVersion` and payload are kept and never rebound by a refresh.
+- R-5: opening during a read, fast close/reopen, repeated invalidations, late
+  older responses and navigation to another record are covered by the existing
+  session-lifetime, mutation-epoch and mutation-owner guards.
+- R-7: if the selected decision is no longer possible, no other decision is
+  selected automatically.
+- A failed background read is reported as a failed update with a retry, never
+  as a kept draft.
+- RESCUE canonical refresh, mutation epoch, session lifetime, risk boundary and
+  committed-receipt contracts are unchanged. No server, API or schema change;
+  ENG scope is not widened. P-02 product work does not start before P-01 is
+  complete. Production HOLD applies until separately released.
 
 ## DOM-001: Delivery purpose without financial tracking
 
@@ -3068,6 +3277,25 @@ records are not rewritten.
   The user list and the Admin staff directory filter Aktif / Pasif / Tümü.
   The backend remains the authority.
 
+### U3-A amendment · 2026-12-17 · Accepted by the product owner
+
+PL-D5.3 supersedes only the indefinite address reservation above for offboarded STAFF.
+The old account stays inactive permanently. Preserve the reactivation error and the
+rules for ADMIN and MANAGER. A returning person also receives a new user ID.
+
+Only an authorized ADMIN may allocate the released address, and only after the
+transfer and cleanup commit. Enforce the same normalized global uniqueness rule
+on account creation and email changes. Concurrent claims have one winner.
+Rollback leaves the old reservation intact. Never infer release from inactivity
+alone or automatically release addresses of previously inactive staff.
+The new identity inherits no privileges, messages, credentials, reset links,
+sessions, devices or historical attribution. Resolve history and restore actions
+by organization and immutable user ID, never by email.
+
+Migration 001 still enforces global uniqueness on `lower(email)`. This decision
+changes the target policy. It grants no permission to drop the index, migrate
+existing accounts or change production data.
+
 ## SEC-2026-11-18 — Expiring dev-only picomatch GHSA exception
 
 **Superseded by SEC-2026-11-20 (exception retired early).**
@@ -3254,7 +3482,8 @@ still be visited.
    - `RESCHEDULE` with a new future `scheduledAt`: the cancel and the creation
      of a replacement follow-up visit commit atomically and idempotently. The
      replacement keeps the customer, contact, assignee, title, priority, the
-     data class and demo dataset (a DEMO visit's replacement stays DEMO), the
+     data class and demo dataset (a DEMO visit's replacement stays DEMO;
+     superseded by DATA-001 slice B, which removes data classes), the
      source link to the completed visit it follows up (a follow-up source is
      always an approved JobCard, never the cancelled one) and the follow-up
      instructions, stays `SALES_MEETING` / `FOLLOW_UP`, is accepted when the actor is the
@@ -3615,7 +3844,7 @@ management decision list.
   replacement quantity is validated. A future integer CHECK migration is
   authorized only after the data owner inspects production rows; it must not
   silently convert or delete historical values.
-- Delivery product eligibility follows the demo data-class boundary: a BUSINESS
+- (Superseded by DATA-001 slice B: no data class.) Delivery product eligibility follows the demo data-class boundary: a BUSINESS
   delivery references only BUSINESS products, while a DEMO delivery may keep a
   BUSINESS product or a DEMO product from its own dataset. Ineligible products
   share the existing inactive/cross-organization concealment.
@@ -4348,6 +4577,33 @@ from the lock-time SQL snapshot, never from a millisecond JS comparison. The
 JOB-012 offer-ordering instant is never earlier than the staff answer it
 confirms. No migration or new surface.
 
+## JOB-018 — Intervention operations report (RESCUE-006/A)
+
+- Date: 2026-12-02. V1 design accepted through PR #576. The owner released
+  implementation of 006/A on 2026-12-02.
+- Contract: [Intervention operations report](docs/features/intervention-operations-report.md).
+
+This core, read-only ADMIN/MANAGER report measures the organization's
+intervention process. It uses C1 episodes, the shared JOB-017 validator,
+verified JOB-012 associations, recorded request resolutions and live
+JOB-016/C3 membership. Scope and PostgreSQL snapshot are shared by each
+summary and its detail page. Case, job, decision and offer remain distinct
+units. No staff score, ranking, blame, private text, migration, relationship
+store or worker is added.
+
+(Superseded by DATA-001 slice B: one data universe, no `dataScope`.)
+The queue, C1 history, C3 tracking and report accept `ALL` (default),
+`BUSINESS` or `DEMO`. Each read remains tenant-scoped and the selection binds
+its cursor. Invalidated jobs stay marked in historical case volume and are
+excluded from the decision, acceptance, repeat and continuity metrics.
+Continuity covers verified actions and completed meeting results. Original
+time kept, hours saved and appointment loss prevented remain deferred.
+Historical priority stays outside V1. REPORT-002, OVR-6/7, JOB-015 risk
+and existing list order keep their owning rules.
+
+006/B owns the Reports UI and shared selector. Production requires its own
+release decision.
+
 ## PROD-001 — OPNEX product name
 
 - **Date:** 2026-12-01
@@ -4380,3 +4636,494 @@ The product formerly called Servora-Med is named **OPNEX**.
 
 - New documents use OPNEX. Agents do not bulk-rename historical documents or
   technical identifiers.
+
+## SALE-003 — Late delivery and delivery attempts for an approved sale
+
+- **Date:** 2026-12-03
+- **Status:** Implemented in SALE-003.1C behind `SALE_DELIVERY_ATTEMPTS_ENABLED` (default `false`).
+  Product rules accepted in [#582](https://github.com/emrahozcelik/servora-med/pull/582) (C-1…C-8),
+  architecture in [#586](https://github.com/emrahozcelik/servora-med/pull/586), slices A (#590) and B (#593)
+  merged. Turning the flag on needs a separate owner approval and the SALE-003.1 §7 activation gate.
+- **Scope:** the approved sale's delivery attempts. Amends SALE-002 §6 and Q4 only on "at most one
+  delivery per sale".
+
+### Decision
+
+1. **Attempts.** A sale may have a linear chain of delivery attempts: one root, no fork, each attempt
+   linked to the sale through `delivery_source_sale_id` forever and to the attempt it replaces through
+   `delivery_predecessor_id`. At most one live attempt and at most one completed attempt per sale.
+   Migration 079 replaces 071's `job_cards_one_delivery_per_sale_idx` with
+   `job_cards_one_open_or_completed_delivery_per_sale_idx`. Once a second attempt exists, 071's index
+   cannot come back (see consequences).
+2. **Late delivery (C-1).** A manager may open the first delivery of an approved sale that has none.
+   Opening a delivery at approval stays optional.
+3. **Replacement (C-2).** After a cancelled or invalidated attempt a manager may open a new attempt
+   with a mandatory reason. The old attempt is never deleted, reopened or changed. Cancelling never
+   opens a new attempt by itself; invalidating a sale does not cancel its delivery.
+4. **Evidence classes (C-3, C-4).** Over all attempts of the sale, from history, never from the final
+   item state: 1 no delivery evidence (reason); 2 started without any delivery declaration (reason and
+   the confirmation "Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.");
+   3 a physical delivery declaration (blocked); 4 unverifiable history (blocked, fail-closed). An
+   invalidated attempt without evidence counts like a cancelled one. The command re-reads history in
+   its own transaction in addition to the write-once marker.
+5. **Reconciliation (C-5).** "Mutabakat gerekiyor" is a warning computed on every read, never a status
+   or stored flag. An unlinked delivery is not offered as a way around it and cannot be linked later.
+6. **Authority (C-6).** MANAGER/ADMIN only, checked from the current actor before any stored receipt
+   is returned. STAFF have no request form, queue or notification in this slice.
+7. **Marker meaning.** The evidence marker is a one-way physical delivery declaration. It is not a stock
+   movement, stock deduction right or accounting record. On unlinked deliveries created before
+   SALE-003.1A a NULL marker means "not evaluated".
+8. **Activity.** `SALE_DELIVERY_CREATED` carries `origin` (`APPROVAL` | `LATE` | `REPLACEMENT`); rows
+   written before this slice have no `origin` and read as `APPROVAL`. The confirmation is recorded on
+   that row with its actor and time; no separate audit table.
+9. **Module boundary (MOD-001, #517).** No stock, return, remaining quantity, physical stock
+   reconciliation or finance writes. Route, fleet and dispatch belong to a separate logistics contract
+   if ever needed.
+
+### Consequences
+
+- `HEALTH_SCHEMA_VERSION` moves to `079_sale_delivery_attempts_writer`.
+- With the flag off the command is rejected and the read surface stays as in slice B.
+- Rollback: the flag can be turned off. After a second attempt exists, a release older than slice B
+  and migration 071's index cannot be restored.
+- Reports keep counting only completed delivery items; a sale with several attempts counts once.
+
+## SALE-003A — Delivery evidence marker foundation (SALE-003.1A)
+
+- **Date:** 2026-12-03
+- **Status:** Implemented in SALE-003.1A (migration 078). Product rules were accepted in
+  [#582](https://github.com/emrahozcelik/servora-med/pull/582) (C-1…C-8) and the architecture in
+  [#586](https://github.com/emrahozcelik/servora-med/pull/586). This record covers only slice A; the full
+  `SALE-003` record that amends SALE-002 §6/Q4 ships with slice C.
+- **Scope:** storage foundation and evidence writers. No reader, endpoint, UI or delivery-attempt command.
+
+### Decision
+
+1. Migration 078 adds the delivery predecessor link (no fork, one root per sale) and a write-once
+   delivery evidence marker on `PRODUCT_DELIVERY` cards. 071 and `job_cards_one_delivery_per_sale_idx`
+   stay unchanged until slice C (M2).
+2. The marker is a recorded **physical delivery declaration**. It is not a stock movement, stock
+   deduction right or accounting record; those belong to the Warehouse/Stock contract (#517) under MOD-001.
+3. Live writers, in the same transaction as the mutation, on linked and unlinked deliveries:
+   an item delivery time written by `addDeliveryItem`/`patchDeliveryItem` (`ITEM_DELIVERED`) and a
+   successful delivery submission (`SUBMITTED`). Cancel, withdraw, revision, resume, invalidate and item
+   removal never change it. One repository statement writes the four columns, only while the marker is
+   NULL; it does not bump the card version or append activity.
+4. Legacy sale-linked deliveries are filled only by the re-runnable `sale-delivery-evidence:verify` job
+   (dry run by default, `--apply` fills NULL markers, fails closed when a sale has more than one linked
+   delivery). It reads item rows and item/submission activity, including `old_value.deliveredAt`;
+   `INVALIDATED` alone is not evidence. An unknown source time stays NULL; the run time is only
+   `recorded_at`. History it cannot verify (invalid delivery time, update or add without the
+   matching item trail, mismatched item ids) is `UNVERIFIABLE`, never "no evidence".
+6. The job checks every sale-linked delivery, marked or not, from one consistent view: a dry run
+   reads in a single read-only snapshot; `--apply` locks all linked delivery cards in id order before
+   reading their history. It never changes an existing marker. A stored `DECLARED` marker without
+   supporting history is a blocking conflict; a stored `UNVERIFIABLE` marker whose history now proves
+   delivery is reported as strengthened and does not block, because both classes block a new attempt.
+   Chain integrity (predecessor in the same sale, terminal and replaceable, one root, no fork, no
+   cycle) is validated by the shared pure function slice C reuses; until slice C any predecessor link
+   is invalid. Preflight, chain or conflict errors write nothing and exit non-zero. The summary's
+   `activationReady` is true only with zero preflight, chain and conflict errors and zero pending
+   NULL markers.
+5. A NULL marker on an unlinked delivery created before this slice means "not evaluated", never
+   "no evidence". Later Warehouse/Stock work must not read it as proof that nothing was delivered.
+
+### Consequences
+
+- `HEALTH_SCHEMA_VERSION` moves to `078_sale_delivery_attempt_foundation`.
+- Slice C activation requires the verification job to run after the last (re)activation of this slice
+  (SALE-003.1 §7).
+
+## DATA-001 — Managed demo data retirement (DEMO-RETIRE)
+
+- Date: 2026-12-03. Owner decision. Research and dependency inventory:
+  [`docs/backlog/2026-12-03-demo-retire/`](docs/backlog/2026-12-03-demo-retire/README.md)
+  (drafted in #591, reconciled and shipped with slice A).
+- Status (2026-12-05): slice A merged in #598 and slice B in #606
+  (resulting main `8d7392c`, CI and exact-SHA release package verified); closed in
+  [`closeout.md`](docs/backlog/2026-12-03-demo-retire/closeout.md). Production HOLD.
+  Open release prerequisite: replace the root-installed `deployment-db-guard.mjs`
+  with the slice B guard and re-seal the host profile (`dbGuardModuleSha256`).
+- Status (2026-12-10): the guard was replaced and the profile re-sealed on
+  2026-12-09 (#651, #654). Migration 080 shipped to production in R1 (`a273411`,
+  [R1 release record](docs/backlog/2026-12-09-opnex-roadmap/r1-release-record.md)).
+- Supersedes, once each slice lands: the D0–D4 managed demo dataset lifecycle
+  (R1 #196, R2A/B #197/#198, D1 #211, D2 #220, D4 #226), the development demo
+  CLI (#467) and, in slice B, the `DEMO` data scope of JOB-018.
+
+### Context
+
+Managed demo datasets (`data_class = DEMO`, `demo_datasets`, create/preview/purge,
+the Admin "Demo verileri" screen, the `demo:dev` CLI) were built so pilots could
+see realistic data. The owner retires the feature: synthetic scenarios are
+created through the ordinary application in isolated test environments.
+Production holds no demo data, and no real job was ever opened on demo data.
+Ordinary-workflow test records in production (for example a test staff account
+and its jobs that were later deactivated, cancelled or invalidated) are
+`BUSINESS` history and are out of scope.
+
+### Decision
+
+1. One operational data universe. The product no longer creates, lists,
+   previews or purges demo data, and no screen, filter, DTO field or URL
+   distinguishes demo from business data.
+2. Retirement is fail-closed and never deletes business data. There is no
+   production purge. The schema slice drops demo structures only after a
+   migration-time check proves zero demo roots, zero `demo_datasets` rows and
+   zero purge receipts; any other state aborts the migration without change.
+3. Historical migrations, audit rows and their event vocabulary
+   (`DEMO_DATASET*`), actor snapshots, user deletion and offboarding rules,
+   the `PRODUCT_DEMO` engagement kind, backups and automated test fixtures stay.
+4. Delivery in two slices:
+   - **Slice A — product surface and write closure (this record's first
+     implementation):** remove the demo-data API module and its route
+     registration, `DEMO_DATA_CREATION_ENABLED` and the `demoDatasetCreation`
+     capability, the `demo:dev` CLI, the demo classification of
+     `db:seed:dev` (its rows are ordinary `BUSINESS` rows), the Data
+     Management demo summary, and the Settings demo card, route and screen.
+     The old `/settings/data-management/demo-data` link falls through to the
+     ordinary not-found handling. Schema, `data_class` predicates, the
+     `DEMO_USER` deletion blocker and the JOB-018 data scope are unchanged in
+     slice A.
+     Slice A guarantees that no **new managed demo dataset** can be created.
+     It does not change derivation from legacy demo rows: while a `DEMO` job
+     exists, a manual or automatic follow-up and a cancelled-visit replacement
+     still inherit its class and dataset (`job-cards/service.ts`), and a
+     legacy `DEMO` user still cannot be permanently deleted. That behaviour is
+     removed in slice B together with the schema; production has no `DEMO`
+     source rows, so it creates nothing there.
+   - **Slice B — schema and consumers:** a forward-only migration with the
+     zero check in point 2 drops `data_class`, `demo_dataset_id`, their
+     constraints and indexes, `demo_datasets` and
+     `demo_dataset_purge_operations`; the 057 SALE check keeps every predicate
+     except the classification one. Job, sale, product, CRM duplicate, People
+     and data-management code lose the class logic; the JOB-018 queue,
+     history, tracking and report read one universe and reject a stale
+     `dataScope` request or cursor rather than reinterpret it. Deployment
+     invariant probes stop counting demo rows in a way that works on both
+     schema sides.
+5. A local development database that still holds seed or CLI demo rows fails
+   the slice B migration; it is recreated with `db:seed:dev`, never cleaned by
+   a product tool.
+
+### Consequences
+
+- Slice A has no migration and does not change `HEALTH_SCHEMA_VERSION`.
+- A host env file that still sets `DEMO_DATA_CREATION_ENABLED` keeps starting;
+  the variable is ignored.
+- Historical documents and evidence about demo data (D1 contract, R2B
+  evidence, demo visual reviews) stay as history and are marked superseded.
+- Production rollout of each slice needs its own release decision.
+
+### Addendum — slice B decisions (2026-12-03)
+
+Owner-approved technical decisions for the schema and consumer slice:
+
+- **B-D1 Deployment invariant.** The `demo_data` key of the deployment
+  business invariants stays for compatibility with recorded attempts and the
+  three key lists. Its query works on both schema sides: it counts legacy demo
+  rows only while `demo_datasets` exists and returns 0 otherwise.
+- **B-D2 Retired filters.** `dataScope` (intervention queue, history, tracking,
+  report) and `dataClass` (product list) are no longer accepted query keys and
+  are rejected with the ordinary `400 VALIDATION_ERROR`. No alias: `ALL` is not
+  silently accepted either.
+- **B-D3 Cursors.** Intervention cursors drop the scope element and move to
+  `CURSOR_VERSION = 2`. A cursor is never reinterpreted. Each process signs
+  cursors with its own random key, so across the slice B release a cursor
+  minted by the previous process fails the signature check first and answers
+  `400 VALIDATION_ERROR` with a `cursor` field error; the signature is never
+  relaxed. Only a version 1 payload signed by the current process would reach
+  the `409 CURSOR_RESTART_REQUIRED` version gate. The queue, history, tracking
+  and report web reads treat both answers alike: the list snapshot is stale and
+  the user restarts from the first page (the report reloads it automatically).
+  Evidence: `server/tests/intervention-cursor-release-boundary.test.ts` (old and
+  new process keys) and the web hook tests.
+- **B-D4 CRM duplicate scope.** `scope.dataClass` is removed from the duplicate
+  candidate response; server, web parser and contract change together.
+- **B-D5 Migration.** `080_demo_data_retirement` locks the affected tables,
+  aborts unless demo roots, `demo_datasets` rows and purge receipts are all
+  zero, recreates `job_cards_sale_fields_check` without the class predicate,
+  drops `customers_duplicate_source_idx` (its unpredicated form equals
+  `customers_organization_id_id_key`) and then drops every demo index, FK,
+  check, column and both demo tables by name. No `CASCADE`, no DML.
+- **B-D6 Development seed names.** `db:seed:dev` display names lose the "Demo"
+  wording; emails, roles and the seed flow stay.
+
+Behavioural consequences, accepted with this addendum:
+
+- Follow-ups and cancelled-visit replacements no longer carry a class.
+  Delivery and sale product/customer eligibility keep every rule except the
+  class one; the class-only `SALE_REFERENCE_NOT_ELIGIBLE` branches go away.
+- People deletion loses the `DEMO_USER` blocker and stops writing `dataClass`
+  into new `USER_DELETED` audit values. Existing audit rows are unchanged.
+- Data Management counts and CRM duplicate scans cover all rows; this equals
+  the previous BUSINESS-only result because the migration proves zero demo rows.
+- This addendum supersedes: the class inheritance in JOB-009
+  ("a DEMO visit's replacement stays DEMO"), the delivery product eligibility
+  data-class boundary, and the `ALL`/`BUSINESS`/`DEMO` selection in JOB-018.
+- `HEALTH_SCHEMA_VERSION` moves to `080_demo_data_retirement`. The migration is
+  forward-only: a release older than slice B cannot run after it.
+
+## PEOPLE-001 — User profile photos (narrow upload exception)
+
+- **Date:** 2026-12-08
+- **Status:** Accepted by the product owner. Released to production in R1 on
+  2026-12-10 (`a273411`, migration 081) after the owner lifted the production HOLD
+  ([R1 release record](docs/backlog/2026-12-09-opnex-roadmap/r1-release-record.md)).
+- **Scope:** One profile photo per user; storage, image security,
+  visibility, audit and offboarding. Contract:
+  [docs/features/staff-avatar.md](docs/features/staff-avatar.md).
+
+### Context
+
+`PRODUCT_REQUIREMENTS.md` and `SERVORA_MED_ARCHITECTURE_PLAN.md` §16 keep
+attachment and file upload out of the pilot core, and `DESIGN.md` gates avatar
+images on storage and image-security requirements. The owner asked for staff
+photos on 2026-12-08 and accepted the recommended answers to D1–D6.
+
+### Decision
+
+- **D1** A narrow exception allows one profile photo per user (any role).
+  General attachment upload stays out of scope.
+- **D2** Photos are stored in PostgreSQL (`user_avatars`, `BYTEA`, ≤ 200 KB,
+  256 × 256 WebP or JPEG), inside the existing backup/restore chain. No native
+  image library; the server validates headers in TypeScript and rejects
+  EXIF/XMP and other metadata chunks.
+- **D3** Any authenticated user of the same organization may read a photo.
+- **D4** Only the user uploads their own photo; the user or an ADMIN may
+  remove it. Backend enforced.
+- **D5** Offboarding deletes the photo; permanent user deletion removes it.
+- **D6** The UI shows a short notice before the first upload; the owner may
+  refine the wording with legal advice.
+- Set and remove write `USER_AVATAR_SET` / `USER_AVATAR_REMOVED` audit events
+  in the same transaction, without image bytes. Commands are idempotent by
+  content hash.
+
+### Consequences
+
+- Migration `081_user_avatars` adds the table and widens the audit event
+  vocabulary; `HEALTH_SCHEMA_VERSION` moves to it when slice B ships.
+- Delivery follows the contract's slices B (backend), C (web and DTOs) and
+  D (offboarding and restore), each with its own PR and Hosted CI.
+  Production stays HOLD until the normal deployment gates.
+
+## MOD-005 — Runtime product switches and outcome review
+
+Accepted by the owner on 2026-12-12. Extends MOD-002–004 and supersedes the
+outcome-review rollout §§4–5 for routine V3 switching on the runtime release.
+It grants no deployment, host change, restore or production activation.
+
+- Product switches belong to the application. Use the existing installation
+  operator, versioned state and transactional audit. Routine changes must not
+  require SSH, root, service interruption, deploy, or rewriting host identity.
+  Secrets, migration, deployment, backup and disaster recovery remain under
+  their existing controls. No env baseline exclusions. No per-feature root CLI.
+- Start with JOB_OUTCOME_REVIEW. Keep the current JobCard permissions, policy,
+  assignment-window dependency, and the existing PM and lateness prerequisites
+  for activation. The operator controls admission, never customer authority.
+  Keep action discovery on the scoped JobCard endpoints. A disabled module
+  preserves reads, returns, withdrawals, held-slot resolution, receipt replay
+  and downstream work. A switch cannot cross an unfinished V3 write.
+- Ship a compatible rollback target before creating the first module row.
+  Then take the old setting over once and use the database thereafter.
+  Run one compatible writer generation during rollout. Never downgrade the
+  schema or remove module or audit rows to force rollback. Verify isolated
+  recovery and operator access before reopening a restored installation.
+- PM and other candidates stay on their existing contracts until their own
+  dependency, transition and disabled-state behavior have been verified.
+
+## MOD-006 — Product activation belongs to the application
+
+Accepted on 2026-12-13. Extends MOD-002 through MOD-005. Applies to future
+product capabilities and to existing ones as they migrate.
+
+- Use the installation operator, the shared registry, versioned PostgreSQL
+  state and atomic operator audit for routine activation and deactivation.
+  R4 has no authority over product state. A switch requires no SSH, root,
+  service restart, deployment, host reseal or regeneration of recovery evidence.
+  Reversing a decision is a new audited change with the current version.
+- Keep version compatibility, dependencies, authorization and data invariants
+  in the backend. A capability can be inseparable from another workflow.
+  Never add a per-feature host activation tool. An actual infrastructure
+  change follows the existing infrastructure review.
+- Deployment owns package verification, migrations, backups and health.
+  R4 retains infrastructure configuration, database identity, exclusion of
+  concurrent host operations and disaster recovery. Preserve the entire
+  environment baseline. A legacy value seeds a migrated module only once.
+- PM (PAST_MEETING_RECOVERY) follows V3. Stop new retrospective meeting
+  records and MEETING_HELD decisions when off, preserving history, exact
+  replay, submission and approval. Reject shutdown while V3 is enabled or
+  a PM reservation is live. Require PM before enabling V3. Never cascade
+  switches silently. Keep all existing job and role checks.
+- Calendar needs reminder scheduling and delivery reconciliation, JOB-010
+  needs offer continuity, and OVR-6 needs incident and notification continuity.
+  Keep their existing contracts until those transitions are safe. See
+  [PM rollout](docs/operations/pm-runtime.md).
+
+## MOD-007 — JobCard ownership and R4 boundaries
+
+Accepted on 2026-12-13. Applies MOD-001 and SCH-001 to PM and V3 and
+clarifies MOD-005/006. OPS-DEPLOY-002 governs normal releases.
+
+### Product ownership
+
+Past meeting recovery (PM) records work that took place. Outcome review
+(V3) resolves exceptions and returns the work to the usual result and
+approval flow. Both belong to the Core JobCard lifecycle. Keep eligibility,
+roles, evidence, transaction boundaries, replay and approval rules with
+their existing domain owners. Neither capability is a separate customer
+package. A technical registry entry alone implies no product entitlement
+or permanent on/off option.
+
+Use the existing installation operator for genuinely optional modules.
+Each module owns its disabled behavior and continuity requirements.
+Core rules still apply when a module is off, including staff occupancy
+when Calendar is off. This decision introduces no new engine or worker
+framework. ENG follows its own domain and safety requirements and can
+proceed independently of R4 separation and the PM/V3 control review.
+
+### Choose the operation
+
+| Change | Owner and path |
+| --- | --- |
+| Existing runtime control | The authorized operator changes versioned PostgreSQL state and audit in one transaction. No host edit, SSH, restart, deployment or reseal. |
+| Application code, including PM/V3 | Test the change, review the PR and verify exact main CI and package. Use [Production Deploy](docs/operations/production-deployment.md#controlled-production-automation-r1r2) with its environment review, backup, migration policy, service transition, health and smoke checks. No per-feature host approval. |
+| Installed helper, Node, service unit or critical configuration | Review the actual host changes separately and update the affected infrastructure records when required. Preserve the full environment baseline, including legacy settings. |
+| Interrupted host operation or disaster recovery | Follow the owning [R4](docs/operations/r4-forward-recovery.md) or [BR7](docs/operations/backup-recovery/br7-restore-cli.md) procedure. Preserve host identity, DB identity, mutual exclusion and recovery evidence. Host tools must not decide product state. |
+
+### Current controls and future changes
+
+The [PM](docs/operations/pm-runtime.md) and
+[V3](docs/backlog/2026-12-12-outcome-review-v3/runtime.md) controls remain
+in force. After one-time takeover the database is authoritative. Preserve
+the audit trail and reject missing previously initialized state or unknown
+keys. Do not infer rollback safety from a zero migration count. Check that
+the supported previous binary can start and behave correctly with the
+resulting state, audit and data. Use a compatibility release when needed.
+
+Review each control's purpose and lifetime before retirement. Preserve
+reservations, retries, history, returns, withdrawals, results and approvals.
+Retain an operational restriction only for a demonstrated need. Hiding a
+control, deleting rows or restoring env authority cannot implement retirement.
+This decision changes no running system.
+
+## MOD-008 — Host readiness before normal deployment
+
+Accepted on 2026-12-13. Extends MOD-007 and OPS-DEPLOY-002. A mismatch
+in a protected host file must stop every normal deployment, including
+releases with no pending migrations. Report the affected contract before
+stopping the service or starting a migration. Keep the existing recovery,
+rollback and postdeploy paths available under their own checks.
+
+Use the read-only bootstrap guard at both existing deploy checkpoints.
+Never update the host profile from a measurement or make product state a
+preflight input. The [one-time infrastructure transition](docs/operations/mod-008-host-readiness.md#one-time-infrastructure-transition)
+requires a separate host operation. Merging or deploying application code
+does not install it. Until verified, follow the existing maintenance checks.
+
+## MOD-009 — Lifetime of PM and V3 admission controls
+
+Accepted on 2026-12-13. Applies [MOD-007](#mod-007--jobcard-ownership-and-r4-boundaries)
+to the two existing JobCard controls. Keep their distinct, versioned
+decisions during compatibility rollout. PM can admit a retrospective meeting
+while V3 is closed. V3 also needs assignment windows and lateness alerts.
+Forcing both on would override recorded decisions. Combining them would
+lose the PM-only state and the version used by V3 finalizers.
+
+The target is ordinary Core eligibility for both paths. No permanent
+customer option or separate incident switch has been justified. Retire
+operator writes once existing decisions, first-start defaults, unfinished
+work and the supported rollback release satisfy the
+[transition criteria](docs/operations/mod-009-core-admission.md).
+Until then keep the existing checks and operator audit. This review
+authorizes no automatic activation, cascade or change to approvals.
+
+For every registry key, any module audit event proves previous use.
+If the state row is missing, even a surviving operator change alone must
+stop startup before the API listens. Keep first initialization atomic and
+reject unknown state keys. Preserve the full environment baseline and
+leave host tooling independent of application state.
+
+## MOD-011 — Retiring PM and V3 operator controls
+
+Product target accepted on 2026-12-13. PM and V3 are permanent Core
+JobCard operations. After a verified transition, JobCard eligibility
+governs new work without operator activation. Preserve assignment and
+timing rules, evidence, transaction boundaries, replay and manager approval.
+Keep Overview and Messaging independently manageable.
+
+The [transition contract](docs/operations/mod-011-core-admission.md)
+applies [MOD-009](#mod-009--lifetime-of-pm-and-v3-admission-controls).
+Keep both controls in force pending compatibility verification. Never
+interpret a closed decision, missing history or restore as consent.
+Retire both panel actions and server mutations together. Preserve both
+keys, versions and audit for recovery. No replacement switch or host change.
+
+## PEOPLE-002 — Personnel profiles, sign-in and historical attribution
+
+Accepted by the product owner on 2026-12-16.
+[Roadmap and acceptance tests](docs/backlog/2026-12-16-people-login-avatar-roadmap.md). These decisions define the target behavior. Existing runtime controls remain in force until the corresponding implementation ships.
+
+- PL-D1. Filter the authorized staff directory locally before pagination. Profile counters must open the same records under the same role, period and business rules.
+- PL-D2. Amend PEOPLE-001 D4 to allow ADMIN uploads for active users in the same organization. All users retain self-upload. MANAGER gains no upload authority over others. Preserve removal rights, actor/subject audit, authenticated revalidation and offboarding deletion.
+- PL-D3. Extend SEC-001 with an unchecked opt-in for an absolute seven-day session (604800 seconds) for STAFF, MANAGER and ADMIN. Without the opt-in, keep the configured `SESSION_TTL_SECONDS` (default eight hours), which must not exceed seven days; reject a larger value at server startup. Keep the separate two-hour operator limit, existing login and password controls, revocation and cookie protections. Show active session count and allow revoking other sessions while retaining the current one.
+- PL-D4. Remembering an account is a separate opt-in, off by default. Store only the email for this preview. Derive initials locally. Require authentication and server revalidation for actual photos. No pre-login account lookup or persistent preview copy of photo, password or token. The remembered email survives logout, expiry, authentication or network failure and a standalone 401. Clear it on explicit removal, account switch, successful sign-in without the opt-in or successful password change on this device. Remote actions cannot guarantee local erasure.
+- PL-D5. Remove personal profile data on staff offboarding while permanently retaining stable historical work references. Keep U3-A non-reactivation and prevent historical account reuse. The target supersedes retention of the original readable email on the historical account. Resolve the U3-A uniqueness dependency explicitly before rollout, without implicitly allowing email reuse. Document retention exceptions and restore handling. This record authorizes no bulk erasure or production change.
+
+### PEOPLE-002 amendment · 2026-12-17 · Accepted by the product owner
+
+The [six owner decisions](https://chatgpt.com/space/page_d63f439f799c81918960bbe28e57eabb)
+supersede the open PL-D5 questions above about identity retention and address
+reuse. PL-01 through PL-05 have merged. The departure flow and the local
+read-only impact report have merged through #747 and #748. Institutional
+retention decisions and any one-time cleanup remain open.
+
+1. **PL-D5.1 — Historical identity.** Remove departed staff from active lists and
+   assignment choices. Show a stable code such as “Ayrılan personel · 042” by
+   default, including to managers and ordinary admins. Preserve immutable work
+   links. A restricted name archive requires a documented purpose, a valid finite
+   term and a separately authorized ADMIN. Disable access and remove the identity
+   link when either the purpose or term ends. Without both, keep no name mapping.
+2. **PL-D5.2 — Automatic cleanup.** In the successful offboarding transaction,
+   transfer only open responsibilities, remove photo, phone, readable email,
+   last login, current title, region and unnecessary profile data. Disable
+   credentials, revoke sessions, unlink devices and stop pending push sends.
+   Failure rolls everything back. No second deletion command is required.
+3. **PL-D5.3 — Controlled reassignment.** Apply the dated U3-A amendment above.
+   Only the address can be reassigned. Never reopen or transfer the old account.
+4. **PL-D5.4 — Operational history.** Keep customer meeting notes, jobs, sales,
+   deliveries, calendars, approvals, weekly reports and performance totals under
+   existing role boundaries. Apply retention policy to work messages, limit
+   access and duration for confidential manager notes, delete locations when
+   no longer needed and discard unnecessary notifications. Review free text and
+   evidence separately. A name match alone cannot justify deletion.
+5. **PL-D5.5 — Earlier departures.** Start with a read-only, non-identifying
+   impact report and dry run. Count inactive STAFF, residual data by category,
+   linked records, exceptions and expected report deltas. One-time cleanup
+   requires review of the result and separate execution approval.
+6. **PL-D5.6 — Responsibility.** An authorized ADMIN starts offboarding. Enforce
+   separate archive authorization on the server. Record actor, time and reason
+   for access without copying the archived identity. The institution designates
+   the retention and exceptions owner. The system operator handles backup and
+   restore. Use existing administration flows without a new module or toggle.
+
+[Retention and acceptance matrix](docs/backlog/2026-12-16-pl-d5-data-inventory.md).
+Historical links remain identifiable through other records. No claim of full
+anonymity or remote erasure applies. Production queries, deployment, bulk
+cleanup and merge each require separate authorization.
+
+### PL-D6 — Retention authority and archive access
+
+18 December 2026 · Product owner approved the authority model.
+
+- The institution explicitly designates an ADMIN to decide retention and
+  exceptions for that organization. Holding the ADMIN role alone does not
+  confer this responsibility. The system operator handles backup and restore.
+- Keep the real-name mapping disabled and grant archive access to nobody,
+  including the designated ADMIN and operator. Show the stable departure code
+  in historical staff references. Any future name exception requires a new
+  decision and the PL-D5.1 and PL-D5.6 safeguards.
+- Use existing roles and screens. This decision assigns no individual or
+  account. The [S1–S7 periods](docs/backlog/2026-12-18-pl-d6-retention.md)
+  remain proposals. Automated disposal stays disabled pending institutional
+  approval, legal review and separate implementation authorization.

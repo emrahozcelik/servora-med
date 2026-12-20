@@ -607,9 +607,11 @@ request). The web parser stays strict.
 
 ### Web
 
-- Assigned Staff: action "Düzenleme / sonlandırma önerisi gönder" on job
-  detail (dialog: reason select with Turkish labels + mandatory text), then a
-  status line "Öneriniz yöneticide" with the reason.
+- Assigned Staff: action "Yöneticiye öneri gönder" on job detail
+  (drawer "Yöneticiye öneri": job context, reason select with Turkish labels,
+  per-reason guidance and the owner-approved consequence preview, mandatory
+  explanation), then a status line "Öneriniz yöneticide" with the reason.
+  (Copy aligned in UI-009 P-02.3; the request still never changes the job.)
 - Management: on job detail, the open request as a guidance panel (see
   "Management guidance for an open request" below); on the overview, a
   section "Personel önerileri" (open list), placed next to the open-late
@@ -855,7 +857,8 @@ runs. Turning the flag on is release 2c (owner approval). Migration: `065`.
   `job.acceptance_reminder`, `job.assignment_declined`,
   `job.acceptance_expired`.
 - Fail-closed `DO` block; `HEALTH_SCHEMA_VERSION` → `065_…` in both examples;
-  demo-data purge covers both new tables.
+  demo-data purge covered both new tables while that path existed; it is
+  retired by `DECISIONS.md` DATA-001 (one data universe).
 
 ### Offer producers (flag on only)
 
@@ -1207,7 +1210,8 @@ assigned at 12:00 unless stated.
 - Producers to update: job create paths, patch (reassign/reschedule), JOB-008
   approval, JOB-009 replacement, offboarding transfer (which also starts
   sending `job.reassigned`), ADMIN invalidation (withdraws the offer).
-- Demo-data purge order includes the new tables.
+- Demo-data purge order included the new tables; that path is retired by
+  `DECISIONS.md` DATA-001 and needs no new table coverage.
 - `PRODUCT_REQUIREMENTS.md` lifecycle invariants are amended with this
   acceptance; `SERVORA_MED_API_DRAFT.md` gains the decline/release and re-offer
   endpoints in the release that adds them.

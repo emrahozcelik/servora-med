@@ -354,7 +354,8 @@ async function measureJobRow(page) {
     const root = document.documentElement;
     const row = document.querySelector('[data-smoke-job-row] .structured-job-row');
     const signal = row?.querySelector('[data-job-overdue-signal]');
-    const signalGroup = row?.querySelector('[data-job-row-signals]');
+    // P-04 places elapsed time with the schedule, outside the status/priority group.
+    const signalGroup = row?.querySelector('.job-row-facts > div:last-child');
     const rowRect = row?.getBoundingClientRect();
     const signalRect = signal?.getBoundingClientRect();
     const groupRect = signalGroup?.getBoundingClientRect();
@@ -366,8 +367,10 @@ async function measureJobRow(page) {
       rowOverflow: Boolean(row && row.scrollWidth > row.clientWidth + 1),
       signalInsideRow: Boolean(signalRect && rowRect
         && signalRect.left >= rowRect.left - 2 && signalRect.right <= rowRect.right + 2),
-      signalInsideGroup: Boolean(signalRect && groupRect
-        && signalRect.left >= groupRect.left - 2 && signalRect.right <= groupRect.right + 2),
+      signalInsideGroup: Boolean(signalRect && groupRect && signalGroup.contains(signal)
+        && signalRect.left >= groupRect.left - 2 && signalRect.right <= groupRect.right + 2
+        && signalRect.top >= groupRect.top - 2 && signalRect.bottom <= groupRect.bottom + 2
+        && signal.scrollWidth <= signal.clientWidth + 1),
       rowWidth: Math.round(rowRect?.width ?? 0),
       signalWidth: Math.round(signalRect?.width ?? 0),
     };

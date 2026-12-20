@@ -1,0 +1,4414 @@
+{
+  "baselineCommit": "085b993dc9fe3f332bead24b2ad274bd36974f72",
+  "implementationCommit": "265c602b79bbcab8e5b9437779a9db3867b35b8d",
+  "totalCasesPerSide": 120,
+  "regressions": {
+    "s3bBefore": {
+      "cases": 78,
+      "verified": 234
+    },
+    "s3bAfter": {
+      "cases": 78,
+      "verified": 234
+    }
+  },
+  "afterSummary": {
+    "totalCases": 120,
+    "measuredCount": 114,
+    "notApplicableCount": 6,
+    "zeroEmptyMeasuredButtons": true,
+    "allVisualMatchesDom": true,
+    "allDomOrderVazgecFirst": true,
+    "allTargets44Pass": true,
+    "allHitTestsPass": true,
+    "allTabMatchesDom": true,
+    "maxDocOverflow": 0,
+    "maxSurfaceOverflow": 0,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false
+  },
+  "retrySummary": {
+    "totalCases": 18,
+    "allTested": true,
+    "allTwoRequests": true,
+    "allClientActionIdsMatch": true,
+    "allBodyHashesMatch": true,
+    "allPreserved": true
+  },
+  "cases": [
+    {
+      "caseId": "F02C-A-not-eligible-1440x960",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "not-eligible",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "NOT_APPLICABLE",
+      "actionMeasurementReason": "SaleCreateScreen (web/src/SaleCreate.tsx:108-113) renders an ineligible notice without .form-actions when context.eligible is false.",
+      "beforeDomOrder": [],
+      "beforeVisualOrder": [],
+      "afterDomOrder": [],
+      "afterVisualOrder": [],
+      "computedFlexDirection": "none",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-not-eligible-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "not-eligible",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "NOT_APPLICABLE",
+      "actionMeasurementReason": "SaleCreateScreen (web/src/SaleCreate.tsx:108-113) renders an ineligible notice without .form-actions when context.eligible is false.",
+      "beforeDomOrder": [],
+      "beforeVisualOrder": [],
+      "afterDomOrder": [],
+      "afterVisualOrder": [],
+      "computedFlexDirection": "none",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-open-1440x960",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-open-320x800",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 320,
+      "viewportHeight": 800,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-open-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-open-720x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 720,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-open-721x900",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 721,
+      "viewportHeight": 900,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-open-text200-1440x960",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-open-text200-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-rejected-1440x960",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-rejected-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-rejected-text200-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "rejected-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-server-error-1440x960",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-A-server-error-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-A-server-error-text200-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "server-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-A-submit-pending-1440x960",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-submit-pending-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-submit-pending-text200-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "submit-pending-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-validation-error-1440x960",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-validation-error-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-A-validation-error-text200-390x844",
+      "row": "F02C-A",
+      "role": "ADMIN",
+      "state": "validation-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-not-eligible-1440x960",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "not-eligible",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "NOT_APPLICABLE",
+      "actionMeasurementReason": "SaleCreateScreen (web/src/SaleCreate.tsx:108-113) renders an ineligible notice without .form-actions when context.eligible is false.",
+      "beforeDomOrder": [],
+      "beforeVisualOrder": [],
+      "afterDomOrder": [],
+      "afterVisualOrder": [],
+      "computedFlexDirection": "none",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-not-eligible-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "not-eligible",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "NOT_APPLICABLE",
+      "actionMeasurementReason": "SaleCreateScreen (web/src/SaleCreate.tsx:108-113) renders an ineligible notice without .form-actions when context.eligible is false.",
+      "beforeDomOrder": [],
+      "beforeVisualOrder": [],
+      "afterDomOrder": [],
+      "afterVisualOrder": [],
+      "computedFlexDirection": "none",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-open-1440x960",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-open-320x800",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 320,
+      "viewportHeight": 800,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-open-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-open-720x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 720,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-open-721x900",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 721,
+      "viewportHeight": 900,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-open-text200-1440x960",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "open-text200",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-open-text200-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "open-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-rejected-1440x960",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-rejected-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-rejected-text200-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "rejected-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-server-error-1440x960",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-M-server-error-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-M-server-error-text200-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "server-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-M-submit-pending-1440x960",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-submit-pending-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-submit-pending-text200-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "submit-pending-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-validation-error-1440x960",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-validation-error-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-M-validation-error-text200-390x844",
+      "row": "F02C-M",
+      "role": "MANAGER",
+      "state": "validation-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-not-eligible-1440x960",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "not-eligible",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "NOT_APPLICABLE",
+      "actionMeasurementReason": "SaleCreateScreen (web/src/SaleCreate.tsx:108-113) renders an ineligible notice without .form-actions when context.eligible is false.",
+      "beforeDomOrder": [],
+      "beforeVisualOrder": [],
+      "afterDomOrder": [],
+      "afterVisualOrder": [],
+      "computedFlexDirection": "none",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-not-eligible-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "not-eligible",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "NOT_APPLICABLE",
+      "actionMeasurementReason": "SaleCreateScreen (web/src/SaleCreate.tsx:108-113) renders an ineligible notice without .form-actions when context.eligible is false.",
+      "beforeDomOrder": [],
+      "beforeVisualOrder": [],
+      "afterDomOrder": [],
+      "afterVisualOrder": [],
+      "computedFlexDirection": "none",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-open-1440x960",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-open-320x800",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 320,
+      "viewportHeight": 800,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-open-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-open-720x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 720,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-open-721x900",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 721,
+      "viewportHeight": 900,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-open-text200-1440x960",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "open-text200",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-open-text200-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "open-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-rejected-1440x960",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-rejected-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-rejected-text200-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "rejected-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-server-error-1440x960",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-S-server-error-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-S-server-error-text200-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "server-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F02C-S-submit-pending-1440x960",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-submit-pending-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-submit-pending-text200-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "submit-pending-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-validation-error-1440x960",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-validation-error-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F02C-S-validation-error-text200-390x844",
+      "row": "F02C-S",
+      "role": "STAFF",
+      "state": "validation-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-open-1440x960",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-open-320x800",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 320,
+      "viewportHeight": 800,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-open-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-open-720x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 720,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-open-721x900",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "open",
+      "viewportWidth": 721,
+      "viewportHeight": 900,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-open-text200-1440x960",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-open-text200-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "open-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-rejected-1440x960",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-rejected-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "rejected",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-rejected-text200-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "rejected-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-server-error-1440x960",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-A-server-error-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "server-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-A-server-error-text200-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "server-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-A-submit-pending-1440x960",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-submit-pending-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "submit-pending",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-submit-pending-text200-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "submit-pending-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-validation-error-1440x960",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-validation-error-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "validation-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-A-validation-error-text200-390x844",
+      "row": "F03C-A",
+      "role": "ADMIN",
+      "state": "validation-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-open-1440x960",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-open-320x800",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 320,
+      "viewportHeight": 800,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-open-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-open-720x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 720,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-open-721x900",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "open",
+      "viewportWidth": 721,
+      "viewportHeight": 900,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-open-text200-1440x960",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "open-text200",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-open-text200-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "open-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-rejected-1440x960",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-rejected-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "rejected",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-rejected-text200-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "rejected-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-server-error-1440x960",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-M-server-error-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "server-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-M-server-error-text200-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "server-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-M-submit-pending-1440x960",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-submit-pending-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "submit-pending",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-submit-pending-text200-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "submit-pending-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-validation-error-1440x960",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-validation-error-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "validation-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-M-validation-error-text200-390x844",
+      "row": "F03C-M",
+      "role": "MANAGER",
+      "state": "validation-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-open-1440x960",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-open-320x800",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 320,
+      "viewportHeight": 800,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-open-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-open-720x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 720,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-open-721x900",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "open",
+      "viewportWidth": 721,
+      "viewportHeight": 900,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-open-text200-1440x960",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "open-text200",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-open-text200-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "open-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-rejected-1440x960",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-rejected-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "rejected",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-rejected-text200-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "rejected-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-server-error-1440x960",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-S-server-error-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "server-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-S-server-error-text200-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "server-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false,
+      "retryIdentity": {
+        "tested": true,
+        "distinctRequestCount": 2,
+        "clientActionIdMatches": true,
+        "bodyHashMatches": true,
+        "preserved": true
+      }
+    },
+    {
+      "caseId": "F03C-S-submit-pending-1440x960",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-submit-pending-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "submit-pending",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-submit-pending-text200-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "submit-pending-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Kaydediliyor…",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Kaydediliyor…"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-validation-error-1440x960",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewportWidth": 1440,
+      "viewportHeight": 960,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "row",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-validation-error-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "validation-error",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 100,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    },
+    {
+      "caseId": "F03C-S-validation-error-text200-390x844",
+      "row": "F03C-S",
+      "role": "STAFF",
+      "state": "validation-error-text200",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "textScale": 200,
+      "actionMeasurementStatus": "MEASURED",
+      "actionMeasurementReason": "",
+      "beforeDomOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "beforeVisualOrder": [
+        "Satış kaydını oluştur",
+        "Vazgeç"
+      ],
+      "afterDomOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "afterVisualOrder": [
+        "Vazgeç",
+        "Satış kaydını oluştur"
+      ],
+      "computedFlexDirection": "column",
+      "visualMatchesDom": true,
+      "allTargets44Pass": true,
+      "allHitTestsPass": true,
+      "tabMatchesDom": true,
+      "docOverflow": 0,
+      "surfaceOverflow": 0,
+      "anyNavOverlap": false,
+      "anyTopBarOverlap": false
+    }
+  ]
+}

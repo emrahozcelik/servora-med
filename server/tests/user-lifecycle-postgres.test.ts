@@ -68,16 +68,16 @@ async function createUser(
   pool: Pool,
   organizationId: string,
   role: SafeUser['role'],
-  options: { active?: boolean; dataClass?: 'BUSINESS' | 'DEMO'; name?: string } = {},
+  options: { active?: boolean; name?: string } = {},
 ): Promise<SafeUser> {
   const row = (await pool.query<SafeUser>(
     `INSERT INTO users (
-       organization_id, name, email, password_hash, role, is_active, data_class
-     ) VALUES ($1, $2, $3, 'u3-test-hash', $4, $5, $6)
+       organization_id, name, email, password_hash, role, is_active
+     ) VALUES ($1, $2, $3, 'u3-test-hash', $4, $5)
      RETURNING id, organization_id AS "organizationId", name, email, role,
        must_change_password AS "mustChangePassword", is_active AS "isActive", version`,
     [organizationId, options.name ?? `${role}-${randomUUID()}`, `${randomUUID()}@u3.test`, role,
-      options.active ?? true, options.dataClass ?? 'BUSINESS'],
+      options.active ?? true],
   )).rows[0]!;
   if (role === 'STAFF') {
     await pool.query(
@@ -132,8 +132,8 @@ describe.skipIf(!databaseUrl)('User/Staff lifecycle PostgreSQL acceptance', () =
         store,
         logger: { info() {}, error() {} },
       });
-      expect(migrationResult.appliedVersions).toHaveLength(77);
-      expect(migrationResult.appliedVersions.at(-1)).toBe('077_change_request_acknowledged_only');
+      expect(migrationResult.appliedVersions).toHaveLength(87);
+      expect(migrationResult.appliedVersions.at(-1)).toBe('087_eng_meeting_history');
 
       const organizationId = await createOrganization(pool, 'U3 deletion organization');
       const otherOrganizationId = await createOrganization(pool, 'U3 other organization');
@@ -342,6 +342,35 @@ describe.skipIf(!databaseUrl)('User/Staff lifecycle PostgreSQL acceptance', () =
     });
   });
 
+  it('PL-D5 keeps a departed Staff identity and address reserved even without job or audit rows', async () => {
+    await withIsolatedDatabase(async (pool, store) => {
+      await runMigrations({ migrationsDirectory, store, logger: { info() {}, error() {} } });
+      const organizationId = await createOrganization(pool, 'Departure test');
+      const admin = await createUser(pool, organizationId, 'ADMIN');
+      const departed = await createUser(pool, organizationId, 'STAFF', { active: false });
+      const service = await createService(pool);
+
+      await expect(service.deleteUser(admin, departed.id, departed.version)).rejects.toMatchObject({
+        code: 'USER_PERMANENT_DELETE_BLOCKED', statusCode: 409,
+      });
+      await expect(service.getUser(admin, departed.id)).resolves.toMatchObject({
+        canPermanentlyDelete: false, permanentDeleteBlockers: ['HAS_BUSINESS_HISTORY'],
+      });
+      await expect(service.createUser(admin, {
+        role: 'MANAGER', name: 'Replacement', email: departed.email.toUpperCase(), temporaryPassword: 'test-only',
+      })).rejects.toMatchObject({ code: 'EMAIL_ALREADY_EXISTS' });
+      expect((await pool.query(
+        `SELECT id FROM users WHERE lower(email) = lower($1) AND NOT is_active`, [departed.email],
+      )).rows).toEqual([{ id: departed.id }]);
+      expect((await pool.query(
+        `SELECT id FROM audit_events WHERE subject_id = $1 AND event_type = 'USER_DELETED'`, [departed.id],
+      )).rows).toHaveLength(0);
+
+      const manager = await createUser(pool, organizationId, 'MANAGER', { active: false });
+      await expect(service.deleteUser(admin, manager.id, manager.version)).resolves.toBeUndefined();
+    });
+  });
+
   it('serializes concurrent Admin deletes so one active Admin always remains', async () => {
     await withIsolatedDatabase(async (pool, store) => {
       await runMigrations({ migrationsDirectory, store, logger: { info() {}, error() {} } });
@@ -396,7 +425,7 @@ describe.skipIf(!databaseUrl)('User/Staff lifecycle PostgreSQL acceptance', () =
         store,
         logger: { info() {}, error() {} },
       });
-      expect(upgrade.appliedVersions).toEqual(['041_user_lifecycle_reconciliation', '042_unsuccessful_visit_reason', '043_job_card_schedule_and_assignment_history', '044_job_card_accountability_facts', '045_calendar_request_hash', '046_notification_state_realtime', '047_job_card_overdue_incidents', '048_overdue_episode_activation_legacy_first', '049_job_card_lifecycle_intents', '050_overdue_incident_scanner_source', '051_weekly_report_foundation', '052_weekly_report_recurrence', '053_overdue_submission_reminders', '054_job_action_locations_submit_approval', '055_job_submit_location_comparison', '056_meeting_met_contact', '057_sale_from_visit', '058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only']);
+      expect(upgrade.appliedVersions).toEqual(['041_user_lifecycle_reconciliation', '042_unsuccessful_visit_reason', '043_job_card_schedule_and_assignment_history', '044_job_card_accountability_facts', '045_calendar_request_hash', '046_notification_state_realtime', '047_job_card_overdue_incidents', '048_overdue_episode_activation_legacy_first', '049_job_card_lifecycle_intents', '050_overdue_incident_scanner_source', '051_weekly_report_foundation', '052_weekly_report_recurrence', '053_overdue_submission_reminders', '054_job_action_locations_submit_approval', '055_job_submit_location_comparison', '056_meeting_met_contact', '057_sale_from_visit', '058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer', '080_demo_data_retirement', '081_user_avatars', '082_past_meeting_recovery', '083_outcome_review', '084_outcome_review_continuity', '085_outcome_withdrawal_review', '086_outcome_followup_withdrawal', '087_eng_meeting_history']);
       await expect(pool.query('SELECT id, name FROM customers WHERE id = $1', [customer]))
         .resolves.toMatchObject({ rows: [{ id: customer, name: 'Existing clinic' }] });
       await expect(pool.query(

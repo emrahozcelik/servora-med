@@ -27,6 +27,16 @@ Historical NOT_RUN statements describe the original design checkpoint and are
 not current runtime test results; those statements and all technical decisions
 remain unchanged.
 
+**Superseded by `DECISIONS.md` DATA-001 slice B (2026-12-03).** The five portable
+documents keep their approved bytes, so they still describe the BUSINESS-only
+scope. Current behaviour differs in exactly these points: candidate, review and
+register scans have no `data_class = 'BUSINESS'` predicate (there are no data
+classes); the candidate response `scope` has no `dataClass` field;
+`customers_duplicate_source_idx` from migration 059 is dropped by
+`080_demo_data_retirement` and `customers_organization_id_id_key` serves the
+same lookup; the DEMO-exclusion rows of the test matrix (A10, SEC-03, PERF-04
+DEMO parts) are retired. Every other rule in those documents stands.
+
 ## Implemented boundary and release controls
 
 PR #379 merged PR1: management-only candidate/comparison GETs and virtual pending
@@ -34,13 +44,13 @@ reviews. PR #380 merged PR2: persistent decisions, explicit reopen, immutable
 history and the manager decision UI. Virtual pending reviews still use
 id=null/version=0; the backend supplies allowed
 actions from backend policy. The same-org
-BUSINESS scope includes prospect, active and inactive customers. GET creates no
+scan covers prospect, active and inactive customers. GET creates no
 business, review, audit or receipt rows. Existing tax/Contact primary and STAFF
 CRM permissions are unchanged.
 
 PR #381 merged PR3, which adds the independent review register (`GET /api/customers/duplicate-reviews`)
 and the dedicated registry workbench, so historical pairs that no longer match —
-or whose source is deleted, converted to DEMO, or otherwise unavailable — remain
+or whose source is deleted or otherwise unavailable — remain
 reviewable without a global candidate scan. Register paging is bounded by the
 canonical pair cursor (at most 32 evaluated heads and 20 returned items per page)
 and uses a domain-separated authenticated cursor. ATTENTION suppresses only
@@ -61,7 +71,7 @@ window expires. Only the reviewed no-commit codes close the attempt; unknown
 failures retain it without disclosing review data.
 
 The registry also opens the safe review history for rows whose comparison cannot
-be shown (unavailable source, DEMO conversion, deleted source or over-budget
+be shown (unavailable source, deleted source or over-budget
 evidence). History stays read-only, keeps the bounded cursor and DETAIL cooldown
 semantics, and grants no new decide/reopen authority.
 

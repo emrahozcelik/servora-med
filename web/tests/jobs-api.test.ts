@@ -46,6 +46,11 @@ const job = {
   // OVR-5 detail DTO: no open lateness and no correction deadline.
   hasOpenOverdueIncident: false,
   correctionDueAt: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
 };
 const note = {
   id: 'note-1', jobCardId: 'job-1', note: 'Klinik arandı',

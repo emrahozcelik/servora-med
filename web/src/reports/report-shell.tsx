@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 
+import { HorizontalControlStrip } from '../ui/HorizontalControlStrip';
 import { PageHeader } from '../ui/PageHeader';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
-import { EmptyState, IconSegmented, LoadingSkeleton, ResultState } from '../ui/antd';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { IconSegmented } from '../ui/antd/IconSegmented';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { ResultState } from '../ui/antd/ResultState';
 import { resolveDatePreset, type ReportDatePreset } from './report-range';
 import { reportSectionHref, type ReportRangeContext } from './report-navigation';
 
-export type ReportNavSection = 'summary' | 'staff' | 'customers' | 'deliveries' | 'approvals' | 'salesFollowUp';
+export type ReportNavSection = 'summary' | 'staff' | 'customers' | 'deliveries' | 'approvals' | 'salesFollowUp' | 'interventions';
 
 const NAV: Array<{ id: ReportNavSection; label: string }> = [
   { id: 'summary', label: 'Özet' },
@@ -16,6 +20,7 @@ const NAV: Array<{ id: ReportNavSection; label: string }> = [
   { id: 'deliveries', label: 'Teslimler' },
   { id: 'approvals', label: 'Onaylar' },
   { id: 'salesFollowUp', label: 'Satış ve takip' },
+  { id: 'interventions', label: 'Müdahale Operasyon Analizi' },
 ];
 
 export type ReportPresetOption = { id: ReportDatePreset; label: string };
@@ -37,10 +42,11 @@ export function matchingReportPreset(
   to: string | null,
   timezone: string | null,
   options: readonly ReportPresetOption[] = PRESETS,
+  now?: Date,
 ): ReportDatePreset | null {
   if (!timezone || !from || !to) return null;
   const match = options.find((preset) => {
-    const range = resolveDatePreset(preset.id, timezone);
+    const range = resolveDatePreset(preset.id, timezone, now);
     return range.from === from && range.to === to;
   });
   return match?.id ?? null;
@@ -53,30 +59,23 @@ export function ReportNavigation({
   current: ReportNavSection;
   range?: ReportRangeContext | null;
 }) {
-  const navRef = useRef<HTMLElement>(null);
-  // On narrow screens the section row scrolls horizontally; keep the current
-  // section visible without moving the page vertically.
-  useEffect(() => {
-    const nav = navRef.current;
-    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;
-    const start = active.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
-    const end = start + active.getBoundingClientRect().width;
-    if (start < nav.scrollLeft || end > nav.scrollLeft + nav.clientWidth) {
-      nav.scrollLeft = Math.max(0, start - 8);
-    }
-  }, [current]);
+  const location = useLocation();
   return (
-    <nav ref={navRef} className="report-nav" aria-label="Rapor bölümleri">
-      {NAV.map((item) => (
-        <Link
-          key={item.id}
-          to={reportSectionHref(item.id, range)}
-          aria-current={item.id === current ? 'page' : undefined}
-        >
-          {item.label}
-        </Link>
-      ))}
+    <nav className="report-sections" aria-label="Rapor bölümleri">
+      <HorizontalControlStrip activeKey={current} className="report-nav" moveFocusOnSelectionChange={false} revealOnResize>
+        {NAV.map((item) => {
+          const retainSelection = current === 'interventions' && item.id === current;
+          return <Link
+            key={item.id}
+            to={retainSelection ? location : reportSectionHref(item.id, range)}
+            state={retainSelection ? location.state : undefined}
+            preventScrollReset={retainSelection}
+            aria-current={item.id === current ? 'page' : undefined}
+          >
+            {item.label}
+          </Link>;
+        })}
+      </HorizontalControlStrip>
     </nav>
   );
 }
@@ -272,7 +271,7 @@ export function ReportDateRangeForm({
           onSubmit={onSubmit}
           noValidate
         >
-          <ReportRangeFields from={from} to={to} filterError={filterError} />
+          <ReportRangeFields key={`${from}/${to}`} from={from} to={to} filterError={filterError} />
           {children}
           <button type="submit" className="secondary-button">Uygula</button>
         </form>
@@ -313,10 +312,10 @@ export function ReportShell({
   return (
     <main className="workspace report-workspace">
       <PageHeader fallbackTitle={_title}
-        description={<>{description ? <span className="report-intro">{description}</span> : null}
-          {refreshLabel ? <ReportRefreshStatus label={refreshLabel} /> : null}</>}
-        actions={<ReportNavigation current={current} range={range} />}
+        description={description && <span className="report-intro">{description}</span>}
+        actions={refreshLabel && <ReportRefreshStatus label={refreshLabel} />}
       />
+      <ReportNavigation current={current} range={range} />
       {children}
     </main>
   );

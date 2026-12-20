@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -93,8 +94,7 @@ async function selectProduct(container: HTMLElement) {
     search.dispatchEvent(new Event('input', { bubbles: true }));
     search.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await act(async () => (Array.from(container.querySelectorAll('button'))
-    .find((button) => button.textContent === 'Ürün ara') as HTMLButtonElement).click());
+  await act(async () => submitProductSearch(container));
   await settle();
   await act(async () => (container.querySelector('[data-product-id="p1"]') as HTMLButtonElement).click());
 }

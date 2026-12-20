@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -75,7 +75,6 @@ describe('Ant Design ownership boundary', () => {
       Segmented: 'IconSegmented.tsx',
       Collapse: 'ContentCollapse.tsx',
       Anchor: 'ContentAnchor.tsx',
-      Tabs: 'SettingsTabs.tsx',
       Table: ['StaffPerformanceTable.tsx', 'ServoraTable.tsx'],
       Tag: 'StaffPerformanceTable.tsx',
       Tooltip: 'StaffPerformanceTable.tsx',
@@ -105,6 +104,24 @@ describe('Ant Design ownership boundary', () => {
     }
   });
 
+  it('does not reintroduce raw Ant Tabs after P-05 route navigation adoption', async () => {
+    // P-05 uses owned route navigation and panel tabs. No Ant Tabs owner
+    // remains; removing its former owner entry must not permit raw imports.
+    const boundaryFiles = await listSourceFiles(ownedBoundaryRoot);
+    const violations: string[] = [];
+    const rawTabsImport = /\bimport\s*(?:type\s+)?(?:[\w$]+\s*,\s*)?\{[^}]*\bTabs\b[^}]*\}\s*from\s*["']antd(?:\/(?:es|lib)(?:\/index(?:\.js)?)?)?["']/s;
+    const rawTabsSubpath = /\b(?:from\s+|import\s*(?:\(\s*)?|require\s*\(\s*)["']antd\/(?:(?:es|lib)\/)?tabs(?:\/[^"']*)?["']/;
+
+    for (const path of boundaryFiles) {
+      const source = await readFile(path, 'utf8');
+      if (rawTabsImport.test(source) || rawTabsSubpath.test(source)) {
+        violations.push(relative(ownedBoundaryRoot, path));
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
   it('exports the owned compact confirmation adapter', async () => {
     const indexSource = await readFile(join(ownedBoundaryRoot, 'index.ts'), 'utf8');
     expect(indexSource).toContain(
@@ -120,6 +137,34 @@ describe('Ant Design ownership boundary', () => {
     expect(indexSource).toContain(
       "export { ResponsiveFormDrawer } from './ResponsiveFormDrawer';",
     );
+  });
+
+  it('prevents production modules from importing the ui/antd barrel so heavy adapters stay route-split', async () => {
+    const sourceFiles = await listSourceFiles(sourceRoot);
+    const relativeImport = /\b(?:from\s+|import\s*\(\s*|import\s+)["'](\.[^"']+)["']/g;
+    const barrelTargets = new Set([
+      ownedBoundaryRoot,
+      join(ownedBoundaryRoot, 'index'),
+      join(ownedBoundaryRoot, 'index.ts'),
+      join(ownedBoundaryRoot, 'index.tsx'),
+    ]);
+    const violations: string[] = [];
+
+    for (const path of sourceFiles) {
+      if (isInsideOwnedBoundary(path)) {
+        continue;
+      }
+      const source = await readFile(path, 'utf8');
+      for (const match of source.matchAll(relativeImport)) {
+        const resolved = resolve(dirname(path), match[1]);
+        if (barrelTargets.has(resolved)) {
+          violations.push(relative(sourceRoot, path));
+          break;
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 
   it('keeps servoraVisualTokens imports inside ui/antd only', async () => {

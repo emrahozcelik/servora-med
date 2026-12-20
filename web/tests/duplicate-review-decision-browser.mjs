@@ -59,7 +59,7 @@ try {
         if (url.pathname.endsWith('/duplicate-candidates')) {
           (state.lists ??= []).push(url.searchParams.toString());
           const items = url.searchParams.get('view') === 'ALL' ? [{ pair, customerA: customer, customerB: other, matchingCodes: evidence.matchingCodes, warnings: [], comparisonStatus: 'READY', review: terminalReview }] : [];
-          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ scope: { dataClass: 'BUSINESS', includesInactive: true, anchorCustomerId: url.searchParams.get('anchorCustomerId') }, asOf: '2026-10-20T10:00:00Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '1', largestNameGroupSize: 2, largestPhoneGroupSize: 2, items, page: { nextCursor: null, exhausted: true, evaluatedPairs: 1, returnedItems: items.length } }) });
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ scope: { includesInactive: true, anchorCustomerId: url.searchParams.get('anchorCustomerId') }, asOf: '2026-10-20T10:00:00Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '1', largestNameGroupSize: 2, largestPhoneGroupSize: 2, items, page: { nextCursor: null, exhausted: true, evaluatedPairs: 1, returnedItems: items.length } }) });
         }
         if (state.afterDecision && state.getFailure) {
           if (state.getFailure === 'network') return route.abort('failed');
@@ -81,24 +81,24 @@ try {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(receipt()) });
     });
     await page.goto(`${origin}/duplicate-browser-test?${state.list ? `view=ALL&anchor=${pair.customerAId}` : 'comparison'}`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { level: 1, name: state.list ? 'Olası mükerrerler' : 'Müşteri karşılaştırması' }).waitFor({ timeout: 10000 });
+    await page.getByRole('heading', { level: 1, name: state.list ? 'Olası yinelenenler' : 'Müşteri karşılaştırması' }).waitFor({ timeout: 10000 });
     return page;
   }
   const fresh = (extra = {}) => ({ initialReview: pendingReview, gets: 0, posts: [], dropFirst: false, afterDecision: false, afterReopen: false, ...extra });
   async function prepare(page) {
-    await page.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).check();
+    await page.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).check();
     await page.locator('.duplicate-reason select').selectOption('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
-    await page.getByRole('button', { name: 'Mükerrer olarak doğrula', exact: true }).click();
+    await page.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula', exact: true }).click();
   }
 
   // 1. decision flow, explicit reason/confirmation, GET reconciliation and history
   const decisionState = { initialReview: pendingReview, gets: 0, posts: [], dropFirst: false, afterDecision: false, afterReopen: false };
   const decisionPage = await setupPage(decisionState);
-  assert.equal(await decisionPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).count(), 1);
-  assert.equal(await decisionPage.getByRole('button', { name: 'Mükerrer olarak doğrula' }).isDisabled(), true);
-  await decisionPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).check();
+  assert.equal(await decisionPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).count(), 1);
+  assert.equal(await decisionPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula' }).isDisabled(), true);
+  await decisionPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).check();
   await decisionPage.locator('.duplicate-reason select').selectOption('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
-  await decisionPage.getByRole('button', { name: 'Mükerrer olarak doğrula' }).click();
+  await decisionPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula' }).click();
   await decisionPage.getByRole('dialog').getByText(/Müşteri kayıtları birleştirilmez/).waitFor({ timeout: 5000 });
   await decisionPage.getByRole('dialog').getByRole('button', { name: 'Kararı kaydet' }).click();
   await decisionPage.getByText('İnceleme kararı kaydedildi').waitFor({ timeout: 10000 });
@@ -114,9 +114,9 @@ try {
   // 2. lost response, frozen attempt, reload restoration and exact retry
   const lostState = { initialReview: pendingReview, gets: 0, posts: [], dropFirst: true, afterDecision: false, afterReopen: false };
   const lostPage = await setupPage(lostState);
-  await lostPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).check();
+  await lostPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).check();
   await lostPage.locator('.duplicate-reason select').selectOption('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
-  await lostPage.getByRole('button', { name: 'Mükerrer olarak doğrula' }).click();
+  await lostPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula' }).click();
   await lostPage.getByRole('dialog').getByRole('button', { name: 'Kararı kaydet' }).click();
   await lostPage.getByText('Aynı istek korunuyor').waitFor({ timeout: 5000 });
   const firstAction = lostState.posts[0].body.clientActionId;
@@ -146,7 +146,7 @@ try {
   const a11yPage = await setupPage(a11yState);
   await a11yPage.setViewportSize({ width: 390, height: 844 });
   assert.equal(await a11yPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-  const radio = a11yPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' });
+  const radio = a11yPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' });
   const box = await a11yPage.locator('.duplicate-radio').first().boundingBox();
   assert.ok(box && box.height >= 44);
   await radio.focus();
@@ -168,7 +168,7 @@ try {
   await prepare(confirmationPage);
   assert.equal(await confirmationPage.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('CRM_DUPLICATE_COMMAND_ATTEMPT:')).length), 0);
   await confirmationPage.reload({ waitUntil: 'domcontentloaded' });
-  await confirmationPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).waitFor();
+  await confirmationPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).waitFor();
   assert.equal(await confirmationPage.getByRole('button', { name: 'Özgün isteği tekrar dene' }).count(), 0);
   assert.equal(unconfirmed.posts.length, 0);
   pass('F17 reload before explicit confirmation never restores an unapproved POST retry');
@@ -176,20 +176,20 @@ try {
   const uncertain = fresh({ dropFirst: true }); const uncertainPage = await setupPage(uncertain);
   await prepare(uncertainPage); await uncertainPage.getByRole('dialog').getByRole('button', { name: 'Kararı kaydet' }).click();
   await uncertainPage.getByRole('button', { name: 'Özgün isteği tekrar dene' }).waitFor();
-  assert.equal(await uncertainPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).isDisabled(), true);
+  assert.equal(await uncertainPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).isDisabled(), true);
   uncertain.afterReopen = true;
   await uncertainPage.reload({ waitUntil: 'domcontentloaded' });
   await uncertainPage.getByRole('button', { name: 'Özgün isteği tekrar dene' }).waitFor();
-  assert.equal(await uncertainPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).isDisabled(), true);
+  assert.equal(await uncertainPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).isDisabled(), true);
   assert.equal(await uncertainPage.getByRole('button', { name: 'Güncel kanıtı inceledim; yeni istek oluştur', exact: true }).count(), 0);
   await uncertainPage.getByRole('button', { name: 'Özgün isteği tekrar dene' }).click();
   await uncertainPage.getByText('Güncel durum yüklendi.', { exact: true }).waitFor();
   assert.deepEqual(uncertain.posts[1].body, uncertain.posts[0].body);
-  assert.equal(await uncertainPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).count(), 1);
+  assert.equal(await uncertainPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).count(), 1);
   pass('F11/F15 stale unresolved attempt replays the immutable receipt after later reopen and reconciles current pending state');
 
   const draft = fresh({ clock: true }); const draftPage = await setupPage(draft);
-  await draftPage.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).check();
+  await draftPage.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).check();
   await draftPage.locator('.duplicate-reason select').selectOption('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
   await draftPage.locator('.duplicate-reason select').focus();
   draft.customer = { ...customer, version: 2, contacts: customer.contacts.map((contact) => ({ ...contact, version: 2 })) };
@@ -198,18 +198,18 @@ try {
   await witnessRefresh;
   await draftPage.locator('main[aria-busy="false"]').waitFor();
   await draftPage.waitForFunction(() => document.querySelector('.duplicate-reason select') === document.activeElement);
-  assert.equal(await draftPage.getByRole('button', { name: 'Mükerrer olarak doğrula', exact: true }).isDisabled(), false);
+  assert.equal(await draftPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula', exact: true }).isDisabled(), false);
   draft.evidence = { ...evidence, revision: 'ev1.synthetic.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' };
   draft.customer = { ...draft.customer, contacts: [...draft.customer.contacts, { ...customer.contacts[0], id: '10000000-0000-4000-8000-0000000000c2' }] };
   await draftPage.clock.fastForward(1_001);
   const contactRefresh = draftPage.waitForResponse((response) => response.url().includes('/duplicate-review-pairs/'));
   await draftPage.evaluate(() => window.dispatchEvent(new Event('focus'))); await contactRefresh;
   await draftPage.getByRole('button', { name: 'Güncel kanıtı inceledim', exact: true }).waitFor();
-  assert.equal(await draftPage.getByRole('button', { name: 'Mükerrer olarak doğrula', exact: true }).isDisabled(), true);
+  assert.equal(await draftPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula', exact: true }).isDisabled(), true);
   assert.equal(await draftPage.locator('.duplicate-reason select').inputValue(), 'SAME_OPERATIONAL_CUSTOMER_VERIFIED');
   assert.equal(draft.posts.length, 0);
   await draftPage.getByRole('button', { name: 'Güncel kanıtı inceledim', exact: true }).click();
-  await draftPage.getByRole('button', { name: 'Mükerrer olarak doğrula', exact: true }).click();
+  await draftPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula', exact: true }).click();
   await draftPage.getByRole('dialog').getByRole('button', { name: 'Kararı kaydet' }).click();
   await draftPage.getByText('İnceleme kararı kaydedildi').waitFor();
   assert.equal(draft.posts[0].body.expectedEvidenceRevision, draft.evidence.revision);
@@ -244,7 +244,7 @@ try {
   const allState = fresh({ list: true, initialReview: terminalReview }); const allPage = await setupPage(allState);
   await allPage.getByRole('link', { name: /İki müşteriyi karşılaştır/ }).click();
   await allPage.getByText('Karar geçmişi').waitFor();
-  await allPage.getByRole('link', { name: /Olası mükerrerler'e dön/ }).click();
+  await allPage.getByRole('link', { name: /Olası yinelenenlere dön/ }).click();
   await allPage.getByLabel('İnceleme görünümü').waitFor();
   assert.equal(await allPage.getByLabel('İnceleme görünümü').inputValue(), 'ALL');
   assert.ok(allState.lists.every((query) => new URLSearchParams(query).get('view') === 'ALL'));

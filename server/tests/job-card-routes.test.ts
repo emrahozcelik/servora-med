@@ -54,6 +54,7 @@ function serviceDouble() {
     removeDeliveryItem: vi.fn().mockResolvedValue({ id: 'item-1', jobCardVersion: 4 }),
     acceptAssignment: vi.fn().mockResolvedValue({ ...result, status: 'ACCEPTED' }),
     start: vi.fn().mockResolvedValue({ ...result, status: 'IN_PROGRESS' }),
+    recordPastMeeting: vi.fn().mockResolvedValue({ ...result, status: 'IN_PROGRESS' }),
     submitForApproval: vi.fn().mockResolvedValue({ ...result, status: 'WAITING_APPROVAL' }),
     approve: vi.fn().mockResolvedValue({ ...result, status: 'COMPLETED' }),
     requestRevision: vi.fn().mockResolvedValue({ ...result, status: 'REVISION_REQUESTED' }),
@@ -62,7 +63,10 @@ function serviceDouble() {
     cancel: vi.fn().mockResolvedValue({ ...result, status: 'CANCELLED' }),
     invalidate: vi.fn().mockResolvedValue({ ...result, status: 'INVALIDATED' }),
     getWeeklyReport: vi.fn().mockResolvedValue({ id: 'report-1' }),
-    getOrganizationTimezone: vi.fn().mockResolvedValue('Europe/Istanbul'),
+    weeklyReportReference: vi.fn().mockResolvedValue({
+      timezone: 'Europe/Istanbul', today: '2026-08-05', periodStart: '2026-08-03',
+      periodEnd: '2026-08-08', dueDate: '2026-08-10',
+    }),
     updateWeeklyReportDraft: vi.fn().mockResolvedValue({ id: 'report-1', version: 2 }),
     listWeeklyReportSubmissions: vi.fn().mockResolvedValue([]),
     listActivity: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
@@ -94,8 +98,6 @@ async function createApp(authenticated = true, role: JobCardActor['role'] = 'STA
     prefix: '/api/job-cards',
     service: service as never,
     authenticate,
-    timezones: service,
-    now: () => new Date('2026-08-04T21:30:00.000Z'),
   });
   apps.push(app); return { app, service };
 }
@@ -222,6 +224,23 @@ describe('JobCard routes', () => {
     await app.inject({ method: 'GET', url: '/api/job-cards/job-1?includeSubmitLocationCapability=true' });
     expect(service.detail).toHaveBeenCalledWith(
       expect.anything(), 'job-1', { includeSubmitLocationCapability: true },
+    );
+  });
+
+  it('passes the SUBMIT capability opt-in to RECORD_PAST_MEETING like START', async () => {
+    const { app, service } = await createApp();
+    const payload = {
+      clientActionId: 'record-1', expectedVersion: 3, meetingAt: '2026-07-15T10:00:00.000Z',
+    };
+    await app.inject({
+      method: 'POST', url: '/api/job-cards/job-1/record-past-meeting?includeSubmitLocationCapability=true', payload,
+    });
+    expect(service.recordPastMeeting).toHaveBeenLastCalledWith(
+      expect.anything(), 'job-1', payload, { includeSubmitLocationCapability: true },
+    );
+    await app.inject({ method: 'POST', url: '/api/job-cards/job-1/record-past-meeting', payload });
+    expect(service.recordPastMeeting).toHaveBeenLastCalledWith(
+      expect.anything(), 'job-1', payload, { includeSubmitLocationCapability: false },
     );
   });
 
@@ -1006,7 +1025,7 @@ describe('JobCard routes', () => {
       method: 'GET', url: '/api/job-cards/weekly-reports/reference',
     });
     expect(response.statusCode).toBe(200);
-    expect(service.getOrganizationTimezone).toHaveBeenCalledExactlyOnceWith('org-1');
+    expect(service.weeklyReportReference).toHaveBeenCalledExactlyOnceWith(actor);
     expect(service.assertSaleCapability).not.toHaveBeenCalled();
     // The job-scoped route's second segment is the literal `weekly-report`, so it
     // cannot match `reference`; this pins the reference handler to the path and

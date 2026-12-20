@@ -43,4 +43,44 @@ describe('Messaging archive API', () => {
       { method: 'POST', credentials: 'include' },
     );
   });
+
+  it('tolerates missing avatarVersion on participants and preserves present values', async () => {
+    const sha = 'b'.repeat(64);
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        items: [
+          {
+            id: 'conv-1',
+            directKey: 'u1:u2:GENERAL',
+            contextType: 'GENERAL',
+            jobId: null,
+            jobTitle: null,
+            customerId: null,
+            customerName: null,
+            title: null,
+            participantName: 'Ayşe',
+            participantId: 'u2',
+            participantIsActive: true,
+            participants: [
+              { userId: 'u1', name: 'Admin', isActive: true },
+              { userId: 'u2', name: 'Ayşe', isActive: true, avatarVersion: sha },
+              { userId: 'u3', name: 'Mehmet', isActive: true, avatarVersion: null },
+            ],
+            unreadCount: 0,
+            lastActivityAt: '2026-12-08T10:00:00.000Z',
+            updatedAt: '2026-12-08T10:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const page = await listConversations();
+    expect(page.items[0]!.participants).toEqual([
+      { userId: 'u1', name: 'Admin', isActive: true, avatarVersion: null },
+      { userId: 'u2', name: 'Ayşe', isActive: true, avatarVersion: sha },
+      { userId: 'u3', name: 'Mehmet', isActive: true, avatarVersion: null },
+    ]);
+  });
 });

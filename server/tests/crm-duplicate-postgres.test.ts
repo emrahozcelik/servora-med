@@ -28,10 +28,8 @@ beforeAll(async () => {
   await runMigrations({ migrationsDirectory: fileURLToPath(new URL('../src/db/migrations', import.meta.url)), store: new PostgresMigrationStore(pool) });
   await pool.query("INSERT INTO organizations(id,name) VALUES ($1,'Synthetic'),($2,'Foreign synthetic')", [org, foreignOrg]);
   await pool.query("INSERT INTO users(id,organization_id,name,email,password_hash,role) VALUES($1,$2,'Synthetic','test@example.invalid','unused','ADMIN')", [actor, org]);
-  const dataset = randomUUID();
-  await pool.query("INSERT INTO demo_datasets(id,organization_id,dataset_key,seed_version,created_by) VALUES($1,$2,'synthetic','v1',$3)", [dataset, org, actor]);
-  for (let i = 0; i < 4; i++) await pool.query(`INSERT INTO customers(id,organization_id,name,customer_type,status,data_class,phone,demo_dataset_id)
-    VALUES($1,$2,'İstanbul Klinik','clinic',$3,$4,'+905321234567',$5)`, [ids[i], i === 2 ? foreignOrg : org, i === 1 ? 'inactive' : 'prospect', i === 3 ? 'DEMO' : 'BUSINESS', i === 3 ? dataset : null]);
+  for (let i = 0; i < 4; i++) await pool.query(`INSERT INTO customers(id,organization_id,name,customer_type,status,phone)
+    VALUES($1,$2,$3,'clinic',$4,$5)`, [ids[i], i === 2 ? foreignOrg : org, i === 3 ? 'Ankara Klinik' : 'İstanbul Klinik', i === 1 ? 'inactive' : 'prospect', i === 3 ? '+905329999999' : '+905321234567']);
   app = Fastify();
   await app.register(rateLimit, { global: false });
   app.setErrorHandler((error, _request, reply) => { const result = toErrorResponse(error); reply.code(result.statusCode).send(result.body); });
@@ -47,9 +45,9 @@ beforeAll(async () => {
 it('PERF-03/04: installs the scoped read-side indexes and PR2 review tables', async () => {
   const indexes = (await pool.query('SELECT indexname,indexdef FROM pg_indexes WHERE schemaname=$1', [schema])).rows;
   expect(indexes).toEqual(expect.arrayContaining([
-    expect.objectContaining({ indexname: 'customers_duplicate_source_idx', indexdef: expect.stringContaining('(organization_id, id)') }),
     expect.objectContaining({ indexname: 'contacts_duplicate_membership_idx', indexdef: expect.stringContaining('(organization_id, customer_id, id)') }),
   ]));
+  expect(indexes.map((index) => index.indexname)).not.toContain('customers_duplicate_source_idx');
   expect((await pool.query("SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename LIKE 'customer_duplicate%' ORDER BY tablename", [schema])).rows.map((row) => row.tablename)).toEqual(['customer_duplicate_review_events', 'customer_duplicate_reviews']);
 });
 
@@ -171,12 +169,13 @@ it('NORM-01–10: PG17 storage preserves exact JS normalization input without SQ
 });
 afterAll(async () => { await app?.close(); await pool.end(); await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.end(); });
 
-it('SEC-01/02/03, READ-01, PAIR-01: reads only same-org BUSINESS candidates and canonical comparison without writes', async () => {
+it('SEC-01/02/03, READ-01, PAIR-01: reads only same-org candidates and canonical comparison without writes', async () => {
   const before = (await pool.query('SELECT row_to_json(c) AS value FROM customers c ORDER BY id')).rows;
   const list = await app.inject({ url: '/api/customers/duplicate-candidates', headers: { 'x-test-role': 'MANAGER' } });
   expect(list.statusCode, list.body).toBe(200);
   expect(list.headers['cache-control']).toBe('no-store');
   expect(list.json()).toMatchObject({ coverage: 'COMPLETE_SOURCE', rawPairCount: '1', items: [{ pair: { customerAId: ids[0], customerBId: ids[1] }, matchingCodes: ['SAME_NAME_AND_PHONE'], review: { id: null, version: 0 } }], page: { exhausted: true, returnedItems: 1 } });
+  expect(list.json().scope).toEqual({ includesInactive: true, anchorCustomerId: null });
   const detail = await app.inject({ url: `/api/customers/duplicate-review-pairs/${ids[1]}/${ids[0]}`, headers: { 'x-test-role': 'ADMIN' } });
   expect(detail.statusCode, detail.body).toBe(200);
   expect(detail.json()).toMatchObject({ pair: { customerAId: ids[0], customerBId: ids[1] }, allowedActions: ['DECIDE'], customerB: { status: 'inactive', contacts: [] } });

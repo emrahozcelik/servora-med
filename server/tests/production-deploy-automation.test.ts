@@ -1423,6 +1423,61 @@ describe('controlled production deployment automation contract', () => {
       }
     });
 
+    it('verifies that a built artifact carries exactly the canonical source migrations', () => {
+      const cases: Array<{ name: string; arrange: (root: string) => void; code: string | null }> = [
+        { name: 'matching inventory', arrange: () => {}, code: null },
+        {
+          name: 'legacy placeholder in dist',
+          arrange: (root) => writeFileSync(join(root, 'server', 'dist', 'db', 'migrations', '.gitkeep'), '\n'),
+          code: 'ARTIFACT_MIGRATION_INVENTORY_INVALID',
+        },
+        {
+          name: 'stale migration in dist',
+          arrange: (root) => writeFileSync(join(root, 'server', 'dist', 'db', 'migrations', '000_removed.sql'), 'SELECT 0;'),
+          code: 'ARTIFACT_MIGRATION_INVENTORY_MISMATCH',
+        },
+        {
+          name: 'missing migration in dist',
+          arrange: (root) => rmSync(join(root, 'server', 'dist', 'db', 'migrations', '002_next.sql')),
+          code: 'ARTIFACT_MIGRATION_INVENTORY_MISMATCH',
+        },
+        {
+          name: 'placeholder in source',
+          arrange: (root) => writeFileSync(join(root, 'server', 'src', 'db', 'migrations', '.gitkeep'), '\n'),
+          code: 'ARTIFACT_MIGRATION_INVENTORY_MISMATCH',
+        },
+      ];
+      for (const testCase of cases) {
+        const root = temporaryDirectory('migration-inventory');
+        const artifact = join(root, 'fixture.tar.gz');
+        for (const dir of ['ops', 'server/dist/db/migrations', 'server/src/db/migrations', 'server/node_modules', 'web/dist']) {
+          mkdirSync(join(root, dir), { recursive: true });
+        }
+        writeFileSync(join(root, 'server', 'package.json'), '{}');
+        writeFileSync(join(root, 'server', 'package-lock.json'), '{}');
+        writeFileSync(join(root, 'web', 'dist', 'index.html'), '<div id="root"></div>');
+        for (const name of ['001_initial.sql', '002_next.sql']) {
+          writeFileSync(join(root, 'server', 'src', 'db', 'migrations', name), 'SELECT 1;');
+          writeFileSync(join(root, 'server', 'dist', 'db', 'migrations', name), 'SELECT 1;');
+        }
+        copyRunnerFiles(root);
+        testCase.arrange(root);
+        try {
+          const result = runSourced(join(root, 'ops', 'deploy-production.sh'),
+            'package_artifact "$2"; ARTIFACT="$2"; verify_artifact_migration_inventory', [artifact]);
+          const output = `${result.stdout}${result.stderr}`;
+          if (testCase.code === null) {
+            expect(result.status, `${testCase.name}: ${output}`).toBe(0);
+          } else {
+            expect(result.status, testCase.name).not.toBe(0);
+            expect(output, testCase.name).toContain(testCase.code);
+          }
+        } finally {
+          rmSync(root, { recursive: true, force: true });
+        }
+      }
+    });
+
     it('existing artifact excludes and payload paths remain preserved after portability change', () => {
       const root = temporaryDirectory('portability-excludes');
       const artifact = join(root, 'fixture.tar.gz');

@@ -18,7 +18,7 @@ const { ContactDetailScreen } = await import('../src/ContactManagement');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const contact: Contact = {
-  id: 'contact-1', organizationId: 'org-1', customerId: 'customer-1', name: 'Dr. Ayşe Yılmaz',
+  id: 'contact-1', organizationId: routeTestManager.organizationId, customerId: 'customer-1', name: 'Dr. Ayşe Yılmaz',
   title: 'Doktor', phone: null, email: null, isPrimary: false, isActive: true, version: 1,
 };
 

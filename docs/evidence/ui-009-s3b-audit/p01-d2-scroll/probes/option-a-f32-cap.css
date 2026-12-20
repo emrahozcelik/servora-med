@@ -1,0 +1,18 @@
+/* Option A probe (evidence only): one shell-level clearance for every mobile
+   authenticated route, reusing the accepted F31 / R22.1 values. */
+html:has(.authenticated-shell--mobile) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+/* F32 probe (evidence only): cap the weekly editor bottom clearance so large
+   text cannot push the focused sticky bar under the top bar. */
+@media (max-width: 63.9375rem) {
+  html:has(.authenticated-shell--mobile .weekly-editor-actions) {
+    scroll-padding-bottom: min(calc(13.5rem + env(safe-area-inset-bottom, 0px)), 25dvh);
+  }
+  .authenticated-shell--mobile .weekly-report-editor textarea,
+  .authenticated-shell--mobile .weekly-report-editor input,
+  .authenticated-shell--mobile .weekly-report-editor button {
+    scroll-margin-bottom: min(calc(13.5rem + env(safe-area-inset-bottom, 0px)), 25dvh);
+  }
+}

@@ -25,20 +25,6 @@ jobs:
 
   server-checks:
     runs-on: ubuntu-latest
-    services: &server-postgres
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: servora_med_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d servora_med_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     env: &server-test-environment
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/servora_med_test
       TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/servora_med_test
@@ -48,12 +34,20 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v6
+      - &start-server-postgres
+        name: Start isolated PostgreSQL 17
+        run: bash ../ops/ci/start-hosted-postgres.sh server
       - &server-node
         uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: server/package-lock.json
+      - name: Hosted CI image source contracts
+        run: node --test ../ops/tests/hosted-images.test.mjs
+      - &prepare-node-image
+        name: Prepare Node image for isolated checks
+        run: bash ../ops/ci/pull-hosted-image.sh node:22-bookworm
       - name: Persistent bootstrap fence contracts
         run: node --test ../ops/tests/bootstrap-fence.test.mjs ../ops/tests/bootstrap-fence-reader.test.mjs ../ops/tests/bootstrap-fence-coverage.test.mjs
       # Fake Docker fixture only (no daemon); exercises the single-run lock
@@ -82,7 +76,17 @@ jobs:
             --workdir /source --env BOOTSTRAP_QUARANTINE_CONTAINER_TEST=1 \
             "servora-bootstrap-quarantine:$GITHUB_SHA" node --test ops/recovery-tools/bootstrap-delegation-quarantine-linux.test.mjs
       - name: Bootstrap CLOSED installation and release contracts
-        run: node --test ../ops/recovery-tools/bootstrap-transition.test.mjs ../ops/recovery-tools/bootstrap-transition-host.test.mjs ../ops/recovery-tools/normal-deploy-transition.test.mjs
+        run: node --test ../ops/recovery-tools/bootstrap-transition.test.mjs ../ops/recovery-tools/bootstrap-transition-host.test.mjs ../ops/recovery-tools/normal-deploy-transition.test.mjs ../ops/recovery-tools/db-guard-transition.test.mjs
+      - name: Application-owned product switches and R4 baseline
+        run: node --test ../ops/tests/product-switch-boundary.test.mjs ../ops/tests/host-readiness.test.mjs
+      - name: MOD-008 isolated host preflight
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/source,readonly" \
+            --workdir /source --env MOD008_ISOLATED_TEST=1 \
+            node:22-bookworm node --test ops/tests/host-readiness-linux.test.mjs
+      - name: Platform DB access host candidate contracts
+        run: node --test ../ops/tests/platform-db-access-deploy.test.mjs ../ops/tests/v5b-rebind.test.mjs
       - name: Installed OLD cutover identity and admission separation
         run: node --test ../ops/tests/installed-old-cutover-attestation.test.mjs ../ops/tests/cutover-attestation-host.test.mjs ../ops/tests/cutover-attestation-faults.test.mjs ../ops/tests/cutover-attestation-cli.test.mjs
       - name: Bootstrap transition isolated Linux acceptance
@@ -139,6 +143,8 @@ jobs:
             ../ops/ci/verify-systemd-units.sh \
             ../ops/ci/verify-operator-alerting.sh \
             ../ops/ci/use-azure-apt-mirror.sh \
+            ../ops/ci/start-hosted-postgres.sh \
+            ../ops/ci/apt-ubuntu-sources-only.sh \
             ../ops/ci/prefetch-playwright-apt-deps.sh \
             ../ops/launchd/start-api.sh.example \
             ../ops/launchd/run-backup.sh.example \
@@ -148,7 +154,8 @@ jobs:
             ../ops/recovery-tools/bootstrap-delegation-quarantine \
             ../ops/recovery-tools/attest-installed-old-cutover-67d3318 \
             ../ops/recovery-tools/bootstrap-transition \
-            ../ops/recovery-tools/normal-deploy-transition
+            ../ops/recovery-tools/normal-deploy-transition \
+            ../ops/recovery-tools/db-guard-transition
           node --check ../ops/scripts/backup-observation.mjs
           node --check ../ops/scripts/bootstrap-fence.mjs
           node --check ../ops/scripts/backup-observation-writer.mjs
@@ -160,11 +167,13 @@ jobs:
           node --check ../ops/recovery-tools/bootstrap-transition.mjs
           node --check ../ops/recovery-tools/bootstrap-transition-host.mjs
           node --check ../ops/recovery-tools/normal-deploy-transition.mjs
+          node --check ../ops/recovery-tools/db-guard-transition.mjs
           node --check ../ops/recovery-tools/profile-reseal-e2e-fixture.mjs
           node --check ../ops/recovery-tools/profile-reseal-e2e.test.mjs
           node --check ../web/scripts/production-browser-smoke.mjs
       - name: shellcheck ops scripts
         run: |
+          sudo bash ../ops/ci/apt-ubuntu-sources-only.sh
           sudo apt-get update -qq
           sudo apt-get install -y -qq shellcheck
           shellcheck -x \
@@ -182,6 +191,7 @@ jobs:
             ../ops/recovery-tools/attest-installed-old-cutover-67d3318 \
             ../ops/recovery-tools/bootstrap-transition \
             ../ops/recovery-tools/normal-deploy-transition \
+            ../ops/recovery-tools/db-guard-transition \
             ../ops/scripts/issue-installed-old-adoption-67d3318.sh \
             ../ops/scripts/issue-historical-recovery-disposition-6ce4cff0.sh \
             ../ops/scripts/stage-historical-recovery-6ce4cff0.sh \
@@ -198,6 +208,8 @@ jobs:
             ../ops/ci/verify-systemd-units.sh \
             ../ops/ci/verify-operator-alerting.sh \
             ../ops/ci/use-azure-apt-mirror.sh \
+            ../ops/ci/start-hosted-postgres.sh \
+            ../ops/ci/apt-ubuntu-sources-only.sh \
             ../ops/ci/prefetch-playwright-apt-deps.sh \
             ../ops/launchd/start-api.sh.example \
             ../ops/launchd/run-backup.sh.example \
@@ -205,6 +217,7 @@ jobs:
             ../ops/launchd/run-alerting.sh.example
       - name: systemd-analyze verify units
         run: |
+          sudo bash ../ops/ci/apt-ubuntu-sources-only.sh
           sudo apt-get update -qq
           sudo apt-get install -y -qq systemd
           bash ../ops/ci/verify-systemd-units.sh
@@ -212,6 +225,10 @@ jobs:
         run: bash ../ops/ci/verify-backup-observation.sh
       - name: operator alerting syntax, tests and unit contracts
         run: bash ../ops/ci/verify-operator-alerting.sh
+      - name: Prepare proxy validation images
+        run: |
+          bash ../ops/ci/pull-hosted-image.sh caddy:2.9.1-alpine
+          bash ../ops/ci/pull-hosted-image.sh cloudflare/cloudflared:2026.7.2
       - name: caddy validate Caddyfile (VPS)
         run: bash ../ops/ci/verify-caddyfile.sh
       - name: caddy SSE streaming behavior smoke
@@ -229,8 +246,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           # Match service container major (postgres:17) for pg_dump/pg_restore.
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq curl ca-certificates gnupg
+          # curl, gpg and lsb_release ship with the runner image.
+          sudo bash ../ops/ci/apt-ubuntu-sources-only.sh
           curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
             | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
           echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
@@ -284,14 +301,14 @@ jobs:
       - run: npx tsx src/db/migrate.ts
       - run: npm run schema:check
       - run: node --test ../ops/tests/server-vitest-shards.test.mjs
-      - run: node --test ../ops/tests/trusted-time.test.mjs ../ops/tests/restricted-chrony-reader.test.mjs ../ops/tests/trusted-approval.test.mjs ../ops/tests/installed-old-adoption.test.mjs ../ops/tests/installed-old-adoption-67d3318.test.mjs ../ops/tests/historical-recovery-disposition.test.mjs ../ops/tests/historical-archive-preflight.test.mjs ../ops/tests/historical-archive-stage.test.mjs ../ops/tests/historical-stage-readback.test.mjs ../ops/tests/historical-in-place-preservation.test.mjs ../ops/tests/recovery-doc-contract.test.mjs ../ops/tests/installed-old-adoption-tools.test.mjs ../ops/tests/deploy-workflow-runner.test.mjs ../ops/tests/github-ci-evidence.test.mjs ../ops/recovery-tools/profile-reseal.test.mjs ../ops/recovery-tools/profile-reseal-failures.test.mjs ../ops/recovery-tools/profile-reseal-cli.test.mjs ../ops/recovery-tools/profile-reseal-lock.test.mjs ../ops/recovery-tools/packaging-exclusion.test.mjs ../ops/recovery-tools/profile-reseal-wrapper.test.mjs ../ops/recovery-tools/profile-reseal-e2e.test.mjs
+      - run: node --test ../ops/tests/trusted-time.test.mjs ../ops/tests/restricted-chrony-reader.test.mjs ../ops/tests/trusted-approval.test.mjs ../ops/tests/installed-old-adoption.test.mjs ../ops/tests/installed-old-adoption-67d3318.test.mjs ../ops/tests/historical-recovery-disposition.test.mjs ../ops/tests/historical-archive-preflight.test.mjs ../ops/tests/historical-archive-stage.test.mjs ../ops/tests/historical-stage-readback.test.mjs ../ops/tests/historical-in-place-preservation.test.mjs ../ops/tests/recovery-doc-contract.test.mjs ../ops/tests/installed-old-adoption-tools.test.mjs ../ops/tests/deploy-workflow-runner.test.mjs ../ops/tests/apt-ubuntu-sources-only.test.mjs ../ops/tests/github-ci-evidence.test.mjs ../ops/recovery-tools/profile-reseal.test.mjs ../ops/recovery-tools/profile-reseal-failures.test.mjs ../ops/recovery-tools/profile-reseal-cli.test.mjs ../ops/recovery-tools/profile-reseal-lock.test.mjs ../ops/recovery-tools/packaging-exclusion.test.mjs ../ops/recovery-tools/profile-reseal-wrapper.test.mjs ../ops/recovery-tools/profile-reseal-e2e.test.mjs
       - name: forward-only contract and adapter regressions
         run: node --test ../ops/tests/forward-transition.test.mjs ../ops/tests/forward-host.test.mjs ../ops/tests/forward-host-recovery.test.mjs ../ops/tests/forward-continuity.test.mjs
       - name: Security audit (HIGH/CRITICAL, no exceptions)
         run: node ../web/scripts/audit-high-policy.mjs --workspace server
       - name: Discover the full server Vitest inventory
         run: |
-          ./node_modules/.bin/vitest list --filesOnly --json="$RUNNER_TEMP/server-files.json"
+          ./node_modules/.bin/vitest list --config vitest.ci.config.ts --filesOnly --json="$RUNNER_TEMP/server-files.json"
           node ../ops/ci/server-vitest-shards.mjs inventory "$RUNNER_TEMP/server-files.json" "$RUNNER_TEMP/coverage.json"
       - uses: actions/upload-artifact@v4
         with:
@@ -306,12 +323,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        index: [1, 2, 3, 4]
-    services: *server-postgres
+        index: [1, 2, 3, 4, 5, 6]
     env: *server-test-environment
     defaults: *server-working-directory
     steps:
       - uses: actions/checkout@v6
+      - *start-server-postgres
       - *server-node
       - *install-postgres-client
       - *install-age
@@ -322,11 +339,13 @@ jobs:
       - name: Run server Vitest shard
         env:
           SHARD_INDEX: ${{ matrix.index }}
+          # Exercise the isolated database restore with real PM/V3 decisions.
+          BR7_DB_ACCEPTANCE: '1'
           PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
           PSQL_BIN: /usr/lib/postgresql/17/bin/psql
         run: >-
-          npm test -- --run --config vitest.ci.config.ts --shard="$SHARD_INDEX/4"
+          npm test -- --run --config vitest.ci.config.ts --shard="$SHARD_INDEX/6"
           --includeTaskLocation --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/server-tests.json"
       - name: Record server test identities and results
         env:
@@ -339,10 +358,66 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  platform-postgres-acceptance:
+    runs-on: ubuntu-latest
+    defaults: *server-working-directory
+    env:
+      NODE_ENV: test
+      PLATFORM_TEST_ADMIN_URL: postgresql://platform_pg_admin:platform_fixture_only@127.0.0.1:55432/postgres
+      PLATFORM_TEST_PEER_ADMIN_URL: postgresql://platform_pg_admin:platform_fixture_only@127.0.0.1:55433/postgres
+      PLATFORM_TEST_REQUIRED: '1'
+      PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
+      PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+      PSQL_BIN: /usr/lib/postgresql/17/bin/psql
+    steps:
+      - uses: actions/checkout@v6
+      - name: Start isolated platform PostgreSQL 17 pair
+        run: bash ../ops/ci/start-hosted-postgres.sh platform
+      - *server-node
+      - *install-postgres-client
+      - run: npm ci
+      - run: npm run build
+      - *prepare-node-image
+      - name: Clear stale profile files and reject unsupported V3 on a trusted installation
+        run: |
+          for file in dist/db/platform-db-access.version dist/db/platform-db-access-profile.json; do
+            test ! -e "$file"
+            test ! -L "$file"
+            printf 'stale\n' > "$file"
+          done
+          node scripts/copy-migrations.mjs
+          for file in dist/db/platform-db-access.version dist/db/platform-db-access-profile.json; do
+            test ! -e "$file"
+            test ! -L "$file"
+          done
+          docker run --rm --network none --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
+            node:22-bookworm bash /ops/ci/installed-platform.sh unsupported
+      - name: Exercise installed V5a and pending V5b migrations as the isolated OS account
+        run: |
+          docker run --rm --network container:ci-postgres-55432 \
+            --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
+            node:22-bookworm bash /ops/ci/installed-platform.sh migration
+      - name: Run required isolated platform PostgreSQL tests
+        run: |
+          ./node_modules/.bin/vitest run tests/platform-db-access-postgres.test.ts \
+            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/platform-tests.json"
+          node --input-type=module - "$RUNNER_TEMP/platform-tests.json" <<'JS'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const suites = report.testResults;
+          const cases = suites.flatMap(({ assertionResults }) => assertionResults);
+          if (suites.length !== 1 || cases.length < 18 || cases.some(({ status }) => status !== 'passed')) {
+            throw new Error('Platform PostgreSQL acceptance requires every case to pass');
+          }
+          console.log(`Platform PostgreSQL acceptance passed ${cases.length} cases`);
+          JS
+
   server:
     # Stable aggregate check consumed by release-package and the hosted receipt.
     if: ${{ always() }}
-    needs: [server-checks, server-shard]
+    needs: [server-checks, server-shard, platform-postgres-acceptance]
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -352,7 +427,8 @@ jobs:
         env:
           SERVER_CHECKS: ${{ needs.server-checks.result }}
           SERVER_SHARDS: ${{ needs.server-shard.result }}
-        run: test "$SERVER_CHECKS" = success && test "$SERVER_SHARDS" = success
+          PLATFORM_POSTGRES: ${{ needs.platform-postgres-acceptance.result }}
+        run: test "$SERVER_CHECKS" = success && test "$SERVER_SHARDS" = success && test "$PLATFORM_POSTGRES" = success
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
@@ -393,10 +469,14 @@ jobs:
         timeout-minutes: 15
         run: |
           set -Eeuo pipefail
+          sudo bash ../ops/ci/apt-ubuntu-sources-only.sh
           sudo bash ../ops/ci/use-azure-apt-mirror.sh
           bash ../ops/ci/prefetch-playwright-apt-deps.sh
           npx playwright install --with-deps chromium webkit
       - run: npm run smoke:production-dist
+      - name: UI-009 browser regressions
+        timeout-minutes: 3
+        run: npm run smoke:ui009
       - run: npm run smoke:responsive
       - name: Overdue six-row pagination visual acceptance
         run: node scripts/overdue-pagination-smoke.mjs
@@ -473,6 +553,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set -Eeuo pipefail
+          sudo bash ../ops/ci/apt-ubuntu-sources-only.sh
           sudo bash ../ops/ci/use-azure-apt-mirror.sh
           npm ci
           bash ../ops/ci/prefetch-playwright-apt-deps.sh
@@ -481,7 +562,14 @@ jobs:
         run: |
           set -Eeuo pipefail
           mkdir -m 700 "$RUNNER_TEMP/servora-release"
-          bash ops/deploy-production.sh --sha "$GITHUB_SHA" --package-only --output-dir "$RUNNER_TEMP/servora-release"
+          bash ops/deploy-production.sh --sha "$GITHUB_SHA" --package-only --output-dir "$RUNNER_TEMP/servora-release" \
+            2>&1 | tee "$RUNNER_TEMP/package.log" || {
+              status=$?
+              if grep -Fxq "PRODUCTION_DEPLOYMENT_FAILED phase=SOURCE sha=$GITHUB_SHA reason=REMOTE_MAIN_MISMATCH" "$RUNNER_TEMP/package.log"; then
+                echo "::error title=REMOTE_MAIN_MISMATCH::Remote main moved. No package published for $GITHUB_SHA."
+              fi
+              exit "$status"
+            }
           test -s "$RUNNER_TEMP/servora-release/servora-med-$GITHUB_SHA.tar.gz"
           test -s "$RUNNER_TEMP/servora-release/servora-med-$GITHUB_SHA.tar.gz.sha256"
       - uses: actions/upload-artifact@v4

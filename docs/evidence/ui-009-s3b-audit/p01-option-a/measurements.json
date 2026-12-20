@@ -1,0 +1,5755 @@
+{
+ "base": "main 6657b93 (web/ byte-identical to 56f2896)",
+ "fix": "b2e0d37",
+ "toolchain": {
+  "node": "v22.23.3",
+  "playwright": "1.55.1",
+  "chromium": "140.0.7339.186"
+ },
+ "definition": "failing case = a footer button under .mobile-bottom-nav or .mobile-top-bar AND 5-point hit-test miss; path a = keyboard Tab/Shift+Tab, b = scrollTo(0,0)+scrollIntoView nearest",
+ "d2": {
+  "before": {
+   "D2-F05/staff-open-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 795.8,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 620.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 795.8,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 796.6,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 560.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 620.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 119.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 179,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 187.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 247,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 236.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 296,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-text200-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 756.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 382.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 756.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 764.4,
+      "h": 80,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -323.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -211.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-text200-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 756.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 382.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 756.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 764.4,
+      "h": 80,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -274.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -162.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/manager-open-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 743,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 335.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 395,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/staff-open-staff-no-form-390x844": {
+    "a": [],
+    "b": [],
+    "c": []
+   },
+   "D2-F22/admin-open-bottom-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 752.3,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 752.0,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-bottom-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 796.7,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 796.5,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-bottom-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 796.4,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 796.2,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-middle-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 671.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 731.0,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 752.3,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 752.0,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-middle-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 692.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 752.5,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 796.7,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 796.5,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-middle-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 692.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 752.2,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 796.4,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 796.2,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-bottom-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 378.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 490.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 756.3,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 756.3,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 211.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 323.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-bottom-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 377.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 489.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 755.8,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 755.8,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 210.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 322.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-middle-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 378.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 490.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 756.3,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 756.3,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 211.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 323.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-middle-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 377.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 489.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 755.8,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 755.8,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 210.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 322.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-top-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 378.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 490.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 756.3,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 756.3,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 211.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 323.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-top-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 377.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 489.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 755.8,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 755.8,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 210.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 322.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-top-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 671.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 731.0,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 752.3,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 752.0,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-top-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 692.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 752.5,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 796.7,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 796.5,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-top-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 692.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 752.2,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 796.4,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 796.2,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-390x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 364.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 364.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -367.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -367.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-720x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 419.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 419.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -294.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -294.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-800x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 419.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 419.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -255.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -255.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-fs32-800x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -0.2,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -0.2,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -1167.2,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -1167.2,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-text200-390x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 0.1,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 104.1,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 508,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 612,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -1655.9,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -1551.9,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-text200-720x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -0.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -0.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -1293.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -1293.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-320x800": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 426.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 426.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 326.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-390x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 405.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 405.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 405.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-720x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 384.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 384.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 384.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-text200-390x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 378.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 756.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": -76.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-text200-720x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 723.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 723.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 88.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   }
+  },
+  "after": {
+   "D2-F05/staff-open-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 560.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 620.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 691.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 692.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 560.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 620.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 648.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 362,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 648.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 652,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 119.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 179,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 384,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 696,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 187.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 247,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 384,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 696,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 236.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 296,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-text200-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 535.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 350.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 548.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 556.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -323.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -211.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/admin-open-text200-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 535.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 350.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 548.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 556.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -274.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -162.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/manager-open-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 395,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 683.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 696,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 335.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 395,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F13/staff-open-staff-no-form-390x844": {
+    "a": [],
+    "b": [],
+    "c": []
+   },
+   "D2-F22/admin-open-bottom-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 648.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 648.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-bottom-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 692.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-bottom-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 692.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-middle-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 648.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 648.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 648.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-middle-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 676.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 692.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-middle-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 676.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 692.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-bottom-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 535.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 346.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 548.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 548.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 211.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 323.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-bottom-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 534.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 345.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 547.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 547.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 210.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 322.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-middle-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 535.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 346.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 548.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 548.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 211.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 323.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-middle-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 534.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 345.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 547.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 547.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 210.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 322.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-top-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 535.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 346.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 548.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 548.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 211.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 323.3,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-text200-top-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 534.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 345.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 547.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 547.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 210.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 322.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-top-320x800": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 648.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 648.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 648.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 475.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 535.0,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-top-390x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 676.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 692.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.7,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.5,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F22/admin-open-top-720x844": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 676.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 692.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 692.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 519.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "İlgili kişiyi ekle",
+      "y": 579.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-390x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 364.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 364.4,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -367.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -367.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-720x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 364.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 364.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -294.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -294.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-800x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 364.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 364.1,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": false
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 724.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -255.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -255.9,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-fs32-800x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 17.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 17.8,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -1167.2,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -1167.2,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-text200-390x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 18.1,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 144.1,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 508,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 612,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -1655.9,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -1551.9,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-F32/staff-open-text200-720x844": {
+    "a": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 17.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 17.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": true
+     }
+    ],
+    "b": [
+     {
+      "label": "Taslağı kaydet",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": 612,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": false
+     }
+    ],
+    "c": [
+     {
+      "label": "Taslağı kaydet",
+      "y": -1293.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Kontrole gönder",
+      "y": -1293.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-320x800": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 426.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 426.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 326.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-390x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 405.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 405.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 405.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-720x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 384.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 384.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 384.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-text200-390x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 346.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 548.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": -76.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-R07/admin-open-text200-720x844": {
+    "a": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 346.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 548.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Fotoğraf yükle",
+      "y": 88.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   }
+  }
+ },
+ "shortViewport": {
+  "before": {
+   "D2-SHORT-F05/staff-open-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 480.6,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 492.6,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 492.3,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 256.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F05/staff-open-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 480.8,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 491.8,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 492.6,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 256.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F05/staff-open-text200-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 225.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 337.5,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 451.5,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 451.5,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -12.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 99.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F05/staff-open-text200-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 226.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 338.0,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 452.0,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 452.0,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -12.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 100.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 343.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 403,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 492.2,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 496,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -116.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -57,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 343.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 403,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 492.2,
+      "h": 47.75,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 496,
+      "h": 43.59,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -67.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -8,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-text200-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 415.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 460.4,
+      "h": 80,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 452.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 460.4,
+      "h": 80,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -627.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -515.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-text200-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 415.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 460.4,
+      "h": 80,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 452.4,
+      "h": 88,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 460.4,
+      "h": 80,
+      "underNav": true,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -578.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -466.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   }
+  },
+  "after": {
+   "D2-SHORT-F05/staff-open-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 256.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 388.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 388.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 256.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.3,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F05/staff-open-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 256.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 387.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 388.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": 256.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 316.6,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F05/staff-open-text200-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 193.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 243.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 243.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 243.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -12.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 99.5,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F05/staff-open-text200-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 194.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 244.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 244.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 244.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -12.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Görevi oluştur",
+      "y": 100.0,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 388.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 232,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 388.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 392,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -116.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -57,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 388.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 232,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 388.2,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 392,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -67.8,
+      "h": 47.75,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -8,
+      "h": 43.59,
+      "underNav": false,
+      "underTopBar": true,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-text200-390x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 194.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 252.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 244.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 252.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -627.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -515.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   },
+   "D2-SHORT-F13/admin-open-text200-720x540": {
+    "a": [
+     {
+      "label": "Vazgeç",
+      "y": 194.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 252.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": true,
+      "barOverTopBar": null
+     }
+    ],
+    "b": [
+     {
+      "label": "Vazgeç",
+      "y": 244.4,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": 252.4,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": true,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ],
+    "c": [
+     {
+      "label": "Vazgeç",
+      "y": -578.6,
+      "h": 88,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     },
+     {
+      "label": "Bilgileri kaydet",
+      "y": -466.6,
+      "h": 80,
+      "underNav": false,
+      "underTopBar": false,
+      "hit": false,
+      "focusVisible": false,
+      "barOverTopBar": null
+     }
+    ]
+   }
+  }
+ },
+ "summary": {
+  "d2": {
+   "before": {
+    "a": 11,
+    "b": 22
+   },
+   "after": {
+    "a": 0,
+    "b": 1
+   }
+  },
+  "shortViewport": {
+   "before": {
+    "a": 6,
+    "b": 8
+   },
+   "after": {
+    "a": 0,
+    "b": 0
+   }
+  }
+ },
+ "fullHarness": {
+  "rows": "all 82 frozen S3-B rows",
+  "before": "1609 CAPTURED / 147 NOT_APPLICABLE_FOR_HARNESS / 0 BLOCKED",
+  "after": "1607 CAPTURED / 147 NA / 2 BLOCKED (R13-A populated cold-start timeout waiting for .servora-ant-app); R13 rerun alone: 42 CAPTURED / 0 BLOCKED",
+  "comparison": [
+   "cases before 1756 after 1756 status diffs []",
+   "probes 1609 1609",
+   "static/order diffs 2",
+   "  ('F26-A/admin-pending-390x844-probe.json', 'targets')",
+   "  ('F26-M/manager-pending-390x844-probe.json', 'targets')",
+   "keyboard probes with changed focus positions 79",
+   "focus steps near chrome: better 59 worse 0"
+  ],
+  "f26PendingNote": "after adds a 14px Ant picker \"Clear\" icon target in F26-A/M pending 390x844; the same icon already appears in the before run (F26-M pending 1440x960, F26-S validation-error 1440x960). Hover affordance under the resting cursor, not a layout change."
+ },
+ "scope": {
+  "loader": "capture-scope.mjs",
+  "base": "before = docs/ui-009-p01-d2-scroll-review cf421ec (web/ = main 6657b93, gitDirty false); after = this branch (09af373 + DESIGN.md/loader uncommitted, web/ = b2e0d37)",
+  "definition": "failing case = a footer button under .mobile-bottom-nav or .mobile-top-bar AND 5-point hit-test miss; a keyboard Tab, b scrollIntoView nearest, c wheel to max (user scroll, not covered by scroll-padding)",
+  "webkitNotes": [
+   "Playwright WebKit 26.0; keyboard path uses Alt+Tab/Alt+Shift+Tab (plain Tab skips buttons in WebKit by default; with plain Tab 0/40 cases reached the footer buttons)",
+   "fs32 (CDP font size) is Chromium-only: NOT_APPLICABLE in WebKit",
+   "WebKit resolves rem in the root element own scroll-padding against the initial 16px font size even when html font-size is 200% (isolated page: Chromium 144px, WebKit 72px). The harness textScale 200 sets html font-size, so WebKit 200% cases keep 72px/104px clearance; the product sets no root font-size. All WebKit after-residuals are textScale 200 cases."
+  ],
+  "engines": {
+   "chromium": {
+    "cases": 46,
+    "notApplicable": [
+     "D2-F13/staff-open-staff-no-form-390x844"
+    ],
+    "d2": {
+     "n": 34,
+     "before": {
+      "a": 11,
+      "b": 22,
+      "c": 2
+     },
+     "after": {
+      "a": 0,
+      "b": 1,
+      "c": 2
+     }
+    },
+    "short": {
+     "n": 8,
+     "before": {
+      "a": 6,
+      "b": 8,
+      "c": 3
+     },
+     "after": {
+      "a": 0,
+      "b": 0,
+      "c": 3
+     }
+    },
+    "drawer": {
+     "n": 4,
+     "before": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "after": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "rectsIdenticalBeforeAfter": true,
+     "rectDiffs": []
+    },
+    "residualAfter": {
+     "D2-F32/staff-open-text200-390x844": {
+      "b": [
+       "Kontrole gönder"
+      ]
+     },
+     "D2-R07/admin-open-text200-390x844": {
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-R07/admin-open-text200-720x844": {
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-390x540": {
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-720x540": {
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-720x540": {
+      "c": [
+       "Bilgileri kaydet"
+      ]
+     }
+    },
+    "anchor": {
+     "before": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 637.890625,
+        "height": 30,
+        "bottom": 667.890625
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 814.28125,
+        "height": 30,
+        "bottom": 844.28125
+       },
+       "scrollY": 24,
+       "topBarBottom": 61,
+       "navTop": 782.296875,
+       "underTopBar": false,
+       "underBottomNav": true,
+       "inViewport": true
+      }
+     },
+     "after": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 637.890625,
+        "height": 30,
+        "bottom": 667.890625
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 391.28125,
+        "height": 30,
+        "bottom": 421.28125
+       },
+       "scrollY": 447,
+       "topBarBottom": 61,
+       "navTop": 782.296875,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      }
+     }
+    }
+   },
+   "webkit": {
+    "cases": 45,
+    "notApplicable": [
+     "D2-F13/staff-open-staff-no-form-390x844"
+    ],
+    "d2": {
+     "n": 33,
+     "before": {
+      "a": 7,
+      "b": 22,
+      "c": 2
+     },
+     "after": {
+      "a": 2,
+      "b": 11,
+      "c": 2
+     }
+    },
+    "short": {
+     "n": 8,
+     "before": {
+      "a": 5,
+      "b": 8,
+      "c": 3
+     },
+     "after": {
+      "a": 3,
+      "b": 4,
+      "c": 3
+     }
+    },
+    "drawer": {
+     "n": 4,
+     "before": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "after": {
+      "a": 0,
+      "b": 0,
+      "c": 0
+     },
+     "rectsIdenticalBeforeAfter": true,
+     "rectDiffs": []
+    },
+    "residualAfter": {
+     "D2-F13/admin-open-text200-390x844": {
+      "b": [
+       "Bilgileri kaydet"
+      ]
+     },
+     "D2-F13/admin-open-text200-720x844": {
+      "b": [
+       "Bilgileri kaydet",
+       "Vazgeç"
+      ]
+     },
+     "D2-F22/admin-open-text200-bottom-390x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-bottom-720x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-middle-390x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-middle-720x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-top-390x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F22/admin-open-text200-top-720x844": {
+      "b": [
+       "Vazgeç",
+       "İlgili kişiyi ekle"
+      ]
+     },
+     "D2-F32/staff-open-text200-390x844": {
+      "a": [
+       "Kontrole gönder"
+      ],
+      "b": [
+       "Kontrole gönder"
+      ]
+     },
+     "D2-R07/admin-open-text200-390x844": {
+      "b": [
+       "Fotoğraf yükle"
+      ],
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-R07/admin-open-text200-720x844": {
+      "a": [
+       "Fotoğraf yükle"
+      ],
+      "b": [
+       "Fotoğraf yükle"
+      ],
+      "c": [
+       "Fotoğraf yükle"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-390x540": {
+      "a": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "b": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F05/staff-open-text200-720x540": {
+      "a": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "b": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ],
+      "c": [
+       "Görevi oluştur",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-720x540": {
+      "c": [
+       "Bilgileri kaydet"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-text200-390x540": {
+      "a": [
+       "Bilgileri kaydet"
+      ],
+      "b": [
+       "Bilgileri kaydet",
+       "Vazgeç"
+      ]
+     },
+     "D2-SHORT-F13/admin-open-text200-720x540": {
+      "b": [
+       "Bilgileri kaydet",
+       "Vazgeç"
+      ]
+     }
+    },
+    "anchor": {
+     "before": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 621.796875,
+        "height": 30,
+        "bottom": 651.796875
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 814.28125,
+        "height": 30,
+        "bottom": 844.28125
+       },
+       "scrollY": 6,
+       "topBarBottom": 61,
+       "navTop": 782.640625,
+       "underTopBar": false,
+       "underBottomNav": true,
+       "inViewport": true
+      }
+     },
+     "after": {
+      "admin-view-metric-1440x960-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 621.796875,
+        "height": 30,
+        "bottom": 651.796875
+       },
+       "scrollY": 0,
+       "topBarBottom": null,
+       "navTop": null,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      },
+      "admin-view-metric-390x844-anchor.json": {
+       "target": "h2#intervention-report-detail-heading",
+       "rect": {
+        "y": 710.28125,
+        "height": 30,
+        "bottom": 740.28125
+       },
+       "scrollY": 110,
+       "topBarBottom": 61,
+       "navTop": 782.640625,
+       "underTopBar": false,
+       "underBottomNav": false,
+       "inViewport": true
+      }
+     }
+    }
+   }
+  }
+ },
+ "priorAcceptedSurfaces": {
+  "command": "S3B_ASSERT_VISIBLE=1 with each accepted loader, before (cf421ec) vs after",
+  "f31": {
+   "loader": "p01-f31/capture-footer.mjs --rows F31",
+   "cases": "4/4 CAPTURED both sides",
+   "jsonFiles": 8,
+   "differ": 0
+  },
+  "r22_1": {
+   "loader": "p01-r22-1/capture-r22-1.mjs --rows R22.1,F25",
+   "cases": "12/12 CAPTURED both sides",
+   "jsonFiles": 24,
+   "differ": 0
+  },
+  "finalB": {
+   "loader": "p01-final-b/capture-final-b.mjs --rows F08C-A,F08C-M,F08E-A,F08E-M,F10-A,F44B-A,F11B-A,F42B-A,F42B-M",
+   "cases": "285/285 CAPTURED both sides",
+   "jsonFiles": 570,
+   "differ": 54,
+   "differences": "no pass/fail field changed (visual order, Tab order, 44 px, hit-test, nav/top overlap, overflow identical). 10 F44B files differ only in random clientActionId/bodyHash. F42B (A/M, mobile widths): docY +16 px with identical viewport y -> scrollY differs by 16 px, the sticky footer stays in place (reproduced on a second before/after run). F08E text200 680/720: viewport y +16 px (the .product-form block declares only scroll-padding-top, so the global rule now adds the bottom clearance)."
+  }
+ }
+}

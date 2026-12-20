@@ -1,7 +1,8 @@
 # D1 — Managed Demo Dataset Backend Creation
 
-Status: implemented; backend creation contract from D1 with the D4 lifecycle
-reconciliation. UI creation flow is deferred to D2.
+Status: **historical / superseded** by `DECISIONS.md` DATA-001 (managed demo
+data retired, 2026-12-03). The endpoint, flag and CLI below no longer exist
+after DEMO-RETIRE slice A. Kept as provenance only.
 
 ## Endpoint
 

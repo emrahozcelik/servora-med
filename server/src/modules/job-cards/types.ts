@@ -1,3 +1,4 @@
+import type { MeetingTypedState } from './meeting-history-reader.js';
 import type { JobRecoveryRisk } from './recovery-risk-policy.js';
 import type { UserRole } from '../auth/types.js';
 import type { JobActionLocationComparison } from './location-types.js';
@@ -18,8 +19,9 @@ export const JOB_CARD_INVALIDATION_REASON_CODES = [
   'DUPLICATE', 'WRONG_CUSTOMER', 'CREATED_BY_MISTAKE', 'TRAINING_OR_TEST_RECORD', 'OTHER',
 ] as const;
 export type JobCardInvalidationReasonCode = (typeof JOB_CARD_INVALIDATION_REASON_CODES)[number];
+export const OPEN_WORK_STATUSES = ['NEW', 'ACCEPTED', 'IN_PROGRESS'] as const satisfies readonly JobCardStatus[];
 export const ACTIVE_JOB_CARD_STATUSES = [
-  'NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL', 'REVISION_REQUESTED',
+  ...OPEN_WORK_STATUSES, 'WAITING_APPROVAL', 'REVISION_REQUESTED',
 ] as const satisfies readonly JobCardStatus[];
 export const TERMINAL_JOB_CARD_STATUSES = [
   'COMPLETED', 'CANCELLED', 'INVALIDATED',
@@ -89,6 +91,7 @@ export const JOB_CHANGE_REQUEST_RESOLUTIONS = [
   'REJECTED',
   'SUPERSEDED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type JobChangeRequestResolution = (typeof JOB_CHANGE_REQUEST_RESOLUTIONS)[number];
 
@@ -99,6 +102,7 @@ export const JOB_CHANGE_REQUEST_DECISIONS = [
   'LINKED_JOB_CREATED',
   'REJECTED',
   'ACKNOWLEDGED_ONLY',
+  'MEETING_HELD',
 ] as const;
 export type JobChangeRequestDecision = (typeof JOB_CHANGE_REQUEST_DECISIONS)[number];
 
@@ -118,6 +122,9 @@ export const JOB_ASSIGNMENT_OFFER_OPENED_REASONS = [
   'REOFFER',
   // SALE-002 §5.4: the delivery the manager opens while approving a sale.
   'SALE_APPROVAL',
+  // SALE-003.1C §4.2: the delivery attempt a manager opens from the continuity
+  // surface (migration 078 already widened the DB vocabulary).
+  'SALE_DELIVERY_ATTEMPT',
   // JOB-012: management confirmed the time the Staff member proposed; the new
   // offer is recorded directly in `ACCEPTED` (the proposer accepted by
   // proposing), so no second Staff acceptance is asked for.
@@ -296,6 +303,14 @@ export type PastStartAcknowledgementInput = {
   text: string;
 };
 
+export const ASSIGNMENT_DECISION_FIELDS = [
+  'clientActionId', 'expectedVersion', 'reasonCode', 'reasonText',
+  // RESCUE-002: the typed solution the answer proposes to management.
+  'suggestedSolution',
+  // JOB-012: the alternative time a RESCHEDULE_SELF answer proposes.
+  'proposedScheduledAt',
+] as const satisfies readonly (keyof AssignmentOfferDecisionInput)[];
+
 /** JOB-010 §5: Staff decline / release body, hashed like a lifecycle command. */
 export type AssignmentOfferDecisionInput = {
   clientActionId: string;
@@ -317,6 +332,10 @@ export type AssignmentOfferDecisionInput = {
   proposedScheduledAt?: string | null;
 };
 
+export const ASSIGNMENT_REOFFER_FIELDS = [
+  'clientActionId', 'expectedVersion', 'pastStartAcknowledgement',
+] as const satisfies readonly (keyof ReofferAssignmentInput)[];
+
 export type ReofferAssignmentInput = {
   clientActionId: string;
   expectedVersion: number;
@@ -329,6 +348,10 @@ export type ReofferAssignmentReceipt = {
   acceptanceDueAt: string;
   urgentReason: JobAssignmentOfferUrgentReason | null;
 };
+
+export const ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS = [
+  'clientActionId', 'expectedVersion', 'offerId',
+] as const satisfies readonly (keyof AcceptAssignmentProposalInput)[];
 
 /** JOB-012: management confirms the time the Staff member proposed. */
 export type AcceptAssignmentProposalInput = {
@@ -455,6 +478,14 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'JOB_PENDING_ACCEPTANCE_ALERT_SENT',
   // SALE-002 §5.5: the one delivery an approval opened, recorded on the sale.
   'SALE_DELIVERY_CREATED',
+  // PM past-meeting recovery: retrospective recording of an overdue unstarted visit.
+  'JOB_PAST_MEETING_RECORDED',
+  // V3-FIX-01/02: the outcome review conversation. Both are notification
+  // anchors only — neither is a lifecycle transition and neither touches the
+  // card's status, assignment or delivery evidence.
+  'JOB_OUTCOME_REVIEW_REQUESTED',
+  'JOB_OUTCOME_REVIEW_ANSWERED',
+  'JOB_OUTCOME_REVIEW_CHANGED',
 ] as const;
 export type JobCardActivityEvent = (typeof JOB_CARD_ACTIVITY_EVENTS)[number];
 
@@ -489,6 +520,12 @@ export type JobCard = {
   invalidatedAt: string | null;
   invalidatedBy: string | null;
   invalidationReasonCode: JobCardInvalidationReasonCode | null;
+  /**
+   * PM past-meeting recovery: first-wins instant set by `RECORD_PAST_MEETING`
+   * while `startedAt` remains NULL. Optional on the internal type so unit
+   * fixtures remain source-compatible; DB readers always populate it.
+   */
+  retrospectiveRecordedAt?: string | null;
   /**
    * JOB-010 §1a permission fact. Server-computed, never stored on the row and
    * never serialized on the wire: a job whose current assignee and planned
@@ -656,6 +693,8 @@ export type MeetingDetailsCandidate = {
 /** Candidate plus the locked/joined contact identity for response building. */
 export type MeetingDetailsView = MeetingDetailsCandidate & {
   metContact?: MeetingDetailsContact | null;
+  /** ENG-2a: 087 typed declaration state; never serialized in V1 responses. */
+  typedState?: MeetingTypedState | null;
 };
 
 export const MEETING_DETAIL_FIELDS = [
@@ -725,7 +764,7 @@ export type PersistedJobCardDetail = JobCard & {
    */
   deliverySourceSale?: { id: string; assignedTo: string } | null;
   linkedDelivery?: { id: string; status: JobCardStatus; assignedTo: string } | null;
-  assignee: RelatedIdentity;
+  assignee: RelatedIdentity & { avatarVersion?: string };
   customer: RelatedIdentity | null;
   contact: RelatedIdentity | null;
   lifecycle: JobLifecycleFacts;
@@ -760,6 +799,36 @@ export type PersistedJobCardDetail = JobCard & {
    * or IN_PROGRESS; otherwise null.
    */
   correctionDueAt: string | null;
+  /**
+   * PM past-meeting recovery: server-internal facts read with a `SALES_MEETING`
+   * `ACCEPTED` detail so `evaluatePastMeetingRecordEligibility` runs on the
+   * exact same rule set as 049 preflight and finalize. Stripped before wire.
+   */
+  pastMeetingEligibility?: {
+    revisionEffectiveAt: Date | null;
+    changeRequests: readonly PastMeetingEligibilityChangeRequest[];
+  };
+  /**
+   * PM past-meeting recovery (contract §8.1): latest closed `MEETING_HELD`
+   * decision on the card across all statuses.
+   */
+  meetingHeldDeclaration?: MeetingHeldDeclarationView | null;
+};
+
+export type MeetingHeldDeclarationView = {
+  changeRequestId: string;
+  reportedMeetingAt: string;
+  declaredBy: { id: string; name: string | null } | null;
+  declaredAt: string;
+  note: string | null;
+};
+
+export type PastMeetingEligibilityChangeRequest = {
+  jobStatusAtRequest: JobCardStatus;
+  requestedBy: string;
+  requestedAt: Date;
+  state: 'OPEN' | 'CLOSED';
+  resolution: JobChangeRequestResolution | null;
 };
 
 /** JOB-010 release 2b: persisted latest offer, server-internal shape. */
@@ -794,6 +863,10 @@ export type ChangeRequestView = {
   requestedBy: { id: string; name: string | null };
 };
 
+export const CHANGE_REQUEST_FIELDS = [
+  'clientActionId', 'reasonCode', 'reasonText',
+] as const satisfies readonly (keyof CreateChangeRequestInput)[];
+
 export type CreateChangeRequestInput = {
   clientActionId: string;
   reasonCode: JobChangeRequestReasonCode;
@@ -825,7 +898,16 @@ export type PatchChangeRequestResolution =
     note: string;
   };
 
+export const JOB_CARD_PATCH_FIELDS = [
+  'expectedVersion', 'title', 'description', 'customerId', 'contactId',
+  'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'scheduledEndsAt',
+  'engagementKind', 'overrideReason', 'pastStartAcknowledgement',
+  // OVR-5b: deadline extension reason and atomic change-request resolution.
+  'deadlineExtensionReason', 'changeRequestResolution', 'meetingNotHeld',
+] as const satisfies readonly (keyof PatchJobCardInput)[];
+
 export type PatchJobCardInput = {
+  meetingNotHeld?: true;
   expectedVersion: number;
   title?: string;
   description?: string | null;
@@ -846,11 +928,16 @@ export type PatchJobCardInput = {
   changeRequestResolution?: PatchChangeRequestResolution | null;
 };
 
+export const CHANGE_REQUEST_RESOLVE_FIELDS = [
+  'clientActionId', 'resolution', 'note', 'linkedJobCardId', 'reportedMeetingAt',
+] as const satisfies readonly (keyof ResolveChangeRequestInput)[];
+
 export type ResolveChangeRequestInput = {
   clientActionId: string;
   resolution: JobChangeRequestDecision;
   note?: string | null;
   linkedJobCardId?: string | null;
+  reportedMeetingAt?: string | null;
 };
 
 export type ResolveChangeRequestReceipt = {
@@ -858,6 +945,8 @@ export type ResolveChangeRequestReceipt = {
   changeRequestId: string;
   resolution: JobChangeRequestDecision;
   resolvedAt: string;
+  /** Present only when `resolution === 'MEETING_HELD'` so old web strict parsers stay intact. */
+  reportedMeetingAt?: string;
 };
 
 /** One row of the management open-request list, oldest first. */
@@ -891,10 +980,155 @@ export type EarlyStartAuthorizationRecord = {
   grantedBy: string;
 };
 
+export const EARLY_START_AUTHORIZATION_FIELDS = [
+  'clientActionId', 'expectedVersion',
+] as const satisfies readonly (keyof EarlyStartAuthorizationInput)[];
+
 export type EarlyStartAuthorizationInput = {
   clientActionId: string;
   expectedVersion: number;
 };
+
+export type SubmissionReminderInput = {
+  clientActionId: string;
+  expectedVersion: number;
+};
+
+export const SUBMISSION_REMINDER_FIELDS = [
+  'clientActionId', 'expectedVersion',
+] as const satisfies readonly (keyof SubmissionReminderInput)[];
+
+export type JobCardDeliveryItemInput = {
+  expectedVersion: number;
+  productId: string;
+  deliveryPurpose: DeliveryPurpose;
+  deliveredAt: string | null;
+  quantity: number;
+  lotNo?: string | null;
+  serialNo?: string | null;
+  expiryDate?: string | null;
+  deliveryNote?: string | null;
+};
+
+export type AddJobCardDeliveryItemInput = JobCardDeliveryItemInput & { clientActionId: string };
+export type PatchJobCardDeliveryItemInput =
+  { expectedVersion: number } & Partial<Omit<JobCardDeliveryItemInput, 'expectedVersion'>>;
+
+export const JOB_CARD_DELIVERY_PATCH_FIELDS = [
+  'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity',
+  'lotNo', 'serialNo', 'expiryDate', 'deliveryNote',
+] as const satisfies readonly (keyof PatchJobCardDeliveryItemInput)[];
+
+export const JOB_CARD_DELIVERY_CREATE_FIELDS = [
+  'clientActionId', ...JOB_CARD_DELIVERY_PATCH_FIELDS,
+] as const satisfies readonly (keyof AddJobCardDeliveryItemInput)[];
+
+export type JobCardLifecycleBaseInput = {
+  clientActionId: string;
+  expectedVersion: number;
+};
+
+export const JOB_CARD_LIFECYCLE_FIELDS = [
+  'clientActionId', 'expectedVersion',
+] as const satisfies readonly (keyof JobCardLifecycleBaseInput)[];
+
+/**
+ * SALE-002 §4.5 (R18): the five pair-capable commands accept the linked sale's
+ * concurrency precondition. Start, accept/decline/release, cancel and invalidate
+ * stay on their own allowlists and keep rejecting `expectedSaleVersion`.
+ */
+export type JobCardPairLifecycleInput = JobCardLifecycleBaseInput & {
+  expectedSaleVersion?: unknown;
+};
+
+export const JOB_CARD_PAIR_VERSION_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'expectedSaleVersion',
+] as const satisfies readonly (keyof JobCardPairLifecycleInput)[];
+
+export type JobCardStartInput = JobCardLifecycleBaseInput & { locationCapture?: unknown };
+export const JOB_CARD_START_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'locationCapture',
+] as const satisfies readonly (keyof JobCardStartInput)[];
+
+export type JobCardRecordPastMeetingInput = JobCardLifecycleBaseInput & { meetingAt?: unknown };
+export const JOB_CARD_RECORD_PAST_MEETING_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'meetingAt',
+] as const satisfies readonly (keyof JobCardRecordPastMeetingInput)[];
+
+export type JobCardSubmitInput = JobCardPairLifecycleInput & {
+  note?: string | null;
+  followUpProposal?: FollowUpProposalInput;
+  locationCapture?: unknown;
+};
+export const JOB_CARD_SUBMIT_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'note', 'followUpProposal', 'locationCapture', 'expectedSaleVersion',
+] as const satisfies readonly (keyof JobCardSubmitInput)[];
+
+export type JobCardApproveInput = JobCardPairLifecycleInput & {
+  note?: string | null;
+  releaseHeldSlot?: true;
+  followUp?: ApproveFollowUpInput;
+  /** SALE-002 §5.1: raw body member, parsed by `parseSaleApprovalDelivery`. */
+  delivery?: unknown;
+  fieldVerification?: unknown;
+};
+export const JOB_CARD_APPROVE_FIELDS = [
+  ...JOB_CARD_LIFECYCLE_FIELDS, 'note', 'releaseHeldSlot', 'followUp', 'expectedSaleVersion', 'delivery', 'fieldVerification',
+] as const satisfies readonly (keyof JobCardApproveInput)[];
+
+export type JobCardRevisionInput = JobCardPairLifecycleInput & {
+  revisionReason: string;
+  /** OVR-5b §3: optional management correction deadline (ISO instant). */
+  correctionDueAt?: string | null;
+};
+export const JOB_CARD_REVISION_FIELDS = [
+  'clientActionId', 'expectedVersion', 'revisionReason', 'correctionDueAt', 'expectedSaleVersion',
+] as const satisfies readonly (keyof JobCardRevisionInput)[];
+
+export type JobCardCancelInput = JobCardLifecycleBaseInput & {
+  cancelReason: string;
+  followUpContinuity?: unknown;
+};
+export const JOB_CARD_CANCEL_FIELDS = [
+  'clientActionId', 'expectedVersion', 'cancelReason', 'followUpContinuity',
+] as const satisfies readonly (keyof JobCardCancelInput)[];
+
+export type CreateJobCardNoteInput = {
+  clientActionId: string;
+  note: string;
+  invoiceNumber?: string | null;
+};
+export const JOB_CARD_NOTE_CREATE_FIELDS = [
+  'clientActionId', 'note', 'invoiceNumber',
+] as const satisfies readonly (keyof CreateJobCardNoteInput)[];
+
+// Compile-time guard: adding a property to any of these HTTP input types
+// without adding it to its shared allowlist fails `tsc`.
+type MissingFields<T, F extends readonly (keyof T)[]> =
+  Exclude<keyof T, F[number]>;
+type AssertNever<T extends never> = T;
+type _JobCardFieldListsComplete = [
+  MissingFields<PatchJobCardInput, typeof JOB_CARD_PATCH_FIELDS>,
+  MissingFields<AssignmentOfferDecisionInput, typeof ASSIGNMENT_DECISION_FIELDS>,
+  MissingFields<ReofferAssignmentInput, typeof ASSIGNMENT_REOFFER_FIELDS>,
+  MissingFields<AcceptAssignmentProposalInput, typeof ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS>,
+  MissingFields<CreateChangeRequestInput, typeof CHANGE_REQUEST_FIELDS>,
+  MissingFields<ResolveChangeRequestInput, typeof CHANGE_REQUEST_RESOLVE_FIELDS>,
+  MissingFields<EarlyStartAuthorizationInput, typeof EARLY_START_AUTHORIZATION_FIELDS>,
+  MissingFields<SubmissionReminderInput, typeof SUBMISSION_REMINDER_FIELDS>,
+  MissingFields<PatchJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_PATCH_FIELDS>,
+  MissingFields<AddJobCardDeliveryItemInput, typeof JOB_CARD_DELIVERY_CREATE_FIELDS>,
+  MissingFields<JobCardLifecycleBaseInput, typeof JOB_CARD_LIFECYCLE_FIELDS>,
+  MissingFields<JobCardPairLifecycleInput, typeof JOB_CARD_PAIR_VERSION_FIELDS>,
+  MissingFields<JobCardStartInput, typeof JOB_CARD_START_FIELDS>,
+  MissingFields<JobCardRecordPastMeetingInput, typeof JOB_CARD_RECORD_PAST_MEETING_FIELDS>,
+  MissingFields<JobCardSubmitInput, typeof JOB_CARD_SUBMIT_FIELDS>,
+  MissingFields<JobCardApproveInput, typeof JOB_CARD_APPROVE_FIELDS>,
+  MissingFields<JobCardRevisionInput, typeof JOB_CARD_REVISION_FIELDS>,
+  MissingFields<JobCardCancelInput, typeof JOB_CARD_CANCEL_FIELDS>,
+  MissingFields<CreateJobCardNoteInput, typeof JOB_CARD_NOTE_CREATE_FIELDS>,
+];
+export type JobCardFieldListsComplete = AssertNever<_JobCardFieldListsComplete[number]>;
 
 export type EarlyStartAuthorizationReceipt = {
   jobCardId: string;
@@ -942,8 +1176,14 @@ export type JobCardFollowUpContext = {
 export type JobCardDetail = Omit<
   PersistedJobCardDetail,
   'lifecycle' | 'sourceJobCardId' | 'followUpInstructions' | 'proposer' | 'assignmentOffer'
-  | 'deliverySourceSale' | 'linkedDelivery'
+  | 'deliverySourceSale' | 'linkedDelivery' | 'pastMeetingEligibility' | 'meetingHeldDeclaration'
 > & {
+  /** PM past-meeting recovery DTO facts (contract §8). */
+  retrospectiveRecordedAt: string | null;
+  pastMeetingRecordAvailable: boolean;
+  pastMeetingResultPending: boolean;
+  meetingHeldDecisionAvailable: boolean;
+  meetingHeldDeclaration: MeetingHeldDeclarationView | null;
   /**
    * SALE-002 §5.5 (sale detail): the delivery opened from this sale; null when
    * there is none. `id` is present only when the viewer can read the delivery
@@ -1004,6 +1244,7 @@ export type LifecycleCommand =
   | 'DECLINE_ASSIGNMENT'
   | 'RELEASE_ASSIGNMENT'
   | 'START'
+  | 'RECORD_PAST_MEETING'
   | 'SUBMIT_FOR_APPROVAL'
   | 'APPROVE'
   | 'REQUEST_REVISION'
@@ -1066,7 +1307,7 @@ export type SubmissionReadiness = {
   items: SubmissionRequirement[];
 };
 
-export type JobCardStatusFilter = JobCardStatus | 'active' | 'closed' | 'all';
+export type JobCardStatusFilter = JobCardStatus | 'active' | 'openWork' | 'completedThisMonth' | 'closed' | 'all';
 
 export type JobCardFollowUpFilter = 'only' | null;
 
@@ -1107,8 +1348,16 @@ export type PersistedJobCardListItem = {
   staffCompletedAt: string | null;
   customer: RelatedIdentity | null;
   contact: RelatedIdentity | null;
-  assignee: RelatedIdentity;
+  assignee: RelatedIdentity & { avatarVersion?: string };
   deliveryItemCount: number;
+  /**
+   * PM past-meeting recovery (contract §8.2): true while a retrospectively
+   * recorded SALES_MEETING still awaits its meeting result
+   * (`retrospectiveRecordedAt !== null` and status in `IN_PROGRESS` | `REVISION_REQUESTED`).
+   * Emitted only on the job list, board, and follow-up projections — never on
+   * report items (`ApprovalItem`).
+   */
+  pastMeetingResultPending?: boolean;
   /**
    * Derived current-overdue snapshot. Both fields are present ONLY on the
    * server-owned overdue list view (`overdue=true`), which is the single
@@ -1136,6 +1385,7 @@ export type PersistedJobCardListItem = {
 };
 
 export type JobCardListItem = PersistedJobCardListItem & {
+  pastMeetingResultPending: boolean;
   allowedCommands: LifecycleCommand[];
 };
 

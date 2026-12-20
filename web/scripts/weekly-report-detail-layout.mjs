@@ -626,10 +626,10 @@ async function runCase(browser, baseUrl, viewport, spec, failures) {
       }
       // Tight height check (simulated soft keyboard): sticky bar disengages.
       await page.setViewportSize({ width: 390, height: 500 });
-      const tightPosition = await page.evaluate(() => {
-        const bar = document.querySelector('[data-weekly-editor-actions="true"]');
-        return bar ? getComputedStyle(bar).position : null;
-      });
+      // Placement follows the resize observer and React commit.
+      const tightBar = page.locator('[data-weekly-editor-actions="true"][data-sticky-layout="static"]');
+      await tightBar.waitFor({ timeout: 3000 });
+      const tightPosition = await tightBar.evaluate((bar) => getComputedStyle(bar).position);
       if (tightPosition === 'sticky') {
         failures.push(`${label}: sticky bar should disengage at tight viewport height 500px`);
       }
@@ -702,6 +702,10 @@ async function runCase(browser, baseUrl, viewport, spec, failures) {
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       );
       console.log(JSON.stringify({ case: `${label} 200%`, overflowX: zoomed }));
+      const panelOverflow = await page.locator('.workflow-responsibility-next').evaluateAll(
+        panels => panels.some(panel => panel.scrollWidth > panel.clientWidth + 1),
+      );
+      if (panelOverflow) failures.push(`${label} 200%: responsibility content exceeds its column`);
       if (zoomed) failures.push(`${label} 200%: horizontal overflow`);
     }
 

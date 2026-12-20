@@ -11,8 +11,8 @@ import { SignalGlyph } from '../ui/signal-icons';
 
 import './meeting-details.css';
 import type {
-  JobCard, MeetingDetailField, MeetingDetails, MeetingOutcome, PatchMeetingDetailsInput,
-  UnsuccessfulVisitReasonCode,
+  JobCard, MeetingDetailField, MeetingDetails, MeetingHeldDeclaration, MeetingOutcome,
+  PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode,
 } from './jobs-api';
 
 const outcomeLabels: Record<MeetingOutcome, string> = {
@@ -113,17 +113,63 @@ function reconcileForm(form: ReturnType<typeof initialForm>, saved: MeetingFormV
   return { saved, draft, refreshed: hasDraftChanges(draft, saved) };
 }
 
-function MeetingResultFacts({ details }: { details: MeetingDetails }) {
-  return <dl className="detail-summary">
+export function MeetingResultFacts({
+  details,
+  retrospectiveRecordedAt = null,
+  meetingHeldDeclaration = null,
+}: {
+  details: MeetingDetails;
+  retrospectiveRecordedAt?: string | null;
+  meetingHeldDeclaration?: MeetingHeldDeclaration | null;
+}) {
+  const declarerName = meetingHeldDeclaration?.declaredBy?.name?.trim() || null;
+  const declarationNote = meetingHeldDeclaration?.note?.trim() || null;
+  const hasReason = details.outcome === 'FOLLOW_UP_REQUIRED';
+  const hasSummary = Boolean(details.meetingSummary?.trim());
+  return <div className="meeting-result-facts">
+    <dl className="detail-summary">
       <div><dt>Gerçekleşme zamanı</dt><dd>{formatInstant(details.meetingAt)}</dd></div>
       <div><dt>Sonuç</dt><dd>{details.outcome ? outcomeLabels[details.outcome] : 'Belirtilmedi'}</dd></div>
-      {details.outcome === 'FOLLOW_UP_REQUIRED' && <div><dt>Görüşme nedeni</dt><dd>
-        {details.unsuccessfulReason ? unsuccessfulReasonLabels[details.unsuccessfulReason] : 'Belirtilmedi'}
-      </dd></div>}
       <div><dt>Görüşülen kişi</dt><dd>{details.metContact?.name ?? 'Belirtilmedi'}</dd></div>
       <div><dt>Takip zamanı</dt><dd>{formatInstant(details.nextFollowUpAt)}</dd></div>
-      <div className="detail-summary-wide"><dt>Görüşme özeti</dt><dd>{details.meetingSummary ?? 'Belirtilmedi'}</dd></div>
-    </dl>;
+      {retrospectiveRecordedAt && (
+        <div data-meeting-retrospective-recorded-at="true">
+          <dt>Geçmiş kayıt zamanı</dt>
+          <dd>
+            <time dateTime={retrospectiveRecordedAt}>{formatInstant(retrospectiveRecordedAt)}</time>
+          </dd>
+        </div>
+      )}
+      {meetingHeldDeclaration && (
+        <div data-meeting-held-declaration="true">
+          <dt>Yönetici beyanı</dt>
+          <dd>
+            <time dateTime={meetingHeldDeclaration.reportedMeetingAt}>
+              {formatInstant(meetingHeldDeclaration.reportedMeetingAt)}
+            </time>
+            <p className="field-hint">
+              {declarerName ? `${declarerName} · ` : ''}
+              <time dateTime={meetingHeldDeclaration.declaredAt}>
+                {formatInstant(meetingHeldDeclaration.declaredAt)}
+              </time>
+            </p>
+            {declarationNote && <p className="field-hint">{declarationNote}</p>}
+          </dd>
+        </div>
+      )}
+    </dl>
+    {(hasReason || hasSummary) && (
+      <details className="meeting-result-more">
+        <summary>Görüşme özeti ve nedeni</summary>
+        <dl className="detail-summary">
+          {hasReason && <div><dt>Görüşme nedeni</dt><dd>
+            {details.unsuccessfulReason ? unsuccessfulReasonLabels[details.unsuccessfulReason] : 'Belirtilmedi'}
+          </dd></div>}
+          <div className="detail-summary-wide"><dt>Görüşme özeti</dt><dd>{details.meetingSummary?.trim() || 'Belirtilmedi'}</dd></div>
+        </dl>
+      </details>
+    )}
+  </div>;
 }
 
 type MeetingDetailsProps = {
@@ -135,6 +181,14 @@ type MeetingDetailsProps = {
   pageOwnsReceipt?: boolean;
   retainedAttempt?: PatchMeetingDetailsInput | null;
   onDraftChange?: (dirty: boolean) => void;
+  /**
+   * VISIT-SUBMIT-001: a request from the owner surface (the decision panel's
+   * guidance action) to open this existing editor. A new object is a new
+   * request; focus returns to `returnFocus` when the drawer closes.
+   */
+  openRequest?: { returnFocus: HTMLElement | null } | null;
+  /** Called once the request is consumed so a remount never replays it. */
+  onOpenRequestHandled?: () => void;
   conflictNotice?: ReactNode;
   conflictNoticeShownByPage?: () => boolean;
 };
@@ -153,11 +207,15 @@ export function MeetingDetailsSection(props: MeetingDetailsProps) {
 
 function MeetingDetailsForm({
   job, details, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt,
-  retainedAttempt, onDraftChange, conflictNotice, conflictNoticeShownByPage,
+  retainedAttempt, onDraftChange, openRequest, onOpenRequestHandled, conflictNotice,
+  conflictNoticeShownByPage,
 }: MeetingDetailsProps) {
   // Keep the editor mounted at the card scope, including while the drawer body is closed.
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // Where focus returns when the drawer closes: this section's trigger, or the
+  // control that requested the editor (VISIT-SUBMIT-001 guidance action).
+  const drawerReturnRef = useRef<HTMLElement | null>(null);
   const contactTriggerRef = useRef<HTMLButtonElement>(null);
   const contactNameRef = useRef<HTMLInputElement>(null);
   const contactPickerRef = useRef<HTMLSelectElement>(null);
@@ -233,9 +291,16 @@ function MeetingDetailsForm({
     setFieldErrors(serverFieldErrors(submissionError));
     if (canEdit && submissionError?.code === 'MEETING_NOT_READY') {
       setError(submissionError.message);
+      drawerReturnRef.current = triggerRef.current;
       setOpen(true);
     }
   }, [canEdit, submissionError]);
+  useEffect(() => {
+    if (!openRequest || !canEdit) return;
+    drawerReturnRef.current = openRequest.returnFocus ?? triggerRef.current;
+    setOpen(true);
+    onOpenRequestHandled?.();
+  }, [openRequest, canEdit, onOpenRequestHandled]);
   useEffect(() => {
     if (open && creatingContact) contactNameRef.current?.focus();
   }, [open, creatingContact]);
@@ -435,6 +500,8 @@ function MeetingDetailsForm({
 
   const hasResult = [details.meetingAt, details.outcome, details.meetingSummary, details.metContactId,
     details.unsuccessfulReason, details.nextFollowUpAt].some((value) => value != null);
+  const hasMeetingOrDeclarationFacts =
+    hasResult || Boolean(job.retrospectiveRecordedAt) || Boolean(job.meetingHeldDeclaration);
   const showError = conflictNotice ? '' : error;
   /**
    * JOB-010 release 2a: a not-held visit (FOLLOW_UP_REQUIRED + an unsuccessful
@@ -447,7 +514,10 @@ function MeetingDetailsForm({
     <div className="meeting-summary-header">
       <h2 id="meeting-details-title">Görüşme sonucu</h2>
       {canEdit && <button ref={triggerRef} type="button" className="secondary-button"
-        disabled={controlsLocked && !conflictNotice} onClick={() => setOpen(true)}>
+        disabled={controlsLocked && !conflictNotice} onClick={() => {
+          drawerReturnRef.current = triggerRef.current;
+          setOpen(true);
+        }}>
         {ambiguous ? 'Kaydı incele' : dirty ? 'Düzenlemeye devam et' : hasResult ? 'Görüşme sonucunu düzenle' : 'Görüşmeyi kaydet'}
       </button>}
     </div>
@@ -458,11 +528,17 @@ function MeetingDetailsForm({
     {!open && !ambiguous && dirty && <p className="meeting-draft-status" role="status">
       Kaydedilmemiş değişiklikler var.
     </p>}
-    {hasResult ? <MeetingResultFacts details={details} /> : <p className="form-help">Henüz kaydedilmedi.</p>}
+    {hasMeetingOrDeclarationFacts
+      ? <MeetingResultFacts
+          details={details}
+          retrospectiveRecordedAt={job.retrospectiveRecordedAt ?? null}
+          meetingHeldDeclaration={job.meetingHeldDeclaration ?? null}
+        />
+      : <p className="form-help">Henüz kaydedilmedi.</p>}
     {savedHere && <p role="status" className="detail-feedback detail-feedback-confirmed">Görüşme sonucu kaydedildi.</p>}
     {!open && conflictNotice}
     {canEdit && <ResponsiveFormDrawer open={open && !hidden} title="Görüşme sonucu" onDismiss={dismissDrawer}
-      returnFocusRef={triggerRef} rootClassName="meeting-result-drawer" dismissDisabled={request !== null}>
+      returnFocusRef={drawerReturnRef} rootClassName="meeting-result-drawer" dismissDisabled={request !== null}>
     <div className="meeting-result-context">
       <strong>{job.title}</strong>
       {job.customer && <span>{job.customer.name}</span>}
@@ -479,7 +555,11 @@ function MeetingDetailsForm({
     </div>}
     {form.refreshed && !conflictNotice && <div className="detail-feedback">
       <p role="status">Kayıt değişti. Düzenlemeleriniz korundu. Kaydetmeden önce güncel bilgileri inceleyin.</p>
-      <details><summary>Güncel görüşme bilgileri</summary><MeetingResultFacts details={details} /></details>
+      <details><summary>Güncel görüşme bilgileri</summary><MeetingResultFacts
+        details={details}
+        retrospectiveRecordedAt={job.retrospectiveRecordedAt ?? null}
+        meetingHeldDeclaration={job.meetingHeldDeclaration ?? null}
+      /></details>
     </div>}
     <form id="meeting-result-form" className="meeting-result-form" onSubmit={submit} noValidate>
       <fieldset disabled={controlsLocked || ambiguous}>
@@ -574,7 +654,7 @@ function MeetingDetailsForm({
               <input id="meeting-new-contact-title" value={contactDraft.title}
                 onChange={(event) => editContact('title', event.target.value)} /></label>
             <label className="field-group" htmlFor="meeting-new-contact-phone">Telefon
-              <PhoneInput id="meeting-new-contact-phone" name="meeting-new-contact-phone" defaultValue={contactDraft.phone}
+              <PhoneInput mode="free" id="meeting-new-contact-phone" name="meeting-new-contact-phone" defaultValue={contactDraft.phone}
                 onChange={(value) => editContact('phone', value)} /></label>
             <label className="field-group" htmlFor="meeting-new-contact-email">E-posta
               <input id="meeting-new-contact-email" type="email" autoComplete="email" value={contactDraft.email}

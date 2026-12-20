@@ -303,7 +303,7 @@ export interface BackupRepository {
   getStorageState(): Promise<BackupStorageState | null>;
   recordStorageConnectionTest(ok: boolean, testedAt: Date): Promise<void>;
   startRun(id: string, startedAt: Date, leaseToken?: string): Promise<BackupRun | null>;
-  advancePhase(id: string, fromPhase: NonNullable<BackupRun['phase']>, toPhase: NonNullable<BackupRun['phase']>, leaseToken?: string): Promise<BackupRun | null>;
+  advancePhase(id: string, fromPhase: NonNullable<BackupRun['phase']>, toPhase: NonNullable<BackupRun['phase']>, leaseToken?: string, manifestFormatVersion?: 1 | 2): Promise<BackupRun | null>;
   markFailed(id: string, failureCode: BackupFailureCode, failureSummary: string, completedAt: Date, leaseToken?: string, systemAudit?: BackupFailureTransitionAudit): Promise<BackupRun | null>;
   markCancelled(id: string, completedAt: Date, leaseToken?: string): Promise<BackupRun | null>;
   recordVerification(id: string, input: { remoteKey: string; sizeBytes: number; sha256: string }, leaseToken?: string): Promise<BackupRun | null>;
@@ -553,7 +553,8 @@ export class PostgresBackupRepository implements BackupWorkerRepository {
   async getWorkerState() {
     const result = await this.pool.query<BackupWorkerStateRow>(
       `SELECT worker_heartbeat_at, scheduler_last_tick_at,
-              last_scheduled_slot_key, last_scheduled_local_date,
+              last_scheduled_slot_key,
+              to_char(last_scheduled_local_date, 'YYYY-MM-DD') AS last_scheduled_local_date,
               last_scheduled_for, last_scheduled_run_id
          FROM backup_worker_state
         WHERE singleton
@@ -596,14 +597,17 @@ export class PostgresBackupRepository implements BackupWorkerRepository {
     fromPhase: NonNullable<BackupRun['phase']>,
     toPhase: NonNullable<BackupRun['phase']>,
     leaseToken?: string,
+    manifestFormatVersion?: 1 | 2,
   ) {
     const result = await this.pool.query<BackupRunRow>(
       `UPDATE backup_runs
-          SET phase = $3
+          SET phase = $3, format_version = COALESCE($5::integer, format_version)
         WHERE id = $1 AND status = 'RUNNING' AND phase = $2
           AND ($4::uuid IS NULL OR (lease_token = $4 AND lease_until > CURRENT_TIMESTAMP))
+          AND ($5::integer IS NULL OR ($2 = 'MANIFEST' AND $3 = 'CHECKSUM'
+            AND $5::integer IN (1, 2) AND ($4::uuid IS NOT NULL OR lease_token IS NULL)))
         RETURNING ${RUN_COLUMNS}`,
-      [id, fromPhase, toPhase, leaseToken ?? null],
+      [id, fromPhase, toPhase, leaseToken ?? null, manifestFormatVersion ?? null],
     );
     return result.rows[0] ? mapRun(result.rows[0]) : null;
   }
@@ -983,7 +987,8 @@ export class PostgresBackupRepository implements BackupWorkerRepository {
       await client.query('BEGIN');
       const state = await client.query<BackupWorkerStateRow>(
         `SELECT worker_heartbeat_at, scheduler_last_tick_at,
-                last_scheduled_slot_key, last_scheduled_local_date,
+                last_scheduled_slot_key,
+                to_char(last_scheduled_local_date, 'YYYY-MM-DD') AS last_scheduled_local_date,
                 last_scheduled_for, last_scheduled_run_id
            FROM backup_worker_state
           WHERE singleton
@@ -993,9 +998,10 @@ export class PostgresBackupRepository implements BackupWorkerRepository {
       if (!current) throw new Error('backup worker state singleton is unavailable');
       if (
         current.last_scheduled_slot_key === input.slotKey
-        // A policy timezone change must not create a second run for the same
-        // local calendar day. The scheduler is at-most-once per local day.
-        || current.last_scheduled_local_date === input.localDate
+        // Both values are canonical YYYY-MM-DD strings. Clock rollback or a
+        // timezone change must not replay an older or already consumed day.
+        || (current.last_scheduled_local_date !== null
+          && current.last_scheduled_local_date >= input.localDate)
       ) {
         await client.query(
           `UPDATE backup_worker_state SET scheduler_last_tick_at = CURRENT_TIMESTAMP WHERE singleton`,

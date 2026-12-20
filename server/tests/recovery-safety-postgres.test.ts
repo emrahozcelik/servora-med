@@ -1,3 +1,5 @@
+import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
+import { bindFixture, restoreLogin } from './support/outcome-restore.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,18 +11,20 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { compareMigrationState, loadMigrationCatalog, type MigrationCatalog } from '../src/db/migration-catalog.js';
 import { loadInstalledRecoveryCatalog } from '../src/db/recovery-catalog.js';
-import { restoreDumpIntoNewDatabase, dropRestoreTargetIfCreated } from '../src/modules/backup/restore/postgres.js';
+import { restoreDumpIntoNewDatabase, cleanFailedRestoreTarget } from '../src/modules/backup/restore/postgres.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import { validateRestoredDatabase } from '../src/modules/backup/restore/postgres.js';
 import type { RestoreManifestV1 } from '../src/modules/backup/restore/manifest.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 
-const url = process.env.TEST_DATABASE_URL;
+const base = process.env.TEST_DATABASE_URL;
+const loader=base?restoreLogin(base):null;
+const url=loader?.url;
 const migrations = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 const script = process.env.RECOVERY_SAFETY_SCRIPT ?? fileURLToPath(new URL('../../ops/scripts/production-recovery.sh', import.meta.url));
 const root = mkdtempSync(path.join(tmpdir(), 'servora-recovery-safety-'));
-const admin = url ? new Pool({ connectionString: url }) : null;
+const admin = base ? new Pool({ connectionString: base }) : null;
 const created: string[] = [];
 let catalog: MigrationCatalog;
 let oldCatalog: MigrationCatalog;
@@ -33,7 +37,7 @@ let seed56: string;
 function dbUrl(database: string) { const value = new URL(url!); value.pathname = `/${database}`; return value.toString(); }
 async function createDatabase(template?: string) {
   const name = `servora_med_test_recovery_${randomUUID().replaceAll('-', '')}`;
-  await admin!.query(`CREATE DATABASE ${name}${template ? ` TEMPLATE ${template}` : ''}`);
+  await admin!.query(`CREATE DATABASE ${name} OWNER ${loader!.role}${template ? ` TEMPLATE ${template}` : ''}`);
   created.push(name); return name;
 }
 function command(bin: string, args: string[], env: NodeJS.ProcessEnv = {}) {
@@ -65,9 +69,9 @@ async function snapshot(pool: Pool) {
   const functions = (await pool.query("SELECT oid::regprocedure::text AS signature,pg_get_functiondef(oid) AS definition FROM pg_proc WHERE pronamespace='public'::regnamespace AND prokind IN ('f','p') ORDER BY 1")).rows;
   return { rows, constraints, indexes, sequences, columns, functions };
 }
-async function withPool(database: string, fn: (pool: Pool) => Promise<void>) {
+async function withPool<T>(database: string, fn: (pool: Pool) => Promise<T>) {
   const pool = new Pool({ connectionString: dbUrl(database) });
-  try { await fn(pool); } finally { await pool.end(); }
+  try { return await fn(pool); } finally { await pool.end(); }
 }
 async function restoredSnapshot(file: string) {
   const database = await createDatabase();
@@ -117,6 +121,7 @@ function packageFixture(database: string, label: string, head: string) {
 
 beforeAll(async () => {
   if (!admin) return;
+  await loader!.create(admin);
   catalog = await loadMigrationCatalog(migrations);
   releaseRoot = path.join(root, 'releases');
   const directory = releaseFixture(oldSha, catalog.entries.filter((entry) => entry.number < 56));
@@ -141,7 +146,7 @@ beforeAll(async () => {
 }, 60_000);
 // Drops every database this file created (~40), so it gets the same budget as setup.
 afterAll(async () => {
-  if (admin) { for (const name of created.reverse()) await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.end(); }
+  if (admin) { for (const name of created.reverse()) await admin.query(`DROP DATABASE IF EXISTS ${name}`); await loader!.end(admin); await admin.end(); }
   vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 }, 60_000);
@@ -177,7 +182,7 @@ describe.skipIf(!url)('recovery safety — actual PostgreSQL and public recovery
     await withPool(target, async (pool) => {
       await pool.query("UPDATE schema_migrations SET applied_at=CASE WHEN version LIKE '050_%' THEN '2099-01-01'::timestamptz ELSE '2020-01-01'::timestamptz END");
       const before = await snapshot(pool);
-      await expect(validateRestoredDatabase(dbUrl(target), manifest(catalog.head!.version), catalog)).resolves.toMatchObject({ schemaVersion: catalog.head!.version });
+      await expect(validateRestoredDatabase(dbUrl(target), manifest(catalog.head!.version), catalog, await bindFixture(pool,target))).resolves.toMatchObject({ schemaVersion: catalog.head!.version });
       expect(await snapshot(pool)).toEqual(before);
     });
   });
@@ -310,25 +315,27 @@ describe.skipIf(!url)('recovery safety — actual PostgreSQL and public recovery
           .toMatchObject({ schemaVersion: oldCatalog.head!.version });
         await expect(validateRestoredDatabase(target.targetDatabaseUrl, manifest(catalog.head!.version), catalog)).rejects.toThrow();
         expect(await snapshot(live)).toEqual(before);
-      } finally { await dropRestoreTargetIfCreated(url!, name); }
+      } finally { await cleanFailedRestoreTarget(url!, target.binding); }
     });
   });
   it('R3 accepts exact 055 and 056 catalogs instead of trusting a matching manifest head alone', async () => {
     for (const [seed, expectedCatalog] of [[seed55, oldCatalog], [seed56, catalog]] as const) {
       await withPool(seed, async (pool) => { await pool.query("UPDATE schema_migrations SET applied_at='2020-01-01'::timestamptz"); });
-      expect(await validateRestoredDatabase(dbUrl(seed), manifest(expectedCatalog.head!.version), expectedCatalog))
+      const binding=await withPool(seed, async pool=>bindFixture(pool,seed));
+      expect(await validateRestoredDatabase(dbUrl(seed), manifest(expectedCatalog.head!.version), expectedCatalog,binding))
         .toMatchObject({ schemaVersion: expectedCatalog.head!.version });
     }
   });
   it('R3 caller permits new-target READY_FOR_CUTOVER only after verified-release full-history validation', async () => {
     for (const [seed, expectedCatalog, sha] of [[seed55, oldCatalog, oldSha], [seed56, catalog, newSha]] as const) {
       const name = `servora_med_test_restore_${randomUUID().replaceAll('-', '')}`; created.push(name);
+      const people = await withPool(seed, pool => peopleCheckpointFixture(pool, root));
       const archive = packageFixture(seed, `service-${sha.slice(0, 2)}`, expectedCatalog.head!.version);
       const verified = await loadInstalledRecoveryCatalog(sha);
       expect(verified.catalog.entries.map((entry) => entry.version)).toEqual(expectedCatalog.entries.map((entry) => entry.version));
       await withPool(seed56, async (live) => {
         const before = await snapshot(live);
-        const result = await new RestoreService({ releaseSha: sha, targetAdminDatabaseUrl: url!,
+        const result = await new RestoreService({ releaseSha: sha, targetAdminDatabaseUrl: url!, ...people,
           productionDatabaseUrl: dbUrl(seed56), workspaceRoot: path.join(root, 'service-workspace') }).restore({
           archiveOrId: archive, mode: 'DISASTER_RECOVERY', targetDatabase: name, acknowledgeDestructiveRestore: true,
         });

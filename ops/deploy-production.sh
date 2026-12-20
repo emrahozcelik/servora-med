@@ -527,6 +527,30 @@ verify_archive_entries() {
   done < <(tar -tvzf "$ARTIFACT" | awk '{print $1}')
 }
 
+# A newly built release carries exactly the canonical SQL migrations of the
+# source tree; the BR7 recovery catalog binds that directory file by file.
+verify_artifact_migration_inventory() {
+  local prefix='server/dist/db/migrations/' entry name packaged expected
+  packaged="$(
+    tar -tzf "$ARTIFACT" | while IFS= read -r entry; do
+      entry="${entry#./}"
+      [[ "$entry" == "$prefix"* ]] || continue
+      name="${entry#"$prefix"}"
+      [[ -n "$name" ]] && printf '%s\n' "$name"
+    done | LC_ALL=C sort
+  )" || fail ARTIFACT_MIGRATION_INVENTORY_INVALID
+  [[ -n "$packaged" ]] || fail ARTIFACT_MIGRATION_INVENTORY_INVALID
+  while IFS= read -r name; do
+    [[ "$name" =~ ^[0-9]{3}_[A-Za-z0-9_]+\.sql$ ]] || fail ARTIFACT_MIGRATION_INVENTORY_INVALID
+  done <<<"$packaged"
+  expected="$(
+    shopt -s nullglob dotglob
+    cd -- "$REPO_ROOT/server/src/db/migrations" || exit 1
+    for name in *; do printf '%s\n' "$name"; done | LC_ALL=C sort
+  )" || fail ARTIFACT_MIGRATION_INVENTORY_INVALID
+  [[ "$packaged" == "$expected" ]] || fail ARTIFACT_MIGRATION_INVENTORY_MISMATCH
+}
+
 verify_artifact_sidecar() {
   local sidecar="${ARTIFACT}.sha256"
   local line expected filename actual checksum_pattern line_count
@@ -706,6 +730,7 @@ build_artifact() {
   ARTIFACT="$WORK_DIR/servora-med-${SHA}.tar.gz"
   package_artifact "$ARTIFACT"
   verify_archive_entries
+  verify_artifact_migration_inventory
   ARTIFACT_SHA="$(sha256_file "$ARTIFACT")"
   printf '%s  %s\n' "$ARTIFACT_SHA" "$(basename -- "$ARTIFACT")" >"${ARTIFACT}.sha256"
   git -C "$REPO_ROOT" diff --quiet HEAD -- || fail BUILD_MUTATED_TRACKED_SOURCE

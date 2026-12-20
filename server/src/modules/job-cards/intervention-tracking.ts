@@ -7,7 +7,7 @@ import { INTERVENTION_CURSOR_AGE_MS } from './intervention-queue.js';
 import type { JobCardActor, JobCardPriority } from './types.js';
 import { validation } from './validation.js';
 
-const CURSOR_VERSION = 1;
+const CURSOR_VERSION = 2;
 const CURSOR_MAX_LENGTH = 2048;
 const CURSOR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3,6}Z$/;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -63,7 +63,7 @@ function parseQuery(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('query');
   const query = raw as Record<string, unknown>;
   for (const [key, value] of Object.entries(query)) {
-    if ((key !== 'limit' && key !== 'cursor') || typeof value !== 'string') throw validation(key);
+    if (!['limit', 'cursor'].includes(key) || typeof value !== 'string') throw validation(key);
   }
   const rawLimit = query.limit ?? '25';
   const limit = Number(rawLimit);
@@ -133,11 +133,17 @@ export class InterventionTrackingService {
     let decoded: unknown;
     try { decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
     catch { throw validation('cursor'); }
-    if (!Array.isArray(decoded) || decoded.length !== 4 || decoded[1] !== organizationId
+    if (!Array.isArray(decoded) || decoded.length === 0) throw validation('cursor');
+    // A version 1 cursor carries the retired scope element; restart instead of
+    // reinterpreting it.
+    if (decoded[0] !== CURSOR_VERSION) {
+      throw new AppError('CURSOR_RESTART_REQUIRED', 409, 'Takip listesi güncel değil. İlk sayfadan başlayın.');
+    }
+    if (decoded.length !== 4 || decoded[1] !== organizationId
       || !validTimestamp(decoded[2]) || !validSortKey(decoded[3])) throw validation('cursor');
     const evaluatedAt = new Date(decoded[2]);
     const age = now.valueOf() - evaluatedAt.valueOf();
-    if (decoded[0] !== CURSOR_VERSION || age < 0 || age >= INTERVENTION_CURSOR_AGE_MS) {
+    if (age < 0 || age >= INTERVENTION_CURSOR_AGE_MS) {
       throw new AppError('CURSOR_RESTART_REQUIRED', 409, 'Takip listesi güncel değil. İlk sayfadan başlayın.');
     }
     return { evaluatedAt, after: decoded[3] };

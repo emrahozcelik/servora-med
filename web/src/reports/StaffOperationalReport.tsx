@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ReportDenied, useReportRead } from './report-read';
+import { useCallback, useEffect } from 'react';
 
 import { PageHeader } from '../ui/PageHeader';
 import { PRODUCTIVE_JOB_CARD_TYPES } from '../jobs/jobs-api';
@@ -10,7 +11,9 @@ import {
   type OperationalTableColumn,
   type OperationalTableRow,
 } from '../ui/OperationalTable';
-import { EmptyState, LoadingSkeleton, ResultState } from '../ui/antd';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
+import { ResultState } from '../ui/antd/ResultState';
 import { SegmentedDistributionBar, TrendBars } from './report-charts';
 import {
   getOwnStaffReport,
@@ -174,9 +177,11 @@ function MeetingOutcomeTable({ items }: { items: StaffReportResponse['meetingsBy
 export function StaffOperationalReport({
   report,
   showCurrentWorkloadMetrics = true,
+  onRevalidate,
   loadLatenessIncidents,
   onRefresh,
 }: {
+  onRevalidate?: () => void;
   report: StaffReportResponse;
   showCurrentWorkloadMetrics?: boolean;
   /** Supplied by the screen; absent in static renders, which hide the list toggle. */
@@ -268,6 +273,7 @@ export function StaffOperationalReport({
       lateness={report.lateness}
       timezone={report.range.timezone}
       range={report.range}
+      onRevalidate={onRevalidate}
       loadIncidents={loadLatenessIncidents}
       onRefresh={onRefresh}
     />
@@ -288,48 +294,34 @@ export function StaffOperationalReport({
 
 export function StaffOperationalReportScreen({
   staffUserId,
+  onRevalidate,
   embedded = false,
   requestedRange = null,
   showCurrentWorkloadMetrics = true,
 }: {
   staffUserId?: string;
+  onRevalidate?: () => void;
   embedded?: boolean;
   requestedRange?: RequestedReportRange;
   showCurrentWorkloadMetrics?: boolean;
 }) {
-  const [report, setReport] = useState<StaffReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const requestSequence = useRef(0);
-  // The scope of the report currently on screen. A reload of the same scope
-  // ("Yenile", realtime invalidation) keeps the report mounted so the lateness
-  // list keeps its state and focus; a new Staff member or range shows the
-  // loading state.
-  const shownScope = useRef<string | null>(null);
   const requestedFrom = requestedRange?.from;
   const requestedTo = requestedRange?.to;
   const scope = `${staffUserId ?? 'me'}|${requestedFrom ?? ''}|${requestedTo ?? ''}`;
 
+  const { begin, report, loading, error, access } = useReportRead<StaffReportResponse>(scope);
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    const background = shownScope.current === scope;
-    if (!background) setLoading(true);
-    setError('');
+    // Preserve the incident list and its focus on same-scope refresh.
+    const read = begin(true);
     try {
       const next = staffUserId
         ? await getStaffReport(staffUserId, requestedRange)
         : await getOwnStaffReport(requestedRange);
-      if (requestId !== requestSequence.current) return;
-      shownScope.current = scope;
-      setReport(next);
+      read.succeed(next);
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      shownScope.current = null;
-      setError(reason instanceof Error ? reason.message : 'Personel operasyon raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Personel operasyon raporu yüklenemedi.', true);
     }
-  }, [staffUserId, requestedRange?.from, requestedRange?.to, scope]);
+  }, [begin, staffUserId, requestedFrom, requestedTo]);
 
   // The parent owns the path: management reaches `/staff/:userId/...`, the Staff
   // self view reaches `/staff/me/...`; the section never decides it itself.
@@ -356,21 +348,22 @@ export function StaffOperationalReportScreen({
       headingLevel={2}
       rows={2}
     />}
-    {!loading && error && <ResultState
+    {access && <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />}
+    {!access && !loading && error && <ResultState
       status="error"
-      title="Personel operasyon raporu yüklenemedi"
+      title={report ? 'Yenileme başarısız. Son doğrulanan rapor gösteriliyor.' : 'Personel operasyon raporu yüklenemedi'}
       description={error}
       headingLevel={2}
       action={<button className="secondary-button" type="button" onClick={() => void load()}>
         Tekrar dene
       </button>}
     />}
-    {!loading && !error && report && <>
+    {!loading && report && <>
       {!embedded && <header className="staff-report-identity">
         <h2>{report.staff.name}</h2>
         <span className="status-label">{report.staff.isActive ? 'Aktif personel' : 'Pasif personel'}</span>
       </header>}
-      <StaffOperationalReport report={report} showCurrentWorkloadMetrics={showCurrentWorkloadMetrics} loadLatenessIncidents={loadLatenessIncidents} onRefresh={() => { void load(); }} />
+      <StaffOperationalReport onRevalidate={onRevalidate} report={report} showCurrentWorkloadMetrics={showCurrentWorkloadMetrics} loadLatenessIncidents={loadLatenessIncidents} onRefresh={() => { void load(); }} />
     </>}
   </>;
 

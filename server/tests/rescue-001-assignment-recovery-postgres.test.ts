@@ -414,7 +414,9 @@ describe.skipIf(!databaseUrl)('RESCUE-001 PostgreSQL characterization (R01, R03,
       const slots = nextWorkingDaySlots(baseline);
       // A second non-Sunday day keeps the RELEASED scenario independent from
       // the jobs created in the DECLINED scenario.
-      const releaseSlots = nextWorkingDaySlots(new Date(baseline.valueOf() + DAY_MS));
+      // Anchor on the first slot's day: baseline + 1 day can land on the same
+      // working day when baseline + 2 days is a Sunday (every Friday).
+      const releaseSlots = nextWorkingDaySlots(new Date(Date.parse(slots.slotStart) - DAY_MS));
       const clock = { now: baseline };
 
       // Verify both calendar OFF and calendar ON (core SCH-001 occupancy).

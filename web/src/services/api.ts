@@ -1,3 +1,4 @@
+import { forgetAccount } from './remembered-account';
 import {
   addDeliveryItem, approveJobCard, createJobCard, createProductDelivery, getJobCard,
   listDeliveryItems,
@@ -21,7 +22,6 @@ export type AuthenticatedCapabilities = {
   calendar: boolean;
   messaging: boolean;
   backup?: boolean;
-  demoDatasetCreation?: boolean;
   duplicateCustomerComparison?: boolean;
 };
 export type AuthenticatedSupport = {
@@ -38,6 +38,7 @@ export type CurrentUser = {
   mustChangePassword: boolean;
   isActive: boolean;
   version: number;
+  avatarVersion: string | null;
   capabilities: AuthenticatedCapabilities;
   support: AuthenticatedSupport;
 };
@@ -83,11 +84,12 @@ export function items(value: unknown) {
   return list;
 }
 
-export async function request(path: string, init: RequestInit = {}) {
+export async function request(path: string, init: RequestInit = {}, onHeaders?: (headers: Headers) => void) {
   let response: Response;
   try { response = await fetch(path, { ...init, credentials: 'include' }); }
   catch { throw new ApiError(0, 'NETWORK_ERROR', 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.', true); }
   if (!response.ok) throw await failureFrom(response);
+  if (response.headers) onHeaders?.(response.headers);
   if (response.status === 204) return null;
   try { return await response.json() as unknown; }
   catch { throw new ApiError(0, 'INVALID_RESPONSE', 'Sunucudan geçersiz yanıt alındı.'); }
@@ -180,13 +182,13 @@ function parseCurrentUser(value: unknown): CurrentUser {
     mustChangePassword: boolean(user.mustChangePassword, 'mustChangePassword'),
     isActive: typeof user.isActive === 'boolean' ? user.isActive : true,
     version: typeof user.version === 'number' ? number(user.version, 'version') : 1,
+    avatarVersion: user.avatarVersion === undefined ? null : nullableString(user.avatarVersion, 'avatarVersion'),
     capabilities: {
       overviewDashboard: rawCapabilities.overviewDashboard === true,
       calendar: rawCapabilities.calendar === true,
       messaging: rawCapabilities.messaging === true,
       ...(typeof rawCapabilities.duplicateCustomerComparison === 'boolean' ? { duplicateCustomerComparison: rawCapabilities.duplicateCustomerComparison } : {}),
       ...(typeof rawCapabilities.backup === 'boolean' ? { backup: rawCapabilities.backup } : {}),
-      ...(typeof rawCapabilities.demoDatasetCreation === 'boolean' ? { demoDatasetCreation: rawCapabilities.demoDatasetCreation } : {}),
     },
     support: {
       displayLabel: typeof rawSupport.displayLabel === 'string' && rawSupport.displayLabel.trim()
@@ -201,7 +203,7 @@ function parseCurrentUser(value: unknown): CurrentUser {
   };
 }
 
-export async function login(credentials: { email: string; password: string }) {
+export async function login(credentials: { email: string; password: string; rememberMe?: boolean }) {
   const body = object(await request('/api/auth/login', json('POST', credentials)));
   return parseCurrentUser(body.user);
 }
@@ -209,8 +211,24 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   try { return parseCurrentUser(object(await request('/api/auth/me')).user); }
   catch (error) { if (error instanceof ApiError && error.status === 401) return null; throw error; }
 }
+function activeCount(response: unknown) {
+  const count = number(object(response).activeCount, 'activeCount');
+  if (!Number.isSafeInteger(count) || count < 1) {
+    throw new ApiError(0, 'INVALID_RESPONSE', 'Oturum sayısı doğrulanamadı.');
+  }
+  return count;
+}
+export async function getActiveSessionCount() {
+  return activeCount(await request('/api/auth/sessions'));
+}
+export async function revokeOtherSessions() {
+  return activeCount(await request('/api/auth/sessions/revoke-others', { method: 'POST' }));
+}
 export async function logout() { await request('/api/auth/logout', { method: 'POST' }); }
-export async function changePassword(input: { currentPassword: string; newPassword: string }) { await request('/api/auth/change-password', json('POST', input)); }
+export async function changePassword(input: { currentPassword: string; newPassword: string }) {
+  await request('/api/auth/change-password', json('POST', input));
+  forgetAccount();
+}
 
 export async function listReferenceCustomers() {
   return items(await request('/api/reference/customers')).map((entry) => {

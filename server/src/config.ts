@@ -32,6 +32,8 @@ import {
   validateR2Credential,
 } from './modules/backup/r2-config.js';
 
+export const MAX_SESSION_TTL_SECONDS = 604_800;
+
 export type NodeEnvironment = 'development' | 'test' | 'production';
 
 export type TrustedProxy = 'loopback' | '127.0.0.1' | '::1';
@@ -144,6 +146,22 @@ export type AssignmentWindowConfig = {
   offerExpiryBatchSize: number;
 };
 
+/**
+ * SALE-003.1C: the delivery-attempt command. Off by default, so a deployment
+ * that never sets `SALE_DELIVERY_ATTEMPTS_ENABLED` keeps slice B exactly: the
+ * command is rejected and the continuity read offers no action.
+ */
+export type SaleDeliveryAttemptsConfig = {
+  enabled: boolean;
+};
+
+/**
+ * Legacy MOD-006 input retained for compatibility with pre-bridge fixtures.
+ */
+export type PastMeetingRecoveryConfig = {
+  enabled: boolean;
+};
+
 export type AppConfig = {
   duplicateComparison?: { enabled: false } | { enabled: true; keyring: DuplicateKeyring };
   nodeEnv: NodeEnvironment;
@@ -221,7 +239,15 @@ export type AppConfig = {
    * populates it with the flag off by default.
    */
   assignmentWindow?: AssignmentWindowConfig;
-  demoDataCreationEnabled: boolean;
+  /**
+   * SALE-003.1C: delivery attempts for an approved sale. Optional so existing
+   * API-only config fixtures remain source-compatible; `loadConfig` always
+   * populates it with the flag off by default.
+   */
+  saleDeliveryAttempts?: SaleDeliveryAttemptsConfig;
+  /** Historical takeover inputs only. Core admission and provisioning ignore both values. */
+  pastMeetingRecovery?: PastMeetingRecoveryConfig;
+  outcomeReview?: { enabled: boolean };
 };
 
 const NODE_ENVIRONMENTS = new Set<NodeEnvironment>(['development', 'test', 'production']);
@@ -320,6 +346,13 @@ function readBoolean(value: string | undefined, name: string): boolean {
   if (!resolved || resolved === 'false') return false;
   if (resolved === 'true') return true;
   throw new Error(`${name} must be true or false`);
+}
+
+export function readOptionalModuleDefaults(env: NodeJS.ProcessEnv) {
+  return {
+    overviewDashboard: readBoolean(env.OVERVIEW_DASHBOARD_ENABLED, 'OVERVIEW_DASHBOARD_ENABLED'),
+    messaging: readBoolean(env.MESSAGING_ENABLED, 'MESSAGING_ENABLED'),
+  };
 }
 
 function readBackupWorkerConfig(env: NodeJS.ProcessEnv): BackupWorkerConfig {
@@ -484,6 +517,18 @@ function readLatenessAlertsConfig(env: NodeJS.ProcessEnv): LatenessAlertsConfig 
       LATENESS_ALERT_START_REMINDER_DELAY_MIN_MS,
       LATENESS_ALERT_START_REMINDER_DELAY_MAX_MS,
     ),
+  };
+}
+
+function readSaleDeliveryAttemptsConfig(env: NodeJS.ProcessEnv): SaleDeliveryAttemptsConfig {
+  return {
+    enabled: readBoolean(env.SALE_DELIVERY_ATTEMPTS_ENABLED, 'SALE_DELIVERY_ATTEMPTS_ENABLED'),
+  };
+}
+
+function readPastMeetingRecoveryConfig(env: NodeJS.ProcessEnv): PastMeetingRecoveryConfig {
+  return {
+    enabled: readBoolean(env.PAST_MEETING_RECOVERY_ENABLED, 'PAST_MEETING_RECOVERY_ENABLED'),
   };
 }
 
@@ -887,7 +932,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseUrl,
     logLevel: readLogLevel(env.LOG_LEVEL),
     corsOrigin: readCorsOrigin(env.CORS_ORIGIN, typedNodeEnv),
-    sessionTtlSeconds: readPositiveInteger(env.SESSION_TTL_SECONDS, 28_800, 'SESSION_TTL_SECONDS'),
+    sessionTtlSeconds: readIntegerInRange(env.SESSION_TTL_SECONDS, 28_800, 'SESSION_TTL_SECONDS', 1, MAX_SESSION_TTL_SECONDS),
     loginRateLimitMax: readPositiveInteger(env.LOGIN_RATE_LIMIT_MAX, 5, 'LOGIN_RATE_LIMIT_MAX'),
     rateLimitWindowMs: readPositiveInteger(env.RATE_LIMIT_WINDOW_MS, 60_000, 'RATE_LIMIT_WINDOW_MS'),
     changePasswordRateLimitMax: readPositiveInteger(
@@ -902,17 +947,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ...geocoding,
     capabilities: {
       duplicateCustomerComparison: duplicateEnabled,
-      overviewDashboard: readBoolean(
-        env.OVERVIEW_DASHBOARD_ENABLED,
-        'OVERVIEW_DASHBOARD_ENABLED',
-      ),
+      ...readOptionalModuleDefaults(env),
       calendar: readBoolean(env.CALENDAR_ENABLED, 'CALENDAR_ENABLED'),
-      messaging: readBoolean(env.MESSAGING_ENABLED, 'MESSAGING_ENABLED'),
       // Backup & Recovery domain capability (BR1 foundation). BR2–BR4 execution
       // configuration is optional; present values are validated, but the app
       // must keep starting while this flag is off and those values are absent.
       backup: readBoolean(env.BACKUP_ENABLED, 'BACKUP_ENABLED'),
-      demoDatasetCreation: readBoolean(env.DEMO_DATA_CREATION_ENABLED, 'DEMO_DATA_CREATION_ENABLED'),
     },
     calendarReminderLeadMinutes: readIntegerInRange(
       env.CALENDAR_REMINDER_LEAD_MINUTES,
@@ -956,8 +996,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       bucketAlias: readOptionalSafeLabel(env.BACKUP_R2_BUCKET_ALIAS, 'BACKUP_R2_BUCKET_ALIAS', 200),
       instanceId: readOptionalInstanceId(env.BACKUP_INSTANCE_ID, 'BACKUP_INSTANCE_ID'),
     },
-    demoDataCreationEnabled: readBoolean(env.DEMO_DATA_CREATION_ENABLED, 'DEMO_DATA_CREATION_ENABLED'),
     assignmentWindow: readAssignmentWindowConfig(env),
+    saleDeliveryAttempts: readSaleDeliveryAttemptsConfig(env),
+    outcomeReview: { enabled: readBoolean(env.JOB_OUTCOME_REVIEW_ENABLED, 'JOB_OUTCOME_REVIEW_ENABLED') },
+    pastMeetingRecovery: readPastMeetingRecoveryConfig(env),
     backupProvider: readBackupProviderConfig(env),
     ...(hasBackupWorkerConfig ? { backupWorker: readBackupWorkerConfig(env) } : {}),
     ...(hasOverdueScannerConfig ? { overdueScanner: readOverdueScannerConfig(env) } : {}),

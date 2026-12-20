@@ -1,3 +1,4 @@
+import { addressDigest, lockCreationAddresses, matchesAddress } from './address-reservation.js';
 import type { Pool, PoolClient } from 'pg';
 
 import type {
@@ -10,7 +11,8 @@ import type {
   CreateStaffProfileRecord,
   CreateUserRecord,
   ManagedUserRecord,
-  UserDataClass,
+  UserAvatarImage,
+  UserAvatarRecord,
   UserDeletionFacts,
   UserDeletionTarget,
   SafeManagedUser,
@@ -18,22 +20,29 @@ import type {
   StaffProfileRecord,
   StaffStatusFilter,
   UpdateStaffProfileRecord,
+  UpsertUserAvatarRecord,
 } from './types.js';
+import type { AvatarImageContentType } from './avatar-image.js';
 import type { ClearCustomerAssignmentsInput, CustomerAssignmentCleanupPort } from './customer-assignment-port.js';
 
 type UserRow = {
   id: string; organization_id: string; name: string; email: string; password_hash: string;
   role: UserRole; must_change_password: boolean; is_active: boolean; version: number;
+  avatar_version: string | null;
   last_login_at: Date | null; created_at: Date; updated_at: Date;
 };
 
-type UserDeletionRow = UserRow & { data_class: UserDataClass };
-
 type UserDeletionFactsRow = {
-  data_class: UserDataClass;
   has_business_history: boolean;
   has_active_responsibilities: boolean;
 };
+
+type UserAvatarRow = {
+  organization_id: string; user_id: string; content_type: AvatarImageContentType;
+  image: Buffer; byte_size: number; sha256: string;
+};
+
+const USER_AVATAR_COLUMNS = 'organization_id, user_id, content_type, byte_size, sha256';
 
 type StaffProfileRow = {
   id: string; organization_id: string; user_id: string; title: string | null;
@@ -49,12 +58,20 @@ type StaffProfileDetailsRow = UserRow & StaffProfileRow & {
 const USER_COLUMNS = `id, organization_id, name, email, password_hash, role,
   must_change_password, is_active, version, last_login_at, created_at, updated_at`;
 
+// PEOPLE-001 slice C: the photo version is a scalar subquery, not a LEFT JOIN,
+// because `lockUser`/`lockUserForDeletion` use FOR UPDATE and PostgreSQL
+// forbids locking the nullable side of an outer join. It cannot appear in a
+// RETURNING clause, so the mutating commands read it back through a CTE.
+const AVATAR_VERSION_COLUMN = `(SELECT a.sha256 FROM user_avatars a
+  WHERE a.organization_id = users.organization_id AND a.user_id = users.id) AS avatar_version`;
+const USER_SELECT_COLUMNS = `${USER_COLUMNS}, ${AVATAR_VERSION_COLUMN}`;
+
 function mapUser(row: UserRow): ManagedUserRecord {
   return {
     id: row.id, organizationId: row.organization_id, name: row.name, email: row.email,
     passwordHash: row.password_hash, role: row.role, mustChangePassword: row.must_change_password,
-    isActive: row.is_active, version: row.version, lastLoginAt: row.last_login_at,
-    createdAt: row.created_at, updatedAt: row.updated_at,
+    isActive: row.is_active, version: row.version, avatarVersion: row.avatar_version,
+    lastLoginAt: row.last_login_at, createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
 
@@ -84,12 +101,20 @@ function mapProfileDetails(row: StaffProfileDetailsRow): StaffProfileDetails {
   };
 }
 
+function mapAvatar(row: UserAvatarRow): UserAvatarRecord {
+  return {
+    organizationId: row.organization_id, userId: row.user_id, contentType: row.content_type,
+    byteSize: row.byte_size, sha256: row.sha256,
+  };
+}
+
 export interface PeopleTransaction {
   lockUser(organizationId: string, userId: string): Promise<ManagedUserRecord | null>;
   lockActiveAdmins(organizationId: string): Promise<void>;
   lockUserForDeletion(organizationId: string, userId: string): Promise<UserDeletionTarget | null>;
   inspectUserDeletion(organizationId: string, userId: string): Promise<Omit<UserDeletionFacts, 'activeAdminCount'> | null>;
   findUserByEmail(normalizedEmail: string): Promise<ManagedUserRecord | null>;
+  consumeDepartedEmail(organizationId: string, sourceId: string, normalizedEmail: string): Promise<boolean>;
   lockStaffProfile(organizationId: string, userId: string): Promise<StaffProfileRecord | null>;
   createUser(input: CreateUserRecord): Promise<ManagedUserRecord>;
   createStaffProfile(input: CreateStaffProfileRecord): Promise<StaffProfileRecord>;
@@ -107,6 +132,9 @@ export interface PeopleTransaction {
   deleteTechnicalUserDependencies(organizationId: string, userId: string): Promise<void>;
   deleteStaffProfile(organizationId: string, userId: string): Promise<void>;
   deleteUser(organizationId: string, userId: string): Promise<boolean>;
+  lockUserAvatar(organizationId: string, userId: string): Promise<UserAvatarRecord | null>;
+  upsertUserAvatar(input: UpsertUserAvatarRecord): Promise<void>;
+  deleteUserAvatar(organizationId: string, userId: string): Promise<boolean>;
   appendAudit(input: AppendAuditInput): Promise<void>;
 }
 
@@ -117,6 +145,7 @@ export interface PeopleRepository {
   getUserDeletionFacts(organizationId: string, userId: string): Promise<UserDeletionFacts | null>;
   getStaffProfile(organizationId: string, userId: string): Promise<StaffProfileDetails | null>;
   listStaffProfiles(organizationId: string, status: StaffStatusFilter): Promise<StaffProfileDetails[]>;
+  getUserAvatar(organizationId: string, userId: string): Promise<UserAvatarImage | null>;
 }
 
 class PostgresPeopleTransaction implements PeopleTransaction {
@@ -129,7 +158,7 @@ class PostgresPeopleTransaction implements PeopleTransaction {
 
   async lockUser(organizationId: string, userId: string) {
     const result = await this.client.query<UserRow>(
-      `SELECT ${USER_COLUMNS} FROM users WHERE organization_id = $1 AND id = $2 FOR UPDATE`,
+      `SELECT ${USER_SELECT_COLUMNS} FROM users WHERE organization_id = $1 AND id = $2 FOR UPDATE`,
       [organizationId, userId],
     );
     return result.rows[0] ? mapUser(result.rows[0]) : null;
@@ -145,18 +174,18 @@ class PostgresPeopleTransaction implements PeopleTransaction {
   }
 
   async lockUserForDeletion(organizationId: string, userId: string) {
-    const result = await this.client.query<UserDeletionRow>(
-      `SELECT ${USER_COLUMNS}, data_class
+    const result = await this.client.query<UserRow>(
+      `SELECT ${USER_SELECT_COLUMNS}
        FROM users WHERE organization_id = $1 AND id = $2 FOR UPDATE`,
       [organizationId, userId],
     );
     const row = result.rows[0];
-    return row ? { ...mapUser(row), dataClass: row.data_class } : null;
+    return row ? mapUser(row) : null;
   }
 
   async inspectUserDeletion(organizationId: string, userId: string) {
     const result = await this.client.query<UserDeletionFactsRow>(
-      `SELECT u.data_class,
+      `SELECT
         (
           EXISTS (
             SELECT 1 FROM job_cards j
@@ -250,13 +279,23 @@ class PostgresPeopleTransaction implements PeopleTransaction {
               AND recurrence.requested_by_user_id = u.id
           )
           OR EXISTS (
+            -- Never let a pristine replacement release the address via hard delete.
+            SELECT 1 FROM audit_events allocation
+            WHERE allocation.organization_id = u.organization_id
+              AND allocation.subject_type = 'USER' AND allocation.subject_id = u.id
+              AND allocation.event_type = 'USER_CREATED'
+              AND allocation.metadata ? 'reassignEmailFromUserId'
+          )
+          OR EXISTS (
             SELECT 1 FROM audit_events audit_event
             WHERE audit_event.organization_id = u.organization_id
               AND audit_event.actor_user_id = u.id
               AND audit_event.event_type NOT IN (
                 'USER_CREATED', 'USER_ROLE_CHANGED', 'USER_ACTIVATED',
                 'USER_DEACTIVATED', 'USER_PASSWORD_RESET',
-                'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED'
+                'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED',
+                -- PEOPLE-001 D5: a profile photo is not business history.
+                'USER_AVATAR_SET', 'USER_AVATAR_REMOVED'
               )
           )
         ) AS has_business_history,
@@ -298,10 +337,6 @@ class PostgresPeopleTransaction implements PeopleTransaction {
               AND recurrence.staff_user_id = u.id
               AND recurrence.enabled
           )
-          OR EXISTS (
-            SELECT 1 FROM demo_datasets dataset
-            WHERE dataset.organization_id = u.organization_id AND dataset.created_by = u.id
-          )
         ) AS has_active_responsibilities
        FROM users u
        WHERE u.organization_id = $1 AND u.id = $2`,
@@ -309,15 +344,38 @@ class PostgresPeopleTransaction implements PeopleTransaction {
     );
     const row = result.rows[0];
     return row ? {
-      dataClass: row.data_class,
       hasBusinessHistory: row.has_business_history,
       hasActiveResponsibilities: row.has_active_responsibilities,
     } : null;
   }
 
+  // The UPDATE and the replacement INSERT share the caller's transaction.
+  // A concurrent UPDATE rechecks the predicates after the winning commit.
+  async consumeDepartedEmail(organizationId: string, sourceId: string, normalizedEmail: string) {
+    const result = await this.client.query(
+      `UPDATE users u
+          SET version = version + 1, updated_at = NOW()
+        WHERE u.organization_id = $1 AND u.id = $2
+          AND u.role = 'STAFF' AND NOT u.is_active
+          AND EXISTS (
+            SELECT 1 FROM audit_events departure
+             WHERE departure.organization_id = u.organization_id
+               AND departure.subject_type = 'USER' AND departure.subject_id = u.id
+               AND departure.event_type = 'USER_OFFBOARDED'
+               AND departure.metadata->>'addressReservationVersion' = u.version::text
+               AND departure.metadata->>'addressDigest' = ${addressDigest('u', '$3')}
+          )`,
+      [organizationId, sourceId, normalizedEmail],
+    );
+    return result.rowCount === 1;
+  }
+
   async findUserByEmail(normalizedEmail: string) {
+    await lockCreationAddresses(this.client, [normalizedEmail]);
     const result = await this.client.query<UserRow>(
-      `SELECT ${USER_COLUMNS} FROM users WHERE lower(email) = $1 LIMIT 1`,
+      `SELECT ${USER_SELECT_COLUMNS} FROM users
+        WHERE id IN (SELECT u.id FROM users u CROSS JOIN (VALUES ($1::text)) candidate(email)
+                      WHERE ${matchesAddress}) LIMIT 1`,
       [normalizedEmail],
     );
     return result.rows[0] ? mapUser(result.rows[0]) : null;
@@ -335,8 +393,12 @@ class PostgresPeopleTransaction implements PeopleTransaction {
 
   async createUser(input: CreateUserRecord) {
     const result = await this.client.query<UserRow>(
-      `INSERT INTO users (organization_id, name, email, password_hash, role, must_change_password)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${USER_COLUMNS}`,
+      `WITH created AS (
+         INSERT INTO users (organization_id, name, email, password_hash, role, must_change_password)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING *
+       )
+       SELECT ${USER_SELECT_COLUMNS} FROM created users`,
       [input.organizationId, input.name, input.email, input.passwordHash, input.role, input.mustChangePassword],
     );
     return mapUser(result.rows[0]!);
@@ -355,24 +417,36 @@ class PostgresPeopleTransaction implements PeopleTransaction {
 
   async updateUserName(userId: string, expectedVersion: number, name: string) {
     return this.updateUser(
-      `UPDATE users SET name = $3, version = version + 1, updated_at = NOW()
-       WHERE id = $1 AND version = $2 RETURNING ${USER_COLUMNS}`,
+      `WITH updated AS (
+         UPDATE users SET name = $3, version = version + 1, updated_at = NOW()
+         WHERE id = $1 AND version = $2
+         RETURNING *
+       )
+       SELECT ${USER_SELECT_COLUMNS} FROM updated users`,
       [userId, expectedVersion, name],
     );
   }
 
   async changeRole(userId: string, expectedVersion: number, role: 'ADMIN' | 'MANAGER') {
     return this.updateUser(
-      `UPDATE users SET role = $3, version = version + 1, updated_at = NOW()
-       WHERE id = $1 AND version = $2 RETURNING ${USER_COLUMNS}`,
+      `WITH updated AS (
+         UPDATE users SET role = $3, version = version + 1, updated_at = NOW()
+         WHERE id = $1 AND version = $2
+         RETURNING *
+       )
+       SELECT ${USER_SELECT_COLUMNS} FROM updated users`,
       [userId, expectedVersion, role],
     );
   }
 
   async setActive(userId: string, expectedVersion: number, active: boolean) {
     return this.updateUser(
-      `UPDATE users SET is_active = $3, version = version + 1, updated_at = NOW()
-       WHERE id = $1 AND version = $2 RETURNING ${USER_COLUMNS}`,
+      `WITH updated AS (
+         UPDATE users SET is_active = $3, version = version + 1, updated_at = NOW()
+         WHERE id = $1 AND version = $2
+         RETURNING *
+       )
+       SELECT ${USER_SELECT_COLUMNS} FROM updated users`,
       [userId, expectedVersion, active],
     );
   }
@@ -430,7 +504,8 @@ class PostgresPeopleTransaction implements PeopleTransaction {
          AND event_type IN (
            'USER_CREATED', 'USER_ROLE_CHANGED', 'USER_ACTIVATED',
            'USER_DEACTIVATED', 'USER_PASSWORD_RESET',
-           'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED'
+           'STAFF_PROFILE_UPDATED', 'STAFF_MANAGER_CHANGED',
+           'USER_AVATAR_SET', 'USER_AVATAR_REMOVED'
          )`,
       [organizationId, userId],
     );
@@ -551,6 +626,37 @@ class PostgresPeopleTransaction implements PeopleTransaction {
     return result.rows.length === 1;
   }
 
+  async lockUserAvatar(organizationId: string, userId: string) {
+    const result = await this.client.query<UserAvatarRow>(
+      `SELECT ${USER_AVATAR_COLUMNS} FROM user_avatars
+       WHERE organization_id = $1 AND user_id = $2 FOR UPDATE`,
+      [organizationId, userId],
+    );
+    return result.rows[0] ? mapAvatar(result.rows[0]) : null;
+  }
+
+  async upsertUserAvatar(input: UpsertUserAvatarRecord) {
+    await this.client.query(
+      `INSERT INTO user_avatars (organization_id, user_id, content_type, image, byte_size, sha256)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (user_id) DO UPDATE
+       SET content_type = EXCLUDED.content_type,
+           image = EXCLUDED.image,
+           byte_size = EXCLUDED.byte_size,
+           sha256 = EXCLUDED.sha256,
+           updated_at = NOW()`,
+      [input.organizationId, input.userId, input.contentType, input.image, input.byteSize, input.sha256],
+    );
+  }
+
+  async deleteUserAvatar(organizationId: string, userId: string) {
+    const result = await this.client.query(
+      `DELETE FROM user_avatars WHERE organization_id = $1 AND user_id = $2 RETURNING user_id`,
+      [organizationId, userId],
+    );
+    return result.rows.length === 1;
+  }
+
   async resetTemporaryPassword(userId: string, expectedVersion: number, temporaryPassword: string, revokedAt: Date) {
     const nextVersion = await this.credentials.resetTemporaryPassword(
       this.client, userId, expectedVersion, temporaryPassword,
@@ -558,7 +664,7 @@ class PostgresPeopleTransaction implements PeopleTransaction {
     if (nextVersion === null) return null;
     await this.sessions.revokeAllSessions(this.client, userId, revokedAt);
     const result = await this.client.query<UserRow>(
-      `SELECT ${USER_COLUMNS} FROM users WHERE id = $1 AND version = $2`,
+      `SELECT ${USER_SELECT_COLUMNS} FROM users WHERE id = $1 AND version = $2`,
       [userId, nextVersion],
     );
     return result.rows[0] ? mapUser(result.rows[0]) : null;
@@ -586,6 +692,8 @@ class PostgresPeopleTransaction implements PeopleTransaction {
 const STAFF_PROFILE_SELECT = `
   SELECT u.id, u.organization_id, u.name, u.email, u.password_hash, u.role,
     u.must_change_password, u.is_active, u.version, u.last_login_at, u.created_at, u.updated_at,
+    (SELECT a.sha256 FROM user_avatars a
+      WHERE a.organization_id = u.organization_id AND a.user_id = u.id) AS avatar_version,
     sp.id AS profile_id, sp.title, sp.phone, sp.region, sp.manager_user_id,
     sp.version AS profile_version, sp.created_at AS profile_created_at,
     sp.updated_at AS profile_updated_at, manager.name AS manager_name
@@ -624,7 +732,7 @@ export class PostgresPeopleRepository implements PeopleRepository {
 
   async listUsers(organizationId: string) {
     const result = await this.pool.query<UserRow>(
-      `SELECT ${USER_COLUMNS} FROM users WHERE organization_id = $1 ORDER BY name, id`,
+      `SELECT ${USER_SELECT_COLUMNS} FROM users WHERE organization_id = $1 ORDER BY name, id`,
       [organizationId],
     );
     return result.rows.map(safeUser);
@@ -632,7 +740,7 @@ export class PostgresPeopleRepository implements PeopleRepository {
 
   async getUser(organizationId: string, userId: string) {
     const result = await this.pool.query<UserRow>(
-      `SELECT ${USER_COLUMNS} FROM users WHERE organization_id = $1 AND id = $2 LIMIT 1`,
+      `SELECT ${USER_SELECT_COLUMNS} FROM users WHERE organization_id = $1 AND id = $2 LIMIT 1`,
       [organizationId, userId],
     );
     return result.rows[0] ? safeUser(result.rows[0]) : null;
@@ -667,5 +775,15 @@ export class PostgresPeopleRepository implements PeopleRepository {
       [organizationId],
     );
     return result.rows.map(mapProfileDetails);
+  }
+
+  async getUserAvatar(organizationId: string, userId: string) {
+    const result = await this.pool.query<UserAvatarRow>(
+      `SELECT ${USER_AVATAR_COLUMNS}, image FROM user_avatars
+       WHERE organization_id = $1 AND user_id = $2`,
+      [organizationId, userId],
+    );
+    const row = result.rows[0];
+    return row ? { ...mapAvatar(row), image: row.image } : null;
   }
 }

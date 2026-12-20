@@ -9,6 +9,7 @@ import { formatDurationDeltaMs } from '../ui/duration';
 import { SignalGlyph } from '../ui/signal-icons';
 import { formatRecoveryInstant, formatScheduledSlotRange } from './assignment-transfer-helpers';
 import { useInterventionReturn, useRestoreInterventionReturn } from './intervention-return';
+import { interventionReturnTarget } from './intervention-filters';
 import { getInterventionTrackingPage, type TrackingItem } from './intervention-tracking-api';
 import { jobTypeLabel } from './job-labels';
 import { useInterventionFeed } from './useInterventionFeed';
@@ -95,9 +96,10 @@ function TrackingCard({ item, evaluatedAt, returnState, onOpen }: {
 }
 
 export function InterventionTrackingView({ returnKey }: { returnKey: string }) {
-  const feed = useInterventionFeed(getInterventionTrackingPage, 'Yanıt bekleyen müdahaleler yenilenemedi.');
+  const read = useCallback((cursor: string | undefined, signal: AbortSignal) => getInterventionTrackingPage(cursor, signal), []);
+  const feed = useInterventionFeed(read, 'Yanıt bekleyen müdahaleler yenilenemedi.');
   const location = useLocation();
-  const returnState = useMemo(() => buildContextState(location), [location]);
+  const returnState = useMemo(() => buildContextState(location, interventionReturnTarget(location.state, paths.interventionReports)), [location]);
   const restoration = useInterventionReturn(returnKey, 'tracking');
   const panel = useRef<HTMLElement>(null);
   useRestoreInterventionReturn(restoration, feed.phase, panel);

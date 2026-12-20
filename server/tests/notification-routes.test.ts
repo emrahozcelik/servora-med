@@ -208,7 +208,6 @@ async function createApp({
       calendar: false,
       messaging: messagingEnabled,
       backup: false,
-      demoDatasetCreation: false,
     },
   }, { authRepository, notificationRepository });
   apps.push(app);

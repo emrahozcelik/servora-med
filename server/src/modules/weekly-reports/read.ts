@@ -41,7 +41,7 @@ export class WeeklyReportReadService {
       throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
     }
     const row = await this.repository.getWeeklyReportByJobId(actor.organizationId, jobCardId);
-    if (!row) {
+    if (!row || (actor.role === 'STAFF' && row.staff_user_id !== actor.id)) {
       throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
     }
     return { job, report: mapReport(row) };

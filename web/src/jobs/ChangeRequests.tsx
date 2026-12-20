@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useLayoutEffect, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
@@ -9,8 +9,10 @@ import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from '../ui/pagination';
 import { SignalGlyph } from '../ui/signal-icons';
+import { isAmbiguousMutationError } from './mutation-attempt-error';
 import { focusScheduleEditor } from './AssignmentOffer';
 import type { RenderAssignmentTransfer } from './AssignmentTransferForm';
+import { formatScheduledSlotRange } from './assignment-transfer-helpers';
 import {
   changeRequestReasonLabel,
   changeRequestResolutionLabel,
@@ -22,12 +24,14 @@ import {
   listJobCards,
   listOpenChangeRequests,
   resolveChangeRequest,
+  type CreateChangeRequestInput,
   type ChangeRequestReasonCode,
   type ChangeRequestResolution,
   type JobCard,
   type JobCardListItem,
   type OpenChangeRequestItem,
 } from './jobs-api';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 const REASON_TEXT_MAX_LENGTH = 2000;
 /** Same-customer job choices are a short list; one page is enough. */
@@ -43,34 +47,94 @@ function formatInstant(value: string): string {
 }
 
 /**
+ * UI-009 P-02.3: compact job context using the shared slot range helper.
+ * The plan line exists only when the job has a valid planned start; a missing
+ * or invalid end time falls back to the start display rather than throwing.
+ */
+function formatJobSchedule(job: JobCard): string | null {
+  if (!job.scheduledAt) return null;
+  const startDate = new Date(job.scheduledAt);
+  if (Number.isNaN(startDate.getTime())) return null;
+  const validEnd = job.scheduledEndsAt && !Number.isNaN(new Date(job.scheduledEndsAt).getTime())
+    ? job.scheduledEndsAt
+    : null;
+  return formatScheduledSlotRange(job.scheduledAt, validEnd);
+}
+
+/** Owner-approved per-reason guidance (UI-009 P-02.3). */
+const REASON_TEXT_HINTS: Record<ChangeRequestReasonCode, string> = {
+  CUSTOMER_CHANGED_MIND: 'Müşterinin ne istediğini yazın.',
+  CUSTOMER_POSTPONED: 'Varsa müşterinin istediği tarihi yazın.',
+  CUSTOMER_ABSENT: 'Ne zaman gittiğinizi ve kime ulaşmaya çalıştığınızı yazın.',
+  WRONG_PRODUCT: 'Hatalı bilgiyi ve biliyorsanız doğrusunu yazın.',
+  MISSING_STOCK_OR_EQUIPMENT: 'Eksik ürünü veya ekipmanı belirtin.',
+  VISIT_NOT_POSSIBLE: 'İşi neyin engellediğini açıklayın.',
+  OTHER: 'Ne olduğunu ve önerinizi yazın.',
+};
+const REASON_TEXT_HINT_UNSELECTED = 'Durumu kısaca açıklayın.';
+
+/**
  * JOB-010 release 2a: the assigned Staff member asks management to correct or
  * terminate the job. The request never changes the JobCard; management decides
  * with the existing commands. The action is offered only when the server
  * reports `REQUEST_CHANGE`, and the open request is shown as a status line.
  */
-export function StaffChangeRequestAction({ job, disabled = false, openRequestSignal, onSubmitted }: {
+export function StaffChangeRequestAction({ job, disabled = false, openRequestSignal, onSubmitted, onRefresh, onCommitted, onActionStart, onAccessLost }: {
   job: JobCard;
   disabled?: boolean;
   openRequestSignal?: number;
   onSubmitted?: () => void;
+  onRefresh?: () => Promise<unknown>;
+  onCommitted?: (receipt: string) => Promise<void>;
+  onActionStart?: () => void;
+  onAccessLost?: (status: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [reasonCode, setReasonCode] = useState<ChangeRequestReasonCode | ''>('');
   const [reasonText, setReasonText] = useState('');
-  const [formError, setFormError] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [textError, setTextError] = useState('');
   const [mutationError, setMutationError] = useState('');
+  const [attempt, setAttempt] = useState<{ input: CreateChangeRequestInput; version: number } | null>(null);
+  const [check, setCheck] = useState<'unknown' | 'reading' | 'failed' | 'checked'>('unknown');
+  const [settling, setSettling] = useState(false);
+  const settlingRef = useRef<HTMLParagraphElement>(null);
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  const [reviewed, setReviewed] = useState(false);
+  useLayoutEffect(() => {
+    if (settling) settlingRef.current?.focus();
+    else if (reviewed) resultRef.current?.focus();
+  }, [settling, reviewed]);
+  const [denied, setDenied] = useState(false);
+  const inFlight = useRef(false);
+  const live = useRef(false);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
   const [pending, setPending] = useState(false);
   // Local confirmation while the caller's detail refresh is in flight; the
   // canonical `changeRequest` replaces it as soon as it arrives.
   const [submittedReason, setSubmittedReason] = useState<ChangeRequestReasonCode | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const reasonRef = useRef<HTMLSelectElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const lastOpenSignalRef = useRef(0);
+  // UI-GUARD-001 phase 5: an unsent proposal, a send in flight or a retained
+  // unknown-outcome attempt (the exact recheck) exists only on this job page.
+  const proposalGuard = useUnsavedChanges(
+    attempt ? 'unconfirmed' : pending ? 'saving'
+      : open && (reasonCode !== '' || reasonText.trim() !== '') ? 'dirty' : null,
+    'Yöneticiye öneri',
+    { sameRecord: samePathname },
+  );
 
   useEffect(() => { setSubmittedReason(null); }, [job.id, job.version]);
 
   const openRequest = job.changeRequest;
   const canRequest = job.workflowContext.allowedActions.includes('REQUEST_CHANGE');
-  const showAction = canRequest
+  const showAction = attempt !== null || canRequest
     && (openRequest === null || openRequest === undefined)
     && submittedReason === null;
 
@@ -88,54 +152,122 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
   }, [openRequestSignal, showAction, disabled]);
 
   const openReason = openRequest?.reasonCode ?? submittedReason;
-  if (!showAction && openReason === null) return null;
+  const eligible = canRequest && !openRequest && job.version === attempt?.version;
+  const retry = check === 'checked' && eligible;
+  const checking = check === 'reading';
+  const showExisting = check === 'checked' && !!openRequest;
+  useEffect(() => {
+    if (open && attempt && !checking && !pending) outcomeRef.current?.focus();
+  }, [attempt, check, open, pending, checking]);
+  if (settling) return <p role="status" tabIndex={-1} ref={settlingRef}>Öneriniz iletildi. İş güncelleniyor…</p>;
+  if (denied) return <p role="alert">Bu iş için artık işlem yapamazsınız.</p>;
+  if (!showAction && openReason === null) return reviewed
+    ? <p role="status" ref={resultRef} tabIndex={-1}>İş değişti. Güncel bilgileri inceleyin.</p>
+    : null;
 
   function closeDialog() {
-    if (pending) return;
+    if (inFlight.current) return;
     setOpen(false);
+    if (attempt) {
+      setCheck('unknown');
+      return;
+    }
     setReasonCode('');
     setReasonText('');
-    setFormError('');
+    setReasonError('');
+    setTextError('');
     setMutationError('');
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || disabled) return;
+    if (pending || disabled || inFlight.current || attempt || !canRequest || openRequest) return;
     const selectedReason = CHANGE_REQUEST_REASON_CODES.find((code) => code === reasonCode);
-    if (selectedReason === undefined) {
-      setFormError('Öneri nedenini seçin.');
-      return;
-    }
     const text = reasonText.trim();
-    if (text.length === 0) {
-      setFormError('Öneriyi açıklayan metin zorunludur.');
-      return;
-    }
-    if (Array.from(text).length > REASON_TEXT_MAX_LENGTH) {
-      setFormError(`Açıklama ${REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakteri geçemez.`);
-      return;
-    }
-    setFormError('');
+    const nextReasonError = selectedReason === undefined ? 'Bir neden seçin.' : '';
+    const nextTextError = text.length === 0
+      ? 'Öneriyi açıklayan metin zorunludur.'
+      : Array.from(text).length > REASON_TEXT_MAX_LENGTH
+        ? `Açıklama ${REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakteri geçemez.`
+        : '';
+    setReasonError(nextReasonError);
+    setTextError(nextTextError);
     setMutationError('');
+    if (selectedReason === undefined) {
+      reasonRef.current?.focus();
+      return;
+    }
+    if (nextTextError !== '') {
+      textRef.current?.focus();
+      return;
+    }
+    setReviewed(false);
+    await send({ input: { clientActionId: crypto.randomUUID(), reasonCode: selectedReason, reasonText: text },
+      version: job.version });
+  }
+
+  async function send(frozen: NonNullable<typeof attempt>) {
+    if (disabled || inFlight.current || !canRequest || openRequest || job.version !== frozen.version) return;
+    inFlight.current = true;
     setPending(true);
+    onActionStart?.();
     try {
-      await createChangeRequest(job.id, {
-        clientActionId: crypto.randomUUID(),
-        reasonCode: selectedReason,
-        reasonText: text,
-      });
-      setSubmittedReason(selectedReason);
-      setOpen(false);
-      setReasonCode('');
-      setReasonText('');
-      onSubmitted?.();
+      const receipt = await createChangeRequest(job.id, frozen.input);
+      if (receipt.jobCardId !== job.id || !receipt.changeRequestId.trim()) throw new Error('Unverified receipt');
     } catch (caught) {
-      setMutationError(caught instanceof ApiError ? caught.message : 'Öneri gönderilemedi.');
+      if (!live.current) return;
+      if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) {
+        setDenied(true);
+        setAttempt(null);
+        setReasonText('');
+        onAccessLost?.(caught.status);
+      } else if (attempt || isAmbiguousMutationError(caught)) {
+        setAttempt(frozen);
+        setCheck('unknown');
+      } else {
+        setMutationError(caught instanceof ApiError ? caught.message : 'Öneri gönderilemedi.');
+      }
+      return;
     } finally {
-      setPending(false);
+      inFlight.current = false;
+      if (live.current) setPending(false);
+    }
+    if (!live.current) return;
+    proposalGuard.saved();
+    setOpen(false);
+    setAttempt(null);
+    setReasonCode('');
+    setReasonText('');
+    // The write is confirmed. A failed read belongs to the page's receipt path.
+    if (onCommitted) {
+      setSettling(true);
+      try {
+        await onCommitted('Öneriniz iletildi.');
+      } finally {
+        if (live.current) setSettling(false);
+      }
+    } else {
+      setSubmittedReason(frozen.input.reasonCode);
+      onSubmitted?.();
     }
   }
+
+  async function checkCurrent() {
+    if (!attempt || disabled || inFlight.current) return;
+    inFlight.current = true;
+    setCheck('reading');
+    try {
+      const refreshed = await onRefresh?.();
+      if (live.current) setCheck(refreshed === true ? 'checked' : 'failed');
+    } catch {
+      if (live.current) setCheck('failed');
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  const scheduleLine = formatJobSchedule(job);
+  const textHint = reasonCode === '' ? REASON_TEXT_HINT_UNSELECTED : REASON_TEXT_HINTS[reasonCode];
 
   return (
     <section
@@ -143,8 +275,8 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
       aria-label="Personel önerisi"
       data-change-request="staff"
     >
-      {openReason !== null && (
-        <p role="status" data-change-request-status="open">
+      {!attempt && openReason !== null && (
+        <p ref={resultRef} tabIndex={-1} role="status" data-change-request-status="open">
           Öneriniz yöneticide: {changeRequestReasonLabel(openReason)}
         </p>
       )}
@@ -157,32 +289,65 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
             disabled={disabled || pending}
             aria-expanded={open}
             data-change-request-action="true"
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => { if (open) closeDialog(); else setOpen(true); }}
           >
-            Düzenleme / sonlandırma önerisi gönder
+            {attempt ? 'Önerinin durumunu kontrol et' : 'Yöneticiye öneri gönder'}
           </button>
         </div>
       )}
 
       <ResponsiveFormDrawer
         open={open}
-        title="Düzenleme / sonlandırma önerisi"
+        title={attempt ? (retry ? 'Kontrol sonucu' : 'Önerinin durumu') : 'Yöneticiye öneri'}
         onDismiss={closeDialog}
         returnFocusRef={triggerRef}
-        dismissDisabled={pending}
+        dismissDisabled={pending || checking}
       >
         <form className="change-request-form" onSubmit={submit} noValidate>
+          <div className="change-request-context" data-change-request-context="true">
+            <strong>{job.title}</strong>
+            {scheduleLine !== null && <span data-change-request-schedule="true">{scheduleLine}</span>}
+          </div>
+          {attempt ? <>
+            <div className="change-request-outcome" tabIndex={-1} ref={outcomeRef}>
+              <strong><SignalGlyph name={pending || checking ? 'clock' : 'exclamation'} size={16} /> {pending ? 'Öneri gönderiliyor…' : checking ? 'Durum kontrol ediliyor…'
+                : check === 'failed' ? 'İş bilgileri alınamadı' : showExisting ? 'Açık bir öneri var'
+                : retry ? 'Açık öneri bulunamadı' : check === 'checked' ? 'İş değişti' : 'Öneriniz ulaşmış olabilir'}</strong>
+              {!pending && !checking && <p>{check === 'failed' ? 'Tekrar kontrol etmek öneriyi göndermez.'
+                : showExisting ? 'Bekleyen önerinin son gönderiminiz olduğu doğrulanamadı.'
+                : retry ? 'Öneriniz sonuçlanmış olabilir. İlk gönderim ulaştıysa tekrar denemek ikinci bir öneri oluşturmaz.'
+                : check === 'checked' ? 'Önceki öneriyi tekrar gönderemezsiniz. İşin güncel bilgilerini inceleyin.'
+                : 'Gönderim sonucu henüz doğrulanamadı. Durumu kontrol etmek öneriyi yeniden göndermez.'}</p>}
+            </div>
+            <dl className="change-request-summary">
+              <dt>Öneri nedeni</dt><dd>{changeRequestReasonLabel(attempt.input.reasonCode)}</dd>
+              <dt>Yöneticiye açıklama</dt><dd>{attempt.input.reasonText}</dd>
+            </dl>
+            <div className="review-buttons review-buttons--dom-order">
+              <button className="secondary-button" type="button" disabled={pending || checking} onClick={closeDialog}>Kapat</button>
+              {showExisting || (check === 'checked' && !eligible) ?
+                <button type="button" className="primary-button" disabled={disabled} onClick={() => {
+                  setReviewed(!!openRequest || !canRequest); setAttempt(null); setOpen(false); setCheck('unknown'); setReasonText(''); setReasonCode('');
+                }}>{showExisting ? 'Açık öneriyi gör' : 'İşi incele'}</button> :
+                <button className="primary-button" type="button" disabled={disabled || checking || pending}
+                  onClick={() => { if (retry) void send(attempt); else void checkCurrent(); }}>
+                  {retry ? 'Aynı öneriyi tekrar dene' : check === 'failed' ? 'Tekrar kontrol et' : 'Durumu kontrol et'}
+                </button>}
+            </div>
+          </> : <>
           <div className="field-group">
-            <label htmlFor="change-request-reason">Neden</label>
+            <label htmlFor="change-request-reason"><span>Öneri nedeni <span className="field-required-tag">· Zorunlu</span></span></label>
             <select
               id="change-request-reason"
+              ref={reasonRef}
               value={reasonCode}
               disabled={pending}
               required
-              aria-describedby={formError ? 'change-request-form-error' : undefined}
+              aria-invalid={reasonError ? true : undefined}
+              aria-describedby={reasonError ? 'change-request-reason-error' : undefined}
               onChange={(event) => {
                 setReasonCode(event.target.value as ChangeRequestReasonCode | '');
-                setFormError('');
+                setReasonError('');
               }}
             >
               <option value="">Neden seçin</option>
@@ -190,35 +355,37 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
                 <option key={code} value={code}>{changeRequestReasonLabel(code)}</option>
               ))}
             </select>
+            {reasonError && <span className="field-error" id="change-request-reason-error" role="alert">{reasonError}</span>}
           </div>
           <div className="field-group">
-            <label htmlFor="change-request-text">Açıklama</label>
+            <label htmlFor="change-request-text"><span>Yöneticiye açıklama <span className="field-required-tag">· Zorunlu</span></span></label>
             <textarea
               id="change-request-text"
+              ref={textRef}
               rows={4}
               value={reasonText}
               disabled={pending}
               required
-              aria-invalid={formError ? true : undefined}
-              aria-describedby={formError
-                ? 'change-request-text-help change-request-form-error'
+              aria-invalid={textError ? true : undefined}
+              aria-describedby={textError
+                ? 'change-request-text-help change-request-text-error'
                 : 'change-request-text-help'}
               onChange={(event) => {
                 setReasonText(event.target.value);
-                setFormError('');
+                setTextError('');
               }}
             />
             <span className="form-help" id="change-request-text-help">
-              Yöneticinin kararı verebilmesi için durumu kısaca açıklayın. En fazla
-              {' '}{REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
+              {textHint} En fazla {REASON_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
             </span>
+            {textError && <span className="field-error" id="change-request-text-error" role="alert">{textError}</span>}
           </div>
-          <p className="form-help">
-            Bu öneri iş kaydını değiştirmez. Kararı yönetici verir.
-          </p>
-          {formError && <p className="field-error" id="change-request-form-error" role="alert">{formError}</p>}
+          <div className="change-request-preview">
+            <strong>Gönderdikten sonra</strong>
+            <p>Yöneticiniz önerinizi inceler. İşin durumu ve varsa planı kendiliğinden değişmez.</p>
+          </div>
           {mutationError && <p className="field-error" role="alert">{mutationError}</p>}
-          <div className="review-buttons">
+          <div className="review-buttons review-buttons--dom-order">
             <button className="secondary-button" type="button" disabled={pending} onClick={closeDialog}>
               Vazgeç
             </button>
@@ -226,6 +393,7 @@ export function StaffChangeRequestAction({ job, disabled = false, openRequestSig
               {pending ? 'Gönderiliyor…' : 'Öneriyi gönder'}
             </button>
           </div>
+          </>}
         </form>
       </ResponsiveFormDrawer>
     </section>
@@ -738,7 +906,7 @@ export function ManagementChangeRequestPanel({
                 {mutationError}
               </p>
             )}
-            <div className="review-buttons">
+            <div className="review-buttons review-buttons--dom-order">
               <button className="secondary-button" type="button" disabled={pending !== null} onClick={closeDialog}>
                 Vazgeç
               </button>
@@ -764,6 +932,7 @@ export function ChangeRequestSection({
   onCommitted,
   onActionStart,
   onRefresh,
+  onAccessLost,
   canSetNewTime = true,
   onReassign,
   renderTransferAction,
@@ -771,10 +940,11 @@ export function ChangeRequestSection({
 }: {
   job: JobCard;
   user: CurrentUser;
+  onAccessLost?: (status: number) => void;
   disabled?: boolean;
   openRequestSignal?: number;
   onChanged?: () => void;
-  /** UI-FEEDBACK/B: page-owned committed receipt for the management decision. */
+  /** Page-owned committed receipt for staff proposals and management decisions. */
   onCommitted?: (receipt: string) => Promise<void>;
   /** Clears the previous page receipt when a new decision starts. */
   onActionStart?: () => void;
@@ -804,9 +974,15 @@ export function ChangeRequestSection({
       />
     );
   }
+  if (!user.isActive || user.organizationId !== job.organizationId || job.assignedTo !== user.id) return null;
   return (
     <StaffChangeRequestAction
+      key={[user.organizationId, user.id, job.id, job.assignedTo].join(':')}
       job={job}
+      onCommitted={onCommitted}
+      onActionStart={onActionStart}
+      onRefresh={onRefresh}
+      onAccessLost={onAccessLost}
       disabled={disabled}
       openRequestSignal={openRequestSignal}
       onSubmitted={onChanged}

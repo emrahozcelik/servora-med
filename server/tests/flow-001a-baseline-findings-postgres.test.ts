@@ -737,12 +737,13 @@ describe.skipIf(!databaseUrl)('FLOW-001/A baseline findings (PostgreSQL)', () =>
   });
 
   // ---------------------------------------------------------------------------
-  // F03 — migration 071:38–43; SALE-002 Q4 (DECISIONS.md SALE-002 §6).
-  // The unique index keeps the delivery slot for the lifetime of the sale, so a
-  // cancelled or invalidated linked delivery still blocks a replacement.
+  // F03 — migration 071:38–43; SALE-002 Q4 (DECISIONS.md SALE-002 §6), widened
+  // by SALE-003.1C migration 079. The slot is now held only while the linked
+  // delivery is open or completed, so a cancelled or invalidated attempt frees
+  // it for a replacement while a second live attempt stays blocked.
   // ---------------------------------------------------------------------------
-  describe('F03 one-delivery-per-sale slot survives cancellation and invalidation', () => {
-    it('rejects a second linked delivery after the first is cancelled or invalidated', async () => {
+  describe('F03 one open-or-completed delivery per sale after cancellation and invalidation', () => {
+    it('allows a replacement after the first is cancelled or invalidated and blocks a second live attempt', async () => {
       const org = await seedOrganization(pool, 'F03 delivery slot');
       const saleOne = await insertCard(pool, {
         organizationId: org.organizationId, assignedTo: org.staffId, createdBy: org.managerId,
@@ -763,13 +764,12 @@ describe.skipIf(!databaseUrl)('FLOW-001/A baseline findings (PostgreSQL)', () =>
         organizationId: org.organizationId, assignedTo: org.staffId, createdBy: org.managerId,
         type: 'PRODUCT_DELIVERY', status: 'NEW', customerId: org.customerId,
       });
-      await expect(pool.query(
-        'UPDATE job_cards SET delivery_source_sale_id = $2 WHERE id = $1',
-        [replacementOne, saleOne],
-      )).rejects.toMatchObject({
-        code: '23505',
-        constraint: 'job_cards_one_delivery_per_sale_idx',
-      });
+      const linkedReplacementOne = await pool.query<{ delivery_source_sale_id: string }>(
+        `UPDATE job_cards SET delivery_source_sale_id = $2, delivery_predecessor_id = $3
+          WHERE id = $1 RETURNING delivery_source_sale_id`,
+        [replacementOne, saleOne, cancelledDelivery],
+      );
+      expect(linkedReplacementOne.rows[0]!.delivery_source_sale_id).toBe(saleOne);
 
       const saleTwo = await insertCard(pool, {
         organizationId: org.organizationId, assignedTo: org.staffId, createdBy: org.managerId,
@@ -790,13 +790,12 @@ describe.skipIf(!databaseUrl)('FLOW-001/A baseline findings (PostgreSQL)', () =>
         organizationId: org.organizationId, assignedTo: org.staffId, createdBy: org.managerId,
         type: 'PRODUCT_DELIVERY', status: 'NEW', customerId: org.customerId,
       });
-      await expect(pool.query(
-        'UPDATE job_cards SET delivery_source_sale_id = $2 WHERE id = $1',
-        [replacementTwo, saleTwo],
-      )).rejects.toMatchObject({
-        code: '23505',
-        constraint: 'job_cards_one_delivery_per_sale_idx',
-      });
+      const linkedReplacementTwo = await pool.query<{ delivery_source_sale_id: string }>(
+        `UPDATE job_cards SET delivery_source_sale_id = $2, delivery_predecessor_id = $3
+          WHERE id = $1 RETURNING delivery_source_sale_id`,
+        [replacementTwo, saleTwo, invalidatedDelivery],
+      );
+      expect(linkedReplacementTwo.rows[0]!.delivery_source_sale_id).toBe(saleTwo);
 
       // Control: an unused sale still accepts exactly one linked delivery.
       const saleThree = await insertCard(pool, {
@@ -814,6 +813,19 @@ describe.skipIf(!databaseUrl)('FLOW-001/A baseline findings (PostgreSQL)', () =>
       expect((await pool.query<{ delivery_source_sale_id: string }>(
         'SELECT delivery_source_sale_id FROM job_cards WHERE id = $1', [linked],
       )).rows[0]!.delivery_source_sale_id).toBe(saleThree);
+
+      const blockedSecondLive = await insertCard(pool, {
+        organizationId: org.organizationId, assignedTo: org.staffId, createdBy: org.managerId,
+        type: 'PRODUCT_DELIVERY', status: 'NEW', customerId: org.customerId,
+      });
+      await expect(pool.query(
+        `UPDATE job_cards SET delivery_source_sale_id = $2, delivery_predecessor_id = $3
+          WHERE id = $1`,
+        [blockedSecondLive, saleThree, linked],
+      )).rejects.toMatchObject({
+        code: '23505',
+        constraint: 'job_cards_one_open_or_completed_delivery_per_sale_idx',
+      });
     });
   });
 

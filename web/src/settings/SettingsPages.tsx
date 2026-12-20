@@ -1,9 +1,13 @@
+import { PasswordInput } from '../ui/PasswordInput';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
 import { validatePasswordChange } from '../PasswordChange';
 import { paths } from '../paths';
-import { changePassword, type CurrentUser } from '../services/api';
+import { CompactConfirmationAction } from '../ui/antd/CompactConfirmationAction';
+import { changePassword, getActiveSessionCount, revokeOtherSessions, type CurrentUser } from '../services/api';
+import { userAvatarSrc } from '../services/avatar-api';
+import { AvatarEditor } from './AvatarEditor';
 import { OperationalCard } from '../ui/antd/OperationalCard';
 import { PageHeader } from '../ui/PageHeader';
 import { RecordDescriptions } from '../ui/antd/RecordDescriptions';
@@ -33,7 +37,7 @@ const SETTINGS_TABS = [
 
 const settingsLandingItems = [
   { key: 'profile', title: 'Profil', description: 'Hesap ve rol bilgilerinizi görüntüleyin.', to: paths.settingsProfile },
-  { key: 'security', title: 'Güvenlik', description: 'Parolanızı güvenli biçimde değiştirin.', to: paths.settingsSecurity },
+  { key: 'security', title: 'Güvenlik', description: 'Parolanızı değiştirin ve açık oturumlarınızı yönetin.', to: paths.settingsSecurity },
   { key: 'notifications', title: 'Bildirimler', description: 'Bu cihazdaki web bildirimlerini yönetin.', to: paths.settingsNotifications },
   { key: 'application', title: 'Uygulama', description: 'Dünya Dental uygulamasını bu cihaza ekleyin ve kurulum durumunu görüntüleyin.', to: paths.settingsApplication },
 ];
@@ -46,14 +50,8 @@ export function SettingsLandingPage({ user }: { user?: CurrentUser } = {}) {
     ...(isAdmin ? [{
       key: 'data-management',
       title: 'Veri Yönetimi',
-      description: 'İş kayıtlarının ve demo verilerinin yaşam döngüsünü tek bir yerden keşfedin.',
+      description: 'İş kayıtlarının yaşam döngüsünü tek bir yerden keşfedin.',
       to: paths.settingsDataManagement,
-    }] : []),
-    ...(isAdmin ? [{
-      key: 'demo-data',
-      title: 'Demo verileri',
-      description: 'Demo dataset kayıtlarını ve güvenli silme önizlemesini görüntüleyin.',
-      to: paths.settingsDemoData,
     }] : []),
     ...(showBackupRecovery ? [{
       key: 'backup-recovery',
@@ -76,18 +74,36 @@ export function SettingsLandingPage({ user }: { user?: CurrentUser } = {}) {
   </main>;
 }
 
-export function ProfileSettingsPage({ user }: { user: CurrentUser }) {
+export function ProfileSettingsPage({
+  user,
+  onIdentityChanged,
+}: {
+  user: CurrentUser;
+  onIdentityChanged?: () => void;
+}) {
+  const [avatarOverride, setAvatarOverride] = useState<{ base: string | null; value: string | null } | null>(null);
+  const effectiveAvatarVersion =
+    avatarOverride && avatarOverride.base === user.avatarVersion
+      ? avatarOverride.value
+      : user.avatarVersion;
+  const avatarSrc = userAvatarSrc(user.id, effectiveAvatarVersion);
+
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Profil" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="profile" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="profile" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Profil bilgileri">
       <div className="profile-header">
-        <UserAvatar name={user.name} size="large" />
+        <UserAvatar name={user.name} size="large" src={avatarSrc} />
         <div>
           <strong>{user.name}</strong>
           <small className="text-muted">{roleLabels[user.role]}</small>
         </div>
       </div>
+      <AvatarEditor key={user.id} user={{ ...user, avatarVersion: effectiveAvatarVersion }}
+        onChanged={(value) => {
+          setAvatarOverride({ base: user.avatarVersion, value });
+          onIdentityChanged?.();
+        }} />
       <RecordDescriptions
         ariaLabel="Profil bilgileri"
         items={[
@@ -96,10 +112,66 @@ export function ProfileSettingsPage({ user }: { user: CurrentUser }) {
         ]}
       />
       <small className="settings-hint">
-        Profil bilgileriniz kuruluş yöneticiniz tarafından yönetilmektedir.
+        Ad, e-posta ve rol bilgileriniz kuruluş yöneticiniz tarafından yönetilir. Profil fotoğrafınızı kendiniz değiştirebilirsiniz.
       </small>
     </OperationalCard>
   </main>;
+}
+
+function ActiveSessions() {
+  const [count, setCount] = useState<number | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [closed, setClosed] = useState(false);
+  const busy = useRef(false);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (closed) statusRef.current?.focus();
+  }, [closed]);
+
+  async function update(revoke: boolean) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError('');
+    setClosed(false);
+    try {
+      setCount(await (revoke ? revokeOtherSessions() : getActiveSessionCount()));
+      setClosed(revoke);
+    } catch (caught) {
+      setCount(null);
+      setError(caught instanceof Error ? caught.message : 'Oturum bilgileri alınamadı.');
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  useEffect(() => {
+    const refresh = () => { void update(false); };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+
+  return <OperationalCard title="Aktif oturumlar">
+    {error ? <>
+      <p className="form-error" role="alert">{error}</p>
+      <button className="ghost-button" type="button" onClick={() => void update(false)}>Tekrar dene</button>
+    </> : <p role="status" ref={statusRef} tabIndex={-1}>
+      {count === null ? 'Oturumlar yükleniyor…' : closed
+        ? 'Diğer oturumlar kapatıldı. Yalnızca bu oturum açık.'
+        : count === 1 ? 'Yalnızca bu oturum açık.' : `Bu oturum dahil ${count} aktif oturumunuz var.`}
+    </p>}
+    {count !== null && count > 1 && <CompactConfirmationAction
+      title="Diğer cihazlardan çıkış yapılsın mı?"
+      description="Bu oturum açık kalır. Diğer tüm oturumlarda yeniden giriş gerekir."
+      triggerLabel="Diğer cihazlardan çıkış yap"
+      confirmLabel="Çıkış yap"
+      pending={pending}
+      onConfirm={() => void update(true)}
+    />}
+  </OperationalCard>;
 }
 
 export function SecuritySettingsPage({ onSessionEnded }: { onSessionEnded: () => void }) {
@@ -130,7 +202,7 @@ export function SecuritySettingsPage({ onSessionEnded }: { onSessionEnded: () =>
   }
 
   if (changed) return <main className="workspace settings-workspace">
-    <SettingsTabs items={SETTINGS_TABS} activeKey="security" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="security" ariaLabel="Ayar bölümleri" />
     {/* Changed-confirmation keeps its single legacy h1: it is a flow-terminal
         confirmation, not the route identity surface (PageHeader stays on the form state). */}
     <header className="workspace-heading"><div>
@@ -144,20 +216,21 @@ export function SecuritySettingsPage({ onSessionEnded }: { onSessionEnded: () =>
 
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Güvenlik" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="security" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="security" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Parola değiştir">
       {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
       <form onSubmit={submit}>
         <div className="field-group"><label htmlFor="settings-current-password">Mevcut parola</label>
-          <input id="settings-current-password" name="currentPassword" type="password" autoComplete="current-password" required disabled={pending} /></div>
+          <PasswordInput id="settings-current-password" name="currentPassword" required disabled={pending} /></div>
         <div className="field-group"><label htmlFor="settings-new-password">Yeni parola</label>
-          <input id="settings-new-password" name="newPassword" type="password" autoComplete="new-password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="settings-password-hint" />
+          <PasswordInput id="settings-new-password" name="newPassword" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="settings-password-hint" />
           <p id="settings-password-hint" className="field-hint">{PASSWORD_POLICY_HINT_TR}</p></div>
         <div className="field-group"><label htmlFor="settings-password-confirmation">Yeni parolayı doğrulayın</label>
-          <input id="settings-password-confirmation" name="confirmation" type="password" autoComplete="new-password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} /></div>
+          <PasswordInput id="settings-password-confirmation" name="confirmation" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} /></div>
         <button className="primary-button" type="submit" disabled={pending}>{pending ? 'Değiştiriliyor…' : 'Parolayı değiştir'}</button>
       </form>
     </OperationalCard>
+    <ActiveSessions />
   </main>;
 }
 
@@ -180,7 +253,7 @@ export function NotificationSettingsPage() {
     && webPush.permission !== 'denied';
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Bildirimler" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="notifications" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="notifications" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Cihaz bildirimleri">
       <h2 id="device-notifications-title" className="sr-only">Bu cihaz</h2>
       <dl className="profile-details">
@@ -225,7 +298,7 @@ export function ApplicationSettingsPage() {
 
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Uygulama" />
-    <SettingsTabs items={SETTINGS_TABS} activeKey="application" />
+    <SettingsTabs items={SETTINGS_TABS} activeKey="application" ariaLabel="Ayar bölümleri" />
     <div className="settings-panel">
     <OperationalCard title="Uygulama kurulumu">
       {install.installed && <p className="field-hint" role="status">

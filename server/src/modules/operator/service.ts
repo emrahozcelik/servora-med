@@ -9,6 +9,7 @@ import {
 import {
   findInstallationModule,
   INSTALLATION_MODULES,
+  isOperatorModule,
   type InstallationModuleKey,
 } from '../installation-modules/registry.js';
 import type { ModuleStateLogger, ModuleStateReader, ModuleStateRow } from '../installation-modules/state.js';
@@ -128,11 +129,11 @@ export class OperatorService {
   }
 
   async listModules(logger: ModuleStateLogger = console): Promise<OperatorModuleView[]> {
-    const views: OperatorModuleView[] = [];
+    const rows: ModuleStateRow[] = [];
     for (const module of INSTALLATION_MODULES) {
-      views.push(toModuleView(await this.readModule(module.key, logger)));
+      if (isOperatorModule(module.key)) rows.push(await this.readModule(module.key, logger));
     }
-    return views;
+    return rows.map(toModuleView);
   }
 
   async setModuleEnabled(
@@ -141,6 +142,7 @@ export class OperatorService {
     enabled: boolean,
     expectedVersion: number,
   ): Promise<OperatorModuleView> {
+    if (!isOperatorModule(key)) throw new AppError('NOT_FOUND', 404, 'Modül bulunamadı.');
     const result = await this.repository.updateModuleEnabled({
       operatorId: session.operator.id,
       sessionTokenHash: session.tokenHash,

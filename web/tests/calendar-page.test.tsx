@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PageCreateActionProvider, usePageCreateAction } from '../src/shell/page-create-action';
 import { CalendarPage } from '../src/calendar/CalendarPage';
 import { isoInstantToLocalDateTime } from '../src/jobs/scheduling';
 import type { CurrentUser } from '../src/services/api';
@@ -179,6 +180,40 @@ describe('CalendarPage', () => {
     const days = (to.valueOf() - from.valueOf()) / (24 * 60 * 60 * 1000);
     expect(days).toBeLessThanOrEqual(42);
     expect(days).toBeGreaterThanOrEqual(35);
+  });
+
+  it('scopes the first calendar read to the staff profile in the link', async () => {
+    await render(manager, '/calendar?assignedTo=staff-2');
+    expect(calendarApi.listCalendar).toHaveBeenCalledTimes(1);
+    expect(calendarApi.listCalendar.mock.calls[0][0].assignedTo).toBe('staff-2');
+    expect(container.querySelector<HTMLSelectElement>('#calendar-personnel-filter')?.value).toBe('staff-2');
+  });
+
+  it('ignores another assignee in calendar links for staff', async () => {
+    await render(staff, '/calendar?assignedTo=staff-2');
+    expect(calendarApi.listCalendar.mock.calls[0][0].assignedTo).toBeUndefined();
+  });
+
+  it('keeps both plan controls disabled for an unavailable assignee until a valid selection', async () => {
+    function TopbarAction() {
+      const action = usePageCreateAction();
+      return action && <button id="topbar-plan" disabled={action.disabled}>{action.label}</button>;
+    }
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/calendar?assignedTo=missing']}>
+        <PageCreateActionProvider><TopbarAction /><CalendarPage user={manager} /></PageCreateActionProvider>
+      </MemoryRouter>,
+    ));
+    const disabled = () => Array.from(container.querySelectorAll<HTMLButtonElement>(
+      '#topbar-plan, .page-create-action',
+    ), button => button.disabled);
+    expect(disabled()).toEqual([true, true]);
+    const select = container.querySelector<HTMLSelectElement>('#calendar-personnel-filter')!;
+    await act(async () => {
+      select.value = 'staff-1';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(disabled()).toEqual([false, false]);
   });
 
   it('shows the Manager staff filter', async () => {
@@ -455,6 +490,38 @@ describe('CalendarPage', () => {
       title: 'Depo sayımı',
     }));
     expect(jobsApi.patchJobCard).not.toHaveBeenCalled();
+  });
+
+  it('keeps a late manual save from closing a newly opened F36 panel', async () => {
+    let finish!: () => void;
+    calendarApi.createManualEvent.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({}); }));
+    await render();
+    const create = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Kişisel plan ekle'))!;
+    await act(async () => create.click());
+    const form = document.querySelector<HTMLFormElement>('form.calendar-form')!;
+    await act(async () => setReactValue(form.querySelector('input[maxlength="200"]')!, 'Depo sayımı'));
+    form.querySelector<HTMLButtonElement>('button[type=submit]')!.focus();
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(calendarApi.createManualEvent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(form.querySelector('[data-saving-plan]'));
+    await act(async () => form.querySelector<HTMLButtonElement>('.secondary-button')!.click());
+    await act(async () => create.click());
+    const next = document.querySelector<HTMLFormElement>('form.calendar-form')!;
+    expect(next).not.toBe(form);
+    const input = next.querySelector<HTMLInputElement>('input[maxlength="200"]')!;
+    await act(async () => setReactValue(input, 'Plan B taslağı'));
+    input.focus();
+    const readsBeforeLateSuccess = calendarApi.listCalendar.mock.calls.length;
+    calendarApi.listCalendar.mockResolvedValueOnce([{ ...manualEvent, title: 'Depo sayımı' }]);
+    await act(async () => finish());
+    expect(calendarApi.listCalendar.mock.calls.length).toBe(readsBeforeLateSuccess + 1);
+    expect(container.querySelector('.calendar-workspace')?.textContent).toContain('Depo sayımı');
+    expect(input.value).toBe('Plan B taslağı');
+    expect(document.activeElement).toBe(input);
+    expect(next.isConnected).toBe(true);
   });
 
   it('edits a General Task as a point without an end field or implicit duration', async () => {

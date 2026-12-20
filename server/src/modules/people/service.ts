@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
+
 import { AppError } from '../../errors/index.js';
 import type { CredentialAdministrationPort } from '../auth/admin-ports.js';
 import type { SafeUser } from '../auth/types.js';
 import type { StaffOperationalSummaryPort } from '../reports/ports.js';
 import type { StaffOperationalSummary } from '../reports/types.js';
+import { validateAvatarImage } from './avatar-image.js';
 import type {
   JobHistoryReadPort,
   PaginatedJobHistory,
@@ -29,6 +32,7 @@ import type {
   UserDeletionFacts,
   UserDeletionTarget,
   UpdateStaffProfileInput,
+  UserAvatarImage,
 } from './types.js';
 
 export type StaffJobHistoryInput = Pick<
@@ -46,6 +50,14 @@ const userNotFound = () => new AppError('USER_NOT_FOUND', 404, 'Kullanıcı bulu
 const profileNotFound = () => new AppError('STAFF_PROFILE_NOT_FOUND', 404, 'Personel profili bulunamadı.');
 const userVersionConflict = () => new AppError('USER_VERSION_CONFLICT', 409, 'Kullanıcı başka bir işlem tarafından güncellendi.');
 const profileVersionConflict = () => new AppError('STAFF_PROFILE_VERSION_CONFLICT', 409, 'Personel profili başka bir işlem tarafından güncellendi.');
+const avatarNotFound = () => new AppError('AVATAR_NOT_FOUND', 404, 'Profil fotoğrafı bulunamadı.');
+function rejectDepartedStaff(user: Pick<SafeUser, 'role' | 'isActive'>) {
+  if (user.role === 'STAFF' && !user.isActive) {
+    throw new AppError('USER_INACTIVE', 409, 'Ayrılan personelin hesap bilgileri değiştirilemez.');
+  }
+}
+
+const userInactive = () => new AppError('USER_INACTIVE', 409, 'Pasif kullanıcının profil fotoğrafı değiştirilemez.');
 
 type CredentialPreparation = Pick<CredentialAdministrationPort, 'validateNewPassword' | 'hashPassword'>;
 
@@ -64,15 +76,17 @@ function requireAdminOrManager(actor: SafeUser) {
 
 function permanentDeleteBlockers(
   actor: SafeUser,
-  target: Pick<UserDeletionTarget, 'id' | 'role' | 'isActive' | 'dataClass'>,
+  target: Pick<UserDeletionTarget, 'id' | 'role' | 'isActive'>,
   facts: UserDeletionFacts,
 ): PermanentDeleteBlocker[] {
   const blockers: PermanentDeleteBlocker[] = [];
   if (actor.id === target.id) blockers.push('SELF');
   if (target.role === 'ADMIN' && target.isActive && facts.activeAdminCount <= 1) blockers.push('LAST_ADMIN');
-  if (facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
+  // U3-A: departure itself is operational history, even for legacy rows
+  // without an audit event. Deletion must never substitute for address release.
+  const departedStaff = target.role === 'STAFF' && !target.isActive;
+  if (departedStaff || facts.hasBusinessHistory) blockers.push('HAS_BUSINESS_HISTORY');
   if (facts.hasActiveResponsibilities) blockers.push('HAS_ACTIVE_RESPONSIBILITIES');
-  if (facts.dataClass === 'DEMO') blockers.push('DEMO_USER');
   return blockers;
 }
 
@@ -81,8 +95,7 @@ function withPermanentDeleteEligibility(
   actor: SafeUser,
   facts: UserDeletionFacts,
 ): ManagedUserDetails {
-  const target = { ...user, dataClass: facts.dataClass };
-  const blockers = permanentDeleteBlockers(actor, target, facts);
+  const blockers = permanentDeleteBlockers(actor, user, facts);
   return {
     ...user,
     canPermanentlyDelete: blockers.length === 0,
@@ -184,7 +197,14 @@ export class PeopleService {
 
     try {
       return await this.repository.execute(async (tx) => {
-        if (await tx.findUserByEmail(normalizedEmail)) {
+        const sourceId = input.reassignEmailFromUserId;
+        if (sourceId !== undefined) {
+          const currentActor = await tx.lockUser(actor.organizationId, actor.id);
+          if (!currentActor?.isActive || currentActor.role !== 'ADMIN') throw forbidden();
+          if (!await tx.consumeDepartedEmail(actor.organizationId, sourceId, normalizedEmail)) {
+            throw new AppError('EMAIL_REALLOCATION_UNAVAILABLE', 409, 'Bu e-posta adresi yeniden tahsis edilemiyor.');
+          }
+        } else if (await tx.findUserByEmail(normalizedEmail)) {
           throw new AppError('EMAIL_ALREADY_EXISTS', 409, 'Bu e-posta adresi zaten kullanılıyor.');
         }
         if (input.staffProfile?.managerUserId) {
@@ -198,8 +218,10 @@ export class PeopleService {
           await tx.createStaffProfile({ organizationId: actor.organizationId, userId: created.id,
             ...this.cleanProfile(input.staffProfile!) });
         }
-        await tx.appendAudit(audit(actor, 'USER', created.id, 'USER_CREATED', null,
-          { name: created.name, email: created.email, role: created.role, isActive: created.isActive }));
+        const creation = audit(actor, 'USER', created.id, 'USER_CREATED', null,
+          { name: created.name, email: created.email, role: created.role, isActive: created.isActive });
+        if (sourceId !== undefined) creation.metadata.reassignEmailFromUserId = sourceId;
+        await tx.appendAudit(creation);
         return safe(created);
       });
     } catch (error) {
@@ -214,6 +236,7 @@ export class PeopleService {
     requireAdmin(actor);
     return this.repository.execute(async (tx) => {
       const target = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(target);
       const updated = await tx.updateUserName(target.id, input.expectedVersion, cleanRequired(input.name, 'name'));
       if (!updated) throw userVersionConflict();
       return safe(updated);
@@ -302,9 +325,6 @@ export class PeopleService {
       if (blockers.includes('SELF')) {
         throw new AppError('SELF_DELETE_FORBIDDEN', 409, 'Kendi hesabınızı kalıcı olarak silemezsiniz.', { blockers });
       }
-      if (blockers.includes('DEMO_USER')) {
-        throw new AppError('DEMO_USER_DELETE_FORBIDDEN', 409, 'Demo kullanıcıları Demo veri kümesi akışıyla kaldırılmalıdır.', { blockers });
-      }
       if (blockers.includes('LAST_ADMIN')) {
         throw new AppError('LAST_ACTIVE_ADMIN_REQUIRED', 409, 'En az bir aktif sistem yöneticisi bulunmalıdır.', { blockers });
       }
@@ -334,7 +354,6 @@ export class PeopleService {
           role: target.role,
           isActive: target.isActive,
           version: target.version,
-          dataClass: target.dataClass,
         },
         newValue: null,
         metadata: { deletionMode: 'PERMANENT' },
@@ -349,6 +368,7 @@ export class PeopleService {
     this.credentials.validateNewPassword(input.temporaryPassword);
     return this.repository.execute(async (tx) => {
       const target = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(target);
       if (target.version !== input.expectedVersion) throw userVersionConflict();
       const updated = await tx.resetTemporaryPassword(target.id, input.expectedVersion, input.temporaryPassword, this.now());
       if (!updated) throw userVersionConflict();
@@ -356,6 +376,78 @@ export class PeopleService {
         { mustChangePassword: true }));
       return safe(updated);
     });
+  }
+
+  /**
+   * PL-03B: self or organization ADMIN may replace an active user’s photo. Content-addressed
+   * idempotency (same bytes → same sha256 → same state) replaces
+   * `clientActionId`, and the user row lock serializes concurrent uploads
+   * (and offboarding) so the last committed photo wins with its own audit
+   * row; an inactive user is rejected after the lock. Only sha256,
+   * contentType and byteSize are audited — never the image bytes.
+   */
+  async putUserAvatar(
+    actor: SafeUser,
+    userId: string,
+    input: { contentType: string; bytes: Buffer },
+  ): Promise<{ avatarVersion: string }> {
+    if (actor.id !== userId && actor.role !== 'ADMIN') throw forbidden();
+    const validated = validateAvatarImage(input.contentType, input.bytes);
+    const sha256 = createHash('sha256').update(input.bytes).digest('hex');
+    const byteSize = input.bytes.length;
+
+    return this.repository.execute(async (tx) => {
+      // The user row lock (FOR UPDATE) is the one offboarding takes before it
+      // deactivates the user and deletes the photo. Re-checking `isActive`
+      // after that lock means a PUT that waited behind a committed
+      // offboarding cannot recreate the photo (PR #643 review P2-1).
+      const target = await this.requireUser(tx, actor, userId);
+      if (!target.isActive) throw userInactive();
+      const current = await tx.lockUserAvatar(actor.organizationId, userId);
+      if (current?.sha256 === sha256) return { avatarVersion: sha256 };
+
+      await tx.upsertUserAvatar({
+        organizationId: actor.organizationId,
+        userId,
+        contentType: validated.contentType,
+        image: input.bytes,
+        byteSize,
+        sha256,
+      });
+      await tx.appendAudit(audit(actor, 'USER', userId, 'USER_AVATAR_SET',
+        current ? { sha256: current.sha256, contentType: current.contentType, byteSize: current.byteSize } : null,
+        { sha256, contentType: validated.contentType, byteSize }));
+      return { avatarVersion: sha256 };
+    });
+  }
+
+  /**
+   * The user themself, or an ADMIN of the same organization. Deleting a
+   * missing photo is a no-op with no audit row, so a replay cannot create a
+   * duplicate side effect.
+   */
+  async deleteUserAvatar(actor: SafeUser, userId: string): Promise<void> {
+    if (actor.id !== userId && actor.role !== 'ADMIN') throw forbidden();
+    await this.repository.execute(async (tx) => {
+      await this.requireUser(tx, actor, userId);
+      const current = await tx.lockUserAvatar(actor.organizationId, userId);
+      if (!current) return;
+
+      await tx.deleteUserAvatar(actor.organizationId, userId);
+      await tx.appendAudit(audit(actor, 'USER', userId, 'USER_AVATAR_REMOVED',
+        { sha256: current.sha256, contentType: current.contentType, byteSize: current.byteSize }, null));
+    });
+  }
+
+  /**
+   * Any authenticated user of the same organization may read a photo (D3).
+   * Another organization's user and a user without a photo are the same
+   * not-found answer, so the endpoint reveals no cross-tenant existence.
+   */
+  async getUserAvatar(actor: SafeUser, userId: string): Promise<UserAvatarImage> {
+    const avatar = await this.repository.getUserAvatar(actor.organizationId, userId);
+    if (!avatar) throw avatarNotFound();
+    return avatar;
   }
 
   async listStaff(actor: SafeUser, status: StaffStatusFilter) {
@@ -469,6 +561,7 @@ export class PeopleService {
     requireAdminOrManager(actor);
     await this.repository.execute(async (tx) => {
       const targetUser = await this.requireUser(tx, actor, userId);
+      rejectDepartedStaff(targetUser);
       if (targetUser.role !== 'STAFF') throw profileNotFound();
       const current = await tx.lockStaffProfile(actor.organizationId, userId);
       if (!current) throw profileNotFound();

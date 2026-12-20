@@ -1,3 +1,4 @@
+import { ReportDenied, useReportRead, type ReportIdentity } from './report-read';
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { reportSectionHref } from './report-navigation';
@@ -41,8 +42,8 @@ export function BusinessTrendView({ report }: { report: BusinessTrendReportRespo
 
   return <section className="business-trend" aria-labelledby={`${id}-title`}>
     <div className="business-trend-heading">
-      <div><h2 id={`${id}-title`}>Ziyaretten satışa</h2><p>Ekibin müşteriyle teması, takibi ve ticari sonuçları.</p></div>
-      <span className="business-trend-period">{observedLabel}</span>
+      <div><h2 id={`${id}-title`}>Ziyaretten satışa</h2><p>Yönetici onaylı kayıtlar · Takipler ziyaretlere dahildir.</p></div>
+      <span className="business-trend-period">{observedLabel}{comparison && <> · Önceki dönem {dateLabel(comparison.range.from)} – {dateLabel(comparison.range.to)}</>}</span>
     </div>
     <dl className="business-trend-totals">
       {series.map((s) => <div key={s.key} className={`business-series business-series--${s.key}`}>
@@ -103,23 +104,20 @@ export function BusinessTrendView({ report }: { report: BusinessTrendReportRespo
   </section>;
 }
 
-export function BusinessTrend({ range }: { range: RequestedReportRange }) {
-  const [report, setReport] = useState<BusinessTrendReportResponse | null>(null);
-  const [error, setError] = useState('');
+export function BusinessTrend({ range, onRevalidate }: ReportIdentity & { range: RequestedReportRange }) {
   const [attempt, setAttempt] = useState(0);
   const from = range?.from;
   const to = range?.to;
+  const { begin, report, error, access } = useReportRead<BusinessTrendReportResponse>(JSON.stringify([from, to]));
   useEffect(() => {
-    let current = true;
-    setReport(null);
-    setError('');
-    getBusinessTrendReport(from && to ? { from, to } : null).then((next) => {
-      if (current) setReport(next);
-    }).catch((reason: unknown) => {
-      if (current) setError(reason instanceof Error ? reason.message : 'Eğilim verileri yüklenemedi.');
-    });
-    return () => { current = false; };
-  }, [from, to, attempt]);
+    const read = begin(false);
+    void getBusinessTrendReport(from && to ? { from, to } : null).then(
+      next => read.succeed(next),
+      reason => read.fail(reason, 'Eğilim verileri yüklenemedi.'),
+    );
+  }, [begin, from, to, attempt]);
+  if (access) return <ReportDenied status={access} onRevalidate={onRevalidate}
+    onRetry={() => setAttempt(n => n + 1)} />;
   if (error) return <ReportErrorState title="Ziyaret ve satış eğilimi yüklenemedi" message={error} onRetry={() => setAttempt((n) => n + 1)} />;
   if (!report) return <section className="business-trend business-trend-loading" aria-busy="true"><h2>Ziyaretten satışa</h2><p role="status">Ziyaret, takip ve satış verileri yükleniyor…</p></section>;
   return <BusinessTrendView key={`${report.range.from}:${report.range.to}`} report={report} />;

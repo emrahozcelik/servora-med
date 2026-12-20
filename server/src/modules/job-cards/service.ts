@@ -1,16 +1,44 @@
+import {
+  assertV1Representable,
+  buildMeetingDetailsV2,
+  isMeetingSubmissionId,
+  meetingSubmissionNotFound,
+  parseMeetingContractVersion,
+  parseMeetingHistoryPage,
+  projectSubmissionDetail,
+  projectSubmissionListItem,
+  type MeetingDetailsV2Response,
+} from './meeting-history-reader.js';
+import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
+import { parseFieldVerification, type FieldVerificationInput } from './field-verification.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { presentActivity } from './activity-presenter.js';
-import { JobCardSaleService, mapSaleIntegrityError, saleDeliveryAlreadyExists } from './sale-service.js';
+import { JobCardSaleService, mapSaleDeliveryAttemptIntegrityError, mapSaleIntegrityError, saleDeliveryAlreadyExists } from './sale-service.js';
 import {
   SALE_APPROVAL_DELIVERY_SCHEDULE_FIELD,
   parseSaleApprovalDelivery,
   saleApprovalDeliveryNotAllowed,
   type SaleApprovalDeliveryInput,
 } from './sale-approval-delivery-input.js';
+import {
+  notDeliveredConfirmationNotAllowed,
+  parseSaleDeliveryAttemptInput,
+} from './sale-delivery-attempt-input.js';
+import {
+  assessSaleDeliveryAttempts,
+  deriveDeliveryEvidenceFromHistory,
+  validateDeliveryChains,
+} from './delivery-evidence.js';
 import { parseDeliveryQuantity } from './delivery-input.js';
+import {
+  DELIVERY_CHAIN_READ_LIMIT,
+  buildDeliveryContinuity,
+  deliveryRetryRule,
+  isLiveDeliveryAttempt,
+} from './delivery-continuity.js';
 import {
   assertCanCreateForAssignee,
   assertCanCreateFollowUp,
@@ -36,6 +64,10 @@ import {
   assertProductDeliveryJob,
   assertFollowUpSourceEligible,
   assertSalesMeetingJob,
+  evaluateMeetingHeldDecisionEligibility,
+  evaluatePastMeetingRecordEligibility,
+  isPastMeetingResultPending,
+  isRetrospectiveMeetingTimeValid,
   isTerminalJobStatus,
   getAllowedJobActions,
   getAllowedLifecycleCommands,
@@ -48,7 +80,6 @@ import type {
   FollowUpSourceReference,
   JobCardRepository,
   JobCardTransaction,
-  JobDeliveryScope,
   JobLifecycleInstants,
   LifecycleIntentClaim,
   LifecycleIntentReservation,
@@ -57,7 +88,6 @@ import type {
   PageQuery,
   ProductReference,
   PersistedFollowUpListItem,
-  SubmissionReader,
   AssignmentOfferRecord,
   AssignmentOfferResponseSnapshot,
 } from './repository.js';
@@ -74,6 +104,7 @@ import {
   productDeliveryCreateRequestHash,
   reofferAssignmentRequestHash,
   salePairLifecycleRequestHash,
+  saleDeliveryAttemptRequestHash,
   type LifecycleLocationCapture,
 } from './critical-action-request-hash.js';
 import {
@@ -81,7 +112,6 @@ import {
   expectedSaleVersionRequired,
   isLivePairSource,
   isPairOwnedTogether,
-  isSalePairCommand,
   noCoordinatedPair,
   redirectsSaleCommand,
   salePairAssigneeConflict,
@@ -173,7 +203,22 @@ import {
   type JobChangeRequestDecision,
   type JobChangeRequestReasonCode,
   type PatchChangeRequestResolution,
+  JOB_CARD_DELIVERY_CREATE_FIELDS,
+  JOB_CARD_DELIVERY_PATCH_FIELDS,
+  JOB_CARD_PATCH_FIELDS,
+  type AddJobCardDeliveryItemInput,
+  type JobCardApproveInput,
+  type JobCardCancelInput,
+  type JobCardDeliveryItemInput,
+  type JobCardLifecycleBaseInput,
+  type JobCardPairLifecycleInput,
+  type JobCardRecordPastMeetingInput,
+  type JobCardRevisionInput,
+  type JobCardStartInput,
+  type JobCardSubmitInput,
+  type PatchJobCardDeliveryItemInput,
   type PatchJobCardInput,
+  type SubmissionReminderInput,
   type AssignmentOfferDecisionInput,
   type AcceptAssignmentProposalInput,
   type AcceptAssignmentProposalReceipt,
@@ -223,6 +268,7 @@ import {
   type WeeklyReportJobCreatedInput,
 } from '../weekly-reports/create.js';
 import { updateWeeklyReportDraft } from '../weekly-reports/draft.js';
+import { readWeeklyReportReference } from '../weekly-reports/reference.js';
 import { WeeklyReportReadService } from '../weekly-reports/read.js';
 import { appendWeeklyReportSubmission } from '../weekly-reports/submission.js';
 import type {
@@ -338,6 +384,7 @@ import {
   materializeLateStartIfBreached as produceLateStartBreach,
   materializeLateSubmissionIfBreached as produceLateSubmissionBreach,
   overdueRevisionMissingError,
+  resolveGoverningRevision,
   type OverdueBreachEvaluation,
 } from './overdue-breach-producer.js';
 
@@ -366,39 +413,25 @@ const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED', 'CORRECTED'] as const;
 const CHANGE_REQUEST_RESOLUTION_FIELDS: readonly string[] = [
   'changeRequestId', 'resolution', 'note',
 ];
-type DeliveryInput = {
-  expectedVersion: number; productId: string; deliveryPurpose: DeliveryPurpose;
-  deliveredAt: string | null; quantity: number; lotNo?: string | null; serialNo?: string | null;
-  expiryDate?: string | null; deliveryNote?: string | null;
-};
-type AddDeliveryInput = DeliveryInput & { clientActionId: string };
-type PatchDeliveryInput = { expectedVersion: number } & Partial<Omit<DeliveryInput, 'expectedVersion'>>;
-type LifecycleInput = {
-  expectedVersion: number;
-  clientActionId: string;
-  note?: string | null;
-};
-/**
- * SALE-002 §4.5: the five pair-capable commands accept `expectedSaleVersion`.
- * START, accept/decline/release, cancel and invalidate keep their strict
- * allowlists, so the field is only ever read here.
- */
-type PairLifecycleInput = LifecycleInput & { expectedSaleVersion?: unknown };
-type SubmitInput = PairLifecycleInput & {
-  followUpProposal?: FollowUpProposalInput; locationCapture?: unknown;
-};
-type ApproveInput = PairLifecycleInput & {
-  followUp?: ApproveFollowUpInput;
-  /** SALE-002 §5.1: raw body member, parsed by `parseSaleApprovalDelivery`. */
-  delivery?: unknown;
-};
-type StartInput = LifecycleInput & { locationCapture?: unknown };
-type RevisionInput = PairLifecycleInput & {
-  revisionReason: string;
-  /** OVR-5b §3: optional management correction deadline (ISO instant). */
-  correctionDueAt?: string | null;
-};
-type CancelInput = LifecycleInput & { cancelReason: string; followUpContinuity?: unknown };
+type DeliveryInput = JobCardDeliveryItemInput;
+type AddDeliveryInput = AddJobCardDeliveryItemInput;
+type PatchDeliveryInput = PatchJobCardDeliveryItemInput;
+type LifecycleInput = JobCardLifecycleBaseInput & { note?: string | null };
+type PairLifecycleInput = JobCardPairLifecycleInput & { note?: string | null };
+type SubmitInput = JobCardSubmitInput;
+type ApproveInput = JobCardApproveInput;
+type StartInput = JobCardStartInput;
+type RevisionInput = JobCardRevisionInput;
+type CancelInput = JobCardCancelInput;
+// Preserve the original identity of all approvals without a hold decision.
+function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: FieldVerificationInput) {
+  if (evidence) base = createHash('sha256').update(JSON.stringify(['FIELD_VERIFICATION', base, evidence])).digest('hex');
+  if (!releaseHeldSlot) return { requestHash: base };
+  return { releaseHeldSlot, requestHash: createHash('sha256')
+    .update(JSON.stringify(['RELEASE_HELD_SLOT', base, releaseHeldSlot])).digest('hex') };
+}
+
+type PairLifecycleDefinition = LifecycleDefinition & { command: SalePairCommand };
 
 /** §4.2: the resolved coordination of the command being executed. */
 type PairPlan =
@@ -451,14 +484,8 @@ function assertFollowUpMinimumLead(input: {
   }
 }
 
-const JOB_CARD_PATCH_FIELDS = [
-  'expectedVersion', 'title', 'description', 'customerId', 'contactId',
-  'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'scheduledEndsAt',
-  'engagementKind', 'overrideReason', 'pastStartAcknowledgement',
-  // OVR-5b: deadline extension reason and atomic change-request resolution.
-  'deadlineExtensionReason', 'changeRequestResolution',
-] as const;
 type LifecycleDefinition = {
+  releaseHeldSlot?: string;
   command: LifecycleCommand;
   operationKey: string;
   target: JobCardStatus;
@@ -469,6 +496,7 @@ type LifecycleDefinition = {
   noteContext: JobCardOperationalNoteContext | null;
   followUpProposal?: FollowUpProposalInput;
   approveFollowUp?: ApproveFollowUpInput;
+  fieldVerification?: FieldVerificationInput;
   /** SALE-002 §5: the delivery the approval opens; only ever set on APPROVE. */
   saleDelivery?: SaleApprovalDeliveryInput;
   cancelContinuity?: FollowUpCancelContinuity | null;
@@ -486,6 +514,11 @@ type LifecycleDefinition = {
    * when the client did not send it, so the request hash stays identical.
    */
   correctionDueAt?: string;
+  /**
+   * PM past-meeting recovery: normalized `meetingAt` supplied to
+   * `RECORD_PAST_MEETING`. Undefined for every other lifecycle command.
+   */
+  meetingAt?: string;
 };
 
 type OverdueRecoveryTarget = Pick<
@@ -516,20 +549,6 @@ function parseDeliveredAt(value: string | null): Date | null {
 }
 
 type DeliveryProductSnapshot = Pick<ProductReference, 'id' | 'name' | 'sku' | 'model' | 'unit'>;
-
-/**
- * Delivery product eligibility protects demo-purge graph integrity: a BUSINESS
- * JobCard must never reference a DEMO product (the purge would otherwise be
- * blocked by DEMO_PRODUCT_TO_BUSINESS_JOB), while a DEMO JobCard may keep a
- * BUSINESS product or use a DEMO product from its own dataset. Ineligible
- * references share the existing inactive/cross-organization concealment.
- */
-function assertDeliveryProductEligible(job: JobDeliveryScope, product: ProductReference) {
-  const eligible = job.dataClass === 'BUSINESS'
-    ? product.dataClass === 'BUSINESS'
-    : product.dataClass === 'BUSINESS' || product.demoDatasetId === job.demoDatasetId;
-  if (!eligible) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-}
 
 /**
  * Maps a delivery item to its persistence record. Callers validate a supplied
@@ -646,10 +665,42 @@ function offerFieldDetails(field: string | undefined, message: string) {
   return field === undefined ? null : { fieldErrors: { [field]: message } };
 }
 
-type SaleApprovalDeliveryResult = {
+type SaleLinkedDeliveryResult = {
   deliveryJobCardId: string;
+  /** The delivery's version after every initial item was added. */
+  deliveryVersion: number;
   realtimeEvents: RealtimeEventRecord[];
 };
+
+/** SALE-002 §5.1 / SALE-003.1C: the delivery card a sale command created. */
+type SaleApprovalDeliveryResult = SaleLinkedDeliveryResult;
+
+/** SALE-003.1C §4.2: the sale is not a COMPLETED BUSINESS sale. */
+function saleDeliveryNotEligible() {
+  return new AppError(
+    'SALE_NOT_ELIGIBLE',
+    409,
+    'Teslim denemesi yalnız tamamlanmış bir BUSINESS satış için açılabilir.',
+  );
+}
+
+/** SALE-003.1C §4.2: the previous attempt is missing, extra or not the tip. */
+function saleDeliveryChainConflict() {
+  return new AppError(
+    'SALE_DELIVERY_CHAIN_CONFLICT',
+    409,
+    'Teslim denemesi zinciri bu istekle çelişiyor.',
+  );
+}
+
+/** SALE-003.1C §4.2: the chain or the evidence class needs reconciliation. */
+function saleDeliveryReconciliationRequired() {
+  return new AppError(
+    'SALE_DELIVERY_RECONCILIATION_REQUIRED',
+    409,
+    'Teslim denemesi geçmişi mutabakat gerektiriyor.',
+  );
+}
 
 type DecodedLifecycleReceipt = {
   jobCardId: string;
@@ -730,8 +781,11 @@ function assertPlannedIntervalForStart(job: Pick<JobCard, 'type' | 'scheduledAt'
 function meetingDetailsResponse(
   jobCardId: string,
   jobCardVersion: number,
-  details: MeetingDetailsView,
+  view: MeetingDetailsView,
 ): MeetingDetails {
+  // ENG-2a: the 087 typed state gates V1 but is never part of the V1 shape.
+  const { typedState: _typedState, ...details } = view;
+  void _typedState;
   return {
     jobCardId,
     ...details,
@@ -762,11 +816,6 @@ function projectMeetingDetailsResponse(
   }
   return { ...response, metContactId: null, metContact: null };
 }
-
-const DELIVERY_FIELDS = [
-  'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity',
-  'lotNo', 'serialNo', 'expiryDate', 'deliveryNote',
-] as const;
 
 function lifecycleReason(value: unknown, field: 'revisionReason' | 'cancelReason') {
   if (typeof value !== 'string' || !value.trim()) {
@@ -932,6 +981,15 @@ export class JobCardService {
     private readonly assignmentWindow: Readonly<{
       enabled: boolean;
     }> = { enabled: false },
+    /**
+     * SALE-003.1C: `SALE_DELIVERY_ATTEMPTS_ENABLED`. Off by default, so a
+     * deployment that never sets the flag keeps slice B exactly: the command
+     * rejects and the continuity read offers no action.
+     */
+    private readonly saleDeliveryAttempts: Readonly<{
+      enabled: boolean;
+    }> = { enabled: false },
+    private readonly outcomePrerequisitesReady = false,
   ) {
     this.notesService = new JobCardNotesService(repository);
     this.saleService = new JobCardSaleService(repository, now,
@@ -1004,6 +1062,39 @@ export class JobCardService {
     return lockAssigneesInOrder(transaction, organizationId, userIds);
   }
 
+  /**
+   * Lock scheduling/note users with FOR UPDATE and, when needed for APPROVE,
+   * the acting manager with FOR SHARE — all in one strict ascending UUID order
+   * so concurrent offboarding (which also takes FOR SHARE on its admin actor
+   * and FOR UPDATE on sorted targets/replacements) never deadlocks.
+   */
+  private async lockUsersForLifecycle(
+    transaction: JobCardTransaction,
+    organizationId: string,
+    exclusiveIds: readonly (string | null | undefined)[],
+    sharedActorId?: string,
+  ) {
+    const exclusive = [...new Set(exclusiveIds.filter((id): id is string => Boolean(id)))].sort();
+    if (!sharedActorId || exclusive.includes(sharedActorId)) {
+      return this.lockUsersInOrder(transaction, organizationId, exclusive);
+    }
+    const before = exclusive.filter((id) => id < sharedActorId);
+    const after = exclusive.filter((id) => id > sharedActorId);
+    const merged = new Map<string, JobCardAssignee>();
+    if (before.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, before)) {
+        merged.set(k, v);
+      }
+    }
+    await transaction.lockUserForShare?.(organizationId, sharedActorId);
+    if (after.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, after)) {
+        merged.set(k, v);
+      }
+    }
+    return merged;
+  }
+
   private requiredLockedAssignee(
     assignees: ReadonlyMap<string, JobCardAssignee>,
     userId: string,
@@ -1013,7 +1104,7 @@ export class JobCardService {
     return assignee;
   }
 
-  private async appendRealtimeForActivity(
+  async appendRealtimeForActivity(
     transaction: JobCardTransaction,
     input: {
       activity: AppendedActivity;
@@ -1065,6 +1156,9 @@ export class JobCardService {
         || input.event === 'JOB_ASSIGNMENT_DECLINED'
         || input.event === 'JOB_ASSIGNMENT_RELEASED'
         || input.event === 'JOB_ASSIGNMENT_OFFER_EXPIRED'
+        // V3-FIX-02: a negative staff answer must reach every active
+        // MANAGER/ADMIN, exactly like a change request.
+        || input.event === 'JOB_OUTCOME_REVIEW_ANSWERED'
       );
     const managementRecipients = managementNotification
       ? await transaction.listActiveManagementRecipients(input.organizationId)
@@ -1225,6 +1319,7 @@ export class JobCardService {
       resolution: JobChangeRequestDecision;
       note: string | null;
       linkedJobCardId: string | null;
+      reportedMeetingAt?: string | null;
       requestTime: Date;
       clientActionId?: string;
     },
@@ -1246,6 +1341,26 @@ export class JobCardService {
       const linked = await tx.getJob(actor.organizationId, input.linkedJobCardId);
       if (!linked || linked.id === job.id) throw validation('linkedJobCardId');
     }
+    const reportedMeetingAt = input.reportedMeetingAt ?? null;
+    if (input.resolution === 'MEETING_HELD') {
+      const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
+      if (!evaluateMeetingHeldDecisionEligibility({
+        actor,
+        job: {
+          ...job,
+          acceptedAt: instants.acceptedAt,
+        },
+        openChangeRequest: request,
+      })) {
+        throw validation('resolution');
+      }
+      if (!isRetrospectiveMeetingTimeValid(reportedMeetingAt, {
+        acceptedAt: instants.acceptedAt,
+        requestTime: input.requestTime,
+      })) {
+        throw validation('reportedMeetingAt');
+      }
+    }
     const resolved = await tx.resolveOpenChangeRequest({
       organizationId: actor.organizationId,
       jobCardId: job.id,
@@ -1255,6 +1370,7 @@ export class JobCardService {
       resolvedAt: input.requestTime,
       resolutionNote: input.note,
       linkedJobCardId: input.linkedJobCardId,
+      reportedMeetingAt: reportedMeetingAt === null ? null : new Date(reportedMeetingAt),
     });
     if (!resolved) {
       throw new AppError(
@@ -1902,6 +2018,128 @@ export class JobCardService {
     return this.saleService.patchSaleDetails(actor, jobCardId, input);
   }
 
+  // Called only after the ordinary create checks or a locked, explicit E1
+  // decision. A separate visit is a normal managed create with a new offer.
+  async createInTransaction(
+    transaction: JobCardTransaction, actor: JobCardActor, input: NormalizedJobCardCreateInput,
+    canonicalEnd: string | null, requestTime: Date, replacingSlot: string | null,
+  ) {
+    const title = input.title.trim();
+    const priority = input.priority;
+    const lockedAssignees = await this.lockUsersInOrder(
+      transaction,
+      actor.organizationId,
+      [input.assignedTo],
+    );
+    const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
+    assertCanCreateForAssignee(actor, assignee);
+    await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
+    // WORKING-DAY contract reconciliation: the organization-local Sunday is
+    // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
+    // choosing a Sunday time is honoured verbatim and never silently moved,
+    // so no working-day guard runs on this write path.
+    const frequencyAdvisory = await this.assessCustomerSchedule(transaction, actor, {
+      customerId: input.customerId,
+      proposedAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
+      jobType: input.type,
+      assignedTo: input.assignedTo,
+      engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
+    });
+    if ((input.type === 'SALES_MEETING' || input.type === 'PRODUCT_DELIVERY')
+      && input.scheduledAt && canonicalEnd) {
+      await transaction.assertCalendarAvailability({
+        organizationId: actor.organizationId,
+        jobCardId: replacingSlot,
+        assignedUserId: input.assignedTo,
+        startsAt: input.scheduledAt,
+        endsAt: canonicalEnd,
+        includeCalendarEvents: this.calendar.enabled,
+      });
+    }
+    const selfAccepted = actor.role === 'STAFF' && actor.id === input.assignedTo;
+    const engagementKind = input.type === 'SALES_MEETING' ? input.engagementKind : null;
+    const job = await transaction.createJobCard({
+      organizationId: actor.organizationId, type: input.type,
+      status: selfAccepted ? 'ACCEPTED' : 'NEW',
+      title,
+      description: input.description?.trim() || null, customerId: input.customerId,
+      contactId: input.contactId,
+      assignedTo: input.assignedTo, createdBy: actor.id, priority,
+      dueDate: input.dueDate,
+      scheduledAt: input.scheduledAt,
+      scheduledEndsAt: canonicalEnd,
+      engagementKind,
+      acceptedAt: selfAccepted ? requestTime : null,
+      acceptedBy: selfAccepted ? actor.id : null,
+      sourceJobCardId: null,
+      followUpInstructions: null,
+      historySource: 'CREATE',
+      historyRecordedAt: requestTime,
+    });
+    if (this.calendar.enabled) {
+      await transaction.synchronizeCalendarReminder({
+        organizationId: actor.organizationId,
+        jobCardId: job.id,
+        assignedUserId: job.assignedTo,
+        startsAt: job.scheduledAt,
+        endsAt: job.scheduledEndsAt,
+        version: job.version,
+        active: true,
+        now: requestTime,
+        reminderLeadMinutes: this.calendar.reminderLeadMinutes,
+      });
+    }
+    if (input.type === 'SALES_MEETING') {
+      await transaction.createMeetingDetails({
+        organizationId: actor.organizationId,
+        jobCardId: job.id,
+      });
+    }
+    const createdValue: Record<string, unknown> = {
+      status: job.status, assignedTo: job.assignedTo, version: job.version,
+    };
+    if (selfAccepted) {
+      createdValue.acceptedAt = requestTime.toISOString();
+      createdValue.acceptedBy = actor.id;
+    }
+    if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
+    if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
+    const activity = await transaction.appendActivity({
+      organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
+      event: 'JOB_CREATED', clientActionId: input.clientActionId,
+      newValue: createdValue,
+      metadata: frequencyAdvisory !== null
+        ? { customerFrequencyAdvisory: frequencyAdvisory }
+        : undefined,
+    });
+    const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
+      activity,
+      organizationId: actor.organizationId,
+      jobCardId: job.id,
+      actorUserId: actor.id,
+      event: 'JOB_CREATED',
+      beforeAssigneeId: null,
+      afterAssigneeId: job.assignedTo,
+      calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
+      customerId: job.customerId,
+    });
+    // JOB-010 release 2b: a management create that lands in NEW is a
+    // customer commitment; record its offer in this same transaction.
+    const assignmentOffer = await this.openAssignmentOffer(transaction, {
+      actor,
+      job,
+      openedReason: 'CREATE',
+      requestTime,
+      direct: true,
+      acknowledgement: input.pastStartAcknowledgement ?? null,
+    });
+    if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
+    return {
+      response: { jobCardId: job.id },
+      realtimeEvents,
+    };
+  }
+
   async create(actor: JobCardActor, input: NormalizedJobCardCreateInput) {
     if (!['PRODUCT_DELIVERY', 'SALES_MEETING', 'GENERAL_TASK'].includes(input.type)) {
       throw new AppError('INVALID_JOB_TYPE', 400, 'Bu iş türü genel oluşturma işlemiyle kullanılamaz.');
@@ -1945,120 +2183,7 @@ export class JobCardService {
           // full normalized create intent binds this key to its content.
           requestHash: jobCardCreateRequestHash(input),
         },
-        async (transaction) => {
-        const lockedAssignees = await this.lockUsersInOrder(
-          transaction,
-          actor.organizationId,
-          [input.assignedTo],
-        );
-        const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
-        assertCanCreateForAssignee(actor, assignee);
-        await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
-        // WORKING-DAY contract reconciliation: the organization-local Sunday is
-        // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
-        // choosing a Sunday time is honoured verbatim and never silently moved,
-        // so no working-day guard runs on this write path.
-        const frequencyAdvisory = await this.assessCustomerSchedule(transaction, actor, {
-          customerId: input.customerId,
-          proposedAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
-          jobType: input.type,
-          assignedTo: input.assignedTo,
-          engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
-        });
-        if ((input.type === 'SALES_MEETING' || input.type === 'PRODUCT_DELIVERY')
-          && input.scheduledAt && canonicalEnd) {
-          await transaction.assertCalendarAvailability({
-            organizationId: actor.organizationId,
-            jobCardId: null,
-            assignedUserId: input.assignedTo,
-            startsAt: input.scheduledAt,
-            endsAt: canonicalEnd,
-            includeCalendarEvents: this.calendar.enabled,
-          });
-        }
-        const selfAccepted = actor.role === 'STAFF' && actor.id === input.assignedTo;
-        const engagementKind = input.type === 'SALES_MEETING' ? input.engagementKind : null;
-        const job = await transaction.createJobCard({
-          organizationId: actor.organizationId, type: input.type,
-          status: selfAccepted ? 'ACCEPTED' : 'NEW',
-          title,
-          description: input.description?.trim() || null, customerId: input.customerId,
-          contactId: input.contactId,
-          assignedTo: input.assignedTo, createdBy: actor.id, priority,
-          dueDate: input.dueDate,
-          scheduledAt: input.scheduledAt,
-          scheduledEndsAt: canonicalEnd,
-          engagementKind,
-          acceptedAt: selfAccepted ? requestTime : null,
-          acceptedBy: selfAccepted ? actor.id : null,
-          sourceJobCardId: null,
-          followUpInstructions: null,
-          historySource: 'CREATE',
-          historyRecordedAt: requestTime,
-        });
-        if (this.calendar.enabled) {
-          await transaction.synchronizeCalendarReminder({
-            organizationId: actor.organizationId,
-            jobCardId: job.id,
-            assignedUserId: job.assignedTo,
-            startsAt: job.scheduledAt,
-            endsAt: job.scheduledEndsAt,
-            version: job.version,
-            active: true,
-            now: requestTime,
-            reminderLeadMinutes: this.calendar.reminderLeadMinutes,
-          });
-        }
-        if (input.type === 'SALES_MEETING') {
-          await transaction.createMeetingDetails({
-            organizationId: actor.organizationId,
-            jobCardId: job.id,
-          });
-        }
-        const createdValue: Record<string, unknown> = {
-          status: job.status, assignedTo: job.assignedTo, version: job.version,
-        };
-        if (selfAccepted) {
-          createdValue.acceptedAt = requestTime.toISOString();
-          createdValue.acceptedBy = actor.id;
-        }
-        if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
-        if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
-        const activity = await transaction.appendActivity({
-          organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
-          event: 'JOB_CREATED', clientActionId: input.clientActionId,
-          newValue: createdValue,
-          metadata: frequencyAdvisory !== null
-            ? { customerFrequencyAdvisory: frequencyAdvisory }
-            : undefined,
-        });
-        const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
-          activity,
-          organizationId: actor.organizationId,
-          jobCardId: job.id,
-          actorUserId: actor.id,
-          event: 'JOB_CREATED',
-          beforeAssigneeId: null,
-          afterAssigneeId: job.assignedTo,
-          calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
-          customerId: job.customerId,
-        });
-        // JOB-010 release 2b: a management create that lands in NEW is a
-        // customer commitment; record its offer in this same transaction.
-        const assignmentOffer = await this.openAssignmentOffer(transaction, {
-          actor,
-          job,
-          openedReason: 'CREATE',
-          requestTime,
-          direct: true,
-          acknowledgement: input.pastStartAcknowledgement ?? null,
-        });
-        if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
-        return {
-          response: { jobCardId: job.id },
-          realtimeEvents,
-        };
-        },
+        transaction => this.createInTransaction(transaction, actor, input, canonicalEnd, requestTime, null),
       );
     } catch (caught) {
       if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
@@ -2071,6 +2196,10 @@ export class JobCardService {
       this.publishRealtime(result.realtimeEvents);
     }
     return this.detail(actor, decodeJobCardMutationReceipt(result.response).jobCardId);
+  }
+
+  weeklyReportReference(actor: JobCardActor) {
+    return readWeeklyReportReference(this.repository, actor.organizationId, this.now);
   }
 
   createWeeklyReport(
@@ -2356,43 +2485,59 @@ export class JobCardService {
   }
 
   /**
-   * SALE-002 §5: the delivery a manager opens while approving a sale. The one
-   * implementation behind both the independent-sale approval and the pair
-   * approval. It runs inside the approval's finalize transaction, after the
-   * sale's COMPLETED transition, with the sale row, the delivery assignee, the
-   * customer and the products already locked (see `lockApprovalReferences`).
-   * Every failure rolls the approval back with it.
+   * SALE-002 §5 / SALE-003.1C §4.2 step 7: the ONE internal delivery-creation
+   * path behind both the sale-approval delivery and the delivery-attempt
+   * command. It runs inside the caller's transaction, after the sale's
+   * transition (approval) or its sale checks (attempt), with the sale row, the
+   * delivery assignee, the customer and the products already locked.
+   * Every failure rolls the caller's transaction back with it.
    *
    * It mirrors `createProductDelivery` and reuses its pieces: assignee policy,
    * customer validation, calendar availability, product eligibility,
    * `insertInitialDeliveryItems` and the JOB-010 offer producer.
+   *
+   * Returns the delivery's final version (after every initial item bumped it).
    */
-  private async createSaleApprovalDelivery(
+  private async createSaleLinkedDelivery(
     tx: JobCardTransaction,
     input: {
       actor: JobCardActor;
-      /** The sale after its COMPLETED transition (locked by this transaction). */
+      /** The sale after its COMPLETED transition, locked by this transaction. */
       sale: JobCard;
       delivery: SaleApprovalDeliveryInput;
       requestTime: Date;
       clientActionId: string;
       lockedAssignees: ReadonlyMap<string, JobCardAssignee>;
+      /** NULL for the first attempt and for the approval delivery. */
+      predecessorId: string | null;
+      openedReason: JobAssignmentOfferOpenedReason;
+      /**
+       * The `origin` and attempt facts of `SALE_DELIVERY_CREATED`. The approval
+       * path writes only `origin: 'APPROVAL'`; a row without the key reads as
+       * APPROVAL.
+       */
+      deliveryActivity: Record<string, unknown>;
+      /** The approval path keeps "one delivery per sale" as its own guard. */
+      rejectExistingDelivery: boolean;
+      /** Each caller maps its own 23505 constraint names. */
+      mapIntegrityError: (error: unknown) => never;
     },
-  ): Promise<SaleApprovalDeliveryResult> {
+  ): Promise<SaleLinkedDeliveryResult> {
     const { actor, sale, delivery, requestTime, clientActionId } = input;
     if (sale.type !== 'SALE' || sale.customerId === null) {
       throw new AppError('INVARIANT_VIOLATION', 500, 'Satış kaydı tutarsız.');
     }
-    // One delivery per sale: the locked sale row serializes this check; the
-    // unique index below stays the last authority.
-    if (await tx.hasDeliveryForSale(actor.organizationId, sale.id)) {
+    // The approval path's one-delivery-per-sale pre-check: the locked sale row
+    // serializes it; the unique index below stays the last authority.
+    if (input.rejectExistingDelivery
+      && await tx.hasDeliveryForSale(actor.organizationId, sale.id)) {
       throw saleDeliveryAlreadyExists();
     }
     const assigneeId = delivery.assignedTo ?? sale.assignedTo;
     const assignee = this.requiredLockedAssignee(input.lockedAssignees, assigneeId);
     assertCanCreateForAssignee(actor, assignee);
     // Inactive customer: only the delivery is blocked, but it rolls the whole
-    // approval back (one transaction), so nothing is partially approved.
+    // caller back (one transaction), so nothing is partially approved/opened.
     await this.validateJobReferences(tx, actor.organizationId, sale.customerId, null);
     await tx.assertCalendarAvailability({
       organizationId: actor.organizationId,
@@ -2402,14 +2547,12 @@ export class JobCardService {
       endsAt: delivery.scheduledEndsAt,
       includeCalendarEvents: this.calendar.enabled,
     });
-    // A sale is BUSINESS by its schema CHECK, so its delivery is BUSINESS and
-    // eligibility is asserted against the BUSINESS scope (as the plain create).
-    const businessScope: JobDeliveryScope = { dataClass: 'BUSINESS', demoDatasetId: null };
+    // A sale delivery is asserted against the same organization-scoped active
+    // product read as the plain create.
     const references = new Map<string, ProductReference>();
     for (const productId of [...new Set(delivery.items.map((item) => item.productId))].sort()) {
       const product = await tx.getProduct(actor.organizationId, productId);
       if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-      assertDeliveryProductEligible(businessScope, product);
       references.set(productId, product);
     }
     const products = delivery.items.map((item) => ({ ...item, product: references.get(item.productId)! }));
@@ -2425,11 +2568,12 @@ export class JobCardService {
         engagementKind: null, acceptedAt: null, acceptedBy: null,
         sourceJobCardId: null, followUpInstructions: null,
         deliverySourceSaleId: sale.id,
+        deliveryPredecessorId: input.predecessorId,
         historySource: 'CREATE', historyRecordedAt: requestTime,
       });
     } catch (error) {
-      // The unique index is the last authority for "one delivery per sale".
-      return mapSaleIntegrityError(error);
+      // The unique index is the last authority for the caller's slot rule.
+      return input.mapIntegrityError(error);
     }
     if (this.calendar.enabled) {
       await tx.synchronizeCalendarReminder({
@@ -2457,7 +2601,7 @@ export class JobCardService {
       // staff member carries it. Audience only; the sale id is never a key here.
       extraAudienceUserIds: [sale.assignedTo],
     });
-    await this.insertInitialDeliveryItems(tx, actor, {
+    const deliveryVersion = await this.insertInitialDeliveryItems(tx, actor, {
       jobCardId: job.id,
       jobVersion: job.version,
       clientActionId,
@@ -2469,7 +2613,7 @@ export class JobCardService {
     const assignmentOffer = await this.openAssignmentOffer(tx, {
       actor,
       job,
-      openedReason: 'SALE_APPROVAL',
+      openedReason: input.openedReason,
       requestTime,
       direct: true,
       acknowledgement: delivery.pastStartAcknowledgement ?? null,
@@ -2487,9 +2631,39 @@ export class JobCardService {
         items: delivery.items.map((item) => ({
           productId: item.productId, quantity: item.quantity,
         })),
+        ...input.deliveryActivity,
       },
     });
-    return { deliveryJobCardId: job.id, realtimeEvents };
+    return { deliveryJobCardId: job.id, deliveryVersion, realtimeEvents };
+  }
+
+  /**
+   * SALE-002 §5: the delivery a manager opens while approving a sale. The one
+   * implementation behind both the independent-sale approval and the pair
+   * approval, delegating to the shared path with the approval's own guards.
+   */
+  private async createSaleApprovalDelivery(
+    tx: JobCardTransaction,
+    input: {
+      actor: JobCardActor;
+      /** The sale after its COMPLETED transition (locked by this transaction). */
+      sale: JobCard;
+      delivery: SaleApprovalDeliveryInput;
+      requestTime: Date;
+      clientActionId: string;
+      lockedAssignees: ReadonlyMap<string, JobCardAssignee>;
+    },
+  ): Promise<SaleApprovalDeliveryResult> {
+    return this.createSaleLinkedDelivery(tx, {
+      ...input,
+      predecessorId: null,
+      openedReason: 'SALE_APPROVAL',
+      // SALE-003.1C: the approval delivery records its origin from now on; a
+      // row written before this slice has no key and reads as APPROVAL.
+      deliveryActivity: { origin: 'APPROVAL' },
+      rejectExistingDelivery: true,
+      mapIntegrityError: mapSaleIntegrityError,
+    });
   }
 
   async createProductDelivery(actor: JobCardActor, input: ProductDeliveryCreateInput) {    const title = input.title.trim();
@@ -2535,10 +2709,6 @@ export class JobCardService {
             includeCalendarEvents: this.calendar.enabled,
           });
 
-          // A human PRODUCT_DELIVERY create always creates a BUSINESS JobCard
-          // today (no DEMO dataset is ever supplied here), so eligibility is
-          // asserted against the BUSINESS scope without reading the new row.
-          const businessScope: JobDeliveryScope = { dataClass: 'BUSINESS', demoDatasetId: null };
           // Products are resolved in deterministic ID order so concurrent
           // multi-line creates cannot acquire product row locks in opposing
           // orders; the persisted item order stays the request order.
@@ -2546,7 +2716,6 @@ export class JobCardService {
           for (const productId of [...new Set(input.items.map((item) => item.productId))].sort()) {
             const product = await transaction.getProduct(actor.organizationId, productId);
             if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-            assertDeliveryProductEligible(businessScope, product);
             references.set(productId, product);
           }
           const products = input.items.map((item) => ({ ...item, product: references.get(item.productId)! }));
@@ -2688,8 +2857,7 @@ export class JobCardService {
             scheduledAt: new Date(input.scheduledAt),
           });
         }
-        // Server-authoritative DEMO provenance: a follow-up created from a DEMO
-        // source inherits the source dataset directly (never from client input).
+        // Follow-ups are ordinary rows: they inherit no class from the source.
         await this.assertFollowUpDepth(transaction, source);
 
         const lockedAssignee = lockedAssignees.get(input.assignedTo) ?? null;
@@ -2720,26 +2888,16 @@ export class JobCardService {
           );
         }
 
-        const childDataClass: 'BUSINESS' | 'DEMO' =
-          source.dataClass === 'DEMO' && source.demoDatasetId ? 'DEMO' : 'BUSINESS';
-        const childDemoDatasetId: string | null =
-          childDataClass === 'DEMO' ? source.demoDatasetId : null;
         // Same deterministic ID-ordered FOR SHARE resolution as the normal
-        // delivery create: a BUSINESS child must never reference a DEMO product
-        // (and a DEMO child only its own dataset). It runs before the child row
-        // exists so an ineligible line cannot orphan a card; the persisted item
-        // order stays the request order.
-        const deliveryScope: JobDeliveryScope = {
-          dataClass: childDataClass,
-          demoDatasetId: childDemoDatasetId,
-        };
+        // delivery create. It runs before the child row exists so an
+        // ineligible line cannot orphan a card; the persisted item order stays
+        // the request order.
         const deliveryProducts: Array<InitialDeliveryItem & { product: ProductReference }> = [];
         if (delivery !== null) {
           const references = new Map<string, ProductReference>();
           for (const productId of [...new Set(delivery.items.map((item) => item.productId))].sort()) {
             const product = await transaction.getProduct(actor.organizationId, productId);
             if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-            assertDeliveryProductEligible(deliveryScope, product);
             references.set(productId, product);
           }
           for (const item of delivery.items) {
@@ -2762,8 +2920,6 @@ export class JobCardService {
           engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
           clientActionId: input.clientActionId,
           requestTime,
-          dataClass: childDataClass,
-          demoDatasetId: childDemoDatasetId,
           activityMetadata: {
             sourceJobCardId,
           },
@@ -2796,9 +2952,7 @@ export class JobCardService {
   /**
    * JOB-008: the approval-created follow-up child, shared by the single-card
    * approve path and the SALE-002 pair approve path. The 10-level chain cap
-   * applies to manual createFollowUp only. A DEMO parent's child stays in the
-   * same demo dataset (same rule as createFollowUp and the JOB-009
-   * replacement), so a complete demo purge also removes it.
+   * applies to manual createFollowUp only.
    */
   private async createApprovalFollowUpChild(
     tx: JobCardTransaction,
@@ -2818,13 +2972,11 @@ export class JobCardService {
     },
   ) {
     const { approval } = input;
-    const source = await tx.getFollowUpSource(actor.organizationId, input.sourceJobCardId);
-    if (!source) followUpInvariantViolation();
-    const childIsDemo = source.dataClass === 'DEMO' && source.demoDatasetId !== null;
+    if (!await tx.getFollowUpSource(actor.organizationId, input.sourceJobCardId)) {
+      followUpInvariantViolation();
+    }
     const childTitle = Array.from(`Takip: ${input.sourceTitle.trim()}`).slice(0, 250).join('');
     return this.createFollowUpChild(tx, actor, {
-      dataClass: childIsDemo ? 'DEMO' : 'BUSINESS',
-      demoDatasetId: childIsDemo ? source.demoDatasetId : null,
       sourceJobCardId: input.sourceJobCardId,
       customerId: input.customerId,
       type: approval.proposal.type,
@@ -2874,8 +3026,6 @@ export class JobCardService {
       engagementKind: JobCardEngagementKind | null;
       clientActionId: string;
       requestTime: Date;
-      dataClass?: 'BUSINESS' | 'DEMO';
-      demoDatasetId?: string | null;
       acceptance?: {
         acceptedAt: Date;
         acceptedBy: string;
@@ -2957,7 +3107,6 @@ export class JobCardService {
       followUpInstructions: input.followUpInstructions,
       historySource: 'FOLLOW_UP_CREATE',
       historyRecordedAt: input.requestTime,
-      ...(input.dataClass ? { dataClass: input.dataClass, demoDatasetId: input.demoDatasetId ?? null } : {}),
     });
     if (this.calendar.enabled) {
       await transaction.synchronizeCalendarReminder({
@@ -3110,6 +3259,276 @@ export class JobCardService {
     return detail;
   }
 
+  /**
+   * SALE-003.1B §5.2 / SALE-003.1C §5.2: the read-only delivery continuity view
+   * of one sale. The action is computed here, never by the client; with the
+   * flag off the surface stays exactly as in slice B. The attempt chain read
+   * bound is technical (§3 P3-01), not a product rule.
+   */
+  async getSaleDeliveryContinuity(actor: JobCardActor, saleId: string) {
+    if (!this.repository.readSaleDeliveryContinuity) {
+      throw new Error('Sale delivery continuity reader unavailable');
+    }
+    const snapshot = await this.repository.readSaleDeliveryContinuity(
+      actor, uuidString(saleId, 'jobCardId'),
+    );
+    if (!snapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    if (snapshot.attempts.length > DELIVERY_CHAIN_READ_LIMIT) {
+      throw new AppError(
+        'DELIVERY_CHAIN_LIMIT', 409,
+        'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+      );
+    }
+    return buildDeliveryContinuity({
+      sale: snapshot.sale,
+      attempts: snapshot.attempts,
+      actor,
+      attemptsEnabled: this.saleDeliveryAttempts.enabled,
+    });
+  }
+
+  /**
+   * SALE-003.1C §4.2: open the first delivery of an approved sale that has
+   * none (C-1), or a replacement attempt after a cancelled or invalidated one
+   * (C-2). Behind `SALE_DELIVERY_ATTEMPTS_ENABLED` (default off).
+   *
+   * Authorization runs BEFORE the critical-action receipt lookup (K9): the
+   * infrastructure returns a completed receipt without running the work
+   * function, so a user who lost the role or the sale must be rejected here —
+   * otherwise a replay would hand them a sale id and a delivery id.
+   *
+   * The flag is checked after that current authority and before any write, so
+   * a disabled deployment stores no receipt at all and a demoted user learns
+   * nothing about the feature state.
+   */
+  async createSaleDeliveryAttempt(actor: JobCardActor, saleIdValue: string, value: unknown) {
+    const saleId = uuidString(saleIdValue, 'jobCardId').toLowerCase();
+    const input = parseSaleDeliveryAttemptInput(value);
+
+    const currentActor = await this.repository.getAssignee(actor.organizationId, actor.id);
+    if (!currentActor?.isActive || !isManagementRole(currentActor.role)) {
+      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+    }
+    const readableSale = await this.repository.findJobCard(actor.organizationId, saleId);
+    if (!readableSale || readableSale.type !== 'SALE') {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    if (!this.saleDeliveryAttempts.enabled) {
+      throw new AppError(
+        'SALE_DELIVERY_ATTEMPTS_DISABLED',
+        409,
+        'Teslim denemesi özelliği bu kurulumda kapalı.',
+      );
+    }
+
+    const requestTime = this.now();
+    const result = await this.repository.executeCriticalAction(
+      {
+        organizationId: actor.organizationId, userId: actor.id,
+        clientActionId: input.clientActionId,
+        operationKey: `SALE_DELIVERY_ATTEMPT:${saleId}`,
+        requestHash: saleDeliveryAttemptRequestHash(saleId, input),
+      },
+      async (tx) => {
+        // §4.2 lock order: assignee user -> customer -> products (FOR SHARE,
+        // sorted) -> sale FOR UPDATE -> the sale's attempts FOR UPDATE by id.
+        //
+        // The sale is locked BEFORE its attempts on purpose. Every writer of a
+        // sale-linked delivery (the approval path and this command) locks the
+        // sale row first, so once this transaction holds it the attempt set
+        // cannot grow; locking the attempts first would let a concurrent
+        // creator slip a new attempt between the read and the lock.
+        const snapshot = await tx.getJob(actor.organizationId, saleId);
+        if (!snapshot || snapshot.type !== 'SALE') {
+          throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+        }
+        const assigneeId = input.delivery.assignedTo ?? snapshot.assignedTo;
+        const lockedAssignees = await lockAssigneesInOrder(tx, actor.organizationId,
+          [actor.id, assigneeId]);
+        const lockedActor = lockedAssignees.get(actor.id);
+        if (!lockedActor?.isActive || !isManagementRole(lockedActor.role)) {
+          throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+        }
+        if (snapshot.customerId !== null) {
+          const customer = await tx.getCustomerForUpdate(actor.organizationId, snapshot.customerId);
+          if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
+        }
+        for (const productId of [...new Set(input.delivery.items.map((item) => item.productId))].sort()) {
+          await tx.getProduct(actor.organizationId, productId);
+        }
+
+        const sale = await tx.getJobForUpdate(actor.organizationId, saleId);
+        if (!sale || sale.type !== 'SALE') {
+          throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+        }
+        // The user and customer locks above were chosen from the unlocked
+        // snapshot. If the sale's version, assignee or customer changed in
+        // that window, those locks no longer cover the rows this command will
+        // touch: fail closed with the same 409 as every other stale-view
+        // command instead of locking a customer after the sale or 404-ing on
+        // an assignee row that is no longer current.
+        if (sale.version !== snapshot.version
+          || sale.assignedTo !== snapshot.assignedTo
+          || sale.customerId !== snapshot.customerId) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        // §4.2 step 4: the sale must still be the version the client saw, a
+        // COMPLETED BUSINESS sale. INVALIDATED is not COMPLETED.
+        if (sale.version !== input.expectedVersion) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        if (sale.status !== 'COMPLETED') throw saleDeliveryNotEligible();
+
+        // §4.2 step 3: ids first, then FOR UPDATE by id, then a re-read. A set
+        // that changed between the read and the lock is never continued with a
+        // partial lock; the client retries.
+        const attemptIds = await tx.listSaleDeliveryAttemptIds(actor.organizationId, saleId);
+        const attempts = await tx.lockSaleDeliveryAttempts(
+          actor.organizationId, saleId, attemptIds,
+        );
+        const recheckedIds = await tx.listSaleDeliveryAttemptIds(actor.organizationId, saleId);
+        if (attempts.length !== attemptIds.length
+          || attemptIds.length !== recheckedIds.length
+          || attemptIds.some((id, index) => id !== recheckedIds[index])) {
+          throw new AppError(
+            'SALE_DELIVERY_ATTEMPTS_CHANGED',
+            409,
+            'Teslim denemeleri bu istek sırasında değişti; aynı istekle yeniden deneyin.',
+          );
+        }
+        // §3 P3-01: the bound is technical, not a product rule and not a
+        // reconciliation state. A write that would create a chain the read
+        // side refuses (more than DELIVERY_CHAIN_READ_LIMIT attempts) is
+        // rejected before anything is written.
+        if (attempts.length >= DELIVERY_CHAIN_READ_LIMIT) {
+          throw new AppError(
+            'DELIVERY_CHAIN_LIMIT', 409,
+            'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+          );
+        }
+
+        // §4.2 step 5: one trustworthy history, no live and no completed slot.
+        if (validateDeliveryChains(attempts).length > 0) throw saleDeliveryReconciliationRequired();
+        if (attempts.some((attempt) => isLiveDeliveryAttempt(attempt.status))
+          || attempts.some((attempt) => attempt.status === 'COMPLETED')) {
+          throw new AppError(
+            'SALE_DELIVERY_OPEN_OR_COMPLETED',
+            409,
+            'Bu satışta açık veya tamamlanmış bir teslim denemesi var.',
+          );
+        }
+
+        // §4.2 step 5: the previous attempt must be the chain tip. With a
+        // valid chain exactly one attempt has no successor.
+        const predecessorIds = new Set(attempts
+          .map((attempt) => attempt.deliveryPredecessorId)
+          .filter((id): id is string => id !== null));
+        const tip = attempts.filter((attempt) => !predecessorIds.has(attempt.id));
+        if (attempts.length === 0) {
+          if (input.previousDeliveryId !== undefined) throw saleDeliveryChainConflict();
+        } else {
+          if (input.previousDeliveryId === undefined || tip.length !== 1
+            || tip[0]!.id !== input.previousDeliveryId) {
+            throw saleDeliveryChainConflict();
+          }
+          if (tip[0]!.version !== input.expectedPreviousVersion) {
+            throw new AppError(
+              'VERSION_CONFLICT', 409,
+              'Önceki teslim denemesi başka bir işlem tarafından güncellendi.',
+            );
+          }
+        }
+
+        // §4.2 step 6: the class comes from the markers AND a fresh re-read of
+        // every attempt's own history, so a rollback window that wrote no
+        // marker cannot turn a declared delivery into permission.
+        const assessed = assessSaleDeliveryAttempts(attempts.map((attempt) => ({
+          deliveryEvidence: attempt.deliveryEvidence,
+          status: attempt.status,
+          startedAt: attempt.startedAt,
+          items: attempt.items,
+          history: deriveDeliveryEvidenceFromHistory({
+            status: attempt.status,
+            staffCompletedAt: attempt.staffCompletedAt,
+            items: attempt.items,
+            activities: attempt.activities,
+          }),
+        })));
+        if (assessed.markerConflict) {
+          // Never log the reason, a customer name or any contact detail: the
+          // warning is only the fact that a stored marker and its own history
+          // disagree.
+          console.warn('SALE_DELIVERY_EVIDENCE_MARKER_CONFLICT', {
+            saleId,
+            deliveryIds: attempts.map((attempt) => attempt.id),
+          });
+          throw saleDeliveryReconciliationRequired();
+        }
+        const retryRule = deliveryRetryRule(assessed.evidenceClass, attempts);
+        if (retryRule === 'BLOCK') {
+          throw saleDeliveryReconciliationRequired();
+        }
+        if (retryRule === 'CONFIRM') {
+          if (!input.notDeliveredConfirmed) {
+            throw new AppError(
+              'SALE_DELIVERY_CONFIRMATION_REQUIRED',
+              409,
+              'Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit edin.',
+            );
+          }
+        } else if (input.notDeliveredConfirmed) {
+          // A clean retry must not record an unsolicited confirmation.
+          throw notDeliveredConfirmationNotAllowed();
+        }
+
+        // §4.2 step 7-9: the same creation path as the approval delivery, with
+        // the attempt's origin and facts recorded on the sale's activity.
+        const origin = attempts.length === 0 ? 'LATE' : 'REPLACEMENT';
+        const delivery = await this.createSaleLinkedDelivery(tx, {
+          actor,
+          sale,
+          delivery: input.delivery,
+          requestTime,
+          clientActionId: input.clientActionId,
+          lockedAssignees,
+          predecessorId: input.previousDeliveryId ?? null,
+          openedReason: 'SALE_DELIVERY_ATTEMPT',
+          deliveryActivity: {
+            origin,
+            predecessorId: input.previousDeliveryId ?? null,
+            reason: input.reason,
+            evidenceClass: assessed.evidenceClass,
+            notDeliveredConfirmed: input.notDeliveredConfirmed,
+          },
+          rejectExistingDelivery: false,
+          mapIntegrityError: mapSaleDeliveryAttemptIntegrityError,
+        });
+        // §4.2 step 8: the sale version moves in the same transaction, so a
+        // second request built from the old view gets VERSION_CONFLICT.
+        const bumped = await tx.bumpVersion(actor.organizationId, saleId, sale.version);
+        if (!bumped) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        return {
+          response: {
+            saleId,
+            saleVersion: bumped.version,
+            deliveryId: delivery.deliveryJobCardId,
+            deliveryVersion: delivery.deliveryVersion,
+            attemptNumber: attempts.length + 1,
+          },
+          realtimeEvents: delivery.realtimeEvents,
+        };
+      },
+    ).catch(mapSaleDeliveryAttemptIntegrityError);
+    if (result.kind === 'processing') {
+      throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+    }
+    // §4.2 step 11: publish after commit, like every other command.
+    if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+    return result.response;
+  }
+
   async assertSaleCapability(actor: JobCardActor, jobCardId: string, enabled: boolean) {
     const job = await this.repository.findJobCard(actor.organizationId, uuidString(jobCardId, 'jobCardId'));
     if (!job || (job.type === 'SALE' && (!enabled || (actor.role === 'STAFF' && job.assignedTo !== actor.id)))) {
@@ -3133,6 +3552,12 @@ export class JobCardService {
     return result;
   }
 
+  async fieldVerification(actor: JobCardActor, id: string) {
+    if (!isManagementRole(actor.role)) throw new AppError('FORBIDDEN', 403, 'Bu kayıt için yönetici yetkisi gerekiyor.');
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw validation('id');
+    return { review: await this.repository.executeTransaction(async tx => await tx.readFieldVerification?.(actor, id) ?? null) };
+  }
+
   async detail(actor: JobCardActor, jobCardId: string, options?: { includeSubmitLocationCapability?: boolean }) {
     return this.detailAt(actor, jobCardId, this.now(), options);
   }
@@ -3148,20 +3573,79 @@ export class JobCardService {
   async getMeetingDetails(
     actor: JobCardActor,
     jobCardId: string,
-    options?: { includeMetContactCapability?: boolean },
+    options?: { includeMetContactCapability?: boolean; meetingContractVersion?: unknown },
+  ): Promise<MeetingDetailsReaderResponse | MeetingDetailsV2Response> {
+    const job = await this.findReadableMeetingJob(actor, jobCardId);
+    // ENG-2a §4.1: the version is checked only after access is proven.
+    if (parseMeetingContractVersion(options?.meetingContractVersion) === 2) {
+      const model = await this.repository.findMeetingReadModel(actor.organizationId, jobCardId);
+      if (!model) invariantViolation();
+      if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
+        throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+      }
+      return buildMeetingDetailsV2(jobCardId, model);
+    }
+    const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
+    if (!details) invariantViolation();
+    assertV1Representable(details.typedState, details, job.engagementKind ?? null);
+    return projectMeetingDetailsResponse(
+      meetingDetailsResponse(jobCardId, job.version, details),
+      options?.includeMetContactCapability === true,
+    );
+  }
+
+  /** ENG-2a §4.2: submission history, newest submitted version first. */
+  async listMeetingSubmissions(
+    actor: JobCardActor,
+    jobCardId: string,
+    query: { limit?: unknown; beforeVersion?: unknown },
   ) {
+    await this.findReadableMeetingJob(actor, jobCardId);
+    const { limit, beforeVersion } = parseMeetingHistoryPage(query);
+    const page = await this.repository.listMeetingSubmissions(
+      actor.organizationId, jobCardId, beforeVersion, limit + 1,
+    );
+    const items = page.rows.slice(0, limit).map(projectSubmissionListItem);
+    return {
+      items,
+      nextBeforeVersion: page.rows.length > limit ? items[items.length - 1]!.submittedVersion : null,
+      writerCoverage: page.hasAny ? 'PARTIAL' as const : 'NONE' as const,
+    };
+  }
+
+  /** ENG-2a §4.2: one frozen submission with its resolution, if any. */
+  async getMeetingSubmission(
+    actor: JobCardActor,
+    jobCardId: string,
+    submissionId: string,
+    options?: { includeSaleCapability?: boolean },
+  ) {
+    await this.findReadableMeetingJob(actor, jobCardId);
+    if (!isMeetingSubmissionId(submissionId)) throw meetingSubmissionNotFound();
+    const raw = await this.repository.findMeetingSubmission(actor.organizationId, jobCardId, submissionId);
+    if (!raw) throw meetingSubmissionNotFound();
+    const readable = new Map<string, boolean>();
+    for (const id of [
+      raw.submission.sale_job_card_id,
+      raw.resolution?.sale_job_card_id,
+      raw.resolution?.sale_delivery_job_card_id,
+    ]) {
+      if (options?.includeSaleCapability !== true || typeof id !== 'string' || readable.has(id)) continue;
+      const card = await this.repository.findJobCard(actor.organizationId, id);
+      readable.set(id, !!card && (actor.role !== 'STAFF' || card.assignedTo === actor.id));
+    }
+    const canRead = (id: string) => readable.get(id) === true;
+    return projectSubmissionDetail(raw, { canReadSale: canRead, canReadDelivery: canRead });
+  }
+
+  private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string) {
     const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
     if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
       throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     }
     assertSalesMeetingJob(job);
     assertCanViewMeetingResult(actor, job);
-    const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
-    if (!details) invariantViolation();
-    return projectMeetingDetailsResponse(
-      meetingDetailsResponse(jobCardId, job.version, details),
-      options?.includeMetContactCapability === true,
-    );
+    return job;
   }
 
   async patchMeetingDetails(
@@ -3177,6 +3661,7 @@ export class JobCardService {
     if (!MEETING_DETAIL_FIELDS.some((field) => Object.hasOwn(input, field))) {
       throw validation('body');
     }
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
       {
         organizationId: actor.organizationId,
@@ -3254,6 +3739,19 @@ export class JobCardService {
           }
           metContact = { id: contact.id, name: contact.name, title: contact.title };
         }
+        if ((job.retrospectiveRecordedAt ?? null) !== null
+          && input.meetingAt !== undefined) {
+          if (input.meetingAt === null) {
+            throw validation('meetingAt');
+          }
+          const instants = await transaction.getJobLifecycleInstants(actor.organizationId, jobCardId);
+          if (!isRetrospectiveMeetingTimeValid(input.meetingAt, {
+            acceptedAt: instants.acceptedAt,
+            requestTime,
+          })) {
+            throw validation('meetingAt');
+          }
+        }
         // Validate the merged post-patch state so a partial update cannot
         // persist FOLLOW_UP_REQUIRED without its structured unsuccessful reason.
         validateMeetingDetailsCandidate(candidate, { requireUnsuccessfulReason: true });
@@ -3290,6 +3788,8 @@ export class JobCardService {
           jobCardId,
           actorId: actor.id,
           event: 'MEETING_DETAILS_UPDATED',
+          ...(current.meetingAt && current.meetingAt!==candidate.meetingAt
+            ? {correctedTime:{prior:current.meetingAt,actual:candidate.meetingAt}} : {}),
           clientActionId,
           metadata: { changedFields },
         });
@@ -3316,6 +3816,10 @@ export class JobCardService {
     }
     if (result.kind === 'completed') {
       this.publishRealtime(result.realtimeEvents);
+    } else {
+      // A completed receipt does not confer access to the meeting. Reuse
+      // today's read policy without rechecking the original write conditions.
+      await this.findReadableMeetingJob(actor, jobCardId);
     }
     // The receipt always stores the canonical shape; the reader gate maps it
     // to the caller's bundle (legacy readers never see the met fields, and an
@@ -3348,6 +3852,8 @@ export class JobCardService {
     const changeRequestResolution = patchChangeRequestResolution(input);
     delete fields.deadlineExtensionReason;
     delete fields.changeRequestResolution;
+    delete fields.meetingNotHeld;
+    if (input.meetingNotHeld !== undefined && input.meetingNotHeld !== true) throw validation('meetingNotHeld');
     if (Object.keys(fields).length === 0) {
       if (changeRequestResolution !== null) {
         throw changeRequestResolutionError(
@@ -3754,6 +4260,23 @@ export class JobCardService {
         throw new AppError('JOB_NOT_EDITABLE', 409, 'JobCard bu durumda düzenlenemez.');
       }
       if (management && job.status === 'ACCEPTED' && (scheduleChanged || assigneeChanged)) {
+        if (job.type === 'SALES_MEETING' && this.outcomePrerequisitesReady) {
+          const open = await transaction.getOpenChangeRequest(actor.organizationId, jobCardId);
+          const details = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
+          if (details?.meetingAt || details?.outcome) {
+            throw new AppError('VERSION_CONFLICT', 409,
+              'Bu kartta kayıtlı görüşme bilgisi bulunduğu için kabul sıfırlanamaz. Plan veya sorumlu değiştirilemez.',
+              { reason: 'MEETING_EVIDENCE_EXISTS' });
+          }
+          const past = job.scheduledAt !== null && Date.parse(job.scheduledAt) <= requestTime.getTime();
+          const missingResolution = open && (!scheduleChanged || changeRequestResolution?.resolution !== 'RESCHEDULED'
+            || changeRequestResolution.changeRequestId !== open.id);
+          if (((open || past) && !input.meetingNotHeld) || missingResolution) {
+            throw new AppError('VERSION_CONFLICT', 409,
+              'Önce görüşmenin gerçekleşip gerçekleşmediğini doğrulayın. Yapılmadıysa yeni zamanla birlikte açık talebi sonuçlandırın.',
+              { reason: 'MEETING_RESET_CONFIRMATION_REQUIRED' });
+          }
+        }
         fields.status = 'NEW';
         fields.clearAcceptance = true;
       }
@@ -4167,8 +4690,9 @@ export class JobCardService {
   }
 
   async addDeliveryItem(actor: JobCardActor, jobCardId: string, input: AddDeliveryInput) {
-    assertKnownFields(input, ['clientActionId', ...DELIVERY_FIELDS]);
+    assertKnownFields(input, JOB_CARD_DELIVERY_CREATE_FIELDS);
     if (!input.clientActionId.trim()) throw new AppError('VALIDATION_ERROR', 400, 'clientActionId zorunludur.');
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
       { organizationId: actor.organizationId, userId: actor.id, clientActionId: input.clientActionId, operationKey: 'DELIVERY_ITEM_CREATE',
         requestHash: deliveryItemCreateRequestHash(jobCardId, input) },
@@ -4188,9 +4712,6 @@ export class JobCardService {
         }
         const product = await tx.getProduct(actor.organizationId, input.productId);
         if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-        const scope = await tx.getJobDeliveryScope(actor.organizationId, jobCardId);
-        if (!scope) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        assertDeliveryProductEligible(scope, product);
         const item = await tx.createDeliveryItem(deliveryRecord(actor.organizationId, jobCardId, input, product));
         const updated = await tx.bumpVersion(actor.organizationId, jobCardId, input.expectedVersion);
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
@@ -4201,6 +4722,15 @@ export class JobCardService {
             quantity: item.quantity,
             deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
           } });
+        // SALE-003.1A §3: a written delivery time is physical delivery evidence.
+        // Same transaction as the item and its activity; write-once.
+        if (item.deliveredAt !== null) {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+            occurredAt: requestTime, recordedAt: requestTime,
+          });
+        }
         return { response: { item, jobCardVersion: updated.version }, realtimeEvents: [] };
       });
     if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
@@ -4209,7 +4739,8 @@ export class JobCardService {
   }
 
   async patchDeliveryItem(actor: JobCardActor, jobCardId: string, itemId: string, input: PatchDeliveryInput) {
-    assertKnownFields(input, DELIVERY_FIELDS);
+    assertKnownFields(input, JOB_CARD_DELIVERY_PATCH_FIELDS);
+    const requestTime = this.now();
     return this.repository.executeTransaction(async (tx) => {
       const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -4238,9 +4769,6 @@ export class JobCardService {
       if (input.productId && input.productId !== current.productId) {
         const found = await tx.getProduct(actor.organizationId, input.productId);
         if (!found?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-        const scope = await tx.getJobDeliveryScope(actor.organizationId, jobCardId);
-        if (!scope) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        assertDeliveryProductEligible(scope, found);
         product = found;
       } else {
         product = {
@@ -4261,6 +4789,7 @@ export class JobCardService {
       if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
       await tx.appendActivity({ organizationId: actor.organizationId, jobCardId, actorId: actor.id,
         event: 'DELIVERY_ITEM_UPDATED',
+        ...(current.deliveredAt ? {correctedTime:{itemId,prior:current.deliveredAt.toISOString(),actual:item.deliveredAt?.toISOString()??null}} : {}),
         oldValue: {
           itemId, quantity: current.quantity, deliveryPurpose: current.deliveryPurpose,
           deliveredAt: current.deliveredAt === null ? null : current.deliveredAt.toISOString(),
@@ -4269,6 +4798,15 @@ export class JobCardService {
           itemId, quantity: item.quantity, deliveryPurpose: item.deliveryPurpose,
           deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
         } });
+      // SALE-003.1A §3: the resulting item carries a delivery time. Clearing it
+      // never reverses an already written marker (the marker is one-way).
+      if (item.deliveredAt !== null) {
+        await tx.markDeliveryEvidence({
+          organizationId: actor.organizationId, jobCardId,
+          evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+          occurredAt: requestTime, recordedAt: requestTime,
+        });
+      }
       return { item, jobCardVersion: updated.version };
     });
   }
@@ -4578,7 +5116,7 @@ export class JobCardService {
   async sendSubmissionReminder(
     actor: JobCardActor,
     jobCardId: string,
-    input: { clientActionId: string; expectedVersion: number },
+    input: SubmissionReminderInput,
   ): Promise<{ jobCardId: string; reminderId: string; sentAt: string }> {
     assertCanSendSubmissionReminder(actor);
     const clientActionId = requireActionId(input.clientActionId);
@@ -5043,6 +5581,18 @@ export class JobCardService {
     if (resolution !== 'LINKED_JOB_CREATED' && linkedJobCardId !== null) {
       throw validation('linkedJobCardId');
     }
+    const rawReportedMeetingAt = input.reportedMeetingAt;
+    if (resolution === 'MEETING_HELD'
+      && (rawReportedMeetingAt === undefined || rawReportedMeetingAt === null)) {
+      throw validation('reportedMeetingAt');
+    }
+    if (resolution !== 'MEETING_HELD'
+      && rawReportedMeetingAt !== undefined && rawReportedMeetingAt !== null) {
+      throw validation('reportedMeetingAt');
+    }
+    const reportedMeetingAt = rawReportedMeetingAt === undefined || rawReportedMeetingAt === null
+      ? null
+      : isoInstant(rawReportedMeetingAt, 'reportedMeetingAt');
     const requestTime = this.now();
     const operationKey = `JOB_CHANGE_REQUEST_RESOLVE:${changeRequestId}`;
     const result = await this.repository.executeCriticalAction<ResolveChangeRequestReceipt>(
@@ -5055,6 +5605,7 @@ export class JobCardService {
           resolution,
           note,
           linkedJobCardId,
+          reportedMeetingAt,
         }),
       },
       async (tx) => {
@@ -5068,6 +5619,7 @@ export class JobCardService {
           resolution,
           note,
           linkedJobCardId,
+          reportedMeetingAt,
           requestTime,
           clientActionId,
         });
@@ -5077,6 +5629,9 @@ export class JobCardService {
             changeRequestId,
             resolution,
             resolvedAt: requestTime.toISOString(),
+            ...(resolution === 'MEETING_HELD' && reportedMeetingAt !== null
+              ? { reportedMeetingAt }
+              : {}),
           } satisfies ResolveChangeRequestReceipt,
           realtimeEvents: resolved.realtimeEvents,
         };
@@ -5947,6 +6502,91 @@ export class JobCardService {
     }, presentation);
   }
 
+  /**
+   * PM contract §5: retrospective recording for an overdue, unstarted
+   * `SALES_MEETING` backed by a current-cycle change request. Transitions the
+   * card to `IN_PROGRESS`, sets `retrospective_recorded_at = reserved_at`,
+   * keeps `started_at = NULL`, writes no `STARTED` fact or location, and
+   * materializes + recovers `LATE_START` episode 1 at `reserved_at`.
+   */
+  async recordPastMeeting(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: JobCardRecordPastMeetingInput,
+    presentation?: { includeSubmitLocationCapability?: boolean },
+  ) {
+    const lifecycleInput = this.lifecycleInput(input);
+    const meetingAt = isoInstant(input.meetingAt, 'meetingAt');
+    assertStaffStartActor(actor);
+    const definition: LifecycleDefinition = {
+      command: 'RECORD_PAST_MEETING',
+      operationKey: 'JOB_RECORD_PAST_MEETING',
+      target: 'IN_PROGRESS',
+      event: 'JOB_PAST_MEETING_RECORDED',
+      note: null,
+      revisionReason: null,
+      cancelReason: null,
+      noteContext: null,
+      meetingAt,
+    };
+    // Like START (#347/P2): the receipt replaces the screen state before a
+    // same-screen SUBMIT, so it carries the reader-gated SUBMIT capability.
+    return this.runLifecycle(
+      actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation,
+    );
+  }
+
+  private async assertPastMeetingRecordCommand(
+    tx: JobCardTransaction,
+    actor: JobCardActor,
+    job: JobCard,
+    meetingAt: string,
+    requestTime: Date,
+  ): Promise<void> {
+    if (actor.organizationId !== job.organizationId
+      || actor.role !== 'STAFF'
+      || actor.id !== job.assignedTo) {
+      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+    }
+    const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
+    const revision = await resolveGoverningRevision(tx, actor.organizationId, job.id);
+    const offer = this.assignmentWindowEnabled()
+      ? await tx.getLatestAssignmentOffer(actor.organizationId, job.id)
+      : null;
+    const changeRequests = await tx.listPastMeetingEligibilityChangeRequests(
+      actor.organizationId, job.id,
+    );
+    const eligible = evaluatePastMeetingRecordEligibility(
+      {
+        assignmentWindowEnabled: this.assignmentWindowEnabled(),
+        actor,
+        job: {
+          ...job,
+          startedAt: instants.startedAt,
+          retrospectiveRecordedAt: job.retrospectiveRecordedAt ?? null,
+          acceptedAt: instants.acceptedAt,
+          revisionEffectiveAt: revision?.createdAt ?? null,
+          assignmentOffer: this.assignmentOfferSummary(offer),
+        },
+        changeRequests,
+      },
+      requestTime,
+    );
+    if (!eligible) {
+      throw new AppError(
+        'PAST_MEETING_RECORD_NOT_ELIGIBLE',
+        409,
+        'Geçmiş görüşme kaydı bu iş kartı için uygun değil.',
+      );
+    }
+    if (!isRetrospectiveMeetingTimeValid(meetingAt, {
+      acceptedAt: instants.acceptedAt,
+      requestTime,
+    })) {
+      throw validation('meetingAt');
+    }
+  }
+
   async submitForApproval(
     actor: JobCardActor,
     jobCardId: string,
@@ -5954,171 +6594,74 @@ export class JobCardService {
     presentation?: { includeSubmitLocationCapability?: boolean },
   ) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
       target: 'WAITING_APPROVAL', event: 'JOB_SUBMITTED_FOR_APPROVAL',
       note: requireSubmissionNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'SUBMIT_FOR_APPROVAL',
       followUpProposal: input.followUpProposal,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
+    const capture = this.geolocation.enabled && actor.role === 'STAFF'
+      && input.locationCapture !== undefined
+      ? parseActionLocationCapture(input.locationCapture)
+      : undefined;
+    return this.runPairCapableLifecycle(
+      actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation, capture,
     );
-    if (plan.kind === 'pair') {
-      // SALE-002 §4.3: the pair submission is one transaction. The advisory
-      // SUBMIT location is resolved before the reservation (never under the
-      // JobCard lock); it is recorded on the visit only, and the request hash
-      // covers its normalized core, so the resolution itself is not identity.
-      const capture = this.geolocation.enabled && actor.role === 'STAFF'
-        && input.locationCapture !== undefined
-        ? parseActionLocationCapture(input.locationCapture)
-        : null;
-      const actionLocation = capture === null ? undefined : {
-        action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
-        capture: await this.resolveActionLocation({
-          organizationId: actor.organizationId,
-          actorUserId: actor.id,
-          capture,
-          correlationId: lifecycleInput.clientActionId,
-          softInfrastructureFailure: true,
-        }),
-      };
-      return this.runPairLifecycle(
-        actor, plan, lifecycleInput, definition, presentation, actionLocation,
-      );
-    }
-    // Slice 1: the SUBMIT location is advisory/soft. Unlike START, an omitted
-    // or unavailable capture never blocks the transition; only a malformed
-    // supplied envelope is a validation error. When action-scoped
-    // geolocation is disabled (or the actor is not Staff) any supplied
-    // capture is discarded before parsing, exactly like the START path.
-    if (!this.geolocation.enabled || actor.role !== 'STAFF') {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    if (input.locationCapture === undefined) {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    const capture: ActionLocationCapture = parseActionLocationCapture(input.locationCapture);
-    const claim = this.intentClaim(actor, jobCardId, lifecycleInput.clientActionId, definition, lifecycleInput, capture);
-    const completed = await this.repository.findCompletedLifecycleIntent<unknown>(claim);
-    if (completed) {
-      const receipt = decodeJobCardMutationReceipt(completed);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    // Reserve BEFORE the provider call so geocoder latency never holds the
-    // JobCard lock; the claim hash covers only the pre-provider capture
-    // core, which the normalizer keeps stable across provider resolution.
-    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
-      claim,
-      { jobCardId, ttlMs: this.intentTtlMs(),
-        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
-          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
-        ),
-      },
-    );
-    if (reserved.kind === 'replay') {
-      const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    const resolvedCapture = await this.resolveActionLocation({
-      organizationId: actor.organizationId,
-      actorUserId: actor.id,
-      capture,
-      correlationId: lifecycleInput.clientActionId,
-      softInfrastructureFailure: true,
-    });
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture }, {
-      claim,
-      reservation: reserved.reservation,
-    }, presentation);
   }
 
   async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    if (input.releaseHeldSlot !== undefined && input.releaseHeldSlot !== true) throw validation('releaseHeldSlot');
+    const definition: PairLifecycleDefinition = {
+      ...(input.releaseHeldSlot ? { releaseHeldSlot: boundedTrimmedString(input.note, 'note', 1, 2000) } : {}),
       command: 'APPROVE', operationKey: 'JOB_APPROVE', target: 'COMPLETED', event: 'JOB_APPROVED',
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
       approveFollowUp: input.followUp,
+      fieldVerification: parseFieldVerification(input.fieldVerification),
       // SALE-002 §5.1: syntax first (strict allowlist, reused parsers), before
       // the intent claim and the hash. Absent = no delivery; null is invalid.
       ...(input.delivery === undefined
         ? {}
         : { saleDelivery: parseSaleApprovalDelivery(input.delivery) }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    // §5.1: `delivery` completes a SALE. Anything but a sale or a coordinated
-    // pair is a 400 and the approval is not executed. A card's type never
-    // changes, so this early rejection can never hide a replay; the pair's
-    // sale status is proven under the locks (assertPairPolicy).
-    if (definition.saleDelivery !== undefined && plan.kind === 'single'
-      && plan.cardType !== 'SALE') {
-      throw saleApprovalDeliveryNotAllowed();
-    }
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async requestRevision(actor: JobCardActor, jobCardId: string, input: RevisionInput) {
     // OVR-5b §3.1: syntax first, before the intent claim and the hash.
     const correctionDueAt = revisionCorrectionDueAt(input);
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'REQUEST_REVISION', operationKey: 'JOB_REQUEST_REVISION', target: 'REVISION_REQUESTED',
       event: 'JOB_REVISION_REQUESTED', note: null,
       revisionReason: lifecycleReason(input.revisionReason, 'revisionReason'), cancelReason: null,
       noteContext: 'REQUEST_REVISION',
       ...(correctionDueAt === undefined ? {} : { correctionDueAt }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'WITHDRAW_FROM_APPROVAL', operationKey: 'JOB_WITHDRAW_FROM_APPROVAL',
       target: 'IN_PROGRESS', event: 'JOB_APPROVAL_WITHDRAWN',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async resume(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'RESUME', operationKey: 'JOB_RESUME', target: 'IN_PROGRESS', event: 'JOB_RESUMED',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
   async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput) {
@@ -6147,6 +6690,10 @@ export class JobCardService {
     reservedAt: Date,
   ): Promise<void> {
     if (definition.command === 'START') assertStaffStartActor(actor);
+    if (definition.command === 'RECORD_PAST_MEETING') {
+      await this.assertPastMeetingRecordCommand(tx, actor, job, definition.meetingAt!, reservedAt);
+      return;
+    }
     // JOB-010 release 2b: the offer state is read under the same JobCard lock
     // and passed to the policy so the answer commands exist only in the
     // window, then checked against the deadline (preflight).
@@ -6174,6 +6721,137 @@ export class JobCardService {
     assertProposalInFuture(definition.assignmentReason?.proposedScheduledAt ?? null, reservedAt);
   }
 
+  private async runPairCapableLifecycle(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    expectedSaleVersionInput: unknown,
+    presentation?: { includeSubmitLocationCapability?: boolean },
+    capture?: ActionLocationCapture,
+  ) {
+    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
+    const singleClaim = this.intentClaim(actor, jobCardId, input.clientActionId, definition, input, capture);
+    const pairKey = `${PAIR_OPERATION_KEYS[definition.command]}:${jobCardId}`;
+    const findReplay = () => this.findPairCapableReplay(
+      actor, jobCardId, input, definition, singleClaim, pairKey, expectedSaleVersion, capture,
+    );
+    const replay = await findReplay();
+    if (replay) return this.presentLifecycleReceipt(actor, replay, presentation);
+
+    try {
+      const plan = await this.resolvePairPlan(actor, jobCardId, definition.command, expectedSaleVersion);
+      if (plan.kind === 'pair') {
+        return await this.runPairLifecycle(actor, plan, input, definition, presentation, capture);
+      }
+      if (definition.saleDelivery !== undefined && plan.cardType !== 'SALE') {
+        throw saleApprovalDeliveryNotAllowed();
+      }
+    } catch (error) {
+      // A concurrent completion can change the route or its participant
+      // between the initial lookup and reservation.
+      if (!(error instanceof AppError) || !this.isPairRoutingConflict(error)) throw error;
+      const completed = await findReplay();
+      if (completed) return this.presentLifecycleReceipt(actor, completed, presentation);
+      throw error;
+    }
+    if (capture === undefined) {
+      return this.runLifecycle(actor, jobCardId, input, definition, undefined, undefined, presentation);
+    }
+
+    // Geolocation for a single submit runs after reservation so an exact
+    // retry can recover the receipt without making another provider call.
+    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
+      singleClaim,
+      { jobCardId, ttlMs: this.intentTtlMs(),
+        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
+          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
+        ),
+      },
+    );
+    if (reserved.kind === 'replay') {
+      return this.presentLifecycleReceipt(actor, decodeJobCardMutationReceipt(reserved.response), presentation);
+    }
+    const resolvedCapture = await this.resolveSubmitLocation(actor, input.clientActionId, capture);
+    return this.runLifecycle(
+      actor, jobCardId, input, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture },
+      { claim: singleClaim, reservation: reserved.reservation }, presentation,
+    );
+  }
+
+  private isPairRoutingConflict(error: AppError): boolean {
+    return error.code === 'CLIENT_ACTION_REUSED'
+      || error.code === 'SALE_PAIR_STATE_CONFLICT'
+      || error.code === 'VALIDATION_ERROR'
+      || error.code.endsWith('_VIA_VISIT_REQUIRED');
+  }
+
+  private resolveSubmitLocation(actor: JobCardActor, clientActionId: string, capture: ActionLocationCapture) {
+    return this.resolveActionLocation({
+      organizationId: actor.organizationId,
+      actorUserId: actor.id,
+      capture,
+      correlationId: clientActionId,
+      softInfrastructureFailure: true,
+    });
+  }
+
+  private async findPairCapableReplay(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    singleClaim: LifecycleIntentClaim,
+    pairKey: string,
+    expectedSaleVersion: number | undefined,
+    capture?: ActionLocationCapture,
+  ) {
+    const identities = await this.repository.findLifecycleActionIdentities(
+      singleClaim, singleClaim.operationKey, pairKey,
+    );
+    const [identity] = identities;
+    if (identity === undefined) return null;
+
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    const paired = identity.operationKey === pairKey;
+    if (identities.length > 1 || paired !== (expectedSaleVersion !== undefined)) {
+      throw clientActionReused();
+    }
+
+    let claim = singleClaim;
+    if (expectedSaleVersion !== undefined) {
+      if (identity.participantId === null) invariantViolation();
+      claim = this.pairIntentClaim(actor, jobCardId, identity.participantId, expectedSaleVersion, input, definition, capture);
+    }
+    assertCriticalActionRequestHash(claim.requestHash, identity.requestHash);
+    let response = identity.receipt;
+    if (response === null) {
+      // 049 arbitrates a known pending/failed identity under its original
+      // locks. It may have finished since the read, so use its receipt check.
+      const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(claim, {
+        jobCardId,
+        ttlMs: this.intentTtlMs(),
+        ...(identity.participantId !== null && expectedSaleVersion !== undefined ? {
+          additionalJobCardIds: [identity.participantId],
+          expectedVersions: { [identity.participantId]: expectedSaleVersion },
+        } : {}),
+        preflight: async () => invariantViolation(), // A recorded attempt cannot become a new one.
+      });
+      if (reserved.kind !== 'replay') invariantViolation();
+      response = reserved.response;
+    }
+    const receipt = decodeJobCardMutationReceipt(response);
+    if (receipt.jobCardId !== jobCardId
+      || (paired && receipt.linkedSaleJobCardId !== null
+        && receipt.linkedSaleJobCardId !== identity.participantId)) {
+      invariantViolation();
+    }
+    return receipt;
+  }
+
   /**
    * SALE-002 §4.2: decide whether this command is a coordinated pair command,
    * a redirected single-card sale command, or an independent single-card
@@ -6183,12 +6861,9 @@ export class JobCardService {
   private async resolvePairPlan(
     actor: JobCardActor,
     jobCardId: string,
-    command: LifecycleCommand,
-    expectedSaleVersionInput: unknown,
-    clientActionId: string,
+    command: SalePairCommand,
+    expectedSaleVersion: number | undefined,
   ): Promise<PairPlan> {
-    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
-    if (!isSalePairCommand(command)) return { kind: 'single' };
     const pair = await this.repository.getLifecyclePair(actor.organizationId, jobCardId);
     if (!pair) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     const card: LifecyclePairSide = {
@@ -6220,25 +6895,7 @@ export class JobCardService {
       && isPairOwnedTogether(card, sale)
       && this.pairVisitCommandStatus(command) === card.status;
     if (!coordinated) {
-      if (expectedSaleVersion !== undefined) {
-        // §4.5: a completed pair command must still replay after both cards
-        // left the command's state (a joint approve leaves a terminal source,
-        // a submit leaves a WAITING_APPROVAL visit). The participant intent of
-        // this exact identity names the sale, so the pair request hash stays
-        // verifiable and a changed body stays CLIENT_ACTION_REUSED.
-        const replayed = await this.repository.findCompletedPairParticipant({
-          organizationId: actor.organizationId,
-          userId: actor.id,
-          clientActionId,
-          participantKey: `${PAIR_OPERATION_KEYS[command]}:${jobCardId}:participant`,
-        });
-        if (replayed !== null) {
-          return {
-            kind: 'pair', command, visit: card, sale: replayed, expectedSaleVersion,
-          };
-        }
-        throw noCoordinatedPair();
-      }
+      if (expectedSaleVersion !== undefined) throw noCoordinatedPair();
       return { kind: 'single', cardType: pair.cardType };
     }
     if (expectedSaleVersion === undefined) throw expectedSaleVersionRequired();
@@ -6354,6 +7011,42 @@ export class JobCardService {
     }
   }
 
+  private pairIntentClaim(
+    actor: JobCardActor,
+    visitId: string,
+    saleId: string,
+    saleExpectedVersion: number,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    capture?: LifecycleLocationCapture,
+  ): LifecycleIntentClaim {
+    const pairOperation = PAIR_OPERATION_KEYS[definition.command];
+    return {
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      clientActionId: input.clientActionId,
+      // §4.5: the visit is the receipt anchor; the sale owns a participant
+      // reservation derived from this key.
+      operationKey: `${pairOperation}:${visitId}`,
+      command: definition.command,
+      expectedVersion: input.expectedVersion,
+      ...approvalIdentity(salePairLifecycleRequestHash({
+        pairOperation,
+        visitId,
+        visitExpectedVersion: input.expectedVersion,
+        saleId,
+        saleExpectedVersion,
+        note: definition.note,
+        revisionReason: definition.revisionReason,
+        followUpProposal: definition.followUpProposal ?? null,
+        approveFollowUp: definition.approveFollowUp ?? null,
+        locationCapture: capture ?? null,
+        correctionDueAt: definition.correctionDueAt ?? null,
+        delivery: definition.saleDelivery ?? null,
+      }), definition.releaseHeldSlot, definition.fieldVerification),
+    };
+  }
+
   /**
    * SALE-002 §4.3/§4.6: one pair command = one transaction, two intents and
    * two JobCard row locks. The visit is the receipt anchor; the sale is the
@@ -6364,48 +7057,16 @@ export class JobCardService {
     actor: JobCardActor,
     plan: Extract<PairPlan, { kind: 'pair' }>,
     input: { clientActionId: string; expectedVersion: number },
-    definition: LifecycleDefinition,
+    definition: PairLifecycleDefinition,
     presentation?: { includeSubmitLocationCapability?: boolean },
-    actionLocation?: { action: JobActionLocationAction; capture: JobActionLocationCapture },
+    capture?: ActionLocationCapture,
   ) {
     const visitId = plan.visit.id;
     const saleId = plan.sale.id;
-    const pairOperation = PAIR_OPERATION_KEYS[plan.command];
-    const claim: LifecycleIntentClaim = {
-      organizationId: actor.organizationId,
-      userId: actor.id,
-      clientActionId: input.clientActionId,
-      // §4.5: the visit is the receipt anchor; the sale owns a participant
-      // reservation derived from this key.
-      operationKey: `${pairOperation}:${visitId}`,
-      command: definition.command,
-      expectedVersion: input.expectedVersion,
-      requestHash: salePairLifecycleRequestHash({
-        pairOperation,
-        visitId,
-        visitExpectedVersion: input.expectedVersion,
-        saleId,
-        saleExpectedVersion: plan.expectedSaleVersion,
-        note: definition.note,
-        revisionReason: definition.revisionReason,
-        followUpProposal: definition.followUpProposal ?? null,
-        approveFollowUp: definition.approveFollowUp ?? null,
-        locationCapture: actionLocation?.capture ?? null,
-        correctionDueAt: definition.correctionDueAt ?? null,
-        delivery: definition.saleDelivery ?? null,
-      }),
-    };
-    const legacyCompleted = await this.repository.findCompletedCriticalAction<unknown>({
-      organizationId: claim.organizationId,
-      userId: claim.userId,
-      clientActionId: claim.clientActionId,
-      operationKey: claim.operationKey,
-      requestHash: claim.requestHash,
-    });
-    if (legacyCompleted) {
-      const receipt = decodeJobCardMutationReceipt(legacyCompleted);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
+    const claim = this.pairIntentClaim(
+      actor, visitId, saleId, plan.expectedSaleVersion, input,
+      definition, capture,
+    );
     const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
       claim,
       {
@@ -6422,6 +7083,12 @@ export class JobCardService {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
       return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
+    // Advisory SUBMIT geolocation runs only for the reservation winner and
+    // never holds the JobCard locks while calling the provider.
+    const actionLocation = capture === undefined ? undefined : {
+      action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
+      capture: await this.resolveSubmitLocation(actor, input.clientActionId, capture),
+    };
     const requestTime = reserved.reservation.reservedAt;
     let lockedAssignees = new Map<string, JobCardAssignee>();
     // The visit's unlocked pre-lock snapshot decides the users-first locks; the
@@ -6474,7 +7141,10 @@ export class JobCardService {
             // (the pair's sale assignee when the body names none).
             userIds.push(definition.saleDelivery.assignedTo ?? plan.sale.assignedTo);
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // §4.6: the pair's customer lock is taken BEFORE both JobCard rows, so
         // a pair approval and a single visit approval of the same customer can
@@ -6909,6 +7579,7 @@ export class JobCardService {
   ): Promise<CriticalActionWorkResult<JobCardMutationReceipt>> {
     const { context } = input;
     const { actor, definition, requestTime } = context;
+    await tx.recordFieldVerification?.(actor, input.visit.id, definition.fieldVerification, context.clientActionId);
     const approval = await this.resolveApproveFollowUp(
       tx, actor, input.visit, definition.approveFollowUp, requestTime, input.lockedAssignees,
     );
@@ -7066,7 +7737,7 @@ export class JobCardService {
       );
     if (reserved.kind === 'replay') {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt);
+      return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
     // 049: business time is the reservation instant sampled under the
     // JobCard lock — never service-entry time.
@@ -7099,19 +7770,26 @@ export class JobCardService {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
         if (definition.command === 'START' && actionLocation) assertStaffStartActor(actor);
-        // JOB-010 release 2b: re-check the offer state and the deadline in the
-        // finalize transaction. A stale view is a 409 and writes nothing.
-        const lifecycleAssignmentOffer = await this.assertAssignmentOfferCommand(
-          tx, actor, job, definition.command, requestTime,
-        );
-        assertCanTransition(
-          actor,
-          { ...job, assignmentOffer: this.assignmentOfferSummary(lifecycleAssignmentOffer) },
-          definition.command,
-          definition.revisionReason ?? definition.cancelReason ?? undefined,
-          requestTime,
-          { assignmentWindowEnabled: this.assignmentWindowEnabled() },
-        );
+        let lifecycleAssignmentOffer: AssignmentOfferResponseSnapshot | null = null;
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          await this.assertPastMeetingRecordCommand(
+            tx, actor, job, definition.meetingAt!, requestTime,
+          );
+        } else {
+          // JOB-010 release 2b: re-check the offer state and the deadline in the
+          // finalize transaction. A stale view is a 409 and writes nothing.
+          lifecycleAssignmentOffer = await this.assertAssignmentOfferCommand(
+            tx, actor, job, definition.command, requestTime,
+          );
+          assertCanTransition(
+            actor,
+            { ...job, assignmentOffer: this.assignmentOfferSummary(lifecycleAssignmentOffer) },
+            definition.command,
+            definition.revisionReason ?? definition.cancelReason ?? undefined,
+            requestTime,
+            { assignmentWindowEnabled: this.assignmentWindowEnabled() },
+          );
+        }
         if (definition.command === 'START') {
           assertPlannedIntervalForStart(job);
         }
@@ -7255,6 +7933,7 @@ export class JobCardService {
           }
         }
         if (definition.command === 'APPROVE') {
+          await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId);
           approval = await this.resolveApproveFollowUp(
             tx, actor, job, definition.approveFollowUp, requestTime, lockedAssignees,
           );
@@ -7271,6 +7950,33 @@ export class JobCardService {
           followUpProposal: persistedProposal,
         });
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          const existingDetails = await tx.getSubmissionMeetingDetails(
+            actor.organizationId, jobCardId,
+          );
+          if (!existingDetails) invariantViolation();
+          await tx.updateMeetingDetails({
+            organizationId: actor.organizationId,
+            jobCardId,
+            meetingAt: definition.meetingAt!,
+            outcome: existingDetails.outcome,
+            unsuccessfulReason: existingDetails.unsuccessfulReason ?? null,
+            meetingSummary: existingDetails.meetingSummary,
+            nextFollowUpAt: existingDetails.nextFollowUpAt,
+            metContactId: existingDetails.metContactId ?? null,
+          });
+        }
+        // SALE-003.1A §3: a successful PRODUCT_DELIVERY submission is physical
+        // delivery evidence, written in the same finalize transaction as the
+        // transition (anything failing later rolls both back). Write-once: an
+        // item-level ITEM_DELIVERED marker keeps the value it was written with.
+        if (definition.command === 'SUBMIT_FOR_APPROVAL' && job.type === 'PRODUCT_DELIVERY') {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'SUBMITTED',
+            occurredAt: occurredAt, recordedAt: occurredAt,
+          });
+        }
         // JOB-010 release 2b: the answer commands close their offer in this
         // same transaction. CANCEL takes a live OPEN offer back. The offer id
         // rides the command's own activity so every close has an activity row
@@ -7435,6 +8141,12 @@ export class JobCardService {
               : storedCorrectionDueAt.toISOString(),
           };
         }
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          metadata = {
+            ...(metadata ?? {}),
+            meetingAt: definition.meetingAt!,
+          };
+        }
 
         const activity = await tx.appendActivity({
           organizationId: actor.organizationId,
@@ -7584,14 +8296,8 @@ export class JobCardService {
           // The replacement follows up the same completed visit as the
           // cancelled one (a follow-up source is always an approved JobCard);
           // which visit it replaces is recorded on its JOB_CREATED activity.
-          // A replacement of a DEMO visit stays in the same demo dataset, so a
-          // complete demo purge also removes it (same rule as createFollowUp).
-          const cancelledVisit = await tx.getFollowUpSource(actor.organizationId, jobCardId);
-          if (!cancelledVisit) followUpInvariantViolation();
-          const replacementIsDemo = cancelledVisit.dataClass === 'DEMO' && cancelledVisit.demoDatasetId !== null;
+          if (!await tx.getFollowUpSource(actor.organizationId, jobCardId)) followUpInvariantViolation();
           const replacement = await this.createFollowUpChild(tx, actor, {
-            dataClass: replacementIsDemo ? 'DEMO' : 'BUSINESS',
-            demoDatasetId: replacementIsDemo ? cancelledVisit.demoDatasetId : null,
             sourceJobCardId: updated.sourceJobCardId,
             customerId: updated.customerId,
             type: 'SALES_MEETING',
@@ -7696,7 +8402,10 @@ export class JobCardService {
               }
             }
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // SALE-002 §4.6 (R20): the approve path's customer lock moves out of
         // resolveApproveFollowUp / autoScheduleFollowUpProposal — where it ran
@@ -7724,14 +8433,25 @@ export class JobCardService {
       ...presentation,
       submitLocationComparison: receipt.submitLocationComparison,
     });
-    // SALE-002 §5.1: the presented detail of the anchor (visit) carries every
-    // card this command created or moved, so a replay returns exactly the
-    // stored result.
+    // Re-project the durable links against current access, including when a
+    // replay was recovered by the reservation rather than the early lookup.
+    const visibleLink = async (id: string | null) => {
+      if (id && actor.role === 'STAFF') {
+        const linkedJob = await this.repository.findJobCard(actor.organizationId, id);
+        return linkedJob?.assignedTo === actor.id ? id : undefined;
+      }
+      return id;
+    };
+    const [followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId] = await Promise.all([
+      visibleLink(receipt.followUpJobCardId),
+      visibleLink(receipt.linkedSaleJobCardId),
+      visibleLink(receipt.deliveryJobCardId),
+    ]);
     return {
       ...detail,
-      ...(receipt.followUpJobCardId ? { followUpJobCardId: receipt.followUpJobCardId } : {}),
-      ...(receipt.linkedSaleJobCardId ? { linkedSaleJobCardId: receipt.linkedSaleJobCardId } : {}),
-      ...(receipt.deliveryJobCardId ? { deliveryJobCardId: receipt.deliveryJobCardId } : {}),
+      ...(followUpJobCardId ? { followUpJobCardId } : {}),
+      ...(linkedSaleJobCardId ? { linkedSaleJobCardId } : {}),
+      ...(deliveryJobCardId ? { deliveryJobCardId } : {}),
     };
   }
 
@@ -7798,7 +8518,7 @@ export class JobCardService {
    * by itself; INVALIDATE must never create one (§17) and is handled on
    * its own path without incident calls.
    */
-  private async materializeLateStartIfBreached(
+  async materializeLateStartIfBreached(
     tx: JobCardTransaction,
     input: {
       organizationId: string;
@@ -8025,6 +8745,7 @@ export class JobCardService {
 
     switch (command) {
       case 'START':
+      case 'RECORD_PAST_MEETING':
         return job.status === 'ACCEPTED'
           ? { ...scope, delayType: 'LATE_START', episodeNo: 1 }
           : null;
@@ -8242,7 +8963,8 @@ export class JobCardService {
           requestTime,
         });
       }
-      case 'START': {
+      case 'START':
+      case 'RECORD_PAST_MEETING': {
         if (job.status !== 'ACCEPTED') return null;
         return this.materializeLateStartIfBreached(tx, {
           ...scope,
@@ -8352,7 +9074,7 @@ export class JobCardService {
       // JobCard critical-action request identity (AUDIT-0 remediation, F5):
       // expectedVersion is a concurrency precondition and part of the
       // semantic request.
-      requestHash: lifecycleRequestHash({
+      ...approvalIdentity(lifecycleRequestHash({
         command: definition.command,
         jobCardId,
         expectedVersion: input.expectedVersion,
@@ -8370,7 +9092,9 @@ export class JobCardService {
           : { correctionDueAt: definition.correctionDueAt }),
         // SALE-002 §5.4: present only when sent, so pre-S3 hashes are stable.
         ...(definition.saleDelivery ? { delivery: definition.saleDelivery } : {}),
-      }),
+        // PM past-meeting recovery: present only for RECORD_PAST_MEETING.
+        ...(definition.meetingAt !== undefined ? { meetingAt: definition.meetingAt } : {}),
+      }), definition.releaseHeldSlot, definition.fieldVerification),
     };
   }
 
@@ -9166,7 +9890,7 @@ export class JobCardService {
   }
 
   private async presentDetail(
-    reader: SubmissionReader & Pick<JobCardRepository, 'getFollowUpSource'>,
+    reader: JobCardRepository | JobCardTransaction,
     actor: JobCardActor,
     persisted: PersistedJobCardDetail,
     evaluatedAt: Date,
@@ -9180,6 +9904,8 @@ export class JobCardService {
       // SALE-002 §5.5: internal, viewer-scoped below; never spread into the DTO.
       deliverySourceSale = null,
       linkedDelivery = null,
+      pastMeetingEligibility = null,
+      meetingHeldDeclaration = null,
       ...job
     } = persistedJob;
     const readinessStatuses: JobCardStatus[] = [
@@ -9250,8 +9976,46 @@ export class JobCardService {
     const assignmentOffer = this.presentAssignmentOffer(
       persisted.assignmentOffer, evaluatedAt, persisted, actor,
     );
+    const retrospectiveRecordedAt = job.retrospectiveRecordedAt ?? null;
+    const pastMeetingRecordAvailable = evaluatePastMeetingRecordEligibility(
+      {
+        assignmentWindowEnabled: this.assignmentWindowEnabled(),
+        actor,
+        job: {
+          ...persistedJob,
+          startedAt: lifecycle?.startedAt ?? null,
+          retrospectiveRecordedAt,
+          acceptedAt: lifecycle?.acceptedAt ?? null,
+          revisionEffectiveAt: pastMeetingEligibility?.revisionEffectiveAt ?? null,
+          earlyStartAuthorized: (persistedJob.earlyStartAuthorization ?? null) !== null,
+          assignmentOffer: this.assignmentOfferSummary(persisted.assignmentOffer),
+        },
+        changeRequests: pastMeetingEligibility?.changeRequests ?? [],
+      },
+      evaluatedAt,
+    );
+    const pastMeetingResultPending = isPastMeetingResultPending({
+      retrospectiveRecordedAt,
+      status: job.status,
+    });
+    const openChangeRequest = pastMeetingEligibility?.changeRequests.find(
+      (cr) => cr.state === 'OPEN',
+    ) ?? null;
+    const meetingHeldDecisionAvailable = evaluateMeetingHeldDecisionEligibility({
+      actor,
+      job: {
+        ...persistedJob,
+        acceptedAt: lifecycle?.acceptedAt ?? null,
+      },
+      openChangeRequest,
+    });
     return {
       ...job,
+      retrospectiveRecordedAt,
+      pastMeetingRecordAvailable,
+      pastMeetingResultPending,
+      meetingHeldDecisionAvailable,
+      meetingHeldDeclaration,
       workflowContext: {
         allowedCommands,
         // JOB-010 release 2a: REQUEST_CHANGE / RESOLVE_CHANGE_REQUEST are
@@ -9348,6 +10112,7 @@ export class JobCardService {
     };
     return {
       ...item,
+      pastMeetingResultPending: item.pastMeetingResultPending === true,
       allowedCommands: getAllowedLifecycleCommands(
         actor, subject, evaluatedAt,
         { assignmentWindowEnabled: this.assignmentWindowEnabled() },

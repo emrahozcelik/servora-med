@@ -61,6 +61,16 @@ const MIGRATION_074 = '074_installation_operator_and_module_state';
 const MIGRATION_075 = '075_installation_module_registry_widening';
 const MIGRATION_076 = '076_assignment_offer_suggested_solution';
 const MIGRATION_077 = '077_change_request_acknowledged_only';
+const MIGRATION_078 = '078_sale_delivery_attempt_foundation';
+const MIGRATION_079 = '079_sale_delivery_attempts_writer';
+const MIGRATION_080 = '080_demo_data_retirement';
+const MIGRATION_081 = '081_user_avatars';
+const MIGRATION_082 = '082_past_meeting_recovery';
+const MIGRATION_083 = '083_outcome_review';
+const MIGRATION_084 = '084_outcome_review_continuity';
+const MIGRATION_085 = '085_outcome_withdrawal_review';
+const MIGRATION_086 = '086_outcome_followup_withdrawal';
+const MIGRATION_087 = '087_eng_meeting_history';
 
 const ORIGIN = 'http://127.0.0.1:5173';
 const OPERATOR_COOKIE = 'servora_operator_session';
@@ -97,7 +107,6 @@ const baseConfig = {
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
   },
 };
 
@@ -399,6 +408,8 @@ async function operatorFixture(
   const id = await grant(email);
   await seedState(options.enabled ?? false, { source: options.source });
   await seedState(false, { key: 'MESSAGING', source: options.source });
+  await seedState(false, { key: 'JOB_OUTCOME_REVIEW' });
+  await seedState(false, { key: 'PAST_MEETING_RECOVERY' });
   const app = await createApp();
   const session = await operatorLogin(app, email);
   expect(session.res.statusCode).toBe(200);
@@ -422,7 +433,7 @@ describe.skipIf(!databaseUrl)('R0-1 migration 075 widens the registry constraint
     const head = (await pool.query<{ version: string }>(
       `SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
     )).rows[0]!.version;
-    expect(head).toBe(MIGRATION_077);
+    expect(head).toBe(MIGRATION_087);
 
     const constraints = (await pool.query<{ conname: string }>(
       `SELECT conname FROM pg_constraint
@@ -591,10 +602,10 @@ describe.skipIf(!databaseUrl)('R0-1 migration 075 widens the registry constraint
       const upgrade = await runMigrations({
         migrationsDirectory: MIGRATIONS_DIRECTORY, store, logger: silentLogger,
       });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_075, MIGRATION_076, MIGRATION_077]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_075, MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087]);
       expect((await upgradePool.query<{ version: string }>(
         `SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1`,
-      )).rows[0]!.version).toBe(MIGRATION_077);
+      )).rows[0]!.version).toBe(MIGRATION_087);
 
       // No DML: the existing row and audit event are untouched.
       const overview = (await upgradePool.query(
@@ -629,7 +640,7 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
   it('creates one row and one TAKEN_OVER event and is idempotent across restarts', async () => {
     const fixed = new Date('2026-11-26T09:30:00.000Z');
 
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false }, () => fixed);
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }, () => fixed);
 
     const first = await stateRow();
     expect(first).toMatchObject({
@@ -640,7 +651,7 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
       updated_by_operator_id: null,
     });
     const events = await auditRows('MODULE_STATE_TAKEN_OVER');
-    expect(events).toHaveLength(2);
+    expect(events).toHaveLength(4);
     const overviewEvent = events.find((event) => event.module_key === 'OVERVIEW')!;
     expect(overviewEvent).toMatchObject({
       actor_kind: 'SYSTEM',
@@ -653,24 +664,24 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
     expect(overviewEvent.occurred_at.toISOString()).toBe(fixed.toISOString());
 
     // Restart twice; the env value changed after takeover has no effect.
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: true });
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: true, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
 
     expect(await stateRow()).toEqual(first);
-    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(2);
-    expect(await auditCount()).toBe(2);
+    expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(4);
+    expect(await auditCount()).toBe(4);
   });
 
   it('fresh install with the env value unset takes over disabled (OP11)', async () => {
-    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
 
     expect(await stateRow()).toMatchObject({
       enabled: false, version: 1, source: 'ENV_TAKEOVER',
     });
     const events = await auditRows('MODULE_STATE_TAKEN_OVER');
-    expect(events).toHaveLength(2);
+    expect(events).toHaveLength(4);
     expect(events[0]!.new_value).toEqual({ enabled: false, source: 'ENV_TAKEOVER' });
-    expect(await auditCount()).toBe(2);
+    expect(await auditCount()).toBe(4);
   });
 
   it('rejects an incomplete legacy map for a legacy registry module and writes nothing', async () => {
@@ -688,14 +699,14 @@ describe.skipIf(!databaseUrl)('R0-2 takeover still takes over the OVERVIEW env v
       await pool.query(`TRUNCATE operator_audit_events, installation_module_state CASCADE`);
 
       await Promise.all([0, 1, 2, 3, 4, 5].map((index) =>
-        takeOverInstallationModules(pools[index % 2]!, { OVERVIEW: true, MESSAGING: false })));
+        takeOverInstallationModules(pools[index % 2]!, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })));
 
       expect((await pool.query(
         `SELECT count(*)::int AS n FROM installation_module_state`,
-      )).rows[0].n).toBe(2);
+      )).rows[0].n).toBe(4);
       expect(await stateRow()).toMatchObject({ enabled: true, source: 'ENV_TAKEOVER' });
-      expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(2);
-      expect(await auditCount()).toBe(2);
+      expect(await auditRows('MODULE_STATE_TAKEN_OVER')).toHaveLength(4);
+      expect(await auditCount()).toBe(4);
     }
   });
 });
@@ -708,7 +719,7 @@ describe.skipIf(!databaseUrl)('R0-3 takeover rejects installation state outside 
     const before = await stateRows();
     const eventsBefore = await auditCount();
 
-    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false })
+    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })
       .then(() => null, (thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(Error);
@@ -725,7 +736,7 @@ describe.skipIf(!databaseUrl)('R0-3 takeover rejects installation state outside 
     await seedState(true, { key: 'BACKUP', source: 'FRESH_INSTALL' });
     await seedState(false, { key: 'CALENDAR', source: 'FRESH_INSTALL' });
 
-    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false })
+    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })
       .then(() => null, (thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(Error);
@@ -740,13 +751,13 @@ describe.skipIf(!databaseUrl)('R0-3 takeover rejects installation state outside 
 
 describe.skipIf(!databaseUrl)('R0-4 takeover fails closed when a module event exists without its row', { timeout: 60_000 }, () => {
   it('a prior TAKEN_OVER event for a missing registry row fails startup and writes nothing (OP12)', async () => {
-    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false });
+    await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false });
     await pool.query(`DELETE FROM installation_module_state`);
     const events = await auditCount();
 
-    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false }))
+    await expect(takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }))
       .rejects.toThrow(/controlled recovery required/);
-    await expect(takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false }))
+    await expect(takeOverInstallationModules(pool, { OVERVIEW: false, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false }))
       .rejects.toThrow(/controlled recovery required/);
 
     expect(await stateRow()).toBeNull();
@@ -764,7 +775,7 @@ describe.skipIf(!databaseUrl)('R0-4 takeover fails closed when a module event ex
     );
     const events = await auditCount();
 
-    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false })
+    const error = await takeOverInstallationModules(pool, { OVERVIEW: true, MESSAGING: false, JOB_OUTCOME_REVIEW: false, PAST_MEETING_RECOVERY: false })
       .then(() => null, (thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(Error);
@@ -784,7 +795,6 @@ describe.skipIf(!databaseUrl)('R0-5 legacyModuleValues', { timeout: 60_000 }, ()
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
   };
 
   it('maps every legacy registry module from its capability value', () => {
@@ -792,7 +802,7 @@ describe.skipIf(!databaseUrl)('R0-5 legacyModuleValues', { timeout: 60_000 }, ()
 
     expect(Object.keys(values).sort()).toEqual(legacyModules.map((module) => module.key).sort());
     for (const module of legacyModules) {
-      expect(values[module.key]).toBe(capabilities[module.capability]);
+      expect(values[module.key]).toBe(module.capability === null ? false : capabilities[module.capability]);
     }
     expect(values.OVERVIEW).toBe(true);
   });
@@ -915,7 +925,7 @@ describe.skipIf(!databaseUrl)('R0-7 operator module views expose registry copy',
       expect(await stateRow()).toMatchObject({ enabled: false, version: 1 });
       expect((await pool.query(
         `SELECT count(*)::int AS n FROM installation_module_state`,
-      )).rows[0].n).toBe(2);
+      )).rows[0].n).toBe(4);
       expect(await auditCount()).toBe(events);
     },
   );
@@ -981,7 +991,10 @@ describe.skipIf(!databaseUrl)('R0-8 /api/auth/me reads module capabilities from 
 
 describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_000 }, () => {
   it('keeps OVERVIEW and MESSAGING registry entries with the contract descriptors', () => {
-    expect(INSTALLATION_MODULES).toEqual([OVERVIEW_DESCRIPTOR, MESSAGING_DESCRIPTOR]);
+    expect(INSTALLATION_MODULES).toEqual([OVERVIEW_DESCRIPTOR, MESSAGING_DESCRIPTOR,
+      expect.objectContaining({ key: 'JOB_OUTCOME_REVIEW', capability: null, legacyEnvKey: 'JOB_OUTCOME_REVIEW_ENABLED' }),
+      expect.objectContaining({ key: 'PAST_MEETING_RECOVERY', capability: null, legacyEnvKey: 'PAST_MEETING_RECOVERY_ENABLED' }),
+    ]);
     expect(findInstallationModule('OVERVIEW')).toEqual(OVERVIEW_DESCRIPTOR);
     expect(findInstallationModule('MESSAGING')).toEqual(MESSAGING_DESCRIPTOR);
     expect(findInstallationModule('CALENDAR')).toBeUndefined();
@@ -1000,7 +1013,7 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
     expect([...MODULE_STATE_SOURCES]).toEqual(['ENV_TAKEOVER', 'OPERATOR', 'FRESH_INSTALL']);
   });
 
-  it('readModuleCapabilities reads every registry module once and keys by capability', async () => {
+  it('readModuleCapabilities reads only modules projected onto the login contract', async () => {
     const seen: string[] = [];
     const reader: ModuleStateReader = {
       read: async (key) => {
@@ -1019,8 +1032,8 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
 
     const values = await readModuleCapabilities(reader, logger);
 
-    expect(seen.slice().sort()).toEqual(INSTALLATION_MODULES.map((module) => module.key).sort());
-    expect(seen).toHaveLength(INSTALLATION_MODULES.length);
+    expect(seen.slice().sort()).toEqual(['MESSAGING', 'OVERVIEW']);
+
     expect(values).toEqual({ overviewDashboard: true, messaging: false });
     expect(logger.error).not.toHaveBeenCalled();
   });
@@ -1053,7 +1066,6 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
       calendar: true,
       messaging: false,
       backup: true,
-      demoDatasetCreation: false,
     };
 
     const applied = withModuleCapabilities(capabilities, { overviewDashboard: true });
@@ -1062,7 +1074,6 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
       calendar: true,
       messaging: false,
       backup: true,
-      demoDatasetCreation: false,
       duplicateCustomerComparison: true,
     });
     expect(capabilities.overviewDashboard).toBe(false); // input is not mutated
@@ -1073,7 +1084,6 @@ describe.skipIf(!databaseUrl)('R0 registry widening interfaces', { timeout: 60_0
       calendar: false,
       messaging: false,
       backup: false,
-      demoDatasetCreation: false,
     });
 
     const untouched = withModuleCapabilities(capabilities, {});

@@ -54,7 +54,6 @@ const baseConfig = {
     calendar: false,
     messaging: false,
     backup: false,
-    demoDatasetCreation: false,
     duplicateCustomerComparison: false,
   },
   support: {
@@ -92,7 +91,60 @@ describe('auth HTTP routes', () => {
       support: baseConfig.support,
     }) });
     expect(response.body).not.toContain('passwordHash');
+    // PEOPLE-001 slice C: login carries the same photo version as `/me`
+    // (null when the repository has no photo), so the shell shows it at once.
+    expect(response.json().user).toHaveProperty('avatarVersion', null);
+    expect(response.headers['set-cookie']).toContain('Max-Age=28800');
     expect(response.headers['set-cookie']).toMatch(/servora_session=.*HttpOnly.*SameSite=Lax/i);
+  });
+
+  it('rejects non-boolean opt-ins and matches the remembered cookie to the stored expiry', async () => {
+    const login = (rememberMe: unknown) => app.inject({
+      method: 'POST', url: '/api/auth/login', headers: { origin: baseConfig.corsOrigin },
+      payload: { email: repository.user.email, password: 'correct-password', rememberMe },
+    });
+    expect((await login('false')).statusCode).toBe(400);
+    expect(repository.sessions).toHaveLength(0);
+    const before = Date.now();
+    const response = await login(true);
+    expect(response.headers['set-cookie']).toContain('Max-Age=604800');
+    const issued = repository.sessions[0]!.expiresAt.getTime() - 604800000;
+    expect(issued).toBeGreaterThanOrEqual(before);
+    expect(issued).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('binds session actions to the authenticated session and requires a changed password', async () => {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login',
+      headers: { origin: baseConfig.corsOrigin },
+      payload: { email: repository.user.email, password: 'correct-password' } });
+    const headers = { origin: baseConfig.corsOrigin, cookie: login.headers['set-cookie'] as string };
+    const calls: unknown[] = [];
+    Object.assign(repository, { manageSessions: async (...args: unknown[]) => {
+      calls.push(args);
+      return calls.length === 1 ? 2 : 1;
+    } });
+    const count = () => app.inject({ method: 'GET', url: '/api/auth/sessions', headers });
+    const revoke = () => app.inject({ method: 'POST', url: '/api/auth/sessions/revoke-others',
+      headers, payload: { userId: 'other', currentId: 'other' } });
+    expect((await count()).json()).toEqual({ activeCount: 2 });
+    expect((await revoke()).json()).toEqual({ activeCount: 1 });
+    repository.user.mustChangePassword = true;
+    expect((await count()).statusCode).toBe(403);
+    expect((await revoke()).statusCode).toBe(403);
+    expect(calls).toEqual([['user-1', 'session-1', 'count'], ['user-1', 'session-1', 'revokeOthers']]);
+  });
+
+  it('no longer exposes the retired demo dataset admin routes to an authenticated ADMIN', async () => {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login',
+      headers: { origin: baseConfig.corsOrigin },
+      payload: { email: 'admin@example.com', password: 'correct-password' } });
+    const cookie = login.headers['set-cookie'] as string;
+
+    const list = await app.inject({ method: 'GET', url: '/api/admin/demo-datasets', headers: { cookie } });
+    const create = await app.inject({ method: 'POST', url: '/api/admin/demo-datasets', headers: { cookie } });
+
+    expect(list.statusCode).toBe(404);
+    expect(create.statusCode).toBe(404);
   });
 
   it('returns a generic unauthorized response for invalid credentials', async () => {
@@ -113,6 +165,8 @@ describe('auth HTTP routes', () => {
     const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
     expect(me.statusCode).toBe(200);
     expect(me.json().user.capabilities).toEqual(login.json().user.capabilities);
+    // A repository without avatar storage reports "no photo", not a missing key.
+    expect(me.json().user.avatarVersion).toBeNull();
     const logout = await app.inject({ method: 'POST', url: '/api/auth/logout',
       headers: { cookie, origin: baseConfig.corsOrigin } });
     expect(logout.statusCode).toBe(204);

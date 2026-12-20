@@ -1,4 +1,13 @@
+import {
+  type MeetingReadModel,
+  type MeetingSubmissionRaw,
+  type MeetingTypedState,
+} from './meeting-history-reader.js';
+import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
+import { productiveWorkOnly } from './productive-work-sql.js';
+import { resolveGoverningRevision } from './overdue-breach-producer.js';
 import { assigneeAtInstantSql } from './assignment-history-sql.js';
+import { avatarVersionSql } from '../people/avatar-version-sql.js';
 import {
   parseRecoveryEvidence,
   validRecoveryEvidenceSql,
@@ -6,6 +15,13 @@ import {
   type RecoverySnapshot,
 } from './intervention-recovery-evidence.js';
 import { PostgresSaleReader, type SaleReadPort } from './sale-reader.js';
+import {
+  DELIVERY_CHAIN_READ_LIMIT,
+  selectLegacyLinkedDelivery,
+  type DeliveryContinuityAttempt,
+  type DeliveryRetryRisk,
+  type SaleDeliveryContinuitySnapshot,
+} from './delivery-continuity.js';
 import { PostgresSaleTransaction, selectSaleSubmission, type SaleTransaction, type SaleSubmissionSnapshot } from './sale-repository.js';
 import { FREQUENCY_ENGAGEMENT_KINDS, type CustomerVisitDuplicateInput, type CustomerVisitDuplicate } from './customer-schedule.js';
 import { canonicalScheduledDurationMs } from './job-card-duration.js';
@@ -14,8 +30,10 @@ import {
   listStaffOccupiedIntervals,
   staffOccupancyConflictExistsSql,
 } from './occupancy.js';
+import { PAST_MEETING_RESULT_PENDING_STATUSES } from './policy.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
+  OPEN_WORK_STATUSES,
   FOLLOW_UP_CYCLE_END_REASONS,
   JOB_CARD_STATUSES,
   type DeliveryItem,
@@ -24,6 +42,7 @@ import {
   type FollowUpCycleEndReason,
   type JobCard,
   type JobCardActivityEvent,
+  type JobCardActor,
   type JobCardAssignee,
   type JobCardBaseFilters,
   type JobCardBoard,
@@ -45,7 +64,9 @@ import {
   type JobChangeRequestResolution,
   type JobLifecycleFacts,
   type LifecycleCommand,
+  type MeetingHeldDeclarationView,
   type Paginated,
+  type PastMeetingEligibilityChangeRequest,
   type PersistedJobCardDetail,
   type PersistedJobCardListItem,
   type JobCardNoteDto,
@@ -65,6 +86,12 @@ import {
   latenessSecondsSql,
   overdueSinceSql,
 } from './overdue-contract.js';
+import type {
+  DeliveryEvidence,
+  DeliveryEvidenceHistoryActivity,
+  DeliveryEvidenceHistoryItem,
+  DeliveryEvidenceSource,
+} from './delivery-evidence.js';
 import type { LatenessAlertKind } from './lateness-alert-policy.js';
 import {
   DEFAULT_NOTIFICATION_WINDOW,
@@ -73,6 +100,7 @@ import {
 import type { Pool, PoolClient } from 'pg';
 import {
   assertCriticalActionRequestHash,
+  clientActionReused,
   runCriticalAction,
   type CriticalActionClaim,
   type CriticalActionResult,
@@ -184,6 +212,7 @@ export type AppendedActivity = {
  * request hash, never in the identity.
  */
 export type LifecycleIntentClaim = {
+  releaseHeldSlot?: string;
   organizationId: string;
   userId: string;
   clientActionId: string;
@@ -219,6 +248,16 @@ export type LifecycleIntentReservationInput = {
   ) => Promise<void>;
 };
 
+/** Match the persisted operation key conventions without changing either namespace. */
+function alternateLifecycleOperationKey(claim: LifecycleIntentClaim, jobCardId: string): string | undefined {
+  if (!isSalePairCommand(claim.command)) return undefined;
+  const singleKey = `JOB_${claim.command}:${jobCardId}`;
+  const pairKey = `${PAIR_OPERATION_KEYS[claim.command]}:${jobCardId}`;
+  if (claim.operationKey === singleKey) return pairKey;
+  if (claim.operationKey === pairKey) return singleKey;
+  return undefined;
+}
+
 /**
  * SALE-002 §4.6: the deterministic participant operation key of a pair
  * reservation. Index 0 is the contract's `<anchor>:participant`; further
@@ -238,14 +277,12 @@ export type LifecyclePairSide = {
   assignedTo: string;
 };
 
-/**
- * SALE-002 §4.5 replay support: the participant card of a COMPLETED pair
- * command, read from the 049 intent table by its deterministic participant
- * key. A replay must be recognisable after both cards left the command's
- * state (and even after the source became terminal), so this read deliberately
- * does not use pair discovery.
- */
-export type CompletedPairParticipant = LifecyclePairSide;
+export type LifecycleActionIdentity = {
+  operationKey: string;
+  requestHash: string | null;
+  receipt: unknown;
+  participantId: string | null;
+};
 
 /**
  * SALE-002 §4.1: the UNLOCKED pair-discovery snapshot a command uses to choose
@@ -327,7 +364,19 @@ export type SaleDeliveryLinks = {
   linkedDelivery: { id: string; status: JobCardStatus; assignedTo: string } | null;
 };
 
-async function selectSaleDeliveryLinks(
+/**
+ * SALE-003.1B §5.1 (P3-01): the legacy job-detail reader is bounded too, but it
+ * must never fail because of that bound. One creation-ordered page of
+ * `DELIVERY_CHAIN_READ_LIMIT + 1` rows decides the path:
+ *
+ * - at most the limit: the shared pure selection over the loaded chain;
+ * - more rows: one bounded fallback that applies the same creation-order
+ *   priority in SQL, so a long chain still yields one delivery panel row.
+ *
+ * Exported for the repository unit tests: they assert the LIMIT parameter and
+ * the fallback statement against a stub executor.
+ */
+export async function selectSaleDeliveryLinks(
   executor: SqlExecutor,
   organizationId: string,
   jobCardId: string,
@@ -348,12 +397,43 @@ async function selectSaleDeliveryLinks(
     return row ? { ...none, deliverySourceSale: { id: row.id, assignedTo: row.assigned_to } } : none;
   }
   if (type === 'SALE') {
-    const result = await executor.query<{ id: string; status: JobCardStatus; assigned_to: string }>(
+    // SALE-003.1B §5.1: the linked delivery is the current attempt by chain
+    // order, not `rows[0]`. 071 still allows one row per sale; the ordering
+    // rule is already in place for the day slice C lifts that index.
+    const result = await executor.query<{
+      id: string; status: JobCardStatus; assigned_to: string; delivery_predecessor_id: string | null;
+    }>(
+      `SELECT id, status, assigned_to, delivery_predecessor_id FROM job_cards
+        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'
+        ORDER BY created_at, id
+        LIMIT $3`,
+      [organizationId, jobCardId, DELIVERY_CHAIN_READ_LIMIT + 1],
+    );
+    if (result.rows.length <= DELIVERY_CHAIN_READ_LIMIT) {
+      const current = selectLegacyLinkedDelivery(result.rows.map((row) => ({
+        id: row.id,
+        organizationId,
+        deliverySourceSaleId: jobCardId,
+        status: row.status,
+        deliveryPredecessorId: row.delivery_predecessor_id,
+        assignedTo: row.assigned_to,
+      })));
+      return current === null
+        ? none
+        : { ...none, linkedDelivery: { id: current.id, status: current.status, assignedTo: current.assignedTo } };
+    }
+    // Over the bound: one row, chosen with the same priority in creation order
+    // (newest live, else newest completed, else newest attempt).
+    const fallback = await executor.query<{ id: string; status: JobCardStatus; assigned_to: string }>(
       `SELECT id, status, assigned_to FROM job_cards
-        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'`,
+        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'
+        ORDER BY (status NOT IN ('COMPLETED', 'CANCELLED', 'INVALIDATED')) DESC,
+                 (status = 'COMPLETED') DESC,
+                 created_at DESC, id DESC
+        LIMIT 1`,
       [organizationId, jobCardId],
     );
-    const row = result.rows[0];
+    const row = fallback.rows[0];
     return row
       ? { ...none, linkedDelivery: { id: row.id, status: row.status, assignedTo: row.assigned_to } }
       : none;
@@ -371,6 +451,185 @@ async function withSaleDeliveryLinks(
     ...detail,
     ...await selectSaleDeliveryLinks(executor, detail.organizationId, detail.id, detail.type),
   };
+}
+
+async function selectJobLifecycleInstants(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+): Promise<JobLifecycleInstants> {
+  const result = await executor.query<{
+    accepted_at: Date | null; started_at: Date | null; revision_requested_at: Date | null;
+  }>(
+    `SELECT accepted_at, started_at, revision_requested_at
+       FROM job_cards
+      WHERE organization_id = $1 AND id = $2`,
+    [organizationId, jobCardId],
+  );
+  const row = result.rows[0];
+  return {
+    acceptedAt: row?.accepted_at ?? null,
+    startedAt: row?.started_at ?? null,
+    revisionRequestedAt: row?.revision_requested_at ?? null,
+  };
+}
+
+async function selectPastMeetingEligibilityChangeRequests(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+): Promise<PastMeetingEligibilityChangeRequest[]> {
+  const result = await executor.query<{
+    job_status_at_request: JobCardStatus;
+    requested_by: string;
+    requested_at: Date;
+    state: 'OPEN' | 'CLOSED';
+    resolution: JobChangeRequestResolution | null;
+  }>(
+    `SELECT job_status_at_request, requested_by, requested_at, state, resolution
+       FROM job_card_change_requests
+      WHERE organization_id = $1 AND job_card_id = $2`,
+    [organizationId, jobCardId],
+  );
+  return result.rows.map((row) => ({
+    jobStatusAtRequest: row.job_status_at_request,
+    requestedBy: row.requested_by,
+    requestedAt: row.requested_at,
+    state: row.state,
+    resolution: row.resolution,
+  }));
+}
+
+async function selectCurrentScheduleRevisionNo(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+): Promise<number | null> {
+  const result = await executor.query<{ revision_no: number | null }>(
+    `SELECT MAX(revision_no) AS revision_no FROM job_card_schedule_revisions
+      WHERE organization_id = $1 AND job_card_id = $2`,
+    [organizationId, jobCardId],
+  );
+  const revisionNo = result.rows[0]?.revision_no;
+  return revisionNo === null || revisionNo === undefined ? null : Number(revisionNo);
+}
+
+async function selectScheduleRevision(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+  revisionNo: number,
+) {
+  const result = await executor.query<ScheduleRevisionRow>(
+    `SELECT ${SCHEDULE_REVISION_COLUMNS}
+       FROM job_card_schedule_revisions
+      WHERE organization_id = $1 AND job_card_id = $2 AND revision_no = $3`,
+    [organizationId, jobCardId, revisionNo],
+  );
+  const row = result.rows[0];
+  return row ? mapScheduleRevision(row) : null;
+}
+
+/**
+ * Attaches past-meeting eligibility facts only for `SALES_MEETING` cards in
+ * `ACCEPTED`, so unrelated detail projections stay untouched and one shared
+ * evaluator owns rules 1–5.
+ */
+async function withPastMeetingEligibilityFacts(
+  executor: SqlExecutor,
+  detail: PersistedJobCardDetail,
+): Promise<PersistedJobCardDetail> {
+  if (detail.type !== 'SALES_MEETING' || detail.status !== 'ACCEPTED') return detail;
+  const revision = await resolveGoverningRevision(
+    {
+      getCurrentScheduleRevisionNo: (organizationId, jobCardId) =>
+        selectCurrentScheduleRevisionNo(executor, organizationId, jobCardId),
+      getScheduleRevision: (organizationId, jobCardId, revisionNo) =>
+        selectScheduleRevision(executor, organizationId, jobCardId, revisionNo),
+    },
+    detail.organizationId,
+    detail.id,
+  );
+  const changeRequests = await selectPastMeetingEligibilityChangeRequests(
+    executor, detail.organizationId, detail.id,
+  );
+  return {
+    ...detail,
+    pastMeetingEligibility: {
+      revisionEffectiveAt: revision?.createdAt ?? null,
+      changeRequests,
+    },
+  };
+}
+
+async function selectLatestMeetingHeldDeclaration(
+  executor: SqlExecutor,
+  organizationId: string,
+  jobCardId: string,
+): Promise<MeetingHeldDeclarationView | null> {
+  const result = await executor.query<{
+    id: string;
+    reported_meeting_at: Date;
+    resolved_at: Date;
+    resolution_note: string | null;
+    declared_by_id: string | null;
+    declared_by_name: string | null;
+  }>(
+    `SELECT cr.id,
+            cr.reported_meeting_at,
+            cr.resolved_at,
+            cr.resolution_note,
+            declarer.id AS declared_by_id,
+            declarer.name AS declared_by_name
+       FROM job_card_change_requests cr
+       LEFT JOIN users declarer
+         ON declarer.organization_id = cr.organization_id
+        AND declarer.id = cr.resolved_by
+      WHERE cr.organization_id = $1
+        AND cr.job_card_id = $2
+        AND cr.state = 'CLOSED'
+        AND cr.resolution = 'MEETING_HELD'
+      ORDER BY cr.resolved_at DESC, cr.id DESC
+      LIMIT 1`,
+    [organizationId, jobCardId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    changeRequestId: row.id,
+    reportedMeetingAt: row.reported_meeting_at.toISOString(),
+    declaredBy: row.declared_by_id === null
+      ? null
+      : { id: row.declared_by_id, name: row.declared_by_name },
+    declaredAt: row.resolved_at.toISOString(),
+    note: row.resolution_note,
+  };
+}
+
+/**
+ * Loads the latest closed `MEETING_HELD` declaration for `SALES_MEETING` cards
+ * across all statuses, so completed/submitted/revision cards keep it visible.
+ */
+async function withMeetingHeldDeclaration(
+  executor: SqlExecutor,
+  detail: PersistedJobCardDetail,
+): Promise<PersistedJobCardDetail> {
+  if (detail.type !== 'SALES_MEETING') return detail;
+  return {
+    ...detail,
+    meetingHeldDeclaration: await selectLatestMeetingHeldDeclaration(
+      executor, detail.organizationId, detail.id,
+    ),
+  };
+}
+
+async function hydrateJobCardDetail(
+  executor: SqlExecutor,
+  row: JobCardDetailRow,
+): Promise<PersistedJobCardDetail> {
+  const withLinks = await withSaleDeliveryLinks(executor, mapJobCardDetail(row));
+  const withDeclaration = await withMeetingHeldDeclaration(executor, withLinks);
+  return withPastMeetingEligibilityFacts(executor, withDeclaration);
 }
 
 function lifecycleIntentError(code: string): AppError {
@@ -456,6 +715,7 @@ export type TransitionInput = {
 };
 
 export type ActivityInput = {
+  correctedTime?: { prior: string; actual: string | null; itemId?: string };
   organizationId: string;
   jobCardId: string;
   /**
@@ -517,8 +777,11 @@ export type CreateJobCardRecord = {
   saleSourceVisitId?: string | null;
   /** SALE-002 §5.3: the approved sale a PRODUCT_DELIVERY was opened from. */
   deliverySourceSaleId?: string | null;
-  dataClass?: 'BUSINESS' | 'DEMO';
-  demoDatasetId?: string | null;
+  /**
+   * SALE-003.1C §2.2: the attempt this delivery replaces. Only a linked
+   * PRODUCT_DELIVERY carries one (migration 078's shape CHECK).
+   */
+  deliveryPredecessorId?: string | null;
   historySource: JobCardCreationHistorySource;
   historyRecordedAt: Date;
 };
@@ -885,11 +1148,7 @@ export type AssigneeCalendarInterval = Readonly<{
 }>;
 export type ProductReference = {
   id: string; organizationId: string; name: string; sku: string | null; model: string | null;
-  unit: string | null; isActive: boolean; dataClass: 'BUSINESS' | 'DEMO'; demoDatasetId: string | null;
-};
-export type JobDeliveryScope = {
-  dataClass: 'BUSINESS' | 'DEMO';
-  demoDatasetId: string | null;
+  unit: string | null; isActive: boolean;
 };
 export type DeliveryItemRecord = DeliveryItem & {
   id: string; organizationId: string; jobCardId: string; unit: string | null;
@@ -897,6 +1156,20 @@ export type DeliveryItemRecord = DeliveryItem & {
   lotNo: string | null; serialNo: string | null; expiryDate: string | null; deliveryNote: string | null;
 };
 export type SubmissionDeliveryItem = DeliveryItemRecord;
+
+/**
+ * SALE-003.1A §2.1: the one write of the delivery evidence marker.
+ * `occurredAt` is the source event instant or null when unknown; `recordedAt`
+ * is when the fact was written.
+ */
+export type MarkDeliveryEvidenceInput = {
+  organizationId: string;
+  jobCardId: string;
+  evidence: DeliveryEvidence;
+  source: DeliveryEvidenceSource;
+  occurredAt: Date | null;
+  recordedAt: Date;
+};
 export type ActivityRecord = {
   id: string; jobCardId: string; actorId: string | null; actorName: string | null;
   eventType: JobCardActivityEvent;
@@ -963,6 +1236,7 @@ export type ChangeRequestRecord = {
   resolvedAt: Date | null;
   resolutionNote: string | null;
   linkedJobCardId: string | null;
+  reportedMeetingAt: Date | null;
 };
 
 /** JOB-010 release 2a management list row with navigation context. */
@@ -1127,8 +1401,6 @@ export type FollowUpSourceReference = {
   startedAt: string | null;
   staffCompletedAt: string | null;
   managerApprovedAt: string | null;
-  dataClass: 'BUSINESS' | 'DEMO';
-  demoDatasetId: string | null;
   customer: ReferenceCustomer | null;
   contact: ReferenceContact | null;
   meetingAt: string | null;
@@ -1154,11 +1426,21 @@ export interface SubmissionReader extends WeeklyReportSubmissionReader {
     organizationId: string,
     jobCardId: string,
   ): Promise<SubmissionDeliveryItem[]>;
+  getSubmissionLifecycleInstants?(
+    organizationId: string,
+    jobCardId: string,
+  ): Promise<JobLifecycleInstants>;
 }
+
+import { readFieldVerification, recordFieldVerification, type FieldVerificationInput } from './field-verification.js';
 
 export interface JobCardTransaction
   extends SubmissionReader, WeeklyReportSubmissionWriter, WeeklyReportDraftTransaction,
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
+  lockUserForShare?(organizationId: string, userId: string): Promise<void>;
+  readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
+  recordFieldVerification?(actor: JobCardActor, id: string,
+    evidence: FieldVerificationInput | undefined, clientActionId: string): Promise<void>;
   readonly sale: SaleTransaction;
   getJob(organizationId: string, jobCardId: string): Promise<JobCard | null>;
   getJobForUpdate(organizationId: string, jobCardId: string): Promise<JobCard | null>;
@@ -1180,6 +1462,23 @@ export interface JobCardTransaction
   getSaleSourceVisit(organizationId: string, saleId: string): Promise<JobCard | null>;
   /** SALE-002 §5.5: whether any delivery (of any status) already hangs on this sale. */
   hasDeliveryForSale(organizationId: string, saleId: string): Promise<boolean>;
+  /**
+   * SALE-003.1C §4.2: the ids of the sale's linked delivery attempts in
+   * creation order. Read BEFORE the FOR UPDATE lock so the locked set can be
+   * compared with a re-read afterwards (`SALE_DELIVERY_ATTEMPTS_CHANGED`).
+   */
+  listSaleDeliveryAttemptIds(organizationId: string, saleId: string): Promise<string[]>;
+  /**
+   * SALE-003.1C §4.2: the same attempts locked `FOR UPDATE` by id, each with
+   * the history the command re-derives its evidence class from. The caller
+   * holds the sale row lock, so no attempt of this sale can be added while
+   * these rows are locked.
+   */
+  lockSaleDeliveryAttempts(
+    organizationId: string,
+    saleId: string,
+    attemptIds: readonly string[],
+  ): Promise<SaleDeliveryAttemptRecord[]>;
   /** SALE-002 §4.1: the card plus its one pair partner, for planning guards. */
   getLifecyclePair(
     organizationId: string,
@@ -1228,6 +1527,10 @@ export interface JobCardTransaction
   getCustomerForUpdate(organizationId: string, customerId: string): Promise<JobCustomerReference | null>;
   customerExists(organizationId: string, customerId: string): Promise<boolean>;
   getOrganizationTimezone(organizationId: string): Promise<string>;
+  getSubmissionLifecycleInstants?(
+    organizationId: string,
+    jobCardId: string,
+  ): Promise<JobLifecycleInstants>;
   listActiveOnSiteJobs(
     organizationId: string,
     customerId: string,
@@ -1271,6 +1574,11 @@ export interface JobCardTransaction
     organizationId: string,
     jobCardId: string,
   ): Promise<JobLifecycleInstants>;
+  /** PM past-meeting recovery: change-request facts under the JobCard lock. */
+  listPastMeetingEligibilityChangeRequests(
+    organizationId: string,
+    jobCardId: string,
+  ): Promise<PastMeetingEligibilityChangeRequest[]>;
   /** Next SUBMITTED seq_no for the JobCard, serialized under the caller's job lock. */
   getNextSubmittedSeqNo(organizationId: string, jobCardId: string): Promise<number>;
   /**
@@ -1352,6 +1660,7 @@ export interface JobCardTransaction
     resolvedAt: Date;
     resolutionNote: string | null;
     linkedJobCardId: string | null;
+    reportedMeetingAt?: Date | null;
   }): Promise<boolean>;
   /**
    * JOB-010 release 2b: the latest assignment offer of one job, or null when
@@ -1659,8 +1968,6 @@ export interface JobCardTransaction
   assertCalendarAvailability(input: CalendarAvailabilityInput): Promise<void>;
   synchronizeCalendarReminder(input: JobCalendarSchedule): Promise<void>;
   getProduct(organizationId: string, productId: string): Promise<ProductReference | null>;
-  /** Data-class scope of the job's delivery graph; callers already hold the JobCard row lock. */
-  getJobDeliveryScope(organizationId: string, jobCardId: string): Promise<JobDeliveryScope | null>;
   getDeliveryItemForUpdate(organizationId: string, jobCardId: string, itemId: string): Promise<DeliveryItemRecord | null>;
   /**
    * `sortOrder` is the line's position in the request. When omitted (a later
@@ -1670,11 +1977,28 @@ export interface JobCardTransaction
   createDeliveryItem(input: Omit<DeliveryItemRecord, 'id'>, sortOrder?: number): Promise<DeliveryItemRecord>;
   updateDeliveryItem(itemId: string, input: Omit<DeliveryItemRecord, 'id'>): Promise<DeliveryItemRecord>;
   deleteDeliveryItem(itemId: string): Promise<void>;
+  /**
+   * SALE-003.1A §2.1: write the one-way delivery evidence marker. Only a NULL
+   * marker and a PRODUCT_DELIVERY card are updated, so a second call is a
+   * no-op that keeps the first value. It never bumps the card version and never
+   * appends activity. This is the ONLY statement in the code base that writes
+   * the four `delivery_evidence*` columns.
+   */
+  markDeliveryEvidence(input: MarkDeliveryEvidenceInput): Promise<boolean>;
   bumpVersion(organizationId: string, jobCardId: string, expectedVersion: number): Promise<JobCard | null>;
 }
 
 export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRepository {
   readonly saleReads?: SaleReadPort;
+  /**
+   * SALE-003.1B §5.2: the sale and all its linked delivery attempts in one
+   * statement (a consistent view), or `null` when the actor cannot read the
+   * sale. Optional so the in-memory test repositories stay minimal.
+   */
+  readSaleDeliveryContinuity?(
+    actor: JobCardActor,
+    saleId: string,
+  ): Promise<SaleDeliveryContinuitySnapshot | null>;
   getCurrentScheduleRevision(
     organizationId: string,
     jobCardId: string,
@@ -1744,16 +2068,12 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
     organizationId: string,
     jobCardId: string,
   ): Promise<LifecyclePairSnapshot | null>;
-  /**
-   * SALE-002 §4.5: the participant card of a COMPLETED pair command whose
-   * participant intent key is `participantKey`. Replay recognition only.
-   */
-  findCompletedPairParticipant(input: {
-    organizationId: string;
-    userId: string;
-    clientActionId: string;
-    participantKey: string;
-  }): Promise<CompletedPairParticipant | null>;
+  /** Read both operation namespaces from one PostgreSQL snapshot. */
+  findLifecycleActionIdentities(
+    identity: Pick<CriticalActionClaim, 'organizationId' | 'userId' | 'clientActionId'>,
+    operationKey: string,
+    pairOperationKey: string,
+  ): Promise<LifecycleActionIdentity[]>;
   listJobCards(
     scope: JobCardReadScope,
     query: JobCardListQuery,
@@ -1793,6 +2113,10 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
   /** Advisory lock-free mirror of the transactional active child guard. */
   hasActiveFollowUpChildren(organizationId: string, sourceJobCardId: string): Promise<boolean>;
   getOrganizationTimezone(organizationId: string): Promise<string>;
+  getSubmissionLifecycleInstants?(
+    organizationId: string,
+    jobCardId: string,
+  ): Promise<JobLifecycleInstants>;
   listActiveOnSiteJobs(
     organizationId: string,
     customerId: string,
@@ -1818,6 +2142,19 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
     organizationId: string,
     jobCardId: string,
   ): Promise<MeetingDetailsView | null>;
+  /** ENG-2a V2: card version, detail and open submission in one statement. */
+  findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
+  listMeetingSubmissions(
+    organizationId: string,
+    jobCardId: string,
+    beforeVersion: number | null,
+    limit: number,
+  ): Promise<{ hasAny: boolean; rows: MeetingSubmissionRaw[] }>;
+  findMeetingSubmission(
+    organizationId: string,
+    jobCardId: string,
+    submissionId: string,
+  ): Promise<MeetingSubmissionRaw | null>;
   executeTransaction<T>(work: (transaction: JobCardTransaction) => Promise<T>): Promise<T>;
   listDeliveryItems(organizationId: string, jobCardId: string): Promise<DeliveryItemRecord[]>;
   listActivity(
@@ -2004,10 +2341,12 @@ type JobCardRow = {
   invalidated_at: Date | null;
   invalidated_by: string | null;
   invalidation_reason_code: JobCardInvalidationReasonCode | null;
+  retrospective_recorded_at?: Date | null;
 };
 type JobCardDetailRow = JobCardRow & {
   organization_timezone: string;
   assignee_id: string; assignee_name: string;
+  assignee_avatar_version: string | null;
   customer_id_join: string | null; customer_name: string | null;
   contact_id_join: string | null; contact_name: string | null;
   created_at: Date;
@@ -2089,7 +2428,9 @@ type JobCardListRow = {
   contact_name: string | null;
   assignee_id: string;
   assignee_name: string;
+  assignee_avatar_version: string | null;
   delivery_item_count: number;
+  past_meeting_result_pending?: boolean;
   source_job_card_id: string | null;
   /** Selected only by the overdue list projection (see `listJobCards`). */
   overdue_since?: Date | null;
@@ -2132,7 +2473,38 @@ type MeetingDetailsRow = {
 type MeetingDetailsJoinedRow = MeetingDetailsRow & {
   met_contact_name: string | null;
   met_contact_title: string | null;
+} & Partial<MeetingTypedRow>;
+type MeetingTypedRow = {
+  detail_format: number | null;
+  occurrence: string | null;
+  typed_outcome: string | null;
+  not_held_reason: string | null;
+  other_explanation: string | null;
+  follow_up_intent: string | null;
+  requested_channel: string | null;
+  end_request_reason: string | null;
+  preferred_at: Date | null;
+  customer_confirmed_at: Date | null;
+  declaration_engagement_kind: string | null;
 };
+function mapMeetingTypedState(row: MeetingTypedRow): MeetingTypedState {
+  return {
+    detailFormat: row.detail_format,
+    occurrence: row.occurrence,
+    typedOutcome: row.typed_outcome,
+    notHeldReason: row.not_held_reason,
+    otherExplanation: row.other_explanation,
+    followUpIntent: row.follow_up_intent,
+    requestedChannel: row.requested_channel,
+    endRequestReason: row.end_request_reason,
+    preferredAt: row.preferred_at?.toISOString() ?? null,
+    customerConfirmedAt: row.customer_confirmed_at?.toISOString() ?? null,
+    declarationEngagementKind: row.declaration_engagement_kind,
+  };
+}
+const MEETING_TYPED_COLUMNS = `m.detail_format, m.occurrence, m.typed_outcome, m.not_held_reason,
+              m.other_explanation, m.follow_up_intent, m.requested_channel, m.end_request_reason,
+              m.preferred_at, m.customer_confirmed_at, m.declaration_engagement_kind`;
 type JobActionLocationRow = {
   id: string;
   organization_id: string;
@@ -2176,6 +2548,7 @@ function mapMeetingDetailsView(row: MeetingDetailsJoinedRow): MeetingDetailsView
       name: row.met_contact_name ?? '',
       title: row.met_contact_title,
     },
+    ...(row.detail_format === undefined ? {} : { typedState: mapMeetingTypedState(row as MeetingTypedRow) }),
   };
 }
 function mapJobActionLocation(row: JobActionLocationRow): JobActionLocationRecord {
@@ -2287,6 +2660,9 @@ function mapJobCard(row: JobCardRow): JobCard {
     invalidatedAt: mapInstant(row.invalidated_at),
     invalidatedBy: row.invalidated_by,
     invalidationReasonCode: row.invalidation_reason_code,
+    ...(row.retrospective_recorded_at !== undefined
+      ? { retrospectiveRecordedAt: mapInstant(row.retrospective_recorded_at) }
+      : {}),
   };
 }
 
@@ -2295,7 +2671,7 @@ const JOB_CARD_BASE_COLUMNS = `id, organization_id, type, status, version, title
   scheduled_ends_at, engagement_kind, source_job_card_id, follow_up_instructions,
   follow_up_proposed_at, follow_up_proposed_type, follow_up_proposed_assignee,
   follow_up_proposal_instructions, follow_up_proposal_origin, follow_up_proposed_by,
-  invalidated_at, invalidated_by, invalidation_reason_code`;
+  invalidated_at, invalidated_by, invalidation_reason_code, retrospective_recorded_at`;
 
 /**
  * SALE-002 §4.1 pair discovery. The partial unique index
@@ -2317,7 +2693,6 @@ const SALE_SOURCE_VISIT_QUERY = `SELECT ${JOB_CARD_BASE_COLUMNS}
 const FOLLOW_UP_SOURCE_QUERY = `SELECT j.id, j.organization_id, j.type, j.status,
        j.customer_id, j.contact_id, j.assigned_to, j.source_job_card_id,
        j.scheduled_at, j.started_at, j.staff_completed_at, j.manager_approved_at,
-       j.data_class, j.demo_dataset_id,
        c.id AS customer_id_join, c.name AS customer_name, c.customer_type, c.status AS customer_status,
        ct.id AS contact_id_join, ct.name AS contact_name, ct.title AS contact_title,
        md.meeting_at, md.outcome
@@ -2336,7 +2711,6 @@ type FollowUpSourceRow = {
   source_job_card_id: string | null;
   scheduled_at: Date | null; started_at: Date | null;
   staff_completed_at: Date | null; manager_approved_at: Date | null;
-  data_class: 'BUSINESS' | 'DEMO'; demo_dataset_id: string | null;
   customer_id_join: string | null; customer_name: string | null;
   customer_type: string | null; customer_status: string | null;
   contact_id_join: string | null; contact_name: string | null; contact_title: string | null;
@@ -2357,8 +2731,6 @@ function mapFollowUpSource(row: FollowUpSourceRow): FollowUpSourceReference {
     startedAt: mapInstant(row.started_at),
     staffCompletedAt: mapInstant(row.staff_completed_at),
     managerApprovedAt: mapInstant(row.manager_approved_at),
-    dataClass: row.data_class,
-    demoDatasetId: row.demo_dataset_id,
     customer: row.customer_id_join === null
       ? null
       : {
@@ -2430,11 +2802,13 @@ type ChangeRequestRow = {
   resolved_at: Date | null;
   resolution_note: string | null;
   linked_job_card_id: string | null;
+  reported_meeting_at: Date | null;
 };
 
 const CHANGE_REQUEST_SELECT = `SELECT id, job_card_id, requested_by, requested_at,
        job_status_at_request, reason_code, reason_text, state, resolution,
-       resolved_by, resolved_at, resolution_note, linked_job_card_id
+       resolved_by, resolved_at, resolution_note, linked_job_card_id,
+       reported_meeting_at
   FROM job_card_change_requests`;
 
 function mapChangeRequest(row: ChangeRequestRow): ChangeRequestRecord {
@@ -2452,6 +2826,7 @@ function mapChangeRequest(row: ChangeRequestRow): ChangeRequestRecord {
     resolvedAt: row.resolved_at,
     resolutionNote: row.resolution_note,
     linkedJobCardId: row.linked_job_card_id,
+    reportedMeetingAt: row.reported_meeting_at,
   };
 }
 
@@ -2506,7 +2881,7 @@ function mapAssignmentOffer(row: AssignmentOfferRow): AssignmentOfferRecord {
     state: row.state,
     closedAt: row.closed_at,
     closedBy: row.closed_by,
-    closeReason: row.close_reason,
+    closeReason: row.close_reason === 'OUTCOME_REVIEW' ? null : row.close_reason,
     closeText: row.close_text,
     proposedScheduledAt: row.proposed_scheduled_at,
     suggestedSolution: row.suggested_solution,
@@ -2586,6 +2961,7 @@ const JOB_CARD_DETAIL_QUERY = `SELECT j.id, j.organization_id, j.type, j.status,
        j.revision_requested_at, j.revision_reason,
        j.cancelled_at, j.cancel_reason, j.follow_up_cycle_end_reason,
        j.invalidated_at, j.invalidated_by, j.invalidation_reason_code,
+       j.retrospective_recorded_at,
        early_start.granted_at AS early_start_granted_at,
        early_start.granted_by_id AS early_start_granted_by_id,
        early_start.granted_by_name AS early_start_granted_by_name,
@@ -2621,6 +2997,7 @@ const JOB_CARD_DETAIL_QUERY = `SELECT j.id, j.organization_id, j.type, j.status,
        assignment_offer.assignee_id AS assignment_offer_assignee_id,
        assignment_offer.assignee_name AS assignment_offer_assignee_name,
        assignee.id AS assignee_id, assignee.name AS assignee_name,
+       ${avatarVersionSql('assignee')} AS assignee_avatar_version,
        customer.id AS customer_id_join, customer.name AS customer_name,
        contact.id AS contact_id_join, contact.name AS contact_name,
        accepter.id AS accepter_id, accepter.name AS accepter_name,
@@ -2831,7 +3208,10 @@ function mapJobCardDetail(row: JobCardDetailRow): PersistedJobCardDetail {
   return {
     ...mapJobCard(row),
     organizationTimezone: row.organization_timezone,
-    assignee: { id: row.assignee_id, name: row.assignee_name },
+    assignee: {
+      id: row.assignee_id, name: row.assignee_name,
+      ...(row.assignee_avatar_version && { avatarVersion: row.assignee_avatar_version }),
+    },
     customer: row.customer_id_join === null
       ? null
       : { id: row.customer_id_join, name: row.customer_name! },
@@ -2877,7 +3257,7 @@ function mapJobCardDetail(row: JobCardDetailRow): PersistedJobCardDetail {
           assigneeId: row.assignment_offer_assignee_id!,
           assigneeName: row.assignment_offer_assignee_name,
           closedAt: row.assignment_offer_closed_at,
-          closeReason: row.assignment_offer_close_reason,
+          closeReason: row.assignment_offer_close_reason === 'OUTCOME_REVIEW' ? null : row.assignment_offer_close_reason,
           closeText: row.assignment_offer_close_text,
           proposedScheduledAt: row.assignment_offer_proposed_scheduled_at,
           suggestedSolution: row.assignment_offer_suggested_solution,
@@ -2907,7 +3287,10 @@ function mapJobCardListItem(row: JobCardListRow): PersistedJobCardListItem {
     contact: row.contact_id === null
       ? null
       : { id: row.contact_id, name: row.contact_name! },
-    assignee: { id: row.assignee_id, name: row.assignee_name },
+    assignee: {
+      id: row.assignee_id, name: row.assignee_name,
+      ...(row.assignee_avatar_version && { avatarVersion: row.assignee_avatar_version }),
+    },
     deliveryItemCount: Number(row.delivery_item_count),
   };
 }
@@ -2936,6 +3319,7 @@ function mapOverdueJobCardListItem(row: JobCardListRow): PersistedJobCardListIte
 function mapJobCardListItemWithAuthorization(row: JobCardListRow): PersistedJobCardListItem {
   return {
     ...mapJobCardListItem(row),
+    pastMeetingResultPending: row.past_meeting_result_pending === true,
     earlyStartAuthorized: row.has_early_start_authorization === true,
     assignmentOffer: row.assignment_offer_state == null
       || row.assignment_offer_due_at == null
@@ -2954,6 +3338,7 @@ function mapOverdueJobCardListItemWithAuthorization(
 ): PersistedJobCardListItem {
   return {
     ...mapOverdueJobCardListItem(row),
+    pastMeetingResultPending: row.past_meeting_result_pending === true,
     earlyStartAuthorized: row.has_early_start_authorization === true,
     assignmentOffer: row.assignment_offer_state == null
       || row.assignment_offer_due_at == null
@@ -2975,13 +3360,20 @@ const WORKSPACE_JOINS = `FROM job_cards j
   LEFT JOIN contacts ct
     ON ct.organization_id = j.organization_id AND ct.id = j.contact_id`;
 
+function pastMeetingResultPendingSql(jobAlias: string): string {
+  const statuses = PAST_MEETING_RESULT_PENDING_STATUSES.map((status) => `'${status}'`).join(', ');
+  return `(${jobAlias}.retrospective_recorded_at IS NOT NULL AND ${jobAlias}.status IN (${statuses}))`;
+}
+
 const JOB_CARD_LIST_COLUMNS = `j.id, j.type, j.status, j.version, j.title, j.priority, j.due_date,
   j.scheduled_at, j.scheduled_ends_at, j.engagement_kind, j.created_at, j.updated_at, j.staff_completed_at,
   j.source_job_card_id,
   c.id AS customer_id, c.name AS customer_name,
   ct.id AS contact_id, ct.name AS contact_name,
   u.id AS assignee_id, u.name AS assignee_name,
+  ${avatarVersionSql('u')} AS assignee_avatar_version,
   COALESCE(delivery.delivery_item_count, 0)::int AS delivery_item_count,
+  ${pastMeetingResultPendingSql('j')} AS past_meeting_result_pending,
   ${earlyStartAuthorizationExistsSql('j')} AS has_early_start_authorization,
   latest_offer.state AS assignment_offer_state,
   latest_offer.acceptance_due_at AS assignment_offer_due_at,
@@ -3008,6 +3400,8 @@ function statusValues(status: JobCardStatusFilter) {
   if (status === 'active') {
     return [...ACTIVE_JOB_CARD_STATUSES];
   }
+  if (status === 'openWork') return [...OPEN_WORK_STATUSES];
+  if (status === 'completedThisMonth') return ['COMPLETED'];
   if (status === 'closed') return ['COMPLETED', 'CANCELLED'];
   return [status];
 }
@@ -3206,13 +3600,38 @@ function mapHistoryItem(row: HistoryRow): JobHistoryItem {
   };
 }
 
+// The caller already holds the job row. Do not let an older tab replace a
+// pending decision, including after flag shutdown. JOB-010 expiry stays live.
+async function assertNoOpenOutcome(client: PoolClient, organizationId: string, jobCardId: string) {
+  const open = await client.query(`SELECT 1 FROM job_outcome_reviews
+    WHERE organization_id=$1 AND job_card_id=$2 AND closed_at IS NULL`, [organizationId, jobCardId]);
+  if (open.rowCount) throw new AppError('VERSION_CONFLICT', 409,
+    'Sonuçlandırma incelemesi açık. Önce incelemeyi tamamlayın veya gerekçeyle geri çekin.',
+    { reason: 'OUTCOME_REVIEW_OPEN' });
+}
+
 export class PostgresJobCardTransaction implements JobCardTransaction {
+  async lockUserForShare(organizationId: string, userId: string) {
+    await this.client.query(
+      'SELECT id FROM users WHERE organization_id = $1 AND id = $2 FOR SHARE',
+      [organizationId, userId],
+    );
+  }
+
+  readFieldVerification(actor: JobCardActor, id: string) {
+    return readFieldVerification(this.client, actor, id);
+  }
+
+  recordFieldVerification(actor: JobCardActor, id: string, input: FieldVerificationInput | undefined, clientActionId: string) {
+    return recordFieldVerification(this.client, actor, id, input, clientActionId);
+  }
+
   readonly sale: SaleTransaction;
   private readonly realtime: PostgresRealtimeEventTransaction;
   private readonly notifications: PostgresNotificationTransaction;
   private readonly webPush: PostgresWebPushTransaction;
 
-  constructor(private readonly client: PoolClient) {
+  constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false) {
     this.sale = new PostgresSaleTransaction(client);
     this.realtime = new PostgresRealtimeEventTransaction(client);
     this.notifications = new PostgresNotificationTransaction(client);
@@ -3244,6 +3663,9 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       [organizationId, jobCardId],
     );
     const row = result.rows[0];
+    if (this.preventReviewConflict && row?.status === 'NEW') {
+      await assertNoOpenOutcome(this.client, organizationId, jobCardId);
+    }
     return row ? { ...mapJobCard(row), earlyStartAuthorized: row.early_start_authorized === true } : null;
   }
 
@@ -3290,9 +3712,8 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       JOB_CARD_DETAIL_QUERY,
       [organizationId, jobCardId],
     );
-    return result.rows[0]
-      ? withSaleDeliveryLinks(this.client, mapJobCardDetail(result.rows[0]))
-      : null;
+    if (!result.rows[0]) return null;
+    return hydrateJobCardDetail(this.client, result.rows[0]);
   }
 
   async getFollowUpSource(
@@ -3342,6 +3763,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
            scheduled_ends_at = CASE WHEN $19::boolean THEN $21::timestamptz
                                     ELSE scheduled_ends_at END,
            started_at = CASE WHEN $10 = 'START' THEN COALESCE(started_at, $5) ELSE started_at END,
+           retrospective_recorded_at = CASE WHEN $10 = 'RECORD_PAST_MEETING' THEN COALESCE(retrospective_recorded_at, $5) ELSE retrospective_recorded_at END,
            staff_completed_at = CASE WHEN $10 = 'SUBMIT_FOR_APPROVAL' THEN $5 ELSE staff_completed_at END,
            staff_completed_by = CASE WHEN $10 = 'SUBMIT_FOR_APPROVAL' THEN $6 ELSE staff_completed_by END,
            staff_completion_note = CASE WHEN $10 = 'SUBMIT_FOR_APPROVAL' THEN $7 ELSE staff_completion_note END,
@@ -3409,15 +3831,46 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   async appendActivity(input: ActivityInput): Promise<AppendedActivity> {
+    const change = input.correctedTime;
+    let correction;
+    if (change && change.prior !== change.actual) {
+      const {rows:[row]} = await this.client.query(`SELECT j.version,j.outcome_origin_id AS origin,
+          j.status IN ('REVISION_REQUESTED','IN_PROGRESS') AND j.assigned_to=$3
+          AND $4::timestamptz BETWEEN o.lower_at AND o.upper_at
+          AND (e.payload#>>'{window,reset}' IS NULL OR $4::timestamptz<(e.payload#>>'{window,reset}')::timestamptz) AS valid,
+          (SELECT id FROM job_card_activity_logs WHERE organization_id=$1 AND job_card_id=$2
+             AND event_type='JOB_REVISION_REQUESTED' AND created_at>=o.applied_at
+             ORDER BY created_at DESC,id DESC LIMIT 1) AS revision
+        FROM job_cards j JOIN job_outcome_origins o ON o.organization_id=$1 AND o.job_card_id=j.id
+        JOIN job_outcome_events e ON e.organization_id=$1 AND e.job_card_id=j.id
+          AND e.review_id=o.review_id AND e.event_no=o.event_no
+        WHERE j.organization_id=$1 AND j.id=$2`,[input.organizationId,input.jobCardId,input.actorId,change.actual]);
+      if (row && (!row.valid || !row.revision)) {
+        throw new AppError(
+          'VERSION_CONFLICT',
+          409,
+          'Gerçekleşme zamanını yalnız beyan sahibi, revizyonda ve ilk kanıt aralığında düzeltebilir.',
+          { reason: 'OUTCOME_CORRECTION_NOT_ALLOWED' },
+        );
+      }
+      correction=row;
+    }
     const result = await this.client.query<{ id: string; created_at: Date }>(
       `INSERT INTO job_card_activity_logs
          (organization_id, job_card_id, actor_id, event_type, old_value, new_value, metadata, client_action_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, created_at`,
       [input.organizationId, input.jobCardId, input.actorId, input.event,
-        input.oldValue ?? null, input.newValue ?? null, input.metadata ?? null,
+        input.oldValue ?? null, input.newValue ?? null,
+        correction && change && !change.itemId ? { ...input.metadata as object, priorMeetingAt:change.prior,meetingAt:change.actual } : input.metadata ?? null,
         input.clientActionId ?? null],
     );
+    if (correction && change) {
+      await this.client.query(`INSERT INTO job_outcome_corrections
+        (organization_id,job_card_id,review_id,job_version,activity_id,revision_id,actor_id,item_id,prior_at,actual_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[input.organizationId,input.jobCardId,correction.origin,
+          correction.version,result.rows[0]!.id,correction.revision,input.actorId,change.itemId??null,change.prior,change.actual]);
+    }
     return { id: result.rows[0]!.id, createdAt: result.rows[0]!.created_at };
   }
 
@@ -3642,6 +4095,13 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
        WHERE organization_id = $1 AND customer_id = $2
          AND assigned_to = $3 AND engagement_kind = $4 AND type = 'SALES_MEETING'
          AND status NOT IN ('CANCELLED', 'INVALIDATED')
+         -- E1 keeps its nominal future schedule for audit only. During APPROVE
+         -- the source is already COMPLETED in this transaction. The exact
+         -- replacement is checked before the hold can be linked and committed.
+         AND NOT EXISTS (SELECT FROM job_outcome_plans op
+           WHERE op.organization_id=job_cards.organization_id AND op.job_card_id=job_cards.id
+             AND op.review_id=job_cards.outcome_origin_id
+             AND (op.state IN ('RELEASED','LINKED') OR job_cards.status='COMPLETED'))
          AND scheduled_at < $6
          AND $5 < COALESCE(scheduled_ends_at, scheduled_at + ($8 * INTERVAL '1 millisecond'))
          AND ($7::uuid IS NULL OR id <> $7)
@@ -3812,43 +4272,37 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   private async insertJobCardRow(input: CreateJobCardRecord): Promise<JobCard> {
-    if (input.dataClass === 'DEMO' && input.demoDatasetId) {
-      // Server-authoritative DEMO provenance for linked children: a follow-up of a
-      // DEMO source inherits the source dataset directly at creation.
-      const demoResult = await this.client.query<JobCardRow>(
-        `INSERT INTO job_cards
-           (organization_id, type, status, title, description, customer_id, contact_id,
-            assigned_to, created_by, priority, due_date, scheduled_at, scheduled_ends_at,
-            engagement_kind, accepted_at, accepted_by, source_job_card_id, follow_up_instructions,
-            data_class, demo_dataset_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-         RETURNING ${JOB_CARD_BASE_COLUMNS}`,
-        [input.organizationId, input.type, input.status, input.title, input.description,
-          input.customerId, input.contactId, input.assignedTo, input.createdBy, input.priority,
-          input.dueDate, input.scheduledAt, input.scheduledEndsAt, input.engagementKind,
-          input.acceptedAt, input.acceptedBy, input.sourceJobCardId, input.followUpInstructions,
-          input.dataClass, input.demoDatasetId],
-      );
-      return mapJobCard(demoResult.rows[0]!);
-    }
-    // SALE-002 §5.3: the delivery link column (migration 071) is named only
-    // when a sale-approval delivery is created, so every other insert keeps its
-    // exact statement and the schema it ran against.
+    // SALE-002 §5.3 / SALE-003.1C: the delivery link columns (migrations 071
+    // and 078) are named only when a sale-linked delivery is created, so every
+    // other insert keeps its exact statement and the schema it ran against.
     const deliverySourceSaleId = input.deliverySourceSaleId ?? null;
+    const deliveryPredecessorId = input.deliveryPredecessorId ?? null;
+    const columns = [
+      'organization_id', 'type', 'status', 'title', 'description', 'customer_id', 'contact_id',
+      'assigned_to', 'created_by', 'priority', 'due_date', 'scheduled_at', 'scheduled_ends_at',
+      'engagement_kind', 'accepted_at', 'accepted_by', 'source_job_card_id', 'follow_up_instructions',
+      'sale_source_visit_id',
+    ];
+    const values: unknown[] = [
+      input.organizationId, input.type, input.status, input.title, input.description,
+      input.customerId, input.contactId, input.assignedTo, input.createdBy, input.priority,
+      input.dueDate, input.scheduledAt, input.scheduledEndsAt, input.engagementKind,
+      input.acceptedAt, input.acceptedBy, input.sourceJobCardId, input.followUpInstructions,
+      input.saleSourceVisitId ?? null,
+    ];
+    if (deliverySourceSaleId !== null) {
+      columns.push('delivery_source_sale_id');
+      values.push(deliverySourceSaleId);
+    }
+    if (deliveryPredecessorId !== null) {
+      columns.push('delivery_predecessor_id');
+      values.push(deliveryPredecessorId);
+    }
     const result = await this.client.query<JobCardRow>(
-      `INSERT INTO job_cards
-         (organization_id, type, status, title, description, customer_id, contact_id,
-          assigned_to, created_by, priority, due_date, scheduled_at, scheduled_ends_at,
-          engagement_kind, accepted_at, accepted_by, source_job_card_id, follow_up_instructions, sale_source_visit_id${
-  deliverySourceSaleId === null ? '' : ', delivery_source_sale_id'})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19${
-  deliverySourceSaleId === null ? '' : ', $20'})
+      `INSERT INTO job_cards (${columns.join(', ')})
+       VALUES (${values.map((_, index) => `$${index + 1}`).join(', ')})
        RETURNING ${JOB_CARD_BASE_COLUMNS}`,
-      [input.organizationId, input.type, input.status, input.title, input.description,
-        input.customerId, input.contactId, input.assignedTo, input.createdBy, input.priority,
-        input.dueDate, input.scheduledAt, input.scheduledEndsAt, input.engagementKind,
-        input.acceptedAt, input.acceptedBy, input.sourceJobCardId, input.followUpInstructions, input.saleSourceVisitId ?? null,
-        ...(deliverySourceSaleId === null ? [] : [deliverySourceSaleId])],
+      values,
     );
     return mapJobCard(result.rows[0]!);
   }
@@ -3892,31 +4346,19 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   async getScheduleRevision(organizationId: string, jobCardId: string, revisionNo: number) {
-    const result = await this.client.query<ScheduleRevisionRow>(
-      `SELECT ${SCHEDULE_REVISION_COLUMNS}
-         FROM job_card_schedule_revisions
-        WHERE organization_id = $1 AND job_card_id = $2 AND revision_no = $3`,
-      [organizationId, jobCardId, revisionNo],
-    );
-    const row = result.rows[0];
-    return row ? mapScheduleRevision(row) : null;
+    return selectScheduleRevision(this.client, organizationId, jobCardId, revisionNo);
   }
 
   async getJobLifecycleInstants(organizationId: string, jobCardId: string) {
-    const result = await this.client.query<{
-      accepted_at: Date | null; started_at: Date | null; revision_requested_at: Date | null;
-    }>(
-      `SELECT accepted_at, started_at, revision_requested_at
-         FROM job_cards
-        WHERE organization_id = $1 AND id = $2`,
-      [organizationId, jobCardId],
-    );
-    const row = result.rows[0];
-    return {
-      acceptedAt: row?.accepted_at ?? null,
-      startedAt: row?.started_at ?? null,
-      revisionRequestedAt: row?.revision_requested_at ?? null,
-    };
+    return selectJobLifecycleInstants(this.client, organizationId, jobCardId);
+  }
+
+  async getSubmissionLifecycleInstants(organizationId: string, jobCardId: string) {
+    return selectJobLifecycleInstants(this.client, organizationId, jobCardId);
+  }
+
+  async listPastMeetingEligibilityChangeRequests(organizationId: string, jobCardId: string) {
+    return selectPastMeetingEligibilityChangeRequests(this.client, organizationId, jobCardId);
   }
 
   async appendAssignmentHistory(input: AppendAssignmentHistoryInput) {
@@ -3932,13 +4374,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   async getCurrentScheduleRevisionNo(organizationId: string, jobCardId: string) {
     // Callers hold the JobCard row lock (FOR UPDATE), so the returned MAX is
     // the stable governing revision for the enclosing mutation.
-    const result = await this.client.query<{ revision_no: number | null }>(
-      `SELECT MAX(revision_no) AS revision_no FROM job_card_schedule_revisions
-        WHERE organization_id = $1 AND job_card_id = $2`,
-      [organizationId, jobCardId],
-    );
-    const revisionNo = result.rows[0]?.revision_no;
-    return revisionNo === null || revisionNo === undefined ? null : Number(revisionNo);
+    return selectCurrentScheduleRevisionNo(this.client, organizationId, jobCardId);
   }
 
   async getNextSubmittedSeqNo(organizationId: string, jobCardId: string) {
@@ -4109,16 +4545,18 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     resolvedAt: Date;
     resolutionNote: string | null;
     linkedJobCardId: string | null;
+    reportedMeetingAt?: Date | null;
   }) {
     // Callers already hold this row FOR UPDATE; the state predicate is the
     // one-way guard for every non-locked path.
     const result = await this.client.query(
       `UPDATE job_card_change_requests
           SET state = 'CLOSED', resolution = $4, resolved_by = $5, resolved_at = $6,
-              resolution_note = $7, linked_job_card_id = $8
+              resolution_note = $7, linked_job_card_id = $8, reported_meeting_at = $9
         WHERE organization_id = $1 AND job_card_id = $2 AND id = $3 AND state = 'OPEN'`,
       [input.organizationId, input.jobCardId, input.changeRequestId, input.resolution,
-        input.resolvedBy, input.resolvedAt, input.resolutionNote, input.linkedJobCardId],
+        input.resolvedBy, input.resolvedAt, input.resolutionNote, input.linkedJobCardId,
+        input.reportedMeetingAt ?? null],
     );
     return (result.rowCount ?? 0) === 1;
   }
@@ -4815,7 +5253,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
         : {
           id: row.offer_id,
           state: row.offer_state,
-          closeReason: row.offer_close_reason,
+          closeReason: row.offer_close_reason === 'OUTCOME_REVIEW' ? null : row.offer_close_reason,
           urgentReason: row.offer_urgent_reason,
           acceptanceDueAt: row.offer_acceptance_due_at,
           sourceState: row.offer_source_state,
@@ -5033,6 +5471,9 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       assignments.push('accepted_at = NULL', 'accepted_by = NULL');
     }
     if (assignments.length === 0) return null;
+    // PATCH already locked and version-checked this card. An open review
+    // pins that version, even for a schedule change from an older tab.
+    await assertNoOpenOutcome(this.client, input.organizationId, input.jobCardId);
     const result = await this.client.query<JobCardRow>(
       `UPDATE job_cards SET ${assignments.join(', ')}, version = version + 1, updated_at = NOW()
        WHERE organization_id = $1 AND id = $2 AND version = $3
@@ -5109,25 +5550,109 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     const result = await this.client.query<{
       id: string; organization_id: string; name: string; sku: string | null;
       model: string | null; unit: string | null; is_active: boolean;
-      data_class: 'BUSINESS' | 'DEMO'; demo_dataset_id: string | null;
     }>(
-      `SELECT id, organization_id, name, sku, model, unit, is_active, data_class, demo_dataset_id
+      `SELECT id, organization_id, name, sku, model, unit, is_active
        FROM products
        WHERE organization_id = $1 AND id = $2 FOR SHARE`, [organizationId, productId]);
     const row = result.rows[0];
     return row ? { id: row.id, organizationId: row.organization_id, name: row.name, sku: row.sku,
-      model: row.model, unit: row.unit, isActive: row.is_active, dataClass: row.data_class,
-      demoDatasetId: row.demo_dataset_id } : null;
+      model: row.model, unit: row.unit, isActive: row.is_active } : null;
   }
 
-  async getJobDeliveryScope(organizationId: string, jobCardId: string) {
-    const result = await this.client.query<{
-      data_class: 'BUSINESS' | 'DEMO'; demo_dataset_id: string | null;
+  async listSaleDeliveryAttemptIds(organizationId: string, saleId: string) {
+    const result = await this.client.query<{ id: string }>(
+      `SELECT id FROM job_cards
+        WHERE organization_id = $1 AND delivery_source_sale_id = $2 AND type = 'PRODUCT_DELIVERY'
+        ORDER BY created_at, id`,
+      [organizationId, saleId]);
+    return result.rows.map((row) => row.id);
+  }
+
+  async lockSaleDeliveryAttempts(
+    organizationId: string,
+    saleId: string,
+    attemptIds: readonly string[],
+  ): Promise<SaleDeliveryAttemptRecord[]> {
+    if (attemptIds.length === 0) return [];
+    // FOR UPDATE by id (never by created_at): the set was resolved before the
+    // lock and is re-read afterwards, so a concurrent insert cannot be missed
+    // silently. A writer of a sale-linked delivery holds the sale row first,
+    // which is why this set is stable once the sale is locked.
+    const cards = await this.client.query<{
+      id: string; organization_id: string; delivery_source_sale_id: string;
+      delivery_predecessor_id: string | null; status: JobCardStatus; version: number;
+      assigned_to: string; scheduled_at: Date | null; cancel_reason: string | null;
+      started_at: Date | null; staff_completed_at: Date | null;
+      delivery_evidence: DeliveryEvidence | null;
     }>(
-      `SELECT data_class, demo_dataset_id FROM job_cards
-       WHERE organization_id = $1 AND id = $2`, [organizationId, jobCardId]);
-    const row = result.rows[0];
-    return row ? { dataClass: row.data_class, demoDatasetId: row.demo_dataset_id } : null;
+      `SELECT j.id, j.organization_id, j.delivery_source_sale_id, j.delivery_predecessor_id,
+              j.status, j.version, j.assigned_to, j.scheduled_at, j.cancel_reason,
+              j.started_at, j.staff_completed_at, j.delivery_evidence
+         FROM job_cards j
+        WHERE j.organization_id = $1 AND j.delivery_source_sale_id = $2
+          AND j.type = 'PRODUCT_DELIVERY' AND j.id = ANY($3::uuid[])
+        ORDER BY j.id
+          FOR UPDATE`,
+      [organizationId, saleId, attemptIds]);
+    const ids = cards.rows.map((row) => row.id);
+    if (ids.length === 0) return [];
+
+    // Use a new statement after acquiring the card locks, as for item history.
+    const risks = await this.client.query<{ id: string; risk: DeliveryRetryRisk }>(
+      `SELECT j.id, ${retryRiskSql('j')} AS risk FROM job_cards j
+       WHERE j.organization_id=$1 AND j.id=ANY($2::uuid[])`, [organizationId, ids]);
+    const riskById = new Map(risks.rows.map(row => [row.id, row.risk]));
+
+    const items = await this.client.query<{ job_card_id: string; id: string; delivered_at: Date | null }>(
+      `SELECT job_card_id, id, delivered_at FROM job_card_delivery_items
+        WHERE organization_id = $1 AND job_card_id = ANY($2::uuid[])
+        ORDER BY job_card_id, sort_order, created_at, id`,
+      [organizationId, ids]);
+    const activities = await this.client.query<{
+      job_card_id: string; event_type: string; old_value: unknown;
+      new_value: unknown; created_at: Date;
+    }>(
+      `SELECT job_card_id, event_type, old_value, new_value, created_at
+         FROM job_card_activity_logs
+        WHERE organization_id = $1 AND job_card_id = ANY($2::uuid[])
+          AND event_type IN ('DELIVERY_ITEM_ADDED', 'DELIVERY_ITEM_UPDATED',
+                             'DELIVERY_ITEM_REMOVED', 'JOB_SUBMITTED_FOR_APPROVAL')
+        ORDER BY job_card_id, created_at, id`,
+      [organizationId, ids]);
+
+    const itemsByCard = new Map<string, DeliveryEvidenceHistoryItem[]>();
+    for (const row of items.rows) {
+      const list = itemsByCard.get(row.job_card_id) ?? [];
+      list.push({ id: row.id, deliveredAt: row.delivered_at });
+      itemsByCard.set(row.job_card_id, list);
+    }
+    const activitiesByCard = new Map<string, DeliveryEvidenceHistoryActivity[]>();
+    for (const row of activities.rows) {
+      const list = activitiesByCard.get(row.job_card_id) ?? [];
+      list.push({
+        eventType: row.event_type, createdAt: row.created_at,
+        oldValue: row.old_value, newValue: row.new_value,
+      });
+      activitiesByCard.set(row.job_card_id, list);
+    }
+
+    return cards.rows.map((row) => ({
+      id: row.id,
+      organizationId: row.organization_id,
+      deliverySourceSaleId: row.delivery_source_sale_id,
+      deliveryPredecessorId: row.delivery_predecessor_id,
+      status: row.status,
+      version: Number(row.version),
+      assignedTo: row.assigned_to,
+      scheduledAt: row.scheduled_at,
+      cancelReason: row.cancel_reason,
+      startedAt: row.started_at,
+      staffCompletedAt: row.staff_completed_at,
+      deliveryEvidence: row.delivery_evidence,
+      retryRisk: riskById.get(row.id),
+      items: itemsByCard.get(row.id) ?? [],
+      activities: activitiesByCard.get(row.id) ?? [],
+    }));
   }
 
   async getDeliveryItemForUpdate(organizationId: string, jobCardId: string, itemId: string) {
@@ -5168,6 +5693,27 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   }
 
   async deleteDeliveryItem(itemId: string) { await this.client.query('DELETE FROM job_card_delivery_items WHERE id = $1', [itemId]); }
+
+  /**
+   * SALE-003.1A §2.1: the single write point of the delivery evidence marker.
+   * `delivery_evidence IS NULL` makes the fact one-way and a duplicate a
+   * no-op; `type = 'PRODUCT_DELIVERY'` keeps the DB CHECK from ever rejecting a
+   * non-delivery write. No version bump and no activity: the marker is a
+   * derived read fact, not a lifecycle command.
+   */
+  async markDeliveryEvidence(input: MarkDeliveryEvidenceInput): Promise<boolean> {
+    const result = await this.client.query(
+      `UPDATE job_cards
+          SET delivery_evidence = $3,
+              delivery_evidence_source = $4,
+              delivery_evidence_occurred_at = $5,
+              delivery_evidence_recorded_at = $6
+        WHERE organization_id = $1 AND id = $2 AND type = 'PRODUCT_DELIVERY'
+          AND delivery_evidence IS NULL`,
+      [input.organizationId, input.jobCardId, input.evidence, input.source,
+        input.occurredAt, input.recordedAt]);
+    return result.rowCount === 1;
+  }
 
   async bumpVersion(organizationId: string, jobCardId: string, expectedVersion: number) {
     const result = await this.client.query<JobCardRow>(
@@ -5323,6 +5869,99 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly saleReads: SaleReadPort;
   constructor(private readonly pool: Pool) { this.saleReads = new PostgresSaleReader(pool); }
 
+  /**
+   * SALE-003.1B §5.2 (P2-06): the sale row, every linked attempt and each
+   * attempt's delivered item times are read by ONE statement, so the version,
+   * the chain and the evidence class can never come from different snapshots.
+   * The sale access rule is enforced in the same WHERE clause: management read
+   * any sale of the organization, STAFF only their own assignment, otherwise
+   * the read is indistinguishable from a missing sale (`null` → 404).
+   *
+   * P3-01: the technical read bound is applied in SQL. The attempt subquery
+   * orders by creation and takes `DELIVERY_CHAIN_READ_LIMIT + 1` rows, so at
+   * most one row over the bound — and only its items — is ever read; the
+   * service turns that extra row into `DELIVERY_CHAIN_LIMIT`.
+   */
+  async readSaleDeliveryContinuity(
+    actor: JobCardActor,
+    saleId: string,
+  ): Promise<SaleDeliveryContinuitySnapshot | null> {
+    type AttemptRow = Omit<DeliveryContinuityAttempt, 'scheduledAt' | 'startedAt' | 'items'> & {
+      scheduledAt: string | null;
+      startedAt: string | null;
+      items: { deliveredAt: string | null }[];
+    };
+    const result = await this.pool.query<{
+      id: string; organizationId: string; status: JobCardStatus; version: number;
+      customerActive: boolean | null;
+      attempts: AttemptRow[];
+    }>(
+      `SELECT sale.id, sale.organization_id AS "organizationId", sale.status, sale.version,
+        (SELECT c.status = 'active'
+           FROM customers c
+          WHERE c.organization_id = sale.organization_id AND c.id = sale.customer_id)
+          AS "customerActive",
+        COALESCE((
+          SELECT jsonb_agg(jsonb_build_object(
+            'id', d.id,
+            'organizationId', d.organization_id,
+            'deliverySourceSaleId', d.delivery_source_sale_id,
+            'deliveryPredecessorId', d.delivery_predecessor_id,
+            'status', d.status,
+            'version', d.version,
+            'assignedTo', d.assigned_to,
+            'scheduledAt', d.scheduled_at,
+            'cancelReason', d.cancel_reason,
+            'startedAt', d.started_at,
+            'deliveryEvidence', d.delivery_evidence,
+            'retryRisk', ${retryRiskSql('d')},
+            'items', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object('deliveredAt', i.delivered_at) ORDER BY i.sort_order, i.id)
+                FROM job_card_delivery_items i
+               WHERE i.organization_id = d.organization_id AND i.job_card_id = d.id), '[]'::jsonb)
+          ) ORDER BY d.created_at, d.id)
+          FROM (
+            SELECT d.id, d.organization_id, d.delivery_source_sale_id, d.delivery_predecessor_id,
+                   d.status, d.version, d.assigned_to, d.scheduled_at, d.cancel_reason, d.started_at,
+                   d.delivery_evidence, d.created_at
+              FROM job_cards d
+             WHERE d.organization_id = sale.organization_id
+               AND d.delivery_source_sale_id = sale.id
+               AND d.type = 'PRODUCT_DELIVERY'
+             ORDER BY d.created_at, d.id
+             LIMIT $4
+          ) d
+        ), '[]'::jsonb) AS attempts
+       FROM job_cards sale
+       WHERE sale.organization_id = $1 AND sale.id = $2 AND sale.type = 'SALE'
+         AND ($3::uuid IS NULL OR sale.assigned_to = $3)`,
+      [actor.organizationId, saleId, actor.role === 'STAFF' ? actor.id : null,
+        DELIVERY_CHAIN_READ_LIMIT + 1],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      sale: {
+        id: row.id,
+        organizationId: row.organizationId,
+        status: row.status,
+        version: Number(row.version),
+        // SALE-003.1C §5.2: the action table reads the customer's active
+        // state from this same statement.
+        customerActive: row.customerActive,
+      },
+      attempts: row.attempts.map((attempt) => ({
+        ...attempt,
+        version: Number(attempt.version),
+        scheduledAt: attempt.scheduledAt === null ? null : new Date(attempt.scheduledAt),
+        startedAt: attempt.startedAt === null ? null : new Date(attempt.startedAt),
+        items: attempt.items.map((item) => ({
+          deliveredAt: item.deliveredAt === null ? null : new Date(item.deliveredAt),
+        })),
+      })),
+    };
+  }
+
   getSubmissionSale(organizationId: string, jobCardId: string) {
     return selectSaleSubmission(this.pool, organizationId, jobCardId);
   }
@@ -5350,27 +5989,34 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return selectLifecyclePair(this.pool, organizationId, jobCardId);
   }
 
-  async findCompletedPairParticipant(input: {
-    organizationId: string;
-    userId: string;
-    clientActionId: string;
-    participantKey: string;
-  }): Promise<CompletedPairParticipant | null> {
-    const result = await this.pool.query<{
-      id: string; status: JobCardStatus; version: number; assigned_to: string;
-    }>(
-      `SELECT j.id, j.status, j.version, j.assigned_to
-         FROM job_card_lifecycle_intents i
-         JOIN job_cards j
-           ON j.organization_id = i.organization_id AND j.id = i.job_card_id
-        WHERE i.organization_id = $1 AND i.user_id = $2 AND i.client_action_id = $3
-          AND i.operation_key = $4 AND i.state = 'COMPLETED'`,
-      [input.organizationId, input.userId, input.clientActionId, input.participantKey],
+  async findLifecycleActionIdentities(
+    identity: Pick<CriticalActionClaim, 'organizationId' | 'userId' | 'clientActionId'>,
+    operationKey: string,
+    pairOperationKey: string,
+  ): Promise<LifecycleActionIdentity[]> {
+    const result = await this.pool.query<LifecycleActionIdentity>(
+      `SELECT keys.operation_key AS "operationKey",
+              CASE WHEN receipt.id IS NOT NULL THEN receipt.request_hash
+                   ELSE intent.request_hash END AS "requestHash",
+              CASE WHEN receipt.status = 'completed' THEN receipt.response_body END AS receipt,
+              participant.job_card_id AS "participantId"
+         FROM unnest(ARRAY[$4, $5]::varchar[]) AS keys(operation_key)
+         LEFT JOIN processed_actions receipt
+           ON receipt.organization_id = $1 AND receipt.user_id = $2 AND receipt.client_action_id = $3
+          AND receipt.operation_key = keys.operation_key
+         LEFT JOIN job_card_lifecycle_intents intent
+           ON intent.organization_id = $1 AND intent.user_id = $2 AND intent.client_action_id = $3
+          AND intent.operation_key = keys.operation_key
+         LEFT JOIN job_card_lifecycle_intents participant
+           ON participant.organization_id = $1 AND participant.user_id = $2 AND participant.client_action_id = $3
+          AND keys.operation_key = $5 AND participant.operation_key = $6
+          AND participant.state = intent.state AND participant.request_hash = intent.request_hash
+          AND participant.reserved_at = intent.reserved_at
+        WHERE receipt.id IS NOT NULL OR intent.id IS NOT NULL`,
+      [identity.organizationId, identity.userId, identity.clientActionId, operationKey,
+        pairOperationKey, lifecycleParticipantIntentKey(pairOperationKey, 0)],
     );
-    const row = result.rows[0];
-    return row
-      ? { id: row.id, status: row.status, version: Number(row.version), assignedTo: row.assigned_to }
-      : null;
+    return result.rows;
   }
 
   async findCompletedCriticalAction<T>(claim: CriticalActionClaim): Promise<T | null> {
@@ -5394,8 +6040,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       transaction: JobCardTransaction,
     ) => Promise<CriticalActionWorkResult<T>>,
   ): Promise<CriticalActionResult<T>> {
+    const preventReviewConflict = /^(JOB_ASSIGNMENT_REOFFER|JOB_CHANGE_REQUEST_RESOLVE|JOB_CHANGE_REQUEST_CREATE|DELIVERY_ITEM_CREATE)(:|$)/.test(claim.operationKey);
     return runCriticalAction(this.pool, claim, (client) =>
-      work(new PostgresJobCardTransaction(client)));
+      work(new PostgresJobCardTransaction(client, preventReviewConflict)));
   }
 
   /** Completed receipts retain the existing processed_actions authority. */
@@ -5456,6 +6103,21 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         locked.set(id, job);
       }
       const job = locked.get(input.jobCardId)!;
+      // Both routes lock the anchor. An identity that appeared since planning
+      // cannot acquire a second reservation under the other operation key.
+      const alternateOperationKey = alternateLifecycleOperationKey(claim, input.jobCardId);
+      if (alternateOperationKey !== undefined) {
+        const other = await client.query(
+          `SELECT 1 FROM job_card_lifecycle_intents
+            WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3 AND operation_key=$4
+           UNION ALL
+           SELECT 1 FROM processed_actions
+            WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3 AND operation_key=$4
+           LIMIT 1`,
+          [claim.organizationId, claim.userId, claim.clientActionId, alternateOperationKey],
+        );
+        if (other.rows.length > 0) throw clientActionReused();
+      }
       // Recheck after the lock wait, before the NEW-attempt version fence.
       const replay = await this.lifecycleReceipt<T>(client, claim);
       if (replay) {
@@ -5483,15 +6145,20 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
           await client.query(`UPDATE job_card_lifecycle_intents SET state='FAILED',
             failed_at=date_trunc('milliseconds',statement_timestamp()), failure_code='LIFECYCLE_INTENT_EXPIRED'
             WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3
-              AND (operation_key=$4 OR job_card_id = ANY($5::uuid[]))`,
-            [claim.organizationId, claim.userId, claim.clientActionId, claim.operationKey,
-              participantJobCardIds]);
+              AND operation_key = ANY($4::varchar[])`,
+            [claim.organizationId, claim.userId, claim.clientActionId, [
+              claim.operationKey,
+              ...participantJobCardIds.map((_id, index) => lifecycleParticipantIntentKey(claim.operationKey, index)),
+            ]]);
           await client.query('COMMIT'); active = false;
           throw lifecycleIntentError('LIFECYCLE_INTENT_EXPIRED');
         }
         throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
       }
       if (job.version !== claim.expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+      if (job.status === 'NEW' && (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')) {
+        await assertNoOpenOutcome(client, claim.organizationId, input.jobCardId);
+      }
       for (const participantId of participantJobCardIds) {
         const expected = input.expectedVersions?.[participantId];
         if (!Number.isInteger(expected) || (expected as number) < 1) {
@@ -5657,6 +6324,77 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       };
       await assertUnexpired();
       const result = await work(tx);
+      // JOB-008 remains the only creator. Bind the exact approval-created child
+      // to its hold under the already locked lifecycle participant set.
+      if (claim.command==='APPROVE') {
+        const {rows:held}=await client.query(`SELECT p.job_card_id, p.review_id, i.id AS intent,p.state,
+            p.starts_at<clock_timestamp()+interval '15 minutes' AS elapsed
+          FROM job_outcome_plans p JOIN job_card_lifecycle_intents i ON i.organization_id=p.organization_id
+            AND i.job_card_id=p.job_card_id AND i.id=ANY($2::uuid[])
+          WHERE p.organization_id=$1 AND p.state IN ('HELD','EXPIRED') FOR UPDATE OF p`,[claim.organizationId,intentIds]);
+        if (claim.releaseHeldSlot && held.length!==1) {
+          throw new AppError('VERSION_CONFLICT',409,'Ayrılan takip zamanı değişmiş. Kartı yenileyin.',
+            { reason: 'HELD_SLOT_CHANGED' });
+        }
+        for (const plan of held) {
+          if (plan.state==='HELD' && plan.elapsed) {
+            throw new AppError('VERSION_CONFLICT',409,'Önce süresi dolan takip rezervasyonunu kaydedin.',
+              { reason: 'HELD_SLOT_ELAPSED' });
+          }
+          if (plan.state==='EXPIRED') {
+            if (!claim.releaseHeldSlot) {
+              throw new AppError('VERSION_CONFLICT',409,'Yeni randevu kararını ve gerekçeyi doğrulayın.',
+                { reason: 'HELD_SLOT_EXPIRED_DECISION_REQUIRED' });
+            }
+            // A replacement is the exact child already created by JOB-008 in this APPROVE.
+            // If no follow-up is required this records an explicit release instead.
+            const renewed=await client.query(`INSERT INTO job_outcome_plans
+                (organization_id,job_card_id,review_id,generation,version,staff_id,starts_at,ends_at,decision_no,
+                 kind,state,target_job_id,approval_intent_id,release_reason)
+              SELECT p.organization_id,p.job_card_id,p.review_id,p.generation+1,2,
+                coalesce(c.assigned_to,p.staff_id),coalesce(c.scheduled_at,p.starts_at),coalesce(c.scheduled_ends_at,p.ends_at),
+                p.decision_no,'FOLLOW_UP_HOLD',CASE WHEN c.id IS NULL THEN 'RELEASED' ELSE 'LINKED' END,c.id,$4,$5
+              FROM job_outcome_plans p LEFT JOIN job_cards c ON c.organization_id=$1 AND c.source_job_card_id=p.job_card_id
+                AND EXISTS(SELECT FROM job_card_activity_logs l WHERE l.organization_id=$1 AND l.job_card_id=c.id
+                  AND l.event_type='JOB_CREATED' AND l.actor_id=$6 AND l.client_action_id=$7)
+              WHERE p.organization_id=$1 AND p.job_card_id=$2 AND p.review_id=$3 AND p.state='EXPIRED'
+                AND (c.id IS NULL OR (c.type='SALES_MEETING' AND c.engagement_kind='FOLLOW_UP'
+                  AND c.scheduled_at>=clock_timestamp()+interval '15 minutes' AND c.scheduled_at<>p.starts_at))`,
+              [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.releaseHeldSlot,claim.userId,claim.clientActionId]);
+            if (renewed.rowCount!==1) {
+              throw new AppError('VERSION_CONFLICT',409,'Yeni takip zamanı geçerli değil.',
+                { reason: 'HELD_SLOT_REPLACEMENT_INVALID' });
+            }
+            continue;
+          }
+          // Only the already validated APPROVE may release a slot. JOB-008
+          // must have created any required replacement in this transaction.
+          if (claim.releaseHeldSlot) {
+            const released=await client.query(`UPDATE job_outcome_plans p SET state='RELEASED',version=p.version+1,
+              approval_intent_id=$4,release_reason=$5
+              WHERE p.organization_id=$1 AND p.job_card_id=$2 AND p.review_id=$3 AND p.state='HELD'
+                AND NOT EXISTS(SELECT FROM job_cards c WHERE c.organization_id=$1 AND c.source_job_card_id=$2
+                  AND c.assigned_to=p.staff_id AND c.scheduled_at=p.starts_at AND c.scheduled_ends_at=p.ends_at)`,
+              [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.releaseHeldSlot]);
+            if (released.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,
+              'Takip için aynı saati seçtiniz. Saatin serbest bırakılması seçimini kaldırın.',
+              { reason: 'HELD_SLOT_RELEASE_MATCHES_HELD_TIME' });
+            continue;
+          }
+          const linked=await client.query(`UPDATE job_outcome_plans p SET state='LINKED',version=p.version+1,
+            target_job_id=child.id,approval_intent_id=$4 FROM job_cards child
+            JOIN job_card_activity_logs a ON a.organization_id=child.organization_id AND a.job_card_id=child.id
+            WHERE p.organization_id=$1 AND p.job_card_id=$2 AND p.review_id=$3 AND p.state='HELD'
+              AND child.organization_id=$1 AND child.source_job_card_id=$2 AND child.type='SALES_MEETING'
+              AND child.assigned_to=p.staff_id AND child.scheduled_at=p.starts_at AND child.scheduled_ends_at=p.ends_at
+              AND child.engagement_kind='FOLLOW_UP' AND p.starts_at>=clock_timestamp()+interval '15 minutes'
+              AND a.event_type='JOB_CREATED' AND a.actor_id=$5 AND a.client_action_id=$6`,
+            [claim.organizationId,plan.job_card_id,plan.review_id,plan.intent,claim.userId,claim.clientActionId]);
+          if (linked.rowCount!==1) throw new AppError('VERSION_CONFLICT',409,
+            'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.',
+            { reason: 'HELD_SLOT_MISMATCH' });
+        }
+      }
       await assertUnexpired();
       // SALE-002 §4.6: anchor and participants complete with one instant.
       await client.query(`UPDATE job_card_lifecycle_intents SET state='COMPLETED',
@@ -5695,9 +6433,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
             failed_at=date_trunc('milliseconds',statement_timestamp()),failure_code=$3
             WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$4 AND reserved_at=$5
               AND state='PENDING'
-              AND (job_card_id = ANY($6::uuid[]) OR operation_key=$7)`,
+              AND operation_key = ANY($6::varchar[])`,
             [claim.organizationId, claim.userId, error.code, claim.clientActionId,
-              reservation.reservedAt, lockJobCardIds, claim.operationKey]);
+              reservation.reservedAt, [claim.operationKey, ...participantKeys]]);
           await client.query('COMMIT'); active=false;
         } catch {
           try { await client.query('ROLLBACK'); active=false; }
@@ -5751,13 +6489,22 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     let order = query.status === 'WAITING_APPROVAL'
       ? 'j.staff_completed_at ASC, j.id ASC'
       : 'j.updated_at DESC, j.id DESC';
-    if (query.overdue) {
+    if (query.overdue || query.status === 'completedThisMonth') {
       countJoins = `${WORKSPACE_JOINS}
   JOIN organizations o ON o.id = j.organization_id`;
       itemJoins = `${WORKSPACE_ITEM_JOINS}
   JOIN organizations o ON o.id = j.organization_id`;
-      const datePosition = values.length + 1;
       values = [...values, requestTime];
+    }
+    if (query.status === 'completedThisMonth') {
+      // Resolve both midnights in local time, including months with a DST transition.
+      const month = `date_trunc('month', $${values.length}::timestamptz AT TIME ZONE o.timezone)`;
+      clause += `
+    AND ${productiveWorkOnly('j')}
+    AND j.manager_approved_at >= (${month} AT TIME ZONE o.timezone)
+    AND j.manager_approved_at < ((${month} + interval '1 month') AT TIME ZONE o.timezone)`;
+    } else if (query.overdue) {
+      const datePosition = values.length;
       const refs = {
         dueDate: 'j.due_date',
         timezone: 'o.timezone',
@@ -5922,9 +6669,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       JOB_CARD_DETAIL_QUERY,
       [organizationId, jobCardId],
     );
-    return result.rows[0]
-      ? withSaleDeliveryLinks(this.pool, mapJobCardDetail(result.rows[0]))
-      : null;
+    if (!result.rows[0]) return null;
+    return hydrateJobCardDetail(this.pool, result.rows[0]);
   }
 
   async hasActiveFollowUpChildren(organizationId: string, sourceJobCardId: string) {
@@ -5945,6 +6691,14 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       [organizationId],
     );
     return result.rows[0]?.timezone ?? 'Europe/Istanbul';
+  }
+
+  async getJobLifecycleInstants(organizationId: string, jobCardId: string) {
+    return selectJobLifecycleInstants(this.pool, organizationId, jobCardId);
+  }
+
+  async getSubmissionLifecycleInstants(organizationId: string, jobCardId: string) {
+    return selectJobLifecycleInstants(this.pool, organizationId, jobCardId);
   }
 
   async getCurrentScheduleRevision(organizationId: string, jobCardId: string) {
@@ -6225,7 +6979,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     const result = await this.pool.query<MeetingDetailsJoinedRow>(
       `SELECT m.job_card_id, m.meeting_at, m.outcome, m.unsuccessful_reason_code,
               m.meeting_summary, m.next_follow_up_at, m.met_contact_id,
-              ct.name AS met_contact_name, ct.title AS met_contact_title
+              ct.name AS met_contact_name, ct.title AS met_contact_title,
+              ${MEETING_TYPED_COLUMNS}
          FROM job_card_meeting_details m
          LEFT JOIN contacts ct
            ON ct.organization_id = m.organization_id AND ct.id = m.met_contact_id
@@ -6233,6 +6988,187 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       [organizationId, jobCardId],
     );
     return result.rows[0] ? mapMeetingDetailsView(result.rows[0]) : null;
+  }
+
+  async findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null> {
+    const result = await this.pool.query<MeetingTypedRow & {
+      version: number; assigned_to: string | null; engagement_kind: string | null;
+      meeting_at: Date | null; outcome: string | null; unsuccessful_reason_code: string | null;
+      meeting_summary: string | null; next_follow_up_at: Date | null; met_contact_id: string | null;
+      met_contact_name: string | null; met_contact_title: string | null;
+      declaration_actor_id: string | null; declaration_customer_id: string | null;
+      declaration_contact_id: string | null; declaration_at: Date | null;
+      confirmed_effect_version: number | null; confirmed_effect_policy_version: number | null;
+      confirmed_effect_signature: string | null; open_submission_id: string | null;
+      last_submit_at: Date | null; approved_after_last_submit: boolean; has_submissions: boolean;
+      status: string; last_submit_metadata: unknown; last_submit_submission_id: string | null;
+      last_submit_submission_resolved: boolean;
+    }>(
+      `SELECT j.version, j.assigned_to, j.engagement_kind, j.status,
+              lsa.metadata AS last_submit_metadata,
+              lss.id AS last_submit_submission_id,
+              (lss.id IS NOT NULL AND EXISTS (
+                SELECT 1 FROM job_card_meeting_submission_resolutions rr
+                 WHERE rr.organization_id = lss.organization_id AND rr.job_card_id = lss.job_card_id
+                   AND rr.submission_id = lss.id
+              )) AS last_submit_submission_resolved,
+              m.meeting_at, m.outcome, m.unsuccessful_reason_code, m.meeting_summary,
+              m.next_follow_up_at, m.met_contact_id,
+              ct.name AS met_contact_name, ct.title AS met_contact_title,
+              ${MEETING_TYPED_COLUMNS},
+              m.declaration_actor_id, m.declaration_customer_id, m.declaration_contact_id,
+              m.declaration_at, m.confirmed_effect_version, m.confirmed_effect_policy_version,
+              m.confirmed_effect_signature, m.open_submission_id,
+              ls.last_submit_at,
+              (ls.last_submit_at IS NOT NULL AND EXISTS (
+                SELECT 1 FROM job_card_activity_logs ap
+                 WHERE ap.organization_id = j.organization_id AND ap.job_card_id = j.id
+                   AND ap.event_type = 'JOB_APPROVED' AND ap.created_at > ls.last_submit_at
+              )) AS approved_after_last_submit,
+              EXISTS (
+                SELECT 1 FROM job_card_meeting_submissions s
+                 WHERE s.organization_id = j.organization_id AND s.job_card_id = j.id
+              ) AS has_submissions
+         FROM job_cards j
+         JOIN job_card_meeting_details m
+           ON m.organization_id = j.organization_id AND m.job_card_id = j.id
+         LEFT JOIN contacts ct
+           ON ct.organization_id = m.organization_id AND ct.id = m.met_contact_id
+         LEFT JOIN LATERAL (
+           SELECT max(a.created_at) AS last_submit_at
+             FROM job_card_activity_logs a
+            WHERE a.organization_id = j.organization_id AND a.job_card_id = j.id
+              AND a.event_type = 'JOB_SUBMITTED_FOR_APPROVAL'
+         ) ls ON true
+         LEFT JOIN LATERAL (
+           SELECT a.id, a.metadata
+             FROM job_card_activity_logs a
+            WHERE a.organization_id = j.organization_id AND a.job_card_id = j.id
+              AND a.event_type = 'JOB_SUBMITTED_FOR_APPROVAL'
+            ORDER BY a.created_at DESC, a.id DESC
+            LIMIT 1
+         ) lsa ON true
+         LEFT JOIN job_card_meeting_submissions lss
+           ON lss.organization_id = j.organization_id AND lss.job_card_id = j.id
+          AND lss.submit_activity_id = lsa.id
+        WHERE j.organization_id = $1 AND j.id = $2`,
+      [organizationId, jobCardId],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      jobCardVersion: row.version,
+      assignedTo: row.assigned_to,
+      engagementKind: row.engagement_kind,
+      meetingAt: row.meeting_at?.toISOString() ?? null,
+      outcome: row.outcome,
+      unsuccessfulReason: row.unsuccessful_reason_code,
+      meetingSummary: row.meeting_summary,
+      nextFollowUpAt: row.next_follow_up_at?.toISOString() ?? null,
+      metContactId: row.met_contact_id,
+      metContactName: row.met_contact_name,
+      metContactTitle: row.met_contact_title,
+      typed: mapMeetingTypedState(row),
+      declarationActorId: row.declaration_actor_id,
+      declarationCustomerId: row.declaration_customer_id,
+      declarationContactId: row.declaration_contact_id,
+      declarationAt: row.declaration_at?.toISOString() ?? null,
+      confirmedEffectVersion: row.confirmed_effect_version,
+      confirmedEffectPolicyVersion: row.confirmed_effect_policy_version,
+      confirmedEffectSignature: row.confirmed_effect_signature,
+      openSubmissionId: row.open_submission_id,
+      hasSubmitActivity: row.last_submit_at !== null,
+      lastSubmitAt: row.last_submit_at?.toISOString() ?? null,
+      approvedAfterLastSubmit: row.approved_after_last_submit,
+      hasSubmissions: row.has_submissions,
+      status: row.status,
+      lastSubmitMetadata: row.last_submit_metadata,
+      lastSubmitSubmissionId: row.last_submit_submission_id,
+      lastSubmitSubmissionResolved: row.last_submit_submission_resolved,
+    };
+  }
+
+  async listMeetingSubmissions(
+    organizationId: string,
+    jobCardId: string,
+    beforeVersion: number | null,
+    limit: number,
+  ): Promise<{ hasAny: boolean; rows: MeetingSubmissionRaw[] }> {
+    const result = await this.pool.query<{
+      has_any: boolean; submission: Record<string, unknown> | null; submit_metadata: unknown;
+      resolution: Record<string, unknown> | null; resolution_metadata: unknown;
+    }>(
+      `WITH page AS (
+         SELECT to_jsonb(s) AS submission, a.metadata AS submit_metadata,
+                to_jsonb(r) AS resolution, ra.metadata AS resolution_metadata,
+                s.submitted_version
+           FROM job_card_meeting_submissions s
+           LEFT JOIN job_card_activity_logs a
+             ON a.organization_id = s.organization_id AND a.job_card_id = s.job_card_id
+            AND a.id = s.submit_activity_id
+           LEFT JOIN job_card_meeting_submission_resolutions r
+             ON r.organization_id = s.organization_id AND r.job_card_id = s.job_card_id
+            AND r.submission_id = s.id
+           LEFT JOIN job_card_activity_logs ra
+             ON ra.organization_id = r.organization_id AND ra.job_card_id = r.job_card_id
+            AND ra.id = r.resolution_activity_id
+          WHERE s.organization_id = $1 AND s.job_card_id = $2
+            AND ($3::integer IS NULL OR s.submitted_version < $3::integer)
+          ORDER BY s.submitted_version DESC
+          LIMIT $4
+       )
+       SELECT EXISTS (
+                SELECT 1 FROM job_card_meeting_submissions x
+                 WHERE x.organization_id = $1 AND x.job_card_id = $2
+              ) AS has_any,
+              page.submission, page.submit_metadata, page.resolution, page.resolution_metadata
+         FROM (SELECT 1) one
+         LEFT JOIN page ON true
+        ORDER BY page.submitted_version DESC NULLS LAST`,
+      [organizationId, jobCardId, beforeVersion, limit],
+    );
+    return {
+      hasAny: result.rows[0]?.has_any ?? false,
+      rows: result.rows.filter((row) => row.submission !== null).map((row) => ({
+        submission: row.submission!,
+        submitMetadata: row.submit_metadata,
+        resolution: row.resolution,
+        resolutionMetadata: row.resolution_metadata,
+      })),
+    };
+  }
+
+  async findMeetingSubmission(
+    organizationId: string,
+    jobCardId: string,
+    submissionId: string,
+  ): Promise<MeetingSubmissionRaw | null> {
+    const result = await this.pool.query<{
+      submission: Record<string, unknown>; submit_metadata: unknown;
+      resolution: Record<string, unknown> | null; resolution_metadata: unknown;
+    }>(
+      `SELECT to_jsonb(s) AS submission, a.metadata AS submit_metadata,
+              to_jsonb(r) AS resolution, ra.metadata AS resolution_metadata
+         FROM job_card_meeting_submissions s
+         LEFT JOIN job_card_activity_logs a
+           ON a.organization_id = s.organization_id AND a.job_card_id = s.job_card_id
+          AND a.id = s.submit_activity_id
+         LEFT JOIN job_card_meeting_submission_resolutions r
+           ON r.organization_id = s.organization_id AND r.job_card_id = s.job_card_id
+          AND r.submission_id = s.id
+         LEFT JOIN job_card_activity_logs ra
+           ON ra.organization_id = r.organization_id AND ra.job_card_id = r.job_card_id
+          AND ra.id = r.resolution_activity_id
+        WHERE s.organization_id = $1 AND s.job_card_id = $2 AND s.id = $3`,
+      [organizationId, jobCardId, submissionId],
+    );
+    const row = result.rows[0];
+    return row ? {
+      submission: row.submission,
+      submitMetadata: row.submit_metadata,
+      resolution: row.resolution,
+      resolutionMetadata: row.resolution_metadata,
+    } : null;
   }
 
   async getAssignee(organizationId: string, userId: string) {
@@ -6324,6 +7260,11 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         await client.query('ROLLBACK');
       } catch {
         rollbackFailed = true;
+      }
+      if (error instanceof Error && /^OUTCOME_/.test(error.message)) {
+        throw new AppError('VERSION_CONFLICT', 409, 'Sonuç incelemesiyle çelişen işlem. Kartı yenileyin.', {
+          reason: 'OUTCOME_REVIEW_CONFLICT',
+        });
       }
       throw error;
     } finally { client.release(rollbackFailed); }
@@ -7199,7 +8140,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         jobType: row.job_type,
         offerId: row.offer_id,
         state: row.state,
-        closeReason: row.close_reason,
+        closeReason: row.close_reason === 'OUTCOME_REVIEW' ? null : row.close_reason,
         closeText: row.close_text,
         acceptanceDueAt: row.acceptance_due_at,
         urgentReason: row.urgent_reason,
@@ -7348,4 +8289,157 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     }));
   }
 
+}
+
+/**
+ * SALE-003.1A §2.3: the read model the legacy verification job derives from.
+ * One row per sale-linked `PRODUCT_DELIVERY`, with its current items and the
+ * item/submission activity rows the derivation reads. Read-only.
+ */
+export type LinkedDeliveryEvidenceRow = {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly deliverySourceSaleId: string;
+  readonly status: JobCardStatus;
+  readonly startedAt: Date | null;
+  readonly staffCompletedAt: Date | null;
+  readonly deliveryPredecessorId: string | null;
+  readonly deliveryEvidence: DeliveryEvidence | null;
+  readonly deliveryEvidenceSource: DeliveryEvidenceSource | null;
+  readonly items: readonly DeliveryEvidenceHistoryItem[];
+  readonly activities: readonly DeliveryEvidenceHistoryActivity[];
+};
+
+/**
+ * SALE-003.1C §4.2: one linked delivery attempt of a sale as the command sees
+ * it under the sale lock, including the history the evidence class is
+ * re-derived from (the stored marker is only the fast path).
+ */
+export type SaleDeliveryAttemptRecord = {
+  readonly retryRisk?: DeliveryRetryRisk;
+  readonly id: string;
+  readonly organizationId: string;
+  readonly deliverySourceSaleId: string;
+  readonly deliveryPredecessorId: string | null;
+  readonly status: JobCardStatus;
+  readonly version: number;
+  readonly assignedTo: string;
+  readonly scheduledAt: Date | null;
+  readonly cancelReason: string | null;
+  readonly startedAt: Date | null;
+  readonly staffCompletedAt: Date | null;
+  readonly deliveryEvidence: DeliveryEvidence | null;
+  readonly items: readonly DeliveryEvidenceHistoryItem[];
+  readonly activities: readonly DeliveryEvidenceHistoryActivity[];
+};
+
+// Both the continuity view and the locked command read the same tenant/card
+// history. An old text-only response is unknown. Never infer a quantity from
+// it or create a permanent physical evidence marker from a review.
+function retryRiskSql(card: 'd' | 'j'): string {
+  return `(SELECT CASE
+    WHEN bool_or(e.payload->>'deliveryResult'='PARTIAL') THEN 'PARTIAL'
+    WHEN bool_or((e.payload->>'deliveryResult') IS DISTINCT FROM 'ZERO'
+      OR EXISTS (SELECT FROM job_outcome_events w
+        WHERE (w.organization_id,w.job_card_id,w.review_id)=(e.organization_id,e.job_card_id,e.review_id)
+          AND w.event_no>e.event_no AND w.action='WITHDRAW')) THEN 'UNKNOWN'
+    END
+    FROM job_outcome_events e
+    WHERE e.organization_id=${card}.organization_id AND e.job_card_id=${card}.id
+      AND e.action='REPORT_NOT_DELIVERED')`;
+}
+
+/** The query surface shared by the pool and a checked-out transaction client. */
+type LinkedDeliveryEvidenceQueryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
+
+/**
+ * Every linked delivery's own history, marked or not: a marked card is
+ * compared against the derivation, so it needs the same history as a null one.
+ *
+ * The caller owns the transaction. Passing one client gives every statement the
+ * same snapshot (dry run) or the same locks (apply).
+ */
+export async function loadLinkedDeliveryEvidence(
+  db: LinkedDeliveryEvidenceQueryable,
+): Promise<LinkedDeliveryEvidenceRow[]> {
+  const cards = await db.query<{
+    id: string; organization_id: string; delivery_source_sale_id: string;
+    status: JobCardStatus; started_at: Date | null; staff_completed_at: Date | null;
+    delivery_predecessor_id: string | null; delivery_evidence: DeliveryEvidence | null;
+    delivery_evidence_source: DeliveryEvidenceSource | null;
+  }>(
+    `SELECT j.id, j.organization_id, j.delivery_source_sale_id, j.status,
+            j.started_at, j.staff_completed_at, j.delivery_predecessor_id,
+            j.delivery_evidence, j.delivery_evidence_source
+       FROM job_cards j
+      WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
+      ORDER BY j.organization_id, j.delivery_source_sale_id, j.created_at, j.id`,
+  );
+  if (cards.rows.length === 0) return [];
+
+  const items = await db.query<{ job_card_id: string; id: string; delivered_at: Date | null }>(
+    `SELECT i.job_card_id, i.id, i.delivered_at
+       FROM job_card_delivery_items i
+       JOIN job_cards j
+         ON j.organization_id = i.organization_id AND j.id = i.job_card_id
+      WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
+      ORDER BY i.job_card_id, i.sort_order, i.created_at, i.id`,
+  );
+  const activities = await db.query<{
+    job_card_id: string; event_type: string; old_value: unknown;
+    new_value: unknown; created_at: Date;
+  }>(
+    `SELECT a.job_card_id, a.event_type, a.old_value, a.new_value, a.created_at
+       FROM job_card_activity_logs a
+       JOIN job_cards j
+         ON j.organization_id = a.organization_id AND j.id = a.job_card_id
+      WHERE j.type = 'PRODUCT_DELIVERY' AND j.delivery_source_sale_id IS NOT NULL
+        AND a.event_type IN ('DELIVERY_ITEM_ADDED', 'DELIVERY_ITEM_UPDATED',
+                             'DELIVERY_ITEM_REMOVED', 'JOB_SUBMITTED_FOR_APPROVAL')
+      ORDER BY a.job_card_id, a.created_at, a.id`,
+  );
+
+  const itemsByCard = new Map<string, DeliveryEvidenceHistoryItem[]>();
+  for (const row of items.rows) {
+    const list = itemsByCard.get(row.job_card_id) ?? [];
+    list.push({ id: row.id, deliveredAt: row.delivered_at });
+    itemsByCard.set(row.job_card_id, list);
+  }
+  const activitiesByCard = new Map<string, DeliveryEvidenceHistoryActivity[]>();
+  for (const row of activities.rows) {
+    const list = activitiesByCard.get(row.job_card_id) ?? [];
+    list.push({
+      eventType: row.event_type, createdAt: row.created_at,
+      oldValue: row.old_value, newValue: row.new_value,
+    });
+    activitiesByCard.set(row.job_card_id, list);
+  }
+
+  return cards.rows.map((row) => ({
+    id: row.id,
+    organizationId: row.organization_id,
+    deliverySourceSaleId: row.delivery_source_sale_id,
+    status: row.status,
+    startedAt: row.started_at,
+    staffCompletedAt: row.staff_completed_at,
+    deliveryPredecessorId: row.delivery_predecessor_id,
+    deliveryEvidence: row.delivery_evidence,
+    deliveryEvidenceSource: row.delivery_evidence_source,
+    items: itemsByCard.get(row.id) ?? [],
+    activities: activitiesByCard.get(row.id) ?? [],
+  }));
+}
+
+export async function hasDeliveryMarker(client:PoolClient,organizationId:string,jobId:string) {
+  const {rowCount}=await client.query(`SELECT 1 FROM job_cards WHERE organization_id=$1 AND id=$2
+    AND delivery_evidence IS NOT NULL`,[organizationId,jobId]);
+  return rowCount!==0;
+}
+
+export async function assertRestoredDeliveryMarkers(client:PoolClient) {
+  const result=await client.query(`SELECT 1 FROM public.job_outcome_origins o
+    JOIN public.job_cards j ON (j.organization_id,j.id)=(o.organization_id,o.job_card_id)
+    WHERE j.type='PRODUCT_DELIVERY' AND (j.delivery_evidence IS DISTINCT FROM 'DECLARED'
+      OR j.delivery_evidence_source IS DISTINCT FROM 'SUBMITTED') LIMIT 1`);
+  if (result.rowCount!==0) throw new Error('OUTCOME_MARKER_MISMATCH');
 }

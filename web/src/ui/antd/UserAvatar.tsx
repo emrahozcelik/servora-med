@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 export type UserAvatarProps = {
   name: string;
+  userId?: string;
   size?: 'default' | 'large' | 'small';
   src?: string;
 };
@@ -20,8 +21,17 @@ const sizeMap: Record<string, number> = {
   small: 32,
 };
 
+const tones = ['--accent-soft', '--canvas', '--rule', '--success-soft'];
+
+function avatarTone(id: string): string {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return tones[hash % tones.length];
+}
+
 export function UserAvatar({
   name,
+  userId,
   size = 'default',
   src,
 }: UserAvatarProps): ReactNode {
@@ -31,8 +41,8 @@ export function UserAvatar({
       src={src}
       alt={name}
       style={{
-        backgroundColor: 'var(--accent-soft)',
-        color: 'var(--accent)',
+        backgroundColor: userId ? `var(${avatarTone(userId)})` : 'var(--accent-soft)',
+        color: userId ? 'var(--ink)' : 'var(--accent)',
       }}
       size={sizeMap[size]}
       gap={4}

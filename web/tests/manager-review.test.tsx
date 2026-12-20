@@ -64,6 +64,11 @@ const job: JobCard = {
   followUpContext: null,
   hasOpenOverdueIncident: false,
   correctionDueAt: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
   workflowContext: waitingContext,
 };
 const item: DeliveryItem = {
@@ -821,11 +826,20 @@ describe('Manager review', () => {
       dueDate: '2026-07-20',
       assignedTo: staff.id,
       assignee: { id: staff.id, name: staff.name },
-      workflowContext: contextWith(
-        ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
-        ['EDIT_JOB_FIELDS', 'VIEW_MEETING_RESULT', 'EDIT_MEETING_RESULT', 'VIEW_NOTES', 'ADD_NOTE'],
-        { startedAt: '2026-07-17T09:00:00.000Z' },
-      ),
+      workflowContext: {
+        ...contextWith(
+          ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
+          ['EDIT_JOB_FIELDS', 'VIEW_MEETING_RESULT', 'EDIT_MEETING_RESULT', 'VIEW_NOTES', 'ADD_NOTE'],
+          { startedAt: '2026-07-17T09:00:00.000Z' },
+        ),
+        // VISIT-SUBMIT-001: the client guard trusts canonical readiness; the
+        // server can still reject a raced or stale "ready" snapshot, and that
+        // MEETING_NOT_READY response must keep projecting into the form.
+        submissionReadiness: {
+          evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true,
+          items: [{ code: 'MEETING_SUMMARY_PRESENT', state: 'met', field: 'meetingSummary' }],
+        },
+      },
     };
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));

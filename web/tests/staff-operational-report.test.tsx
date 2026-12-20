@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ApiError } from '../src/services/api';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -112,6 +113,28 @@ describe('Staff operational report', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it.each([401, 403])('handles getStaffReport HTTP %i in the affected surface', async status => {
+    const revalidate = vi.fn();
+    vi.mocked(getStaffReport).mockRejectedValueOnce(new ApiError(status, 'ACCESS', 'private'));
+    await act(async () => root.render(<MemoryRouter>
+      <StaffOperationalReportScreen staffUserId="test" onRevalidate={revalidate} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain(status === 401 ? 'Oturum doğrulanamadı' : 'Bu rapora erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(revalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+  });
+
+  it.each([401, 403])('handles getOwnStaffReport HTTP %i in the affected surface', async status => {
+    const revalidate = vi.fn();
+    vi.mocked(getOwnStaffReport).mockRejectedValueOnce(new ApiError(status, 'ACCESS', 'private'));
+    await act(async () => root.render(<MemoryRouter>
+      <StaffOperationalReportScreen embedded onRevalidate={revalidate} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain(status === 401 ? 'Oturum doğrulanamadı' : 'Bu rapora erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(revalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
   });
 
   it('renders purpose-layered snapshot and selected-period operational detail', () => {
@@ -279,6 +302,36 @@ describe('Staff operational report', () => {
       { limit: 20, offset: 0 },
     );
     expect(listOwnLatenessIncidents).not.toHaveBeenCalled();
+  });
+
+  it('retains incident focus on an outage but drops the snapshot on a forbidden retry', async () => {
+    vi.mocked(getStaffReport).mockResolvedValueOnce(report)
+      .mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Kesinti'))
+      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'private'));
+    vi.mocked(listStaffLatenessIncidents).mockResolvedValue({
+      range: report.range, items: [], total: 0, limit: 20, offset: 0,
+    });
+    await act(async () => root.render(
+      <MemoryRouter>
+        <StaffOperationalReportScreen staffUserId={STAFF_ID} />
+      </MemoryRouter>,
+    ));
+    await act(async () => { await Promise.resolve(); });
+    const button = (label: string) => Array.from(container.querySelectorAll('button'))
+      .find((candidate) => candidate.textContent === label);
+    await act(async () => button('Kayıtları göster')!.click());
+    await act(async () => { await Promise.resolve(); });
+    const refresh = button('Yenile')!;
+
+    refresh.focus();
+    await act(async () => refresh.click());
+    expect(document.activeElement).toBe(refresh);
+    expect(container.textContent).toContain('Son doğrulanan rapor');
+    expect(button('Yenile')).toBe(refresh);
+    await act(async () => button('Tekrar dene')!.click());
+    expect(container.textContent).toContain('Bu rapora erişim yetkiniz yok');
+    expect(container.textContent).not.toContain(report.staff.name);
+    expect(button('Yenile')).toBeUndefined();
   });
 
   it('keeps the report mounted and the list open when "Yenile" reloads the same scope', async () => {

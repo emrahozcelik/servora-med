@@ -75,6 +75,7 @@ async function measureLogin(page) {
       const bounds = element?.getBoundingClientRect();
       return bounds ? { width: bounds.width, height: bounds.height } : null;
     };
+    const brand = document.querySelector('.login-brand img')?.getBoundingClientRect();
     const toggle = document.querySelector('.password-toggle');
     return {
       viewportWidth: window.innerWidth,
@@ -85,8 +86,11 @@ async function measureLogin(page) {
       titleText: document.querySelector('#login-title')?.textContent ?? null,
       eyebrowCount: document.querySelectorAll('.eyebrow').length,
       buildIdentityCount: document.querySelectorAll('.build-identity').length,
+      brandOffset: brand ? Math.abs(brand.left + brand.width / 2 - window.innerWidth / 2) : Infinity,
       brandWidth: document.querySelector('.login-brand .dunya-dental-brand')?.getBoundingClientRect().width ?? 0,
-      formWidth: document.querySelector('.login-form-wrap')?.getBoundingClientRect().width ?? 0,
+      card: document.querySelector('.login-form-wrap')?.getBoundingClientRect().toJSON(),
+      eyeInsideField: Boolean(toggle?.querySelector('svg[aria-hidden="true"]')) &&
+        toggle.getBoundingClientRect().right <= document.querySelector('.password-field').getBoundingClientRect().right,
       toggleRect: rect(toggle),
       toggleName: toggle?.getAttribute('aria-label') ?? null,
       togglePressed: toggle?.getAttribute('aria-pressed') ?? null,
@@ -103,6 +107,7 @@ async function verifyLogin(page, viewport, captureName) {
   await page.goto(`${url}/login?surface=login`, { waitUntil: 'load' });
   await page.locator('#login-title').waitFor({ state: 'visible' });
   await page.evaluate(() => document.fonts.ready);
+  await page.locator('.login-brand img').evaluate(image => image.decode());
   const m = await measureLogin(page);
   const label = `${viewport.name} login`;
 
@@ -114,10 +119,11 @@ async function verifyLogin(page, viewport, captureName) {
     `scrollHeight=${m.scrollHeight} viewport=${m.viewportHeight}`);
   check(`${label} no horizontal overflow`, m.scrollWidth <= m.viewportWidth + 1,
     `scrollWidth=${m.scrollWidth} viewport=${m.viewportWidth}`);
+  check(`${label} centered logo`, m.brandOffset <= 1, `offset=${m.brandOffset}`);
   check(`${label} brand visible`, m.brandWidth > 0, `brandWidth=${m.brandWidth}`);
-  check(`${label} form keeps its centred column width`,
-    Math.abs(m.formWidth - Math.min(m.viewportWidth - 32, 400)) <= 1,
-    `formWidth=${m.formWidth} viewport=${m.viewportWidth}`);
+  check(`${label} centered card with side gutters`, m.card?.left >= 12 && m.card.width <= 480
+    && Math.abs(m.card.left + m.card.right - m.viewportWidth) <= 1, JSON.stringify(m.card));
+  check(`${label} eye icon inside password field`, m.eyeInsideField, 'missing or outside field');
   check(`${label} password toggle target`, Boolean(m.toggleRect)
     && m.toggleRect.width >= 44 && m.toggleRect.height >= 44,
   m.toggleRect ? `${m.toggleRect.width}x${m.toggleRect.height}` : 'missing');
@@ -130,6 +136,17 @@ async function verifyLogin(page, viewport, captureName) {
     check(`${label} mobile focus does not open the keyboard`, m.activeElementId !== 'email',
       m.activeElementId ?? 'none');
   }
+
+  const remember = page.getByRole('checkbox', { name: 'Oturumu açık tut' });
+  check(`${label} no persistence by default`, !(await remember.isChecked()), 'checked');
+  check(`${label} session row text`, (await page.locator('.form-checkbox-row').filter({ has: remember }).innerText()).trim() === 'Oturumu açık tut');
+  const target = await page.locator('label[for="remember-me"]').boundingBox();
+  check(`${label} session checkbox label target`, target?.height >= 44 && target?.width >= 44, JSON.stringify(target));
+
+  const account = page.getByRole('checkbox', { name: 'Bu cihazda hesabımı hatırla' });
+  const accountTarget = await page.locator('label[for="remember-account"]').boundingBox();
+  check(`${label} account opt-in off`, !(await account.isChecked()));
+  check(`${label} account target`, accountTarget?.width >= 44 && accountTarget?.height >= 44, JSON.stringify(accountTarget));
 
   // Default-state capture before any interaction adds focus styling.
   await page.screenshot({ path: resolve(out, `${captureName}.png`) });
@@ -161,6 +178,25 @@ async function verifyLogin(page, viewport, captureName) {
   await page.keyboard.press('Space');
   const space = await measureLogin(page);
   check(`${label} toggle works with Space`, space.passwordType === 'password', space.passwordType ?? 'missing');
+  await page.evaluate(() => localStorage.setItem('opnex.rememberedEmail', 'ayse.yilmaz@example.test'));
+  await page.reload();
+  await page.getByText('ayse.yilmaz@example.test').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const preview = await measureLogin(page);
+  check(`${label} local initials only`, await page.locator('.account-preview img').count() === 0
+    && await page.locator('.account-preview').innerText().then(text => text.includes('AY')));
+  check(`${label} preview fits width`, preview.scrollWidth <= preview.viewportWidth + 1);
+  check(`${label} preview fits height`, preview.scrollHeight <= preview.viewportHeight + 1,
+    `height=${preview.scrollHeight}`);
+  for (const button of await page.locator('.account-actions button').all()) {
+    const box = await button.boundingBox();
+    check(`${label} account action target`, box?.width >= 44 && box?.height >= 44, JSON.stringify(box));
+  }
+  await page.screenshot({ path: resolve(out, `${captureName}-remembered.png`), fullPage: true });
+  await page.getByRole('button', { name: 'Farklı hesapla giriş yap' }).click();
+  await page.locator('#email').waitFor();
+  check(`${label} switched account`, !(await page.locator('#email').inputValue())
+    && !(await page.evaluate(() => localStorage.getItem('opnex.rememberedEmail'))));
   return m;
 }
 
@@ -186,7 +222,7 @@ async function measureOverview(page) {
     });
     const zeroBar = document.querySelector('.report-trend-bars span[data-zero="true"]');
     const range = document.querySelector('.report-trend-range');
-    const queueSection = document.querySelector('#approval-queue-title')?.closest('section');
+    const queueSection = document.querySelector('.overview-kpis a[href="/jobs?status=WAITING_APPROVAL"]')?.closest('.servora-metric-statistic');
     return {
       hasSeconds: /\b\d{1,2}:\d{2}:\d{2}\b/.test(text),
       rowMeta: [...document.querySelectorAll('.overview-row-meta')].map((node) => node.textContent ?? ''),
@@ -209,26 +245,32 @@ async function measureOverview(page) {
 
 async function verifyOverview(page, viewport, captureName) {
   await page.goto(`${url}/overview?surface=overview&unread=0`, { waitUntil: 'load' });
-  await page.locator('#approval-queue-title').waitFor({ state: 'visible' });
+  await page.locator('.overview-kpis a[href="/jobs?status=WAITING_APPROVAL"]').waitFor({ state: 'visible' });
   await page.evaluate(() => document.fonts.ready);
   const m = await measureOverview(page);
   const label = `${viewport.name} overview`;
 
+  const grid = await page.locator('.overview-kpis').evaluate(el => ({
+    columns: getComputedStyle(el).gridTemplateColumns.split(' ').length,
+    count: el.children.length,
+  }));
+  check(`${label} four metrics in role order`, grid.count === 4 && grid.columns === (viewport.width >= 1024 ? 4 : 2)
+    && m.kpiCards[0].text.includes('Geciken') && m.kpiCards[1].text.includes('Onay kuyruğu'), JSON.stringify(grid));
   check(`${label} approval queue copy`, Boolean(m.queueText)
-    && m.queueText.includes('3 iş onay bekliyor')
+    && m.queueText.includes('Onay kuyruğu3')
     && m.queueText.includes('En eskisi 2 sa 15 dk bekliyor.'), m.queueText ?? 'missing');
   check(`${label} approval queue link`, m.queueHref === '/jobs?status=WAITING_APPROVAL', m.queueHref ?? 'missing');
   check(`${label} overdue KPI is the strongest tone`,
     m.kpiCards.filter((card) => card.classes.includes('servora-metric-statistic--overdue')).length === 1,
     m.kpiCards.map((card) => card.classes).join(' | '));
   check(`${label} waiting-approval KPI stays neutral`,
-    m.kpiCards.some((card) => card.text.includes('Kontrol bekleyen')
+    m.kpiCards.some((card) => card.text.includes('Onay kuyruğu')
       && !card.classes.includes('servora-metric-statistic--')), 'waiting KPI missing or toned');
-  check(`${label} revision KPI keeps warning tone`,
-    m.kpiCards.filter((card) => card.classes.includes('servora-metric-statistic--warning')).length === 1,
+  check(`${label} revision KPI is neutral for management`,
+    m.kpiCards.filter((card) => card.classes.includes('servora-metric-statistic--warning')).length === 0,
     m.kpiCards.map((card) => card.classes).join(' | '));
   check(`${label} waiting second channel`,
-    m.kpiCards.some((card) => card.text.includes('Yönetici değerlendirmesinde')), 'phrase missing');
+    m.kpiCards.some((card) => card.text.includes('En eskisi')), 'phrase missing');
   check(`${label} dates never show seconds`, !m.hasSeconds, 'timestamp with seconds rendered');
   check(`${label} record dates are readable`, m.hasDateTimeShape, `rows=${JSON.stringify(m.rowMeta)}`);
   check(`${label} trend range labels`, m.trendLabels === 1
@@ -258,6 +300,7 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of [
     { name: '1440x900', width: 1440, height: 900 },
+    { name: '768x1024', width: 768, height: 1024 },
     { name: '390x844', width: 390, height: 844 },
     { name: '320x568', width: 320, height: 568 },
   ]) {
@@ -267,6 +310,8 @@ try {
     await page.close();
   }
   for (const viewport of [
+    { name: '1120x800', width: 1120, height: 800 },
+    { name: '320x640', width: 320, height: 640 },
     { name: '1440x900', width: 1440, height: 900 },
     { name: '390x844', width: 390, height: 844 },
   ]) {

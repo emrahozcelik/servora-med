@@ -40,9 +40,9 @@ test('real wrapper performs a successful atomic re-seal end to end',{skip:!enabl
   assert.equal(host.installedHashes.evidence,
     'c6c4eada519183056a05d8c982ef4eaba311289ed271456182a665b7362d254f');
   assert.equal(host.installedHashes.controller,
-    '7f50d0cdea947cb4d22d95cac908a99eab66aecfcbd81f00051cb1aa2b947604');
+    '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d');
   assert.equal(host.installedHashes.helper,
-    '3455e5881baf770458bc044ca73c50660b75822ec0827a42c9eb7ea39575363c');
+    '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483');
   assert.equal(host.installedHashes.ttAReal,
     'd28fb396527bf91a25ab73fd8dd4f5f3138e2279efc1c6414cdf0d44d93717ab');
   assert.notEqual(host.installedHashes.ttASynthetic,host.installedHashes.ttAReal);

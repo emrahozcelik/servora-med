@@ -1,0 +1,277 @@
+
+ RUN  v4.1.12 <repo>/server
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance
+Isolated platform fixture 55462 170011 7717982460909755087:5
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance
+Isolated platform fixture 55463 170011 7717982462731856616:5
+
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > requires pre-provisioned SCRAM logins and rejects plaintext, drift and a concurrent duplicate 325ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > bootstraps and serializes controlled migration sessions, preserving runtime DML without ownership 515ms
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 001_auth_foundation.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 002_delivery_tracer.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 003_people.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 004_crm_contacts.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 005_product_catalog.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 006_jobcard_workspace.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 007_sales_meeting.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 008_meeting_approval_withdrawal.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 009_job_acceptance_and_scheduling.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 010_entity_delete_audit.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 011_create_realtime_events.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 012_create_in_app_notifications.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 013_create_job_action_locations.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 014_create_web_push.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 015_job_card_engagement_kind.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 016_google_reverse_geocoding.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 017_calendar.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 018_messaging.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 019_job_card_operational_note_context.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 020_job_card_transition_note_contexts.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 021_job_card_note_added_notification_kind.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 022_job_card_follow_up_links.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 023_staff_confidential_notes.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 024_job_card_notes_invoice_number.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 025_messaging_context_ready.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 026_messaging_participant_lifecycle.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 027_follow_up_proposals.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 028_notification_center_dismissal.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 029_messaging_conversation_archive.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 030_backup_domain_foundation.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 031_backup_engine_failure_taxonomy_and_dump_version.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 032_backup_r2_failure_taxonomy.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 033_backup_worker_runtime.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 034_demo_data_foundation.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 035_demo_data_purge_foundation.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 036_job_card_invalidated.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 037_staff_offboarding_audit.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 038_demo_dataset_audit_types.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 039_contact_deleted_audit.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 040_demo_lifecycle_simplification.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 041_user_lifecycle_reconciliation.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 042_unsuccessful_visit_reason.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 043_job_card_schedule_and_assignment_history.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 044_job_card_accountability_facts.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 045_calendar_request_hash.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 046_notification_state_realtime.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 047_job_card_overdue_incidents.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 048_overdue_episode_activation_legacy_first.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 049_job_card_lifecycle_intents.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 050_overdue_incident_scanner_source.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 051_weekly_report_foundation.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 052_weekly_report_recurrence.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 053_overdue_submission_reminders.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 054_job_action_locations_submit_approval.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 055_job_submit_location_comparison.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 056_meeting_met_contact.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 057_sale_from_visit.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 058_sale_integer_quantity.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 059_crm_duplicate_read_indexes.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 060_crm_duplicate_review_decisions.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 061_weekly_report_removal.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 062_follow_up_cycle_end_reason.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 063_job_card_early_start_authorizations.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 064_job_card_change_requests.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 065_job_card_assignment_offers.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 066_overdue_correction_deadline_and_extension.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 067_overdue_delivery_identity_per_incident.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 068_weekly_report_workweek.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 069_lateness_alerts_and_quiet_hours.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 070_overdue_incident_invalidation_closure.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 071_sale_standalone_and_delivery_link.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 072_sale_submit_without_start.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 073_assignment_offer_time_proposal.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 074_installation_operator_and_module_state.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 075_installation_module_registry_widening.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 076_assignment_offer_suggested_solution.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 077_change_request_acknowledged_only.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope
+Migration applied: 078_sale_delivery_attempt_foundation.sql
+
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > transfers a legacy 078 database atomically and rejects a shared ownership scope 242ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > supports 081 avatar writes, offboarding and permanent deletion under the split runtime ACL 38ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rejects drift in routines, triggers, schemas, column and third-party grants 53ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rejects incoming direct and transitive role memberships, including ADMIN-only 36ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rejects the 079 index when its keys or predicate drift under the same name 18ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > binds CLI and restore activity to one cluster and database incarnation 370ms
+stderr | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rolls back and releases the migration lock when the pinned backend disconnects
+Migration failed: 001_interrupt.sql
+
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rolls back and releases the migration lock when the pinned backend disconnects
+Migration applied: 001_interrupt.sql
+
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rolls back and releases the migration lock when the pinned backend disconnects 142ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > seals a real V5/082 BR7 restore before READY and rejects a missing or broken ACL contract 600ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rolls back a valid SQL prefix if pg_restore fails or psql rejects a later statement 545ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > cancels both stream processes and preserves the fenced target 255ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > rolls back on loader SIGKILL without leaving a plaintext spool 306ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > keeps the bound target intact and inaccessible when protected READY evidence cannot be written 279ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > records a journal failure and leaves the retained rehearsal target inaccessible 285ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > keeps sealed targets inaccessible if cancelled or the final bound session is lost 569ms
+stdout | tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > restores exact unmarked and V1-marked 078 releases, then upgrades 078 to 079
+Migration applied: 079_sale_delivery_attempts_writer.sql
+
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > restores exact unmarked and V1-marked 078 releases, then upgrades 078 to 079 1081ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > restores exact unmarked and V2/079 releases and rejects retired demo columns at 081 792ms
+ ✓ tests/platform-db-access-postgres.test.ts > platform access on an independent PostgreSQL 17 instance > keeps the zero-demo gate and exact 080/081 restores before upgrading unmarked legacy to 082 1641ms
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  12:54:22
+   Duration  8.90s (transform 246ms, setup 0ms, import 307ms, tests 8.52s, environment 0ms)
+

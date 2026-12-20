@@ -25,6 +25,7 @@ import { presentNotification } from '../src/modules/notifications/presenter.js';
 import type { NotificationRecord } from '../src/modules/notifications/types.js';
 import { buildPushPayload, buildPushTopic } from '../src/modules/web-push/payload.js';
 import { PostgresWebPushRepository } from '../src/modules/web-push/repository.js';
+import { addRealtimeDeliveryLinkColumn } from './support/realtime-delivery-link-column.js';
 import { createServiceWorkerHarness } from '../../web/tests/helpers/service-worker-harness.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -59,10 +60,7 @@ const MIGRATIONS = [
   '044_job_card_accountability_facts.sql',
   '047_job_card_overdue_incidents.sql',
   '048_overdue_episode_activation_legacy_first.sql',
-  '049_job_card_lifecycle_intents.sql', '053_overdue_submission_reminders.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql', '077_change_request_acknowledged_only.sql',
-  // SALE-002: the lifecycle service reads the visit+sale pair columns as part
-  // of every pair-capable command (057 adds them).
-  '057_sale_from_visit.sql',
+  '049_job_card_lifecycle_intents.sql', '053_overdue_submission_reminders.sql', '056_meeting_met_contact.sql', '057_sale_from_visit.sql', '058_sale_integer_quantity.sql', '059_crm_duplicate_read_indexes.sql', '060_crm_duplicate_review_decisions.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '071_sale_standalone_and_delivery_link.sql', '072_sale_submit_without_start.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql', '077_change_request_acknowledged_only.sql', '078_sale_delivery_attempt_foundation.sql', '079_sale_delivery_attempts_writer.sql', '080_demo_data_retirement.sql', '081_user_avatars.sql', '082_past_meeting_recovery.sql',
 ] as const;
 
 function hexToken(): string {
@@ -116,6 +114,7 @@ describe.skipIf(!databaseUrl)('Web Push integrated normal path (PostgreSQL → w
         );
         await pool.query(await readFile(path, 'utf8'));
       }
+      await addRealtimeDeliveryLinkColumn(pool);
 
       const organizationId = (await pool.query<{ id: string }>(
         `INSERT INTO organizations (name) VALUES ('Integrated push org') RETURNING id`,

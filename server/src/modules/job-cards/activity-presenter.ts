@@ -49,6 +49,7 @@ type LifecycleEvent =
   | 'JOB_PLANNED'
   | 'JOB_ACCEPTED'
   | 'JOB_STARTED'
+  | 'JOB_PAST_MEETING_RECORDED'
   | 'JOB_SUBMITTED_FOR_APPROVAL'
   | 'JOB_APPROVED'
   | 'JOB_REVISION_REQUESTED'
@@ -66,6 +67,7 @@ const LIFECYCLE_TRANSITIONS: Record<
   JOB_PLANNED: [['NEW', 'PLANNED']],
   JOB_ACCEPTED: [['NEW', 'ACCEPTED']],
   JOB_STARTED: [['ACCEPTED', 'IN_PROGRESS'], ['PLANNED', 'IN_PROGRESS']],
+  JOB_PAST_MEETING_RECORDED: [['ACCEPTED', 'IN_PROGRESS']],
   JOB_SUBMITTED_FOR_APPROVAL: [['IN_PROGRESS', 'WAITING_APPROVAL']],
   JOB_APPROVED: [['WAITING_APPROVAL', 'COMPLETED']],
   JOB_REVISION_REQUESTED: [['WAITING_APPROVAL', 'REVISION_REQUESTED']],
@@ -411,6 +413,11 @@ function details(
     case 'JOB_START_REMINDER_SENT':
     case 'JOB_APPROVAL_WAIT_ALERT_SENT':
     case 'JOB_PENDING_ACCEPTANCE_ALERT_SENT':
+    // V3-FIX-01/02: the review conversation is a plain fact on the timeline.
+    // The request/answer itself stays in the review panel, not in the details.
+    case 'JOB_OUTCOME_REVIEW_REQUESTED':
+    case 'JOB_OUTCOME_REVIEW_ANSWERED':
+    case 'JOB_OUTCOME_REVIEW_CHANGED':
       return { kind: 'NONE' };
     case 'JOB_ASSIGNED':
     case 'JOB_FIELDS_UPDATED':
@@ -418,6 +425,7 @@ function details(
     case 'JOB_PLANNED':
     case 'JOB_ACCEPTED':
     case 'JOB_STARTED':
+    case 'JOB_PAST_MEETING_RECORDED':
     case 'JOB_SUBMITTED_FOR_APPROVAL':
     case 'JOB_APPROVED':
     case 'JOB_REVISION_REQUESTED':

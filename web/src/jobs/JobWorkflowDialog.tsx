@@ -1,6 +1,8 @@
 import { useRef, type ReactNode, type RefObject } from 'react';
 
-import { ConfirmationAction, ReasonDialog } from '../ui/antd';
+import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
+import { ReasonDialog } from '../ui/antd/ReasonDialog';
+import { SignalGlyph } from '../ui/signal-icons';
 import {
   saleDeliveryApproveCopy,
   type RecordEditPresentation,
@@ -27,6 +29,49 @@ import {
   RevisionCorrectionDueField,
   type RevisionCorrectionDraft,
 } from './RevisionCorrectionDueField';
+
+export type CancelDialogTarget = Readonly<{
+  title: string;
+  scheduledAt: string | null;
+  scheduledEndsAt?: string | null;
+}>;
+
+function formatCancelDateTime(date: Date): string {
+  return new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function formatCancelSchedule(scheduledAt: string | null, scheduledEndsAt?: string | null): ReactNode {
+  if (!scheduledAt) return null;
+  const start = new Date(scheduledAt);
+  if (Number.isNaN(start.valueOf())) return null;
+  if (!scheduledEndsAt) {
+    return <time dateTime={scheduledAt}>{formatCancelDateTime(start)}</time>;
+  }
+  const end = new Date(scheduledEndsAt);
+  if (Number.isNaN(end.valueOf()) || end.valueOf() <= start.valueOf()) {
+    return <time dateTime={scheduledAt}>{formatCancelDateTime(start)}</time>;
+  }
+  const sameLocalDay = start.getFullYear() === end.getFullYear()
+    && start.getMonth() === end.getMonth()
+    && start.getDate() === end.getDate();
+  const endTime = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(end);
+  return (
+    <>
+      <time dateTime={scheduledAt}>{formatCancelDateTime(start)}</time>
+      {sameLocalDay ? (
+        <>
+          {'–'}
+          <time dateTime={scheduledEndsAt}>{endTime}</time>
+        </>
+      ) : (
+        <>
+          {' – '}
+          <time dateTime={scheduledEndsAt}>{formatCancelDateTime(end)}</time>
+        </>
+      )}
+    </>
+  );
+}
 
 export type JobWorkflowDialogKind =
   | { kind: 'submit'; presentation: TransitionPresentation }
@@ -55,6 +100,8 @@ export function JobWorkflowDialog(props: {
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
   submitDraftWarning?: string;
+  fieldVerification?: ReactNode;
+  heldSlot?: { release: boolean; expired?: boolean; change: (value: boolean) => void };
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
    * submit / approve / revision dialogs, and appended to the withdraw
@@ -70,6 +117,8 @@ export function JobWorkflowDialog(props: {
   saleDelivery?: SaleApprovalDeliverySectionProps;
   /** JOB-009: present only when cancelling a follow-up visit. */
   cancelContinuity?: FollowUpCancelContinuitySectionProps;
+  /** P-08.4: verified job identity and schedule shown in the cancel dialog. */
+  cancelTarget?: CancelDialogTarget;
   /** JOB-010 release 2b: present only for decline / release of an assignment. */
   assignmentReason?: {
     draft: AssignmentReasonDraft;
@@ -94,7 +143,7 @@ export function JobWorkflowDialog(props: {
   restoreFocusEnabledRef?: RefObject<boolean>;
 }): ReactNode {
   const {
-    dialog, pending, pendingLabel, uncertain = false, onClose, onConfirm, followUp, cancelContinuity,
+    dialog, pending, pendingLabel, uncertain = false, onClose, onConfirm, followUp, cancelContinuity, cancelTarget,
     assignmentReason, revisionCorrection, returnFocusRef, restoreFocusEnabledRef,
     pairNote, pairDetails = [], saleDelivery, submitDraftWarning,
     loadingFollowUp = false, followUpLoadError = null, confirmBlocked = false, validatePrelude,
@@ -124,7 +173,9 @@ export function JobWorkflowDialog(props: {
 
   const title = dialog.kind === 'approve' || dialog.kind === 'submit'
     ? (dialog.presentation.confirmation?.title ?? dialog.presentation.label)
-    : dialog.presentation.label;
+    : dialog.kind === 'cancel'
+      ? 'İş iptal edilsin mi?'
+      : dialog.presentation.label;
   const deliveryCopy = dialog.kind === 'approve' && saleDelivery?.draft.enabled
     ? saleDeliveryApproveCopy(followUp !== undefined)
     : undefined;
@@ -135,7 +186,16 @@ export function JobWorkflowDialog(props: {
         ...(deliveryCopy ? [deliveryCopy.detail] : []),
       ]
     : [];
-  const description = dialog.kind === 'submit'
+  const cancelSchedule = dialog.kind === 'cancel' && cancelTarget
+    ? formatCancelSchedule(cancelTarget.scheduledAt, cancelTarget.scheduledEndsAt)
+    : null;
+  const dialogContext = dialog.kind === 'cancel' && cancelTarget ? (
+    <>
+      <strong className="workflow-dialog-subject">{cancelTarget.title}</strong>
+      {cancelSchedule && <p className="workflow-dialog-meta">{cancelSchedule}</p>}
+    </>
+  ) : undefined;
+  const description: ReactNode = dialog.kind === 'submit'
     ? dialog.presentation.consequence
     : dialog.kind === 'approve'
       ? dialog.presentation.consequence
@@ -143,9 +203,16 @@ export function JobWorkflowDialog(props: {
         ? 'Personelin neyi düzeltmesi gerektiğini açıklayın.'
         : dialog.kind === 'decline' || dialog.kind === 'release'
           ? `${dialog.presentation.consequence}\nSeçtiğiniz neden ve açıklama yöneticiye iletilir.`
-          : continuity?.draft.decision === 'RESCHEDULE'
-            ? 'İptal edilen iş yeniden açılamaz; seçtiğiniz zamana yeni bir takip ziyareti oluşturulur. İptal nedenini iş geçmişine ekleyin.'
-            : 'İptal edilen iş yeniden açılamaz.\nİptal nedenini iş geçmişine ekleyin.';
+          : (
+              <p className="workflow-dialog-warning">
+                <SignalGlyph name="exclamation" size={16} />
+                <span>
+                  {continuity?.draft.decision === 'RESCHEDULE'
+                    ? 'İptal edilen iş yeniden açılamaz; seçtiğiniz zamana yeni bir takip ziyareti oluşturulur.'
+                    : 'İptal edilen iş yeniden açılamaz.'}
+                </span>
+              </p>
+            );
   const reasonLabel = dialog.kind === 'submit'
     ? 'Tamamlanma sonucu'
     : dialog.kind === 'approve'
@@ -212,8 +279,20 @@ export function JobWorkflowDialog(props: {
   const deliveryContent = dialog.kind === 'approve' && saleDelivery
     ? <SaleApprovalDeliverySection {...saleDelivery} />
     : undefined;
-  const prelude = pairNote || followUpStatusContent || preludeContent || deliveryContent
-    ? <>{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}</>
+  const hold = dialog.kind==='approve' ? props.heldSlot : undefined;
+  const prelude = props.fieldVerification || pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
+    ? <>{props.fieldVerification}{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}
+        {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
+          <legend>Ayrılan takip randevusu</legend>
+          <p>{hold.expired
+            ? 'Ayrılan takip randevusunun süresi doldu. Onaylamak için yeni plan kararını onaylayıp gerekçe yazın.'
+            : 'Bu saati koruyacaksanız aynı personel ve zamanı seçin.'}</p>
+          <label><input type="checkbox" checked={hold.release} onChange={e=>hold.change(e.target.checked)}/>
+            {hold.expired
+              ? 'Süresi dolan ayrılan saatin yerine yeni plan kararını (veya takipsiz onayı) onaylıyorum.'
+              : 'Ayrılan saati onayla birlikte serbest bırak. Takip gerekiyorsa seçtiğim yeni planı kullan.'}</label>
+        </fieldset>}
+      </>
     : undefined;
   const hasPreludeFocus = followUp !== undefined
     || continuity !== undefined
@@ -223,21 +302,24 @@ export function JobWorkflowDialog(props: {
     <ReasonDialog
       open
       title={title}
+      context={dialogContext}
       description={uncertain ? 'İşlemin sonucu henüz doğrulanamadı. Alanlar kilitli; tekrar deneme özgün isteği gönderir.' : description}
       details={dialogDetails}
-      reasonLabel={reasonLabel}
+      reasonLabel={hold?.release ? 'Ayrılan saati bırakma gerekçesi' : reasonLabel}
       helperText={dialog.kind === 'submit'
         ? 'Bu açıklama, yönetici kontrolüne gönderilen iş kaydında saklanır.'
-        : undefined}
+        : dialog.kind === 'cancel'
+          ? 'Yazdığınız neden iş geçmişine eklenir.'
+          : undefined}
       requiredMessage={dialog.kind === 'submit'
         ? 'Tamamlanma sonucu zorunludur.'
         : undefined}
       confirmLabel={uncertain ? 'Özgün isteği tekrar dene' : confirmLabel}
       maxLength={2000}
-      required={dialog.kind !== 'approve'}
+      required={dialog.kind !== 'approve' || hold?.release===true}
       pending={pending}
       pendingLabel={pendingLabel}
-      confirmDisabled={loadingFollowUp || confirmBlocked}
+      confirmDisabled={loadingFollowUp || confirmBlocked || (!uncertain && hold?.expired === true && !hold.release)}
       inputsDisabled={uncertain}
       destructive={dialog.kind === 'cancel' || dialog.kind === 'decline' || dialog.kind === 'release'}
       prelude={prelude}

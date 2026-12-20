@@ -168,6 +168,11 @@ function makeJob(overrides: Partial<JobCard> = {}): JobCard {
     followUpProposal: null,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     earlyStartAuthorization: null,
     submitLocationComparison: null,
     changeRequest: null,
@@ -603,6 +608,13 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     expect(forms).toHaveLength(1);
     const form = forms[0]!;
     expect(form.querySelector('form')).toBeNull();
+
+    const footer = form.querySelector('.manager-recovery-footer');
+    expect(footer?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const footerButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('.manager-recovery-footer > button'));
+    expect(footerButtons.map((button) => button.type)).toEqual(['button', 'submit']);
+    expect(footerButtons[0]?.textContent?.trim()).toBe('Vazgeç');
+
     expect(form.querySelector('[data-recovery-decision="LINKED_JOB_CREATED"]')).toBeNull();
     const advisoryText = form.querySelector('[data-recovery-advisory-note="true"]')?.textContent ?? '';
     expect(advisoryText).not.toContain('tarayıcı saatine dayalı');
@@ -1182,7 +1194,7 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     await settle();
 
     // Draft preserved and explicit refresh button exposed
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
     expect(rejectTextarea.value).toBe('Mevcut plan korunuyor.');
     const reloadButton = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('En güncel bilgileri yükle'),
@@ -1359,6 +1371,6 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     });
     await settle();
     expect(host.querySelector('.reason-dialog[role="dialog"]')).toBeNull();
-    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent).toContain('Bu iş başka bir işlemle güncellendi.');
   });
 });

@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RealtimeProvider } from '../src/realtime/RealtimeProvider';
+import { UnsavedChangesProvider } from '../src/navigation/unsaved-changes';
 import { ContactRoute, CustomerRoute } from '../src/AppRouter';
 import { ApiError, type CurrentUser } from '../src/services/api';
 import type { Contact, CustomerDetail } from '../src/services/crm-api';
@@ -52,6 +53,12 @@ function deferred<T>() {
   let resolve!: (value: T) => void; let reject!: (reason: unknown) => void;
   const promise = new Promise<T>((next, fail) => { resolve = next; reject = fail; });
   return { promise, resolve, reject };
+}
+
+/** Mirrors real typing: native value setter + bubbling input event. */
+function setNativeValue(element: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value);
+  element.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 async function settle() {
@@ -159,7 +166,43 @@ describe('CRM detail screen concurrency', () => {
     expect(crm.deleteCustomer).toHaveBeenCalledTimes(1);
     expect(crm.deleteCustomer).toHaveBeenCalledWith('customer-1', 7);
     expect(router.state.location.pathname).toBe('/customers');
-    expect(router.state.location.state).toEqual({ customerNotice: 'Demo Klinik kalıcı olarak silindi.' });
+    expect(router.state.location.state).toMatchObject({ customerNotice: 'Demo Klinik kalıcı olarak silindi.' });
+  });
+
+  it('UI-GUARD-001 phase 5: a delete during an unsaved edit leaves without holding the redirect', async () => {
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik', 7));
+    crm.deleteCustomer.mockResolvedValue(undefined);
+    const router = createMemoryRouter([{
+      path: '*',
+      element: <UnsavedChangesProvider><Routes>
+        <Route path="/customers/:customerId" element={<CustomerRoute user={admin} />} />
+        <Route path="/customers" element={<div>Müşteri listesi</div>} />
+      </Routes></UnsavedChangesProvider>,
+    }], { initialEntries: ['/customers/customer-1'] });
+    await render(router);
+    const summary = Array.from(container.querySelectorAll('summary')).find((node) => node.textContent === 'Genel bilgileri düzenle')!;
+    await act(async () => summary.click());
+    const name = container.querySelector<HTMLInputElement>('.customer-edit-disclosure input[name="name"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(name, 'Demo Klinik A.Ş.');
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+      // Uncontrolled fields are measured in the next task (form-changes.ts).
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => { void router.navigate('/elsewhere'); });
+    expect(document.querySelector('.unsaved-changes-guard [role="dialog"]')).not.toBeNull();
+    const stay = Array.from(document.querySelectorAll<HTMLButtonElement>('.unsaved-changes-guard button'))
+      .find((button) => button.textContent?.trim() === 'Düzenlemeye devam et')!;
+    await act(async () => stay.click());
+
+    const trigger = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Kalıcı olarak sil' && !button.closest('[role="dialog"]'))!;
+    await act(async () => trigger.click());
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+      .find((button) => button.textContent === 'Kalıcı olarak sil' && !button.closest('.unsaved-changes-guard'))!;
+    await act(async () => confirm.click()); await settle();
+    expect(crm.deleteCustomer).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.unsaved-changes-guard [role="dialog"]')).toBeNull();
+    expect(router.state.location.pathname).toBe('/customers');
   });
 
   it('prevents duplicate permanent-delete requests while confirmation is pending', async () => {
@@ -256,6 +299,84 @@ describe('CRM detail screen concurrency', () => {
     expect(document.activeElement).toBe(container.querySelector('.record-commands'));
     expect((container.querySelector('#contact-name') as HTMLInputElement).value).toBe('Kaydedilmemiş kişi adı');
     expect(container.textContent).not.toContain('Birincil kişi yap');
+  });
+
+  it('rejects an invalid or whitespace-only contact edit before calling the API', async () => {
+    const secondary = { ...contact('contact-2', 'Selin Ak'), title: 'Sekreter', phone: '05000000000' };
+    crm.getContact.mockResolvedValue(secondary);
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik'));
+    const router = createMemoryRouter(
+      [{ path: '/customers/:customerId/contacts/:contactId', element: <ContactRoute user={manager} /> }],
+      { initialEntries: ['/customers/customer-1/contacts/contact-2'] },
+    );
+    await render(router); await settle();
+
+    const name = container.querySelector('#contact-name') as HTMLInputElement;
+    const email = container.querySelector('#contact-email') as HTMLInputElement;
+    const form = container.querySelector('form.record-form') as HTMLFormElement;
+    name.value = '   ';
+    await act(async () => form.requestSubmit());
+    expect(crm.updateContact).not.toHaveBeenCalled();
+    expect(container.querySelector('#contact-name-error')?.textContent).toBe('Ad soyad zorunludur.');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(email.getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(name);
+
+    await act(async () => setNativeValue(name, 'Selin Ak'));
+    email.value = 'sekreter@example.test';
+    expect(container.querySelector('#contact-name-error')).toBeNull();
+    email.value = 'bozuk';
+    await act(async () => form.requestSubmit());
+    expect(crm.updateContact).not.toHaveBeenCalled();
+    expect(container.querySelector('#contact-email-error')?.textContent).toBe('Geçerli bir e-posta adresi girin.');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(email);
+  });
+
+  it('sends cleared optional contact fields as null and shows the pending save label', async () => {
+    const secondary = {
+      ...contact('contact-2', 'Selin Ak'), title: 'Sekreter', phone: '05000000000', email: 'sekreter@example.test',
+    };
+    const saved = contact('contact-2', 'Selin Ak', false, 2);
+    const save = deferred<Contact>();
+    crm.getContact.mockResolvedValue(secondary);
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik'));
+    crm.updateContact.mockReturnValue(save.promise);
+    const router = createMemoryRouter(
+      [{ path: '/customers/:customerId/contacts/:contactId', element: <ContactRoute user={manager} /> }],
+      { initialEntries: ['/customers/customer-1/contacts/contact-2'] },
+    );
+    await render(router); await settle();
+
+    (container.querySelector('#contact-title') as HTMLInputElement).value = '';
+    (container.querySelector('#contact-phone') as HTMLInputElement).value = '';
+    (container.querySelector('#contact-email') as HTMLInputElement).value = '';
+    await act(async () => (container.querySelector('form.record-form') as HTMLFormElement).requestSubmit());
+
+    expect(crm.updateContact).toHaveBeenCalledTimes(1);
+    expect(crm.updateContact).toHaveBeenCalledWith('customer-1', 'contact-2', {
+      expectedVersion: 1, name: 'Selin Ak', title: null, phone: null, email: null,
+    });
+    const pendingSave = Array.from(container.querySelectorAll('button'))
+      .find((button) => button.textContent === 'Kaydediliyor…');
+    expect(pendingSave).toBeTruthy();
+    expect(pendingSave?.disabled).toBe(true);
+
+    await act(async () => save.resolve(saved)); await settle();
+    const status = container.querySelector('.contact-fields-heading [role="status"]')!;
+    expect(status.textContent).toBe('Kaydedildi');
+    expect(container.querySelector('.success-message')).toBeNull();
+    const title = container.querySelector<HTMLInputElement>('#contact-title')!;
+    title.focus();
+    await act(async () => {
+      title.value = 'Yeni taslak';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(status.textContent).toBe('');
+    expect(document.activeElement).toBe(title);
+    expect(crm.updateContact).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Bilgileri kaydet');
   });
 
   it('prevents duplicate make-primary commands while confirmation is pending', async () => {
@@ -477,6 +598,88 @@ describe('CRM detail screen concurrency', () => {
     expect(container.textContent).toContain('Original primary');await act(async()=>button('Bilgileri tamamla').click());
     await act(async()=>container.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));await settle();
     expect(crm.enrichCustomer).toHaveBeenCalledWith('customer-1',expect.objectContaining({expectedVersion:2}));
+  });
+
+  it('keeps the folded customer draft guarded across a query change until explicit cancel', async () => {
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik', 4));
+    const router = createMemoryRouter([{
+      path: '*',
+      element: <UnsavedChangesProvider><Routes>
+        <Route path="/customers/:customerId" element={<CustomerRoute user={manager} />} />
+        <Route path="/customers" element={<div>Müşteri listesi</div>} />
+      </Routes></UnsavedChangesProvider>,
+    }], { initialEntries: ['/customers/customer-1?edit=1'] });
+    await render(router); await settle();
+    const toggle = container.querySelector<HTMLElement>('.customer-edit-disclosure > summary')!;
+    const field = container.querySelector<HTMLInputElement>('#detail-customer-name')!;
+    await act(async () => {
+      field.value = 'Taslak Klinik';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    await act(async () => toggle.click());
+    expect(toggle.closest('details')?.open).toBe(false);
+    expect(container.querySelector('#detail-customer-name')).toBe(field);
+    await act(async () => { await router.navigate('/customers/customer-1?history=done'); });
+    expect(router.state.location.search).toBe('?history=done');
+    await act(async () => { void router.navigate('/customers'); });
+    expect(document.querySelector('.unsaved-changes-guard [role="dialog"]')?.textContent).toContain('Kaydedilmemiş');
+    const stay = Array.from(document.querySelectorAll<HTMLButtonElement>('.unsaved-changes-guard button'))
+      .find(item => item.textContent === 'Düzenlemeye devam et')!;
+    await act(async () => stay.click());
+    await act(async () => toggle.click());
+    expect(toggle.closest('details')?.open).toBe(true);
+    expect(container.querySelector<HTMLInputElement>('#detail-customer-name')?.value).toBe('Taslak Klinik');
+    await act(async () => button('Vazgeç').click());
+    expect(container.querySelector('#detail-customer-name')).toBeNull();
+    await act(async () => { await router.navigate('/customers'); });
+    expect(router.state.location.pathname).toBe('/customers');
+    expect(crm.updateCustomer).not.toHaveBeenCalled();
+  });
+
+  it('retains the folded draft and blocks a stale write on realtime version change', async () => {
+    crm.getCustomer.mockResolvedValueOnce(customer('customer-1', 'Demo Klinik', 4))
+      .mockResolvedValue(customer('customer-1', 'Yeni Klinik', 5));
+    const router = createMemoryRouter([{ path: '/customers/:customerId', element: <CustomerRoute user={manager} /> }],
+      { initialEntries: ['/customers/customer-1?edit=1'] });
+    await act(async () => root.render(<RealtimeProvider eventSourceFactory={() => null}><Suspense fallback={null}>
+      <RouterProvider router={router} /></Suspense></RealtimeProvider>));
+    await settle();
+    const toggle = container.querySelector<HTMLElement>('.customer-edit-disclosure > summary')!;
+    const field = container.querySelector<HTMLInputElement>('#detail-customer-name')!;
+    field.value = 'Taslak Klinik';
+    await act(async () => toggle.click());
+    await act(async () => window.dispatchEvent(new Event('focus'))); await settle();
+    await act(async () => toggle.click());
+    expect(container.querySelector('#detail-customer-name')).toBe(field);
+    expect(field.value).toBe('Taslak Klinik');
+    expect(button('Bilgileri kaydet').disabled).toBe(true);
+    await act(async () => field.form!.requestSubmit());
+    expect(crm.updateCustomer).not.toHaveBeenCalled();
+    await act(async () => button('Güncel değerleri yükle').click()); await settle();
+    expect(container.querySelector<HTMLInputElement>('#detail-customer-name')?.value).toBe('Yeni Klinik');
+  });
+
+  it('prevents folding while saving and reopens with the stored values after success', async () => {
+    const updated = deferred<CustomerDetail>();
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Demo Klinik', 4));
+    crm.updateCustomer.mockReturnValue(updated.promise);
+    const router = createMemoryRouter([{ path: '/customers/:customerId', element: <CustomerRoute user={manager} /> }],
+      { initialEntries: ['/customers/customer-1?edit=1'] });
+    await render(router); await settle();
+    const toggle = container.querySelector<HTMLElement>('.customer-edit-disclosure > summary')!;
+    const field = container.querySelector<HTMLInputElement>('#detail-customer-name')!;
+    field.value = 'Yeni Klinik';
+    await act(async () => field.form!.requestSubmit());
+    await act(async () => toggle.click());
+    expect(toggle.closest('details')?.open).toBe(true);
+    await act(async () => updated.resolve(customer('customer-1', 'Yeni Klinik', 5)));
+    await settle();
+    await act(async () => toggle.click());
+    expect(toggle.closest('details')?.open).toBe(false);
+    await act(async () => toggle.click());
+    expect(container.querySelector<HTMLInputElement>('#detail-customer-name')?.value).toBe('Yeni Klinik');
+    expect(crm.updateCustomer).toHaveBeenCalledTimes(1);
   });
 
   it('opens the management editor from the ?edit=1 deep link and cancels without leaving the Customer', async () => {

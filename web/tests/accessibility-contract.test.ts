@@ -137,12 +137,13 @@ describe('shared accessibility CSS contract', () => {
   });
 
   it('reflows the structured JobCard list without small targets or horizontal page overflow', () => {
-    expect(css).toMatch(/\.job-quick-views a, \.job-filter-disclosure summary \{[^}]*min-height: var\(--control-height\);/);
+    expect(css).toMatch(/\.job-quick-views a, \.job-more-filters \{[^}]*min-height: var\(--control-height\);/);
     expect(css).not.toMatch(/\.job-expand\s*\{/);
     expect(css).not.toMatch(/\.job-detail-link\s*\{/);
     expect(css).toMatch(/\.structured-job-row \{[^}]*min-width: 0;/);
     expect(css).toMatch(/\.structured-job-row\.job-list-card \{[^}]*position:\s*relative;/);
-    expect(css).toMatch(/\.job-row-title-link::after \{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
+    expect(css).not.toMatch(/\.job-row-title-link::(?:after|before)/);
+    expect(css).toMatch(/\.job-row-title-link \{[^}]*min-block-size: var\(--control-height\);/);
     expect(css).toMatch(/\.job-row-commands \{[^}]*position:\s*relative;[^}]*z-index:\s*[1-9]/);
     expect(css).toMatch(/\.customer-row\.customer-list-card \{[^}]*position:\s*relative;/);
     expect(css).toMatch(/\.customer-title-link::after \{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
@@ -155,6 +156,7 @@ describe('shared accessibility CSS contract', () => {
     expect(css).not.toMatch(/\.product-delete-action\b/);
     expect(css).toMatch(/\.job-row-mobile-primary \{[^}]*position:\s*relative;[^}]*z-index:\s*[1-9]/);
     expect(css).toMatch(/\.job-row-facts dt \{[^}]*font-size: 0\.875rem;/);
+    expect(css).toMatch(/\.job-list-card \.job-row-facts \{[^}]*repeat\(auto-fit, minmax\(min\(100%, 8rem\), 1fr\)\)/);
     expect(css).toMatch(/@media \(max-width: 80rem\)[\s\S]*\.structured-job-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/);
     expect(css).toMatch(/@media \(max-width: 80rem\)[\s\S]*\.job-row-facts \{[^}]*grid-column: 1 \/ -1;/);
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*\.structured-job-row \{[^}]*grid-template-columns: 1fr;/);
@@ -187,7 +189,7 @@ describe('shared accessibility CSS contract', () => {
   it('allows text-enlarged workspace controls to wrap without intrinsic-width overflow', () => {
     expect(css).toMatch(/\.compact-shell-header \{[^}]*flex-wrap: wrap;/);
     expect(css).toMatch(/\.workspace-heading \{[^}]*flex-wrap: wrap;/);
-    expect(css).toMatch(/\.job-filter-disclosure \{[^}]*min-width: 0;[^}]*max-width: 100%;/);
+    expect(css).toMatch(/\.job-more-filters \{[^}]*min-width: 0;[^}]*max-width: 100%;/);
     expect(css).toMatch(/@media \(max-width: 720px\)[\s\S]*\.job-filter-secondary \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
   });
 
@@ -249,6 +251,13 @@ describe('shared accessibility CSS contract', () => {
 
   it('keeps Staff offboarding confirmation above its owning form drawer', () => {
     expect(css).toMatch(/\.offboarding-drawer-root ~ \.product-dialog-backdrop\.dialog-backdrop \{[^}]*z-index:\s*110;/);
+  });
+
+  it('keeps the calendar and recovery focus rings inside the drawer scrollport', () => {
+    const drawerRule = css.split('.form-drawer:has(> .form-drawer-body > :is(.calendar-form, .manager-recovery-form))')[1]
+      ?.split('}')[0];
+    expect(drawerRule).toContain('grid-template-rows: auto minmax(min-content, 1fr)');
+    expect(drawerRule).toContain('scroll-padding-block: calc(var(--focus-width) + 4px)');
   });
 
   it('lets form drawer headings and close controls reflow at extreme text scaling', () => {

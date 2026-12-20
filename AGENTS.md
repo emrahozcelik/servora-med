@@ -436,6 +436,15 @@ this contract or authorize work outside the current task. Use the documentation
 index in [docs/README.md](docs/README.md) to distinguish current owners from
 historical plans and evidence; the index does not create another policy source.
 
+For JobCard, module and deployment changes, apply
+[MOD-007](DECISIONS.md#mod-007--jobcard-ownership-and-r4-boundaries).
+Keep PM/V3 in the Core lifecycle and respect their current runtime guards.
+Use the [production runbook](docs/operations/production-deployment.md)
+for releases and the linked runtime procedures for operator decisions.
+Treat historical activation scripts and release holds as records of their
+original scope. Do not gate ENG on general R4 cleanup. Preserve the
+specific schema, access and recovery checks applicable to each change.
+
 On disagreement, report concrete drift with file/section references, observed
 behavior, and the conflicting accepted rule. Stop the affected unauthorized
 business-rule or policy rewrite; continue independent work already authorized.
@@ -448,7 +457,47 @@ For **every UI, UX, interaction, responsive, or accessibility task**, read
 applicable workflow/acceptance criteria before implementation or review. UI-001
 owns design skill precedence and accessibility completion requirements. UI-007
 alone does not authorize redesigning an accepted screen or opening new
-development scope.
+development scope. Load the vendored `impeccable` skill
+(`.claude/skills/impeccable/`, `DECISIONS.md` UI-008) for this work; the OPNEX
+scope section at the top of its `SKILL.md` binds and its findings are review
+input, not acceptance. This applies to every agent host: a host that does not
+discover `.claude/skills/` automatically (for example Codex, Gemini or
+OpenCode) reads `.claude/skills/impeccable/SKILL.md` directly, scope section
+first, and the `reference/` files the task needs. User-level copies in other
+hosts are not the project baseline.
+
+For a new module or any search change, apply
+[DESIGN.md P-06.5](DESIGN.md#p-065--live-search). Reuse the live search field
+and timing helpers or the owned searchable selector. Include a test that shows
+the result change without pressing Enter or clicking a submit button.
+
+For the UI pattern catalog (`DECISIONS.md` UI-009), use
+[DESIGN.md Pattern catalog](DESIGN.md#pattern-catalog) with the above reading
+set. Before implementation, follow this five-step preflight:
+
+1. Load the pinned UI-008 skill and read the applicable existing design,
+   product, decision, catalog and feature contracts. Host-provided
+   modern-web-guidance is optional, not a dependency or a replacement for policy.
+2. Record a short screen spec in the plan/PR: screen type, regions in
+   logical order, applicable pattern IDs and ready owned components.
+   An unrelated region without a card yet follows its existing accepted
+   contract; do not treat a future-wave card as binding.
+3. Compose the approved pattern with its existing compatible owner; honor
+   catalog readiness. Do not create parallel layouts, custom ARIA protocols
+   or force a not-ready component; preserve accepted feature behavior.
+4. If a new pattern/variation is needed, stop that affected unauthorized
+   design work and propose the card or scoped exception for owner approval.
+   Other independently authorized work may continue.
+5. Review using the scoped impeccable critique/audit as input, not approval.
+   Provide applicable UI-003/feature evidence and actual guards; record
+   rule/scope (pattern IDs), component/exception, evidence and NOT_RUN/
+   unresolved. Classify owner corrections and link the accepted owning
+   contract or pending proposal/HOLD as DESIGN.md requires. An independent
+   reviewer verifies closure.
+
+This procedure does not authorize new runtime code, CI guards, migrations or
+redesign merely because a card exists. The catalog owns visual rules; do not
+duplicate them in AGENTS.md.
 
 For Connected Workflows / RESCUE / UI-FEEDBACK UI work, also read the required
 [Connected Workflows UI/UX acceptance gate](docs/features/connected-workflows-ui-acceptance.md)

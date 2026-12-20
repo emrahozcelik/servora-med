@@ -6,7 +6,7 @@ import { listStaff, type StaffProfile } from './services/people-api';
 import { createRequestGate } from './services/request-gate';
 import { PageHeader } from './ui/PageHeader';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
-import { ServoraSelect } from './ui/antd';
+import { ServoraSelect } from './ui/antd/ServoraSelect';
 import {
   addCalendarDays,
   formatCalendarDayWithWeekday,
@@ -31,6 +31,8 @@ import {
   promptCodePoints,
   type CustomQuestionDraft,
 } from './jobs/WeeklyReportQuestionEditor';
+import { useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 type WeekChoiceMode = 'this_week' | 'last_week' | 'custom';
@@ -85,6 +87,18 @@ export function WeeklyReportCreateScreen({ user, onCancel, onCreated, initialPer
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [ambiguous, setAmbiguous] = useState(false);
   const [bulkResult, setBulkResult] = useState<WeeklyReportBulkResult | null>(null);
+  // UI-GUARD-001 phase 5: typed input, a create in flight or a retained
+  // unknown-outcome attempt exists only on this screen until it is created.
+  const formChanges = useFormChanges([periodStart, weekMode, selectedStaffIds, customQuestions, instructions]);
+  const leaveGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    'Haftalık rapor isteği',
+  );
+  /** A created record replaces this screen: drop protection, then navigate. */
+  function finishCreate(...args: Parameters<typeof onCreated>) {
+    leaveGuard.release();
+    onCreated(...args);
+  }
   const periodStartRef = useRef(initialPeriodStart ?? '');
   const attemptRef = useRef<CreateAttempt | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -278,7 +292,7 @@ export function WeeklyReportCreateScreen({ user, onCancel, onCreated, initialPer
       if (attempt.kind === 'single') {
         const created = await createWeeklyReport(attempt.input);
         attemptRef.current = null; setAmbiguous(false);
-        onCreated(created.jobCardId);
+        finishCreate(created.jobCardId);
         return;
       }
       const result = await bulkRequestWeeklyReports(attempt.input);
@@ -287,7 +301,7 @@ export function WeeklyReportCreateScreen({ user, onCancel, onCreated, initialPer
       if (result.items.length === 1) {
         const item = result.items[0]!;
         if (item.outcome === 'created') {
-          onCreated(item.jobCardId);
+          finishCreate(item.jobCardId);
           return;
         }
         setExistingNotice({
@@ -297,6 +311,8 @@ export function WeeklyReportCreateScreen({ user, onCancel, onCreated, initialPer
         });
         return;
       }
+      // Every target was handled server-side; the form is replaced by the result.
+      leaveGuard.saved();
       setBulkResult(result);
     } catch (caught) {
       const definitive = isDefinitiveMutationError(caught);
@@ -447,7 +463,7 @@ export function WeeklyReportCreateScreen({ user, onCancel, onCreated, initialPer
         </div>
       </div>
     )}
-    <form className="task-form" onSubmit={submit} noValidate>
+    <form ref={formChanges.ref} className="task-form" onSubmit={submit} noValidate>
       <fieldset disabled={pending || ambiguous}>
         {referenceState === 'ready' && reference && (
           <fieldset className="weekly-period-choice-group" aria-label="Rapor haftası seçimi">

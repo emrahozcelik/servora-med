@@ -1,8 +1,13 @@
+import { ListSearch } from '../ui/ListFilters';
 import { useCallback, useMemo, useState } from 'react';
 import type { CurrentUser } from '../services/api';
 import { PageHeader } from '../ui/PageHeader';
-import { ContentCollapse, ContentAnchor, EmptyState, OperationalCard } from '../ui/antd';
-import type { ContentAnchorItem } from '../ui/antd';
+import { PressedFilterStrip } from '../ui/PressedFilterStrip';
+import { ContentCollapse } from '../ui/antd/ContentCollapse';
+import { ContentAnchor } from '../ui/antd/ContentAnchor';
+import { EmptyState } from '../ui/antd/EmptyState';
+import { OperationalCard } from '../ui/antd/OperationalCard';
+import type { ContentAnchorItem } from '../ui/antd/ContentAnchor';
 import { productDocumentation, type WorkspaceContent } from './workspace-content';
 
 const ALL_CATEGORIES = 'Tümü';
@@ -20,7 +25,7 @@ export function DocumentationPage({ user }: { user: CurrentUser }) {
 
   const categories = useMemo(() => {
     const cats = new Set(articles.map((a) => a.category));
-    return [ALL_CATEGORIES, ...Array.from(cats)];
+    return [ALL_CATEGORIES, ...cats].map((category) => ({ value: category, label: category }));
   }, [articles]);
 
   const filteredArticles = useMemo(() => {
@@ -65,27 +70,22 @@ export function DocumentationPage({ user }: { user: CurrentUser }) {
       <PageHeader description="İş akışları, kayıtlar, bildirimler ve raporlar için kullanım kılavuzları." fallbackTitle="Dokümantasyon" />
 
       <div className="content-search">
-        <input
-          type="search"
+        <ListSearch id="docs-search"
           className="form-control"
           placeholder="Dokümantasyonda ara…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch} onClear={() => setSearch('')}
           aria-label="Dokümantasyon ara"
         />
       </div>
 
-      <div className="content-categories" role="group" aria-label="Kategori filtresi">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            aria-pressed={activeCategory === cat}
-            onClick={() => setActiveCategory(cat)}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
+      <PressedFilterStrip
+        className="documentation-category-filters"
+        label="Kategori filtresi"
+        options={categories}
+        value={activeCategory}
+        onChange={setActiveCategory}
+      />
 
       <div className="content-reading-toggle">
         <label>

@@ -134,7 +134,7 @@ describe('JobCard workspace list query', () => {
   });
 
   it.each([
-    'active', 'closed', 'all', 'NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL',
+    'active', 'openWork', 'completedThisMonth', 'closed', 'all', 'NEW', 'ACCEPTED', 'IN_PROGRESS', 'WAITING_APPROVAL',
     'REVISION_REQUESTED', 'COMPLETED', 'CANCELLED',
   ])('accepts exact status %s', (status) => {
     expect(parseJobCardListQuery({ status }).status).toBe(status);
@@ -325,6 +325,8 @@ describe('canonical JobCard types', () => {
       'JOB_OVERDUE_ENDED_BY_EXTENSION',
       'JOB_START_REMINDER_SENT', 'JOB_APPROVAL_WAIT_ALERT_SENT', 'JOB_PENDING_ACCEPTANCE_ALERT_SENT',
       'SALE_DELIVERY_CREATED',
+      'JOB_PAST_MEETING_RECORDED',
+      'JOB_OUTCOME_REVIEW_REQUESTED', 'JOB_OUTCOME_REVIEW_ANSWERED', 'JOB_OUTCOME_REVIEW_CHANGED',
     ]);
     const commands: LifecycleCommand[] = [
       'ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT', 'RELEASE_ASSIGNMENT', 'START',

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 
 import { ApiError } from '../services/api';
 import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
@@ -27,6 +28,7 @@ export function PastStartAcknowledgementDrawer({
   title = 'Başlangıç saati geçti',
   description,
   pending = false,
+  guardedByParent = false,
   error = '',
   onShiftToFuture,
   shiftToFutureLabel = 'Saati şimdiye / geleceğe al',
@@ -38,6 +40,8 @@ export function PastStartAcknowledgementDrawer({
   title?: string;
   description: ReactNode;
   pending?: boolean;
+  /** The create screen owns the entire attempt and releases it before redirecting. */
+  guardedByParent?: boolean;
   error?: string;
   onShiftToFuture?: () => void;
   shiftToFutureLabel?: string;
@@ -59,6 +63,13 @@ export function PastStartAcknowledgementDrawer({
     setText('');
     setFormError('');
   }, [open]);
+
+  // The parent owns the command, but the explanation exists only here until confirmation.
+  useUnsavedChanges(
+    !open || guardedByParent ? null : pending ? 'saving' : code || text ? 'dirty' : null,
+    'Geçmiş başlangıç gerekçesi',
+    { sameRecord: samePathname },
+  );
 
   function dismiss() {
     if (pending) return;
@@ -151,7 +162,7 @@ export function PastStartAcknowledgementDrawer({
         </div>
         {formError && <p className="field-error" id="past-start-ack-error" role="alert">{formError}</p>}
         {error && <p className="field-error" role="alert">{error}</p>}
-        <div className="review-buttons">
+        <div className="review-buttons review-buttons--dom-order">
           {onShiftToFuture && (
             <button
               className="secondary-button"

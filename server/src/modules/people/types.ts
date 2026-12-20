@@ -1,4 +1,5 @@
 import type { UserRole } from '../auth/types.js';
+import type { AvatarImageContentType } from './avatar-image.js';
 
 export type StaffStatusFilter = 'active' | 'inactive' | 'all';
 
@@ -19,7 +20,9 @@ export type AuditEventType =
   | 'USER_OFFBOARDED'
   | 'USER_PASSWORD_RESET'
   | 'STAFF_PROFILE_UPDATED'
-  | 'STAFF_MANAGER_CHANGED';
+  | 'STAFF_MANAGER_CHANGED'
+  | 'USER_AVATAR_SET'
+  | 'USER_AVATAR_REMOVED';
 
 export type AuditSubjectType = 'USER' | 'STAFF_PROFILE';
 
@@ -33,6 +36,8 @@ export type ManagedUserRecord = {
   mustChangePassword: boolean;
   isActive: boolean;
   version: number;
+  /** PEOPLE-001 slice C: sha256 of the user's profile photo, or null. */
+  avatarVersion: string | null;
   lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -40,26 +45,20 @@ export type ManagedUserRecord = {
 
 export type SafeManagedUser = Omit<ManagedUserRecord, 'passwordHash'>;
 
-export type UserDataClass = 'BUSINESS' | 'DEMO';
-
 export type PermanentDeleteBlocker =
   | 'SELF'
   | 'LAST_ADMIN'
   | 'HAS_BUSINESS_HISTORY'
-  | 'HAS_ACTIVE_RESPONSIBILITIES'
-  | 'DEMO_USER';
+  | 'HAS_ACTIVE_RESPONSIBILITIES';
 
 export type ManagedUserDetails = SafeManagedUser & {
   canPermanentlyDelete: boolean;
   permanentDeleteBlockers: PermanentDeleteBlocker[];
 };
 
-export type UserDeletionTarget = ManagedUserRecord & {
-  dataClass: UserDataClass;
-};
+export type UserDeletionTarget = ManagedUserRecord;
 
 export type UserDeletionFacts = {
-  dataClass: UserDataClass;
   hasBusinessHistory: boolean;
   hasActiveResponsibilities: boolean;
   activeAdminCount: number;
@@ -122,6 +121,7 @@ export type StaffProfileInput = {
 };
 
 export type CreateUserInput = {
+  reassignEmailFromUserId?: string;
   name: string;
   email: string;
   role: UserRole;
@@ -143,3 +143,21 @@ export type AppendAuditInput = {
   newValue: Record<string, unknown> | null;
   metadata: Record<string, unknown>;
 };
+
+/**
+ * PEOPLE-001 slice B: one photo per user, owned by the user row. `image` is
+ * intentionally absent from this record: PUT compares sha256 and writes an
+ * audit payload without ever loading the stored bytes.
+ */
+export type UserAvatarRecord = {
+  organizationId: string;
+  userId: string;
+  contentType: AvatarImageContentType;
+  byteSize: number;
+  sha256: string;
+};
+
+export type UserAvatarImage = UserAvatarRecord & { image: Buffer };
+
+export type UpsertUserAvatarRecord = UserAvatarRecord & { image: Buffer };
+

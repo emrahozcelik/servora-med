@@ -1,0 +1,36 @@
+{
+  "runId": "20261206T131644Z-8274783-12fea4e5",
+  "stage": "UI-009 S3-B",
+  "harness": {
+    "createdAt": "2026-12-06T13:16:44.106Z",
+    "gitHead": "8274783b8f32a6381285811500e2256b0759d44f",
+    "gitDirty": false,
+    "harnessSha256": {
+      "audit": "f8b51425a11afb48538fbbff425225d0deff81520fb28d8ebd97a9879c89751d",
+      "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+    },
+    "node": "v26.11.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "publishedFromHead": "8274783b8f32a6381285811500e2256b0759d44f",
+  "publishedAt": "2026-12-06T13:17:00.192Z",
+  "cases": 110,
+  "casesSha256": "12fea4e51206c43f9ff7c4ec848c1e5efe5a137409cc02c9394ffb13c8634397",
+  "counts": {
+    "CAPTURED": 74,
+    "NOT_APPLICABLE_FOR_HARNESS": 36
+  },
+  "bundle": {
+    "name": "ui-009-s3b-evidence-20261206T131644Z-8274783-12fea4e5.tar.gz",
+    "bytes": 10617733,
+    "sha256": "3da747a9355201c415a547b7539ae4556483c0c38f40c4fe6cb0824ed4bd7d60",
+    "url": "https://github.com/emrahozcelik/servora-med/releases/download/ui-009-s3b-evidence-20261206T131644Z-8274783-12fea4e5/ui-009-s3b-evidence-20261206T131644Z-8274783-12fea4e5.tar.gz"
+  },
+  "verify": "Download the bundle, check its sha256, extract it, and compare each file with cases.jsonl (sha256 per file)."
+}

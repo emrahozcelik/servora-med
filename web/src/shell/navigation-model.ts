@@ -129,6 +129,38 @@ function buildBottomNavItems(direct: NavLinkItem[]): BottomNavItem[] {
   ];
 }
 
+/**
+ * Selects mobile bottom-nav slots when enlarged text or short viewports adapt
+ * the slot budget (5 -> 4 -> 3) or move Menü to the top bar, while keeping
+ * `buildNavigationModel` as the single role/capability source of truth.
+ */
+export function selectMobileBottomItems(
+  model: NavigationModel,
+  options: { maxSlots?: 3 | 4 | 5; includeMenu?: boolean } = {},
+): BottomNavItem[] {
+  const { maxSlots = 5, includeMenu = true } = options;
+  let items: BottomNavItem[];
+
+  if (maxSlots >= 5) {
+    items = model.bottom;
+  } else {
+    const direct = model.bottom.filter((item): item is NavLinkItem => item.kind === 'link');
+    const createItem = model.bottom.find((item): item is NavCreateItem => item.kind === 'create')
+      ?? { kind: 'create', id: 'new-job', label: 'Yeni iş' };
+    const menuItem = model.bottom.find((item): item is NavMenuItem => item.kind === 'menu')
+      ?? { kind: 'menu', id: 'menu', label: 'Menü' };
+
+    if (maxSlots === 4) {
+      items = [...direct.slice(0, 2), createItem, menuItem];
+    } else {
+      const jobsItem = direct.find((item) => item.id === 'jobs') ?? direct[0];
+      items = [...(jobsItem ? [jobsItem] : []), createItem, menuItem];
+    }
+  }
+
+  return includeMenu ? items : items.filter((item) => item.kind !== 'menu');
+}
+
 /** Sidebar grouping: the five destination sections in model order. */
 export function groupNavigationBySection(destinations: NavLinkItem[]): NavGroup[] {
   return groupDestinations(destinations, (item) => item.section);

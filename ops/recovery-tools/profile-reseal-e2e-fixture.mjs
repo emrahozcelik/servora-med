@@ -137,7 +137,7 @@ function installHostModules(repo){
   const copy=(name,destination,mode)=>copyBytes(path.join(repo,name),destination,mode);
   for(const name of ['deployment-attempt.mjs','deployment-controller.mjs',
     'deployment-db-guard.mjs','migration-reconciliation.mjs',
-    'historical-recovery-evidence.mjs','host-operation-lock.sh']){
+    'historical-recovery-evidence.mjs','host-operation-lock.sh','bootstrap-fence.mjs']){
     copy(name,INSTALLED+'/'+name,0o644);
   }
   copy('deploy-production-host.sh',INSTALLED+'/deploy-production-host',0o755);

@@ -15,7 +15,6 @@ const source: SaleSource = {
   contactId: null,
   assignedTo: 'staff-1',
   engagementKind: 'CUSTOMER_VISIT',
-  dataClass: 'BUSINESS',
   metContactId: null,
 };
 
@@ -34,10 +33,9 @@ describe('Sale source eligibility (SALE-002 R3)', () => {
     },
   );
 
-  it('keeps type, data class, customer, engagement and DEMO guards', () => {
+  it('keeps type, customer and engagement guards', () => {
     for (const value of [
       { ...source, type: 'GENERAL_TASK' as const },
-      { ...source, dataClass: 'DEMO' as const },
       { ...source, customerId: null },
       { ...source, engagementKind: null },
       { ...source, engagementKind: 'TRAINING' as const },

@@ -66,9 +66,24 @@ describe('ConfirmationAction', () => {
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
     expect(host.textContent).toContain('Sil');
     expect(host.textContent).toContain('Geri alınamaz.');
+    const actions = host.querySelector('.product-dialog-actions');
+    expect(actions?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const buttons = Array.from(host.querySelectorAll('.product-dialog-actions > button'));
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Vazgeç', 'Sil']);
+    expect(buttons[1]?.classList.contains('destructive-button')).toBe(true);
     const cancel = Array.from(host.querySelectorAll('button'))
       .find((b) => b.textContent === 'Vazgeç');
     expect(document.activeElement).toBe(cancel);
+  });
+
+  it('keeps ordinary confirmation in DOM order with primary variant and cancel focus', async () => {
+    await render({ open: true, destructive: false, title: 'Onayla', confirmLabel: 'Onayla' });
+    const actions = host.querySelector('.product-dialog-actions');
+    expect(actions?.classList.contains('review-buttons--dom-order')).toBe(true);
+    const buttons = Array.from(host.querySelectorAll('.product-dialog-actions > button'));
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Vazgeç', 'Onayla']);
+    expect(buttons[1]?.classList.contains('primary-button')).toBe(true);
+    expect(document.activeElement).toBe(buttons[0]);
   });
 
   it('lists optional consequence details', async () => {

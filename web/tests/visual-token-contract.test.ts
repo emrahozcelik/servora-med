@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { globSync, readFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 
 import { theme } from 'antd';
+import { parse } from 'postcss';
 import { describe, expect, it } from 'vitest';
 
 import { servoraAntTheme } from '../src/ui/antd/servora-ant-theme';
@@ -200,5 +201,87 @@ describe('Servora visual token contract', () => {
     ['focus/canvas', servoraVisualTokens.color.focus.antValue, servoraVisualTokens.color.canvas.antValue, 3.0],
   ] as const)('contrast %s meets WCAG threshold', (_label, foreground, background, minimum) => {
     expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(minimum);
+  });
+});
+
+// Inherited locals cross sibling CSS rules. Keep the known DOM relationships
+// explicit so a declaration on one component cannot mask another's typo.
+const inheritedFrom = new Map([
+  ['.staff-columns', '.staff-results'],
+  ['.staff-results .people-list-card', '.staff-results'],
+  ['.conversation-row', '.messaging-sidebar'],
+  ['.conversation-actions', '.messaging-sidebar'],
+  ['.wheel-column', '.wheel-sheet'],
+  ['.wheel-column-item', '.wheel-sheet'],
+  ['.wheel-column-scroller', '.wheel-sheet'],
+  ['.wheel-column-highlight', '.wheel-sheet'],
+  ['.wheel-column-fade', '.wheel-sheet'],
+  ['.wheel-sheet[data-text-scaled=\'true\']', '.wheel-sheet'],
+]);
+
+function unresolvedVariables(files: Map<string, string>): string[] {
+  const globals = new Set<string>();
+  const issues: string[] = [];
+  const sheets = [...files].map(([from, css]) => parse(css, { from }));
+
+  for (const sheet of sheets) {
+    sheet.walkDecls(/^--/, decl => {
+      if (decl.parent?.type === 'rule' && decl.parent.selector === ':root' && decl.parent.parent === sheet) {
+        globals.add(decl.prop);
+      }
+    });
+  }
+  for (const sheet of sheets) {
+    const locals = new Map<string, Set<string>>();
+    sheet.walkDecls(/^--/, decl => {
+      // A breakpoint-only override cannot supply a default outside that rule.
+      if (decl.parent?.type !== 'rule' || decl.parent.parent !== sheet) return;
+      for (const selector of decl.parent.selectors) {
+        if (!locals.has(selector)) locals.set(selector, new Set());
+        locals.get(selector)!.add(decl.prop);
+      }
+    });
+    sheet.walkDecls(decl => {
+      // Runtime values (chart ratios, measured shell/editor heights) have
+      // fallbacks. Skip only the outer reference, still check nested var().
+      const value = decl.value.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+      for (const [, name] of value.matchAll(/\bvar\(\s*(--[\w-]+)\s*\)/gi)) {
+        if (globals.has(name)) continue;
+        if (decl.parent?.type === 'rule' && decl.parent.nodes.some(node =>
+          node.type === 'decl' && node.prop === name && node !== decl
+        )) continue;
+        if (decl.parent?.type === 'rule' && decl.parent.selectors.every(selector =>
+          locals.get(selector)?.has(name) || locals.get(inheritedFrom.get(selector) ?? '')?.has(name)
+        )) continue;
+        issues.push(relative(process.cwd(), decl.source!.input.file!) + ':' + decl.source!.start!.line + ' ' + name);
+      }
+    });
+  }
+  return issues;
+}
+
+describe('CSS variable usage', () => {
+  it('resolves fallback-free references in every source stylesheet', () => {
+    const files = globSync('src/**/*.css').sort();
+    expect(files).toContain('src/styles.css');
+    expect(unresolvedVariables(new Map(files.map(file => [file, readFileSync(file, 'utf8')])))).toEqual([]);
+  });
+
+  it('distinguishes global, local and runtime values from unbound references', () => {
+    const files = new Map([
+      ['base.css', ':root { --ink: black; } .other { --local: 1px; }'],
+      ['sample.css', [
+        '.a { --local: red; color: var(--local); width: var(--ratio, 0); }',
+        '.b { color: var(--optional, var(--ink)); content: "var(--literal)"; /* var(--ignored) */ }',
+        '.c { color: var(--optional, var( --typo )); }',
+        '.d { color: var(--local); }',
+        '.e { width: var(--ratio); }',
+        '@media (width > 40rem) { .f { --wide: 2rem; gap: var(--wide); } }',
+        '.f { padding: var(--wide); }',
+      ].join('\n')],
+    ]);
+    expect(unresolvedVariables(files)).toEqual([
+      'sample.css:3 --typo', 'sample.css:4 --local', 'sample.css:5 --ratio', 'sample.css:7 --wide',
+    ]);
   });
 });

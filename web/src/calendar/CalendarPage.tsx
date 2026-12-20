@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { buildContextState } from '../shell/context-return';
 
@@ -13,7 +13,7 @@ import {
   PastStartAcknowledgementDrawer,
   isPastStartAcknowledgementRequired,
 } from '../jobs/PastStartAcknowledgementDrawer';
-import { assignmentWindowErrorMessage } from '../jobs/assignment-window-errors';
+import { assignmentWindowErrorMessage, versionConflictMessage } from '../jobs/assignment-window-errors';
 import { isDefinitiveMutationError } from '../jobs/mutation-attempt-error';
 import { defaultScheduledLocalValue, shiftInterval } from '../jobs/scheduling';
 import { useAvailableSlotSearch } from '../jobs/useAvailableSlotSearch';
@@ -49,6 +49,8 @@ import type { ServoraCalendarEventSummary } from '../ui/antd/ServoraCalendar';
 import { SignalGlyph } from '../ui/signal-icons';
 import { useCompact } from '../ui/useResponsive';
 import { useRegisterPageCreateAction } from '../shell/page-create-action';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
+import { useFormChanges } from '../navigation/form-changes';
 
 // ── helpers ──
 
@@ -167,7 +169,10 @@ function describeManualMutationError(caught: unknown): {
   }
   if (api.code === 'VERSION_CONFLICT') {
     return {
-      message: 'Bu kayıt başka bir kullanıcı tarafından değiştirildi. Taslağınız korundu; güncel değerleri yükleyin.',
+      message: versionConflictMessage(
+        api,
+        'Bu kayıt başka bir kullanıcı tarafından değiştirildi. Taslağınız korundu; güncel değerleri yükleyin.',
+      ),
       conflicts: [],
     };
   }
@@ -180,6 +185,7 @@ export function EventForm({
   event,
   defaultDate,
   defaultAssigneeId,
+  onCommitted,
   onSaved,
   onClose,
   onReassignmentOffer,
@@ -190,6 +196,7 @@ export function EventForm({
   event: CalendarEvent | null;
   defaultDate?: Date;
   defaultAssigneeId: string;
+  onCommitted?: () => void;
   onSaved: () => void;
   onClose: () => void;
   onReassignmentOffer?: (params: {
@@ -241,6 +248,31 @@ export function EventForm({
    */
   const attemptRef = useRef<ManualMutationAttempt | null>(null);
   const [ambiguous, setAmbiguous] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // UI-GUARD-001 phase 5: the plan exists only in this drawer until it is
+  // saved; an ambiguous attempt keeps the exact retry here. The record is the
+  // calendar page (pathname), whose query parameters hold the view.
+  const formChanges = useFormChanges();
+  const trackForm = formChanges.ref;
+  const attachForm = useCallback((form: HTMLFormElement | null) => {
+    formRef.current = form;
+    trackForm(form);
+  }, [trackForm]);
+  const leaveGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending ? 'saving' : formChanges.dirty ? 'dirty' : null,
+    'Takvim planı',
+    { sameRecord: samePathname },
+  );
+  const writing = useRef(false);
+  // EventForm updates independently of the drawer. Repair focus in the same
+  // commit that disables/removes the active submit, before the next Tab.
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    const active = document.activeElement;
+    if (!form || (active !== document.body && active && !active.matches(':disabled'))) return;
+    const target = pending ? '[data-saving-plan]' : ambiguous ? '[data-original-retry]' : '[role="alert"]';
+    form.querySelector<HTMLElement>(target)?.focus({ focusVisible: true } as FocusOptions);
+  }, [pending, ambiguous, error]);
   const availableSlotSearch = useAvailableSlotSearch({
     type: intervalJobType ?? 'SALES_MEETING',
     customerId: event?.source === 'JOB' ? event.customer?.id ?? null : null,
@@ -320,17 +352,28 @@ export function EventForm({
     }
   }
 
+  function finishSave() {
+    // Calendar data belongs to the page. Only this form may dismiss its drawer.
+    onCommitted?.();
+    leaveGuard.saved();
+    if (formRef.current) onSaved();
+  }
+
   async function retryAttempt() {
     const attempt = attemptRef.current;
-    if (!attempt || pending) return;
-    if (await sendAttempt(attempt)) {
-      onSaved();
+    if (!attempt || pending || writing.current) return;
+    writing.current = true;
+    try {
+      if (await sendAttempt(attempt)) finishSave();
+    } finally {
+      writing.current = false;
     }
   }
 
   const submit = async (submitEvent: FormEvent) => {
     submitEvent.preventDefault();
-    if (pending || ambiguous) return;
+    if (pending || ambiguous || writing.current) return;
+    writing.current = true;
     setPending(true);
     setError(null);
     setConflicts([]);
@@ -371,9 +414,7 @@ export function EventForm({
             },
           };
         attemptRef.current = attempt;
-        if (await sendAttempt(attempt)) {
-          onSaved();
-        }
+        if (await sendAttempt(attempt)) finishSave();
       } else {
         const jobCardId = event.jobCardId;
         const payload = {
@@ -388,7 +429,7 @@ export function EventForm({
             ...pastStartAcknowledgementPayload(acknowledgement),
           });
           if (
-            patched.assignmentTransitionId
+            formRef.current && patched.assignmentTransitionId
             && payload.assignedTo !== initialAssignee
           ) {
             onReassignmentOffer?.({
@@ -397,12 +438,12 @@ export function EventForm({
               newAssignee: { id: payload.assignedTo, name: patched.assignee.name },
             });
           }
-          onSaved();
+          finishSave();
         };
         try {
           await runJobPatch();
         } catch (caught) {
-          if (isPastStartAcknowledgementRequired(caught) && onPastStartRequired) {
+          if (formRef.current && isPastStartAcknowledgementRequired(caught) && onPastStartRequired) {
             onPastStartRequired({
               title: 'Geçmiş başlangıç onayı',
               description: 'Planlanan başlangıç saati geçti. Değişikliği kaydetmek için müşterinin güncel durumunu onaylayın.',
@@ -438,12 +479,13 @@ export function EventForm({
       setError(failure.message);
       setConflicts(failure.conflicts);
     } finally {
+      writing.current = false;
       setPending(false);
     }
   };
 
   return (
-    <form className="calendar-form" onSubmit={submit}>
+    <form ref={attachForm} className="calendar-form" onSubmit={submit}>
       {event?.source === 'JOB' && event.staffReservationReleased === true && (
         <p className="calendar-form-released-notice" data-reservation-released="true">
           <SignalGlyph name="exclamation" className="calendar-released-badge-icon" size={15} />
@@ -502,7 +544,7 @@ export function EventForm({
         onSelect={useAvailableSlot}
       />
       </fieldset>
-      {error && <div className="form-error" role="alert"><p>{error}</p>
+      {error && <div className="form-error" tabIndex={-1} role="alert"><p>{error}</p>
         {conflicts.map((c) => (
           <p key={String(c.id)}>
             {String(c.title)} · {formatAgendaDateTime(String(c.startsAt))}
@@ -517,9 +559,11 @@ export function EventForm({
             Özgün isteği tekrar dene
           </button>
         )}
-        <button type="submit" className="primary-button" disabled={pending || ambiguous}>
-          {pending ? 'Kaydediliyor…' : 'Kaydet'}
-        </button>
+        {pending ? (
+          <div className="calendar-saving" data-saving-plan role="status" tabIndex={0}>
+            <SignalGlyph name="clock" size={18} />Plan kaydediliyor…
+          </div>
+        ) : <button type="submit" className="primary-button" disabled={ambiguous}>Kaydet</button>}
       </div>
     </form>
   );
@@ -725,8 +769,15 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
   const selectedEventId = searchParams.get('event');
   const [month, setMonth] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
-  const [assignedTo, setAssignedTo] = useState(user.role === 'STAFF' ? user.id : '');
+  const assignedTo = user.role === 'STAFF' ? user.id : searchParams.get('assignedTo') ?? '';
+  function setAssignedTo(id: string) {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('assignedTo', id);
+    else next.delete('assignedTo');
+    setSearchParams(next, { replace: true });
+  }
   const [assignees, setAssignees] = useState<CalendarAssignee[]>([]);
+  const missingAssignee = Boolean(assignedTo && user.role !== 'STAFF' && !assignees.some(a => a.id === assignedTo));
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -756,7 +807,12 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
     return events.filter((e) => intervalIntersectsLocalDay(e.startsAt, e.endsAt, dayStart));
   }, [events, selectedDate]);
 
+  // A save belongs to the page even after its drawer is gone. Refresh the
+  // current filter and month, never the ones captured by the old form.
+  const [saveRevision, setSaveRevision] = useState(0);
+  const readGeneration = useRef(0);
   const refresh = useCallback(async () => {
+    const generation = ++readGeneration.current;
     setState('loading');
     try {
       const [calendar, users] = await Promise.all([
@@ -767,16 +823,18 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
         }),
         listCalendarAssignees(),
       ]);
+      if (generation !== readGeneration.current) return;
       setEvents(calendar);
       setAssignees(users);
       setState('ready');
     } catch (caught) {
+      if (generation !== readGeneration.current) return;
       setError(caught instanceof Error ? caught.message : 'Takvim yüklenemedi.');
       setState('error');
     }
   }, [assignedTo, range, user.role]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); }, [refresh, saveRevision]);
 
   // Deep-link: navigate to event's month and select its date
   useEffect(() => {
@@ -811,9 +869,10 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
     newPlanOpenerRef.current = opener;
     setEditing('new');
   }, []);
+  const createDisabled = missingAssignee || (user.role !== 'STAFF' && assignees.length === 0);
   useRegisterPageCreateAction({
     label: 'Yeni plan',
-    disabled: user.role !== 'STAFF' && assignees.length === 0,
+    disabled: createDisabled,
     run: openNewPlan,
   });
 
@@ -826,7 +885,7 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
           <button
             type="button"
             className="primary-button page-create-action"
-            disabled={user.role !== 'STAFF' && assignees.length === 0}
+            disabled={createDisabled}
             onClick={(event) => openNewPlan(event.currentTarget)}
           >
             Kişisel plan ekle
@@ -862,6 +921,8 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
               <label htmlFor="calendar-personnel-filter"><span>Personel</span>
                 <select id="calendar-personnel-filter" name="personnel" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
                   <option value="">Tüm yetkili personel</option>
+                  {missingAssignee &&
+                    <option value={assignedTo} disabled>Seçili personel listede yok</option>}
                   {assignees.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               </label>
@@ -934,11 +995,11 @@ export function CalendarPage({ user }: { user: CurrentUser }) {
             if (pastStartAck !== null) return;
             setEditing(null);
           }}
+          onCommitted={() => setSaveRevision(value => value + 1)}
           onSaved={() => {
             setPastStartAck(null);
             setPastStartAckError('');
             setEditing(null);
-            void refresh();
           }}
           onReassignmentOffer={(params) => { void reassignmentSync.offerSync(params); }}
           onPastStartRequired={(request) => {

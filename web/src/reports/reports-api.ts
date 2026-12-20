@@ -164,9 +164,12 @@ function parseResolvedRange(value: unknown): ResolvedReportRange {
   };
 }
 
-function parseStaffIdentity(value: unknown) {
-  const row = exactObject(value, 'staff', ['userId', 'name', 'isActive']);
+function parseStaffIdentity(value: unknown, includeAvatar = false) {
+  const row = exactObject(value, 'staff', [
+    'userId', 'name', 'isActive', ...(includeAvatar ? ['avatarVersion'] : []),
+  ]);
   return {
+    ...(row.avatarVersion !== undefined && { avatarVersion: string(row.avatarVersion, 'staff.avatarVersion') }),
     userId: string(row.userId, 'staff.userId'),
     name: string(row.name, 'staff.name'),
     isActive: boolean(row.isActive, 'staff.isActive'),
@@ -379,7 +382,7 @@ function parseStaffPerformanceItem(value: unknown): StaffPerformanceItem {
     'currentWorkloadByType', 'currentWorkload',
   ]);
   return {
-    staff: parseStaffIdentity(row.staff),
+    staff: parseStaffIdentity(row.staff, true),
     performance: parseStaffHistoricalPerformance(row.performance),
     priorPerformance: parseStaffPriorPerformance(row.priorPerformance),
     staffExecution: parseStaffExecution(row.staffExecution),
@@ -1015,66 +1018,105 @@ export function parseBusinessTrendReport(value: unknown): BusinessTrendReportRes
   };
 }
 
-export const getBusinessTrendReport = async (requestedRange: RequestedReportRange) =>
-  parseBusinessTrendReport(await request(`/api/reports/business-trend${query(rangeQuery(requestedRange))}`));
+// An omitted range asks the server to choose the initial period.
+function inRange<T extends { range: { from: string; to: string } }>(
+  expected: RequestedReportRange, response: T,
+): T {
+  if (expected && (response.range.from !== expected.from || response.range.to !== expected.to)) {
+    throw new ApiError(0, 'INVALID_RESPONSE', 'Rapor dönemi seçilen aralıkla eşleşmiyor.');
+  }
+  return response;
+}
 
+function checkOffset(expected: number | undefined, actual: number) {
+  if ((expected ?? 0) !== actual) invalid('offset');
+}
+
+export const getBusinessTrendReport = async (requestedRange: RequestedReportRange) =>
+  inRange(requestedRange, parseBusinessTrendReport(await request(`/api/reports/business-trend${query(rangeQuery(requestedRange))}`)));
 export const getDashboardReport = async (requestedRange: RequestedReportRange) =>
-  parseDashboardReport(await request(`/api/reports/dashboard${query(rangeQuery(requestedRange))}`));
+  inRange(requestedRange, parseDashboardReport(await request(`/api/reports/dashboard${query(rangeQuery(requestedRange))}`)));
 export const getStaffPerformance = async (requestedRange: RequestedReportRange) =>
-  parseStaffPerformance(await request(`/api/reports/staff${query(rangeQuery(requestedRange))}`));
+  inRange(requestedRange, parseStaffPerformance(await request(`/api/reports/staff${query({ ...rangeQuery(requestedRange), includeAvatarVersion: 'true' })}`)));
 export const getOwnStaffReport = async (requestedRange: RequestedReportRange) =>
-  parseStaffReport(await request(`/api/reports/staff/me${query(rangeQuery(requestedRange))}`));
-export const getStaffReport = async (staffUserId: string, requestedRange: RequestedReportRange) =>
-  parseStaffReport(await request(`/api/reports/staff/${encodeURIComponent(staffUserId)}${query(rangeQuery(requestedRange))}`));
+  inRange(requestedRange, parseStaffReport(await request(`/api/reports/staff/me${query(rangeQuery(requestedRange))}`)));
+export const getStaffReport = async (staffUserId: string, requestedRange: RequestedReportRange) => {
+  const response = parseStaffReport(await request(`/api/reports/staff/${encodeURIComponent(staffUserId)}${query(rangeQuery(requestedRange))}`));
+  if (response.staff.userId !== staffUserId) invalid('staff.userId');
+  return inRange(requestedRange, response);
+};
 export const getLatenessSummary = async (requestedRange: RequestedReportRange) =>
-  parseOrganizationLatenessSummary(
+  inRange(requestedRange, parseOrganizationLatenessSummary(
     await request(`/api/reports/lateness${query(rangeQuery(requestedRange))}`),
-  );
+  ));
 export const listStaffLatenessIncidents = async (
   staffUserId: string,
   requestedRange: RequestedReportRange,
   page: { limit: number; offset: number },
-) => parseStaffLatenessIncidentList(
-  await request(
-    `/api/reports/staff/${encodeURIComponent(staffUserId)}/lateness-incidents${query({
-      ...rangeQuery(requestedRange), limit: page.limit, offset: page.offset,
-    })}`,
-  ),
-);
+) => {
+  const response = parseStaffLatenessIncidentList(
+    await request(
+      `/api/reports/staff/${encodeURIComponent(staffUserId)}/lateness-incidents${query({
+        ...rangeQuery(requestedRange), limit: page.limit, offset: page.offset,
+      })}`,
+    ),
+  );
+  checkOffset(page.offset, response.offset);
+  return inRange(requestedRange, response);
+};
 export const listOwnLatenessIncidents = async (
   requestedRange: RequestedReportRange,
   page: { limit: number; offset: number },
-) => parseStaffLatenessIncidentList(
-  await request(
-    `/api/reports/staff/me/lateness-incidents${query({
-      ...rangeQuery(requestedRange), limit: page.limit, offset: page.offset,
-    })}`,
-  ),
-);
-export const getDeliveryReport = async (input: DeliveryReportRequest) => parseDeliveryReport(
-  await request(`/api/reports/deliveries${query({
-    ...rangeQuery(input.requestedRange), groupBy: input.groupBy,
-    staffUserId: input.staffUserId, limit: input.limit, offset: input.offset,
-  })}`),
-);
-export const getApprovalReport = async (page: { limit?: number; offset?: number } = {}) =>
-  parseApprovalReport(await request(`/api/reports/approvals${query(page)}`));
-export const getCustomerReport = async (input: CustomerReportRequest) => {
-  const normalizedSearch = input.search?.trim();
-  return parseCustomerReport(
-    await request(`/api/reports/customers${query({
-      ...rangeQuery(input.requestedRange), search: normalizedSearch || undefined,
-      status: input.status, type: input.customerType,
-      limit: input.limit, offset: input.offset,
+) => {
+  const response = parseStaffLatenessIncidentList(
+    await request(
+      `/api/reports/staff/me/lateness-incidents${query({
+        ...rangeQuery(requestedRange), limit: page.limit, offset: page.offset,
+      })}`,
+    ),
+  );
+  checkOffset(page.offset, response.offset);
+  return inRange(requestedRange, response);
+};
+export const getDeliveryReport = async (input: DeliveryReportRequest) => {
+  const response = parseDeliveryReport(
+    await request(`/api/reports/deliveries${query({
+      ...rangeQuery(input.requestedRange), groupBy: input.groupBy,
+      staffUserId: input.staffUserId, limit: input.limit, offset: input.offset,
     })}`),
   );
+  if (input.groupBy !== response.groupBy) invalid('groupBy');
+  checkOffset(input.offset, response.offset);
+  return inRange(input.requestedRange, response);
 };
-export const getSalesFollowUpReport = async (input: SalesFollowUpReportRequest) => parseSalesFollowUpReport(
-  await request(`/api/reports/sales-follow-up${query({
-    ...rangeQuery(input.requestedRange),
-    limit: input.limit,
-    offset: input.offset,
-    proposalLimit: input.proposalLimit,
-    proposalOffset: input.proposalOffset,
-  })}`),
-);
+export const getApprovalReport = async (page: { limit?: number; offset?: number } = {}) => {
+  const response = parseApprovalReport(await request(`/api/reports/approvals${query(page)}`));
+  checkOffset(page.offset, response.offset);
+  return response;
+};
+export const getCustomerReport = async (input: CustomerReportRequest) => {
+  const normalizedSearch = input.search?.trim();
+  const response = parseCustomerReport(
+      await request(`/api/reports/customers${query({
+        ...rangeQuery(input.requestedRange), search: normalizedSearch || undefined,
+        status: input.status, type: input.customerType,
+        limit: input.limit, offset: input.offset,
+      })}`),
+    );
+  checkOffset(input.offset, response.offset);
+  return inRange(input.requestedRange, response);
+};
+export const getSalesFollowUpReport = async (input: SalesFollowUpReportRequest) => {
+  const response = parseSalesFollowUpReport(
+    await request(`/api/reports/sales-follow-up${query({
+      ...rangeQuery(input.requestedRange),
+      limit: input.limit,
+      offset: input.offset,
+      proposalLimit: input.proposalLimit,
+      proposalOffset: input.proposalOffset,
+    })}`),
+  );
+  checkOffset(input.offset, response.current.salesMeetings.offset);
+  checkOffset(input.proposalOffset, response.current.proposalQueue.offset);
+  return inRange(input.requestedRange, response);
+};

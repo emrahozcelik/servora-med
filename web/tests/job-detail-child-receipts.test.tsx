@@ -76,7 +76,8 @@ function offerJob(overrides: Partial<JobCard> = {}): JobCard {
     id: 'job-1', organizationId: 'org-1', type: 'PRODUCT_DELIVERY', status: 'NEW', version: 3,
     title: 'ABC Klinik ürün teslimi', description: null, customerId: 'c1', contactId: null,
     assignedTo: 'staff-1', createdBy: 'manager-1', priority: 'normal', dueDate: null,
-    scheduledAt: '2026-11-24T09:00:00.000Z', scheduledEndsAt: '2026-11-24T09:30:00.000Z',
+    // The receipt exercises a valid re-offer, with more than ten minutes left.
+    scheduledAt: '2026-11-24T13:00:00.000Z', scheduledEndsAt: '2026-11-24T13:30:00.000Z',
     engagementKind: null,
     assignee: { id: 'staff-1', name: 'Ayşe Personel' },
     customer: { id: 'c1', name: 'ABC Klinik' }, contact: null,
@@ -86,11 +87,16 @@ function offerJob(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest: null,
     assignmentOffer: openOffer(),
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     recoveryTiming: {
       evaluatedAt: '2026-11-24T11:05:00.000Z',
       proposalStatus: 'VALID',
-      scheduledStartPassed: true,
-      scheduledEndPassed: true,
+      scheduledStartPassed: false,
+      scheduledEndPassed: false,
     },
     ...overrides,
   };
@@ -118,6 +124,11 @@ function changeRequestJob(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest,
     assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }
@@ -137,6 +148,11 @@ function earlyStartJob(overrides: Partial<JobCard> = {}): JobCard {
     changeRequest: null,
     assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }
@@ -170,6 +186,11 @@ function saleJob(overrides: Partial<JobCard> = {}): JobCard {
     earlyStartAuthorization: null, submitLocationComparison: null,
     changeRequest: null, assignmentOffer: null,
     hasOpenOverdueIncident: false, correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
     ...overrides,
   };
 }
@@ -1127,7 +1148,7 @@ describe('JobDetail child decision receipts', () => {
     await settle();
 
     expect(host.querySelector('[data-recovery-submit-error="true"]')?.textContent)
-      .toContain('İş başka bir işlemle güncellendi.');
+      .toContain('Bu iş başka bir işlemle güncellendi.');
     expect(receiptRegions('Yeni atama teklifi açıldı; personelin yanıtı bekleniyor.')).toHaveLength(0);
     expect(harness.mutationCalls()).toBe(1);
   });

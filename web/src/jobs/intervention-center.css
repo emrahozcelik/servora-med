@@ -472,3 +472,105 @@
   opacity: 0.65;
   cursor: not-allowed;
 }
+
+.intervention-center .page-header-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+
+.intervention-center-report-link {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  text-align: center;
+  white-space: normal;
+}
+
+@media (max-width: 63.99rem) {
+  .intervention-center .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .5rem;
+    margin-block-end: .75rem;
+  }
+
+  .intervention-center .page-header-main {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+  }
+
+  .intervention-center .page-header-actions {
+    justify-content: flex-end;
+  }
+
+  .intervention-center .route-return-link {
+    max-inline-size: 100%;
+    margin-block-end: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.intervention-center .horizontal-control-strip:has(.servora-settings-tabs--wrap) {
+  margin-block: .75rem;
+}
+
+.intervention-center .horizontal-control-scroll.servora-settings-tabs--wrap,
+.intervention-center .horizontal-control-scroll.intervention-filters {
+  margin-block: 0;
+}
+
+.intervention-center .horizontal-control-strip:has(.intervention-filters) {
+  margin-block: .75rem;
+}
+
+.intervention-center .horizontal-control-scroll.intervention-filters {
+  padding-block: 3px;
+}
+
+.intervention-center .horizontal-control-scroll .intervention-filter:focus-visible {
+  outline-offset: -3px;
+}
+
+[data-intervention-card] .intervention-card-statuses {
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+[data-intervention-card] .intervention-priority,
+[data-intervention-card] .intervention-card-job-title {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+[data-intervention-card] .intervention-risk {
+  font-size: 0.9375rem;
+}
+
+[data-intervention-card] .intervention-risk-reason {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+  margin-block: 0.25rem;
+}
+
+[data-intervention-card] .intervention-case-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.intervention-offer-declined {
+  background: var(--warning-soft);
+  color: var(--warning);
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.375rem;
+  font-weight: 650;
+}

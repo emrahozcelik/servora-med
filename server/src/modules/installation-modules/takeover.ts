@@ -1,20 +1,28 @@
 import type { Pool } from 'pg';
 
+import type { AppConfig } from '../../config.js';
 import type { AuthenticatedCapabilities } from '../capabilities/types.js';
 import { INSTALLATION_MODULES, type InstallationModuleKey } from './registry.js';
 
 /**
- * Builds the legacy env capability map passed into `takeOverInstallationModules`
+ * Builds the legacy env map passed into `takeOverInstallationModules`
  * for every registry module that carries a `legacyEnvKey`.
  */
 export function legacyModuleValues(
   capabilities: AuthenticatedCapabilities | undefined,
+  jobs: Pick<AppConfig, 'outcomeReview' | 'pastMeetingRecovery'> = {},
 ): Partial<Record<InstallationModuleKey, boolean>> {
   const values: Partial<Record<InstallationModuleKey, boolean>> = {};
+  const scoped = {
+    JOB_OUTCOME_REVIEW: jobs.outcomeReview?.enabled ?? false,
+    PAST_MEETING_RECOVERY: jobs.pastMeetingRecovery?.enabled ?? false,
+  };
   for (const module of INSTALLATION_MODULES) {
     const legacyEnvKey: string | null = module.legacyEnvKey;
     if (legacyEnvKey !== null) {
-      values[module.key] = capabilities?.[module.capability] ?? false;
+      values[module.key] = module.capability === null
+        ? scoped[module.key]
+        : capabilities?.[module.capability] ?? false;
     }
   }
   return values;
@@ -22,8 +30,9 @@ export function legacyModuleValues(
 
 /**
  * One-time takeover / initialization of `installation_module_state` (MOD-002 / R0).
- * Runs in the API process only, after schema verification and before the server
- * listens. Any thrown error must stop startup.
+ * Retained for reproducing pre-bridge initialization and rollback fixtures.
+ * The MOD-011 API must verify existing records before listen and never invoke
+ * this legacy initializer on an upgrade or restore.
  *
  * `INSERT ... ON CONFLICT DO NOTHING RETURNING` decides the winner: only the
  * process whose insert returned a row writes the system audit event, in the same
@@ -33,9 +42,8 @@ export function legacyModuleValues(
  * Fail closed:
  * - If `installation_module_state` contains any key outside the registry,
  *   startup stops and requires controlled recovery.
- * - When a row is missing for a registry module that already has a prior
- *   `MODULE_STATE_TAKEN_OVER` or `MODULE_STATE_INITIALIZED` event, the
- *   transaction rolls back and throws; env is never silently re-derived.
+ * - Any audit history for a missing module proves prior initialization,
+ *   even if a partial restore preserved only an operator change.
  */
 export async function takeOverInstallationModules(
   pool: Pool,
@@ -92,16 +100,13 @@ export async function takeOverInstallationModules(
       );
       if (inserted.rowCount === 0) continue;
 
-      const priorTakeover = await client.query(
-        `SELECT 1 FROM operator_audit_events
-          WHERE event_type IN ('MODULE_STATE_TAKEN_OVER', 'MODULE_STATE_INITIALIZED')
-            AND module_key = $1
-          LIMIT 1`,
+      const priorHistory = await client.query(
+        'SELECT 1 FROM operator_audit_events WHERE module_key = $1 LIMIT 1',
         [module.key],
       );
-      if (priorTakeover.rowCount !== 0) {
+      if (priorHistory.rowCount !== 0) {
         throw new Error(
-          `Installation module state row for ${module.key} is missing although a takeover event exists; controlled recovery required`,
+          `Installation module state row for ${module.key} is missing despite prior module audit history; controlled recovery required`,
         );
       }
       await client.query(

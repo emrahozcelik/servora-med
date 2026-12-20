@@ -95,6 +95,24 @@ describe('repository-managed workspace content', () => {
     expect(helpHTML).toContain('rel="noreferrer"');
   });
 
+  it.each([DocumentationPage, HelpCenterPage])('filters and clears %s immediately without submit', Page => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      act(() => root.render(<MemoryRouter><Page user={staff} /></MemoryRouter>));
+      const field = container.querySelector<HTMLInputElement>('.content-search input')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'zz-missing');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(container.textContent).toContain('Sonuç bulunamadı');
+      act(() => container.querySelector<HTMLButtonElement>('.content-search button')!.click());
+      expect(container.textContent).not.toContain('Sonuç bulunamadı');
+      expect(document.activeElement).toBe(field);
+    } finally { cleanup({ container, root }); }
+  });
+
   it('renders search input in documentation page', () => {
     const docsHTML = require('react-dom/server').renderToStaticMarkup(
       <MemoryRouter><DocumentationPage user={staff} /></MemoryRouter>,

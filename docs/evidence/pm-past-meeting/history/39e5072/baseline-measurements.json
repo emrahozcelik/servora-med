@@ -1,0 +1,2217 @@
+{
+  "profile": "baseline",
+  "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+  "browser": "140.0.7339.186",
+  "locale": "tr-TR",
+  "timezone": "Europe/Istanbul",
+  "clock": "2026-12-01T13:00:00.000Z",
+  "zoomMethod": "1280x900 at 400% represented by 320x225 CSS pixels",
+  "textMethod": "root font-size set to 200%",
+  "boundary": "Built AppShell, JobWorkspace, JobDetail; local synthetic HTTP; EventSource disabled",
+  "mockedEndpoints": [
+    "GET /api/auth/me",
+    "GET /api/notifications",
+    "GET /api/notifications/unread-count",
+    "POST /api/notifications/read-by-entity",
+    "GET /api/web-push/status",
+    "GET /api/messaging/unread-count",
+    "GET /api/job-cards",
+    "GET /api/job-cards/board",
+    "GET /api/job-cards/change-requests/open",
+    "GET /api/job-cards/assignment-offers/needs-action",
+    "GET /api/job-cards/pending-acceptance/past-start",
+    "GET /api/job-cards/submission-late/open",
+    "GET /api/job-cards/:id",
+    "GET /api/job-cards/:id/meeting-details",
+    "GET /api/job-cards/:id/sales",
+    "GET /api/job-cards/:id/sale-create-context",
+    "GET /api/job-cards/:id/sale-details",
+    "GET /api/job-cards/:id/notes",
+    "GET /api/job-cards/:id/activity",
+    "GET /api/job-cards/:id/follow-ups",
+    "GET /api/job-cards/:id/follow-up-suggestion",
+    "GET /api/job-cards/:id/overdue-incidents",
+    "GET /api/job-cards/:id/submission-lateness",
+    "GET /api/job-cards/:id/recovery-staff-candidates",
+    "POST /api/job-cards/available-slots",
+    "POST /api/job-cards/customer-schedule/evaluate",
+    "GET /api/customers/:id",
+    "GET /api/customers/:id/enrichment",
+    "GET /api/staff",
+    "GET /api/calendar/assignees",
+    "POST /api/job-cards/:id/record-past-meeting",
+    "POST /api/job-cards/:id/change-requests/:crId/resolve"
+  ],
+  "captureCount": 35,
+  "totalBytes": 2643894,
+  "errors": [],
+  "focusChecks": [],
+  "postCaptures": [],
+  "targetViolationCount": 13,
+  "targetViolations": [
+    {
+      "file": "a-flag-off-desktop-decision.png",
+      "scenario": "A-flag-off",
+      "mode": "desktop",
+      "selector": "button.primary-button.compact-button",
+      "label": "İşi başlat",
+      "width": 120,
+      "height": 43.59
+    },
+    {
+      "file": "c-flag-off-list-phone-320.png",
+      "scenario": "C-flag-off",
+      "mode": "phone-320",
+      "selector": "a.job-row-title-link",
+      "label": "Anadolu Dental ürün sunumu",
+      "width": 224.52,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-phone-320.png",
+      "scenario": "C-flag-off",
+      "mode": "phone-320",
+      "selector": "a.job-row-title-link",
+      "label": "Boğaziçi Diş kontrol ziyareti",
+      "width": 212.95,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-phone-390.png",
+      "scenario": "C-flag-off",
+      "mode": "phone-390",
+      "selector": "a.job-row-title-link",
+      "label": "Anadolu Dental ürün sunumu",
+      "width": 224.52,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-phone-390.png",
+      "scenario": "C-flag-off",
+      "mode": "phone-390",
+      "selector": "a.job-row-title-link",
+      "label": "Boğaziçi Diş kontrol ziyareti",
+      "width": 212.95,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-tablet.png",
+      "scenario": "C-flag-off",
+      "mode": "tablet",
+      "selector": "a.job-row-title-link",
+      "label": "Anadolu Dental ürün sunumu",
+      "width": 224.52,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-tablet.png",
+      "scenario": "C-flag-off",
+      "mode": "tablet",
+      "selector": "a.job-row-title-link",
+      "label": "Boğaziçi Diş kontrol ziyareti",
+      "width": 212.95,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-desktop.png",
+      "scenario": "C-flag-off",
+      "mode": "desktop",
+      "selector": "a.job-row-title-link",
+      "label": "Anadolu Dental ürün sunumu",
+      "width": 224.52,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-desktop.png",
+      "scenario": "C-flag-off",
+      "mode": "desktop",
+      "selector": "a.job-row-title-link",
+      "label": "Boğaziçi Diş kontrol ziyareti",
+      "width": 212.95,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-reflow-400.png",
+      "scenario": "C-flag-off",
+      "mode": "reflow-400",
+      "selector": "a.job-row-title-link",
+      "label": "Anadolu Dental ürün sunumu",
+      "width": 224.52,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-reflow-400.png",
+      "scenario": "C-flag-off",
+      "mode": "reflow-400",
+      "selector": "a.job-row-title-link",
+      "label": "Boğaziçi Diş kontrol ziyareti",
+      "width": 212.95,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-reduced-motion.png",
+      "scenario": "C-flag-off",
+      "mode": "reduced-motion",
+      "selector": "a.job-row-title-link",
+      "label": "Anadolu Dental ürün sunumu",
+      "width": 224.52,
+      "height": 25
+    },
+    {
+      "file": "c-flag-off-list-reduced-motion.png",
+      "scenario": "C-flag-off",
+      "mode": "reduced-motion",
+      "selector": "a.job-row-title-link",
+      "label": "Boğaziçi Diş kontrol ziyareti",
+      "width": 212.95,
+      "height": 25
+    }
+  ],
+  "measurements": [
+    {
+      "file": "a-flag-off-phone-320-decision.png",
+      "sha256": "057a3846a015cda7302c56fc74cb187c0899ef4ef21190650c25c2f0a7404088",
+      "bytes": 42099,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "A-flag-off",
+      "role": "STAFF",
+      "mode": "phone-320",
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-decision-panel=\"true\"]",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 800
+      },
+      "targetsChecked": 1,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 254,
+        "height": 44,
+        "label": "İşi başlat"
+      },
+      "domSnapshot": {
+        "regionText": "İşi başlat",
+        "boxes": {
+          "decisionPanel": {
+            "x": 16,
+            "y": 358.31,
+            "width": 288,
+            "height": 82.59
+          },
+          "startButton": {
+            "x": 33,
+            "y": 382.31,
+            "width": 254,
+            "height": 44
+          }
+        }
+      }
+    },
+    {
+      "file": "a-flag-off-phone-390-decision.png",
+      "sha256": "44de98a9fb65d116a7cfa5e38b5058c8ba0cf347812478ec5fc7b1c807f61802",
+      "bytes": 47932,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "A-flag-off",
+      "role": "STAFF",
+      "mode": "phone-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-decision-panel=\"true\"]",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 1,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 324,
+        "height": 44,
+        "label": "İşi başlat"
+      },
+      "domSnapshot": {
+        "regionText": "İşi başlat",
+        "boxes": {
+          "decisionPanel": {
+            "x": 16,
+            "y": 380.56,
+            "width": 358,
+            "height": 82.59
+          },
+          "startButton": {
+            "x": 33,
+            "y": 404.56,
+            "width": 324,
+            "height": 44
+          }
+        }
+      }
+    },
+    {
+      "file": "a-flag-off-tablet-decision.png",
+      "sha256": "4f92df3b3b416020059e96812f61849437870c73258fd6338a429aac358b1ccb",
+      "bytes": 65107,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "A-flag-off",
+      "role": "STAFF",
+      "mode": "tablet",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-decision-panel=\"true\"]",
+      "overflow": {
+        "documentWidth": 768,
+        "viewportWidth": 768,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 1024
+      },
+      "targetsChecked": 1,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 120,
+        "height": 44,
+        "label": "İşi başlat"
+      },
+      "domSnapshot": {
+        "regionText": "İşi başlat",
+        "boxes": {
+          "decisionPanel": {
+            "x": 16,
+            "y": 470.56,
+            "width": 736,
+            "height": 82.59
+          },
+          "startButton": {
+            "x": 615,
+            "y": 494.56,
+            "width": 120,
+            "height": 44
+          }
+        }
+      }
+    },
+    {
+      "file": "a-flag-off-desktop-decision.png",
+      "sha256": "bd462612269f88b3aae4331a3eb56f4855704c8312023718a5805eaf28369edf",
+      "bytes": 121830,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "A-flag-off",
+      "role": "STAFF",
+      "mode": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-decision-panel=\"true\"]",
+      "overflow": {
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 1,
+      "targetViolations": [
+        {
+          "selector": "button.primary-button.compact-button",
+          "label": "İşi başlat",
+          "width": 120,
+          "height": 43.59
+        }
+      ],
+      "minTarget": {
+        "width": 120,
+        "height": 43.59,
+        "label": "İşi başlat"
+      },
+      "domSnapshot": {
+        "regionText": "İşi başlat",
+        "boxes": {
+          "decisionPanel": {
+            "x": 1051.45,
+            "y": 408.59,
+            "width": 372.55,
+            "height": 82.19
+          },
+          "startButton": {
+            "x": 1068.45,
+            "y": 432.59,
+            "width": 120,
+            "height": 43.59
+          }
+        }
+      }
+    },
+    {
+      "file": "a-flag-off-text-200-decision.png",
+      "sha256": "9424b8371386f021ac202f83e4eaee390132e8bfa965342965f79479f5dc3bbb",
+      "bytes": 88623,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "A-flag-off",
+      "role": "STAFF",
+      "mode": "text-200",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "textScale": 200,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-decision-panel=\"true\"]",
+      "overflow": {
+        "documentWidth": 1280,
+        "viewportWidth": 1280,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 1,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 240,
+        "height": 80,
+        "label": "İşi başlat"
+      },
+      "domSnapshot": {
+        "regionText": "İşi başlat",
+        "boxes": {
+          "decisionPanel": {
+            "x": 704,
+            "y": 372.23,
+            "width": 544,
+            "height": 156.19
+          },
+          "startButton": {
+            "x": 737,
+            "y": 420.23,
+            "width": 240,
+            "height": 80
+          }
+        }
+      }
+    },
+    {
+      "file": "a-flag-off-reflow-400-decision.png",
+      "sha256": "dace1b111d060b628772c93b7db53ccb8830ff6b5cbe6b29122201581fbd3f83",
+      "bytes": 11349,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "A-flag-off",
+      "role": "STAFF",
+      "mode": "reflow-400",
+      "viewport": {
+        "width": 320,
+        "height": 225
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-decision-panel=\"true\"]",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 225
+      },
+      "targetsChecked": 1,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 254,
+        "height": 44,
+        "label": "İşi başlat"
+      },
+      "domSnapshot": {
+        "regionText": "İşi başlat",
+        "boxes": {
+          "decisionPanel": {
+            "x": 16,
+            "y": 71.31,
+            "width": 288,
+            "height": 82.59
+          },
+          "startButton": {
+            "x": 33,
+            "y": 95.31,
+            "width": 254,
+            "height": 44
+          }
+        }
+      }
+    },
+    {
+      "file": "a-flag-off-reduced-motion-decision.png",
+      "sha256": "44de98a9fb65d116a7cfa5e38b5058c8ba0cf347812478ec5fc7b1c807f61802",
+      "bytes": 47932,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "A-flag-off",
+      "role": "STAFF",
+      "mode": "reduced-motion",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "reduce",
+      "regionSelector": "[data-job-decision-panel=\"true\"]",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 1,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 324,
+        "height": 44,
+        "label": "İşi başlat"
+      },
+      "domSnapshot": {
+        "regionText": "İşi başlat",
+        "boxes": {
+          "decisionPanel": {
+            "x": 16,
+            "y": 380.56,
+            "width": 358,
+            "height": 82.59
+          },
+          "startButton": {
+            "x": 33,
+            "y": 404.56,
+            "width": 324,
+            "height": 44
+          }
+        }
+      }
+    },
+    {
+      "file": "b-flag-off-phone-320-options.png",
+      "sha256": "1d2164eec0005d54cf7ed2c7ccba2b2642dcfc462944eb24ac486a8ee04efa99",
+      "bytes": 51276,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "B-flag-off",
+      "role": "MANAGER",
+      "mode": "phone-320",
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".manager-recovery-drawer-root .form-drawer",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": 286,
+        "formScrollWidth": 286,
+        "formOverflow": false,
+        "drawerWidth": 318,
+        "drawerScrollWidth": 318,
+        "drawerOverflow": false,
+        "drawerTop": 80,
+        "drawerBottom": 800,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 800
+      },
+      "targetsChecked": 17,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 44,
+        "height": 44,
+        "label": "Formu kapat"
+      },
+      "domSnapshot": {
+        "regionText": "Görevi çözüme ulaştır Anadolu Dental ürün sunumu Kabul edildi Normal Müşteri Anadolu Dental Polikliniği Sorumlu Ayşe Yılmaz Planlanan zaman Sal 1 Ara · 12:00–13:00 (60 dk) Randevu zaman durumu Randevu zaman durumu bilinmiyor Ayşe Yılmaz bu iş için değişiklik istiyor Neden Müşteri erteledi Personelin açıklaması Klinik müdürü saat değişikliği talep etti. Gönderim 1 Ara 2026 13:30 Kararınız Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır. Farklı bir zaman belirle Önerilen Mevcut sorumlu korunur; farklı bir tarih ve saat seçilir. Personeli ve zamanı değiştir Tek işlemde hem sorumlu personel hem planlanan zaman güncellenir. Başka personele devret Mevcut planlanan aralık korunur; iş başka bir aktif personele devredilir. İş bilgilerini düzelt Yetkili iş bilgilerini günceller; bu talep nedeni düzenlemeyle kapatılmaz ve talep açık kalır. Talebi kayda al ve kapat Talebi not ekleyerek kapatır; iş, plan, teklif ve gecikme durumu değişmez. Talebi reddet Personelin talebini açıklama ile reddeder; iş kaydı değişmez. İptal et İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir. En güncel bilgileri yükle Yeni planlanan zaman Sal 1 Ara · 12:00 Bugün +1s Yarın 10:00 Yarın 14:00 Pazartesi 09:00 Planlanan aralık: 12:00 – 13:00 (60 dk) Seçilen zaman geçmişte görünüyor; kayıt sırasında ek onay istenebilir. Personel için uygun saatler Atanan personel için uygun saatler aranıyor… Personel önerisini 'Yeniden planlandı' olarak kapat İşlem sonucu Planlanan zaman Sal 1 Ara · 12:00 olarak güncellenecek. İşin planlanan zaman aralığı (mevcut süre korunarak) güncellenir. Yönetici plan değişikliği nedeniyle iş yeniden “Atandı” aşamasına döner. Değişmeyenler Sorumlu personel (Ayşe Yılmaz) değişmez. Açık personel talebi işaretlenmezse açık kalır. Atama teklifi: Ayşe Yılmaz için yeni atama teklifi açılabilir; personelin yanıtı beklenir. Personel talebi: Açık personel talebi açık kalacak. Vazgeç Planlanan zamanı kaydet",
+        "boxes": {
+          "decisionList": {
+            "x": 17,
+            "y": 959.86,
+            "width": 286,
+            "height": 709.84
+          },
+          "preview": {
+            "x": 17,
+            "y": 2249.81,
+            "width": 286,
+            "height": 419.92
+          },
+          "footer": {
+            "x": 17,
+            "y": 2689.73,
+            "width": 286,
+            "height": 116.73
+          }
+        }
+      }
+    },
+    {
+      "file": "b-flag-off-phone-390-options.png",
+      "sha256": "ee1349f6c3bb0528152d93a4e1717c74a26f6d14cddfaf2435b157cde0b79419",
+      "bytes": 63695,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "B-flag-off",
+      "role": "MANAGER",
+      "mode": "phone-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".manager-recovery-drawer-root .form-drawer",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": 356,
+        "formScrollWidth": 356,
+        "formOverflow": false,
+        "drawerWidth": 388,
+        "drawerScrollWidth": 388,
+        "drawerOverflow": false,
+        "drawerTop": 84.41,
+        "drawerBottom": 844,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 17,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 44,
+        "height": 44,
+        "label": "Formu kapat"
+      },
+      "domSnapshot": {
+        "regionText": "Görevi çözüme ulaştır Anadolu Dental ürün sunumu Kabul edildi Normal Müşteri Anadolu Dental Polikliniği Sorumlu Ayşe Yılmaz Planlanan zaman Sal 1 Ara · 12:00–13:00 (60 dk) Randevu zaman durumu Randevu zaman durumu bilinmiyor Ayşe Yılmaz bu iş için değişiklik istiyor Neden Müşteri erteledi Personelin açıklaması Klinik müdürü saat değişikliği talep etti. Gönderim 1 Ara 2026 13:30 Kararınız Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır. Farklı bir zaman belirle Önerilen Mevcut sorumlu korunur; farklı bir tarih ve saat seçilir. Personeli ve zamanı değiştir Tek işlemde hem sorumlu personel hem planlanan zaman güncellenir. Başka personele devret Mevcut planlanan aralık korunur; iş başka bir aktif personele devredilir. İş bilgilerini düzelt Yetkili iş bilgilerini günceller; bu talep nedeni düzenlemeyle kapatılmaz ve talep açık kalır. Talebi kayda al ve kapat Talebi not ekleyerek kapatır; iş, plan, teklif ve gecikme durumu değişmez. Talebi reddet Personelin talebini açıklama ile reddeder; iş kaydı değişmez. İptal et İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir. En güncel bilgileri yükle Yeni planlanan zaman Sal 1 Ara · 12:00 Bugün +1s Yarın 10:00 Yarın 14:00 Pazartesi 09:00 Planlanan aralık: 12:00 – 13:00 (60 dk) Seçilen zaman geçmişte görünüyor; kayıt sırasında ek onay istenebilir. Personel için uygun saatler Atanan personel için uygun saatler aranıyor… Personel önerisini 'Yeniden planlandı' olarak kapat İşlem sonucu Planlanan zaman Sal 1 Ara · 12:00 olarak güncellenecek. İşin planlanan zaman aralığı (mevcut süre korunarak) güncellenir. Yönetici plan değişikliği nedeniyle iş yeniden “Atandı” aşamasına döner. Değişmeyenler Sorumlu personel (Ayşe Yılmaz) değişmez. Açık personel talebi işaretlenmezse açık kalır. Atama teklifi: Ayşe Yılmaz için yeni atama teklifi açılabilir; personelin yanıtı beklenir. Personel talebi: Açık personel talebi açık kalacak. Vazgeç Planlanan zamanı kaydet",
+        "boxes": {
+          "decisionList": {
+            "x": 17,
+            "y": 898.94,
+            "width": 356,
+            "height": 664.22
+          },
+          "preview": {
+            "x": 17,
+            "y": 2119.27,
+            "width": 356,
+            "height": 357.78
+          },
+          "footer": {
+            "x": 17,
+            "y": 2497.05,
+            "width": 356,
+            "height": 116.73
+          }
+        }
+      }
+    },
+    {
+      "file": "b-flag-off-tablet-options.png",
+      "sha256": "817dd0e8dc5a2acae598a0f47e4f244138bc8b3875d8e98be65d4b1b37e1b809",
+      "bytes": 160881,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "B-flag-off",
+      "role": "MANAGER",
+      "mode": "tablet",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".manager-recovery-drawer-root .form-drawer",
+      "overflow": {
+        "documentWidth": 768,
+        "viewportWidth": 768,
+        "documentOverflow": false,
+        "formWidth": 446,
+        "formScrollWidth": 446,
+        "formOverflow": false,
+        "drawerWidth": 478,
+        "drawerScrollWidth": 478,
+        "drawerOverflow": false,
+        "drawerTop": 0,
+        "drawerBottom": 1024,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 1024
+      },
+      "targetsChecked": 17,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 44,
+        "height": 44,
+        "label": "Formu kapat"
+      },
+      "domSnapshot": {
+        "regionText": "Görevi çözüme ulaştır Anadolu Dental ürün sunumu Kabul edildi Normal Müşteri Anadolu Dental Polikliniği Sorumlu Ayşe Yılmaz Planlanan zaman Sal 1 Ara · 12:00–13:00 (60 dk) Randevu zaman durumu Randevu zaman durumu bilinmiyor Ayşe Yılmaz bu iş için değişiklik istiyor Neden Müşteri erteledi Personelin açıklaması Klinik müdürü saat değişikliği talep etti. Gönderim 1 Ara 2026 13:30 Kararınız Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır. Farklı bir zaman belirle Önerilen Mevcut sorumlu korunur; farklı bir tarih ve saat seçilir. Personeli ve zamanı değiştir Tek işlemde hem sorumlu personel hem planlanan zaman güncellenir. Başka personele devret Mevcut planlanan aralık korunur; iş başka bir aktif personele devredilir. İş bilgilerini düzelt Yetkili iş bilgilerini günceller; bu talep nedeni düzenlemeyle kapatılmaz ve talep açık kalır. Talebi kayda al ve kapat Talebi not ekleyerek kapatır; iş, plan, teklif ve gecikme durumu değişmez. Talebi reddet Personelin talebini açıklama ile reddeder; iş kaydı değişmez. İptal et İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir. En güncel bilgileri yükle Yeni planlanan zaman Sal 1 Ara · 12:00 Bugün +1s Yarın 10:00 Yarın 14:00 Pazartesi 09:00 Planlanan aralık: 12:00 – 13:00 (60 dk) Seçilen zaman geçmişte görünüyor; kayıt sırasında ek onay istenebilir. Personel için uygun saatler Atanan personel için uygun saatler aranıyor… Personel önerisini 'Yeniden planlandı' olarak kapat İşlem sonucu Planlanan zaman Sal 1 Ara · 12:00 olarak güncellenecek. İşin planlanan zaman aralığı (mevcut süre korunarak) güncellenir. Yönetici plan değişikliği nedeniyle iş yeniden “Atandı” aşamasına döner. Değişmeyenler Sorumlu personel (Ayşe Yılmaz) değişmez. Açık personel talebi işaretlenmezse açık kalır. Atama teklifi: Ayşe Yılmaz için yeni atama teklifi açılabilir; personelin yanıtı beklenir. Personel talebi: Açık personel talebi açık kalacak. Vazgeç Planlanan zamanı kaydet",
+        "boxes": {
+          "decisionList": {
+            "x": 305,
+            "y": 802.36,
+            "width": 446,
+            "height": 607.13
+          },
+          "preview": {
+            "x": 305,
+            "y": 1946.75,
+            "width": 446,
+            "height": 312.78
+          },
+          "footer": {
+            "x": 305,
+            "y": 2279.53,
+            "width": 446,
+            "height": 62.34
+          }
+        }
+      }
+    },
+    {
+      "file": "b-flag-off-desktop-options.png",
+      "sha256": "e6c9cbf74b7c5c0aceee9c4111224d462c139373562c92cb1d29629e4953b3a8",
+      "bytes": 223192,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "B-flag-off",
+      "role": "MANAGER",
+      "mode": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".manager-recovery-drawer-root .form-drawer",
+      "overflow": {
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "documentOverflow": false,
+        "formWidth": 862,
+        "formScrollWidth": 862,
+        "formOverflow": false,
+        "drawerWidth": 894,
+        "drawerScrollWidth": 894,
+        "drawerOverflow": false,
+        "drawerTop": 0,
+        "drawerBottom": 900,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 17,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 44,
+        "height": 44,
+        "label": "Formu kapat"
+      },
+      "domSnapshot": {
+        "regionText": "Görevi çözüme ulaştır Anadolu Dental ürün sunumu Kabul edildi Normal Müşteri Anadolu Dental Polikliniği Sorumlu Ayşe Yılmaz Planlanan zaman Sal 1 Ara · 12:00–13:00 (60 dk) Randevu zaman durumu Randevu zaman durumu bilinmiyor Ayşe Yılmaz bu iş için değişiklik istiyor Neden Müşteri erteledi Personelin açıklaması Klinik müdürü saat değişikliği talep etti. Gönderim 1 Ara 2026 13:30 Kararınız Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır. Farklı bir zaman belirle Önerilen Mevcut sorumlu korunur; farklı bir tarih ve saat seçilir. Personeli ve zamanı değiştir Tek işlemde hem sorumlu personel hem planlanan zaman güncellenir. Başka personele devret Mevcut planlanan aralık korunur; iş başka bir aktif personele devredilir. İş bilgilerini düzelt Yetkili iş bilgilerini günceller; bu talep nedeni düzenlemeyle kapatılmaz ve talep açık kalır. Talebi kayda al ve kapat Talebi not ekleyerek kapatır; iş, plan, teklif ve gecikme durumu değişmez. Talebi reddet Personelin talebini açıklama ile reddeder; iş kaydı değişmez. İptal et İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir. En güncel bilgileri yükle Yeni planlanan zaman Bugün +1s Yarın 10:00 Yarın 14:00 Pazartesi 09:00 Planlanan aralık: 12:00 – 13:00 (60 dk) Seçilen zaman geçmişte görünüyor; kayıt sırasında ek onay istenebilir. Personel için uygun saatler Atanan personel için uygun saatler aranıyor… Personel önerisini 'Yeniden planlandı' olarak kapat İşlem sonucu Planlanan zaman Sal 1 Ara · 12:00 olarak güncellenecek. İşin planlanan zaman aralığı (mevcut süre korunarak) güncellenir. Yönetici plan değişikliği nedeniyle iş yeniden “Atandı” aşamasına döner. Değişmeyenler Sorumlu personel (Ayşe Yılmaz) değişmez. Açık personel talebi işaretlenmezse açık kalır. Atama teklifi: Ayşe Yılmaz için yeni atama teklifi açılabilir; personelin yanıtı beklenir. Personel talebi: Açık personel talebi açık kalacak. Vazgeç Planlanan zamanı kaydet",
+        "boxes": {
+          "decisionList": {
+            "x": 957.44,
+            "y": 209.36,
+            "width": 465.56,
+            "height": 569.06
+          },
+          "preview": {
+            "x": 957.44,
+            "y": 1314.5,
+            "width": 465.56,
+            "height": 312.78
+          },
+          "footer": {
+            "x": 561,
+            "y": 1647.28,
+            "width": 862,
+            "height": 62.34
+          }
+        }
+      }
+    },
+    {
+      "file": "b-flag-off-text-200-options.png",
+      "sha256": "bc53a7594a7f0e28059564310142bdb7f233f9495d4d3e793c5b40640aad8551",
+      "bytes": 159669,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "B-flag-off",
+      "role": "MANAGER",
+      "mode": "text-200",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "textScale": 200,
+      "motion": "no-preference",
+      "regionSelector": ".manager-recovery-drawer-root .form-drawer",
+      "overflow": {
+        "documentWidth": 1280,
+        "viewportWidth": 1280,
+        "documentOverflow": false,
+        "formWidth": 1112,
+        "formScrollWidth": 1112,
+        "formOverflow": false,
+        "drawerWidth": 1176,
+        "drawerScrollWidth": 1176,
+        "drawerOverflow": false,
+        "drawerTop": 0,
+        "drawerBottom": 900,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 17,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 88,
+        "height": 88,
+        "label": "Formu kapat"
+      },
+      "domSnapshot": {
+        "regionText": "Görevi çözüme ulaştır Anadolu Dental ürün sunumu Kabul edildi Normal Müşteri Anadolu Dental Polikliniği Sorumlu Ayşe Yılmaz Planlanan zaman Sal 1 Ara · 12:00–13:00 (60 dk) Randevu zaman durumu Randevu zaman durumu bilinmiyor Ayşe Yılmaz bu iş için değişiklik istiyor Neden Müşteri erteledi Personelin açıklaması Klinik müdürü saat değişikliği talep etti. Gönderim 1 Ara 2026 13:30 Kararınız Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır. Farklı bir zaman belirle Önerilen Mevcut sorumlu korunur; farklı bir tarih ve saat seçilir. Personeli ve zamanı değiştir Tek işlemde hem sorumlu personel hem planlanan zaman güncellenir. Başka personele devret Mevcut planlanan aralık korunur; iş başka bir aktif personele devredilir. İş bilgilerini düzelt Yetkili iş bilgilerini günceller; bu talep nedeni düzenlemeyle kapatılmaz ve talep açık kalır. Talebi kayda al ve kapat Talebi not ekleyerek kapatır; iş, plan, teklif ve gecikme durumu değişmez. Talebi reddet Personelin talebini açıklama ile reddeder; iş kaydı değişmez. İptal et İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir. En güncel bilgileri yükle Yeni planlanan zaman Bugün +1s Yarın 10:00 Yarın 14:00 Pazartesi 09:00 Planlanan aralık: 12:00 – 13:00 (60 dk) Seçilen zaman geçmişte görünüyor; kayıt sırasında ek onay istenebilir. Personel için uygun saatler Atanan personel için uygun saatler aranıyor… Personel önerisini 'Yeniden planlandı' olarak kapat İşlem sonucu Planlanan zaman Sal 1 Ara · 12:00 olarak güncellenecek. İşin planlanan zaman aralığı (mevcut süre korunarak) güncellenir. Yönetici plan değişikliği nedeniyle iş yeniden “Atandı” aşamasına döner. Değişmeyenler Sorumlu personel (Ayşe Yılmaz) değişmez. Açık personel talebi işaretlenmezse açık kalır. Atama teklifi: Ayşe Yılmaz için yeni atama teklifi açılabilir; personelin yanıtı beklenir. Personel talebi: Açık personel talebi açık kalacak. Vazgeç Planlanan zamanı kaydet",
+        "boxes": {
+          "decisionList": {
+            "x": 656.11,
+            "y": 497.39,
+            "width": 590.89,
+            "height": 1353.06
+          },
+          "preview": {
+            "x": 656.11,
+            "y": 3103.3,
+            "width": 590.89,
+            "height": 795.95
+          },
+          "footer": {
+            "x": 135.41,
+            "y": 3939.25,
+            "width": 1111.59,
+            "height": 121.69
+          }
+        }
+      }
+    },
+    {
+      "file": "b-flag-off-reflow-400-options.png",
+      "sha256": "0e2cc75ec940ec00bd735eaec7502ef5d9639b323a5925d909ad6e3e24a53158",
+      "bytes": 13506,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "B-flag-off",
+      "role": "MANAGER",
+      "mode": "reflow-400",
+      "viewport": {
+        "width": 320,
+        "height": 225
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".manager-recovery-drawer-root .form-drawer",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": 286,
+        "formScrollWidth": 286,
+        "formOverflow": false,
+        "drawerWidth": 318,
+        "drawerScrollWidth": 318,
+        "drawerOverflow": false,
+        "drawerTop": 22.5,
+        "drawerBottom": 225,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 225
+      },
+      "targetsChecked": 17,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 44,
+        "height": 44,
+        "label": "Formu kapat"
+      },
+      "domSnapshot": {
+        "regionText": "Görevi çözüme ulaştır Anadolu Dental ürün sunumu Kabul edildi Normal Müşteri Anadolu Dental Polikliniği Sorumlu Ayşe Yılmaz Planlanan zaman Sal 1 Ara · 12:00–13:00 (60 dk) Randevu zaman durumu Randevu zaman durumu bilinmiyor Ayşe Yılmaz bu iş için değişiklik istiyor Neden Müşteri erteledi Personelin açıklaması Klinik müdürü saat değişikliği talep etti. Gönderim 1 Ara 2026 13:30 Kararınız Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır. Farklı bir zaman belirle Önerilen Mevcut sorumlu korunur; farklı bir tarih ve saat seçilir. Personeli ve zamanı değiştir Tek işlemde hem sorumlu personel hem planlanan zaman güncellenir. Başka personele devret Mevcut planlanan aralık korunur; iş başka bir aktif personele devredilir. İş bilgilerini düzelt Yetkili iş bilgilerini günceller; bu talep nedeni düzenlemeyle kapatılmaz ve talep açık kalır. Talebi kayda al ve kapat Talebi not ekleyerek kapatır; iş, plan, teklif ve gecikme durumu değişmez. Talebi reddet Personelin talebini açıklama ile reddeder; iş kaydı değişmez. İptal et İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir. En güncel bilgileri yükle Yeni planlanan zaman Sal 1 Ara · 12:00 Bugün +1s Yarın 10:00 Yarın 14:00 Pazartesi 09:00 Planlanan aralık: 12:00 – 13:00 (60 dk) Seçilen zaman geçmişte görünüyor; kayıt sırasında ek onay istenebilir. Personel için uygun saatler Atanan personel için uygun saatler aranıyor… Personel önerisini 'Yeniden planlandı' olarak kapat İşlem sonucu Planlanan zaman Sal 1 Ara · 12:00 olarak güncellenecek. İşin planlanan zaman aralığı (mevcut süre korunarak) güncellenir. Yönetici plan değişikliği nedeniyle iş yeniden “Atandı” aşamasına döner. Değişmeyenler Sorumlu personel (Ayşe Yılmaz) değişmez. Açık personel talebi işaretlenmezse açık kalır. Atama teklifi: Ayşe Yılmaz için yeni atama teklifi açılabilir; personelin yanıtı beklenir. Personel talebi: Açık personel talebi açık kalacak. Vazgeç Planlanan zamanı kaydet",
+        "boxes": {
+          "decisionList": {
+            "x": 17,
+            "y": 902.36,
+            "width": 286,
+            "height": 709.84
+          },
+          "preview": {
+            "x": 17,
+            "y": 2192.31,
+            "width": 286,
+            "height": 419.92
+          },
+          "footer": {
+            "x": 17,
+            "y": 2632.23,
+            "width": 286,
+            "height": 116.73
+          }
+        }
+      }
+    },
+    {
+      "file": "b-flag-off-reduced-motion-options.png",
+      "sha256": "ee1349f6c3bb0528152d93a4e1717c74a26f6d14cddfaf2435b157cde0b79419",
+      "bytes": 63695,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "B-flag-off",
+      "role": "MANAGER",
+      "mode": "reduced-motion",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "reduce",
+      "regionSelector": ".manager-recovery-drawer-root .form-drawer",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": 356,
+        "formScrollWidth": 356,
+        "formOverflow": false,
+        "drawerWidth": 388,
+        "drawerScrollWidth": 388,
+        "drawerOverflow": false,
+        "drawerTop": 84.41,
+        "drawerBottom": 844,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 17,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 44,
+        "height": 44,
+        "label": "Formu kapat"
+      },
+      "domSnapshot": {
+        "regionText": "Görevi çözüme ulaştır Anadolu Dental ürün sunumu Kabul edildi Normal Müşteri Anadolu Dental Polikliniği Sorumlu Ayşe Yılmaz Planlanan zaman Sal 1 Ara · 12:00–13:00 (60 dk) Randevu zaman durumu Randevu zaman durumu bilinmiyor Ayşe Yılmaz bu iş için değişiklik istiyor Neden Müşteri erteledi Personelin açıklaması Klinik müdürü saat değişikliği talep etti. Gönderim 1 Ara 2026 13:30 Kararınız Sıralama mevcut iş, teklif ve talep kayıtlarına göre önerilir; sunucu zaman bilgisi alınamadığı için öneri ve randevu sınırları bilinmiyor kabul edilir. Personel uygunluğu ve ek randevu riskleri bilinmiyor kabul edilir. Kesin geçerlilik ve takvim çakışması kaydetme sırasında sunucu tarafından doğrulanır. Farklı bir zaman belirle Önerilen Mevcut sorumlu korunur; farklı bir tarih ve saat seçilir. Personeli ve zamanı değiştir Tek işlemde hem sorumlu personel hem planlanan zaman güncellenir. Başka personele devret Mevcut planlanan aralık korunur; iş başka bir aktif personele devredilir. İş bilgilerini düzelt Yetkili iş bilgilerini günceller; bu talep nedeni düzenlemeyle kapatılmaz ve talep açık kalır. Talebi kayda al ve kapat Talebi not ekleyerek kapatır; iş, plan, teklif ve gecikme durumu değişmez. Talebi reddet Personelin talebini açıklama ile reddeder; iş kaydı değişmez. İptal et İşi kalıcı olarak iptal eder; onay penceresinde iptal nedeni istenir. En güncel bilgileri yükle Yeni planlanan zaman Sal 1 Ara · 12:00 Bugün +1s Yarın 10:00 Yarın 14:00 Pazartesi 09:00 Planlanan aralık: 12:00 – 13:00 (60 dk) Seçilen zaman geçmişte görünüyor; kayıt sırasında ek onay istenebilir. Personel için uygun saatler Atanan personel için uygun saatler aranıyor… Personel önerisini 'Yeniden planlandı' olarak kapat İşlem sonucu Planlanan zaman Sal 1 Ara · 12:00 olarak güncellenecek. İşin planlanan zaman aralığı (mevcut süre korunarak) güncellenir. Yönetici plan değişikliği nedeniyle iş yeniden “Atandı” aşamasına döner. Değişmeyenler Sorumlu personel (Ayşe Yılmaz) değişmez. Açık personel talebi işaretlenmezse açık kalır. Atama teklifi: Ayşe Yılmaz için yeni atama teklifi açılabilir; personelin yanıtı beklenir. Personel talebi: Açık personel talebi açık kalacak. Vazgeç Planlanan zamanı kaydet",
+        "boxes": {
+          "decisionList": {
+            "x": 17,
+            "y": 898.94,
+            "width": 356,
+            "height": 664.22
+          },
+          "preview": {
+            "x": 17,
+            "y": 2119.27,
+            "width": 356,
+            "height": 357.78
+          },
+          "footer": {
+            "x": 17,
+            "y": 2497.05,
+            "width": 356,
+            "height": 116.73
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-list-phone-320.png",
+      "sha256": "821d91375be0715bb7521c82788d6a84dec9cbc7e8a5962c1df6475615ebaedb",
+      "bytes": 57512,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "phone-320",
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".structured-job-list",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 800
+      },
+      "targetsChecked": 4,
+      "targetViolations": [
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Anadolu Dental ürün sunumu",
+          "width": 224.52,
+          "height": 25
+        },
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Boğaziçi Diş kontrol ziyareti",
+          "width": 212.95,
+          "height": 25
+        }
+      ],
+      "minTarget": {
+        "width": 224.52,
+        "height": 25,
+        "label": "Anadolu Dental ürün sunumu"
+      },
+      "domSnapshot": {
+        "regionText": "Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Uygulanıyor Normal öncelik 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 Kontrole göndermek için aç Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Müşteri Boğaziçi Diş Kliniği Kabul edildi Normal öncelik 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 İşi başlatmak için aç",
+        "boxes": {
+          "firstRow": {
+            "x": 16,
+            "y": 203.36,
+            "width": 288,
+            "height": 394.09
+          },
+          "signals": {
+            "x": 18.39,
+            "y": 337.59,
+            "width": 283.22,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-board-phone-320.png",
+      "sha256": "0af5f5aef012be2eff628237cfb40ae12f5201ad20069210f53430c20440b79c",
+      "bytes": 47315,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "phone-320",
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-board=\"true\"]",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 800
+      },
+      "targetsChecked": 9,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 130.05,
+        "height": 44,
+        "label": "Tamamlandı0"
+      },
+      "domSnapshot": {
+        "regionText": "Tamamlandı 0 İptal edildi 0 DÜZELTME İSTENDİ 0 Tümünü gör Bu aşamada iş yok. UYGULANIYOR 1 Tümünü gör Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Normal öncelik Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz KABUL EDİLDİ 1 Tümünü gör Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Normal öncelik Müşteri Boğaziçi Diş Kliniği Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz ATANDI 0 Tümünü gör Bu aşamada iş yok. YÖNETİCİ KONTROLÜNDE 0 Tümünü gör Bu aşamada iş yok.",
+        "boxes": {
+          "boardCard": {
+            "x": 16,
+            "y": 222.11,
+            "width": 288,
+            "height": 355.58
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-detail-phone-320.png",
+      "sha256": "6d8c8eb447854a82a96f8a10656a24e5c9d3c87ddf63630a3abe3dbda56884f5",
+      "bytes": 59047,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "phone-320",
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-detail-meta=\"true\"]",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 800
+      },
+      "targetsChecked": 0,
+      "targetViolations": [],
+      "minTarget": null,
+      "domSnapshot": {
+        "regionText": "Uygulanıyor Normal öncelik",
+        "boxes": {
+          "meta": {
+            "x": 16,
+            "y": 386.05,
+            "width": 288,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-list-phone-390.png",
+      "sha256": "6e0873ca336d1082da0e5bca7bcbba505513c5b88d96d488e63374f266c0ef44",
+      "bytes": 61125,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "phone-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".structured-job-list",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 4,
+      "targetViolations": [
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Anadolu Dental ürün sunumu",
+          "width": 224.52,
+          "height": 25
+        },
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Boğaziçi Diş kontrol ziyareti",
+          "width": 212.95,
+          "height": 25
+        }
+      ],
+      "minTarget": {
+        "width": 224.52,
+        "height": 25,
+        "label": "Anadolu Dental ürün sunumu"
+      },
+      "domSnapshot": {
+        "regionText": "Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Uygulanıyor Normal öncelik 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 Kontrole göndermek için aç Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Müşteri Boğaziçi Diş Kliniği Kabul edildi Normal öncelik 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 İşi başlatmak için aç",
+        "boxes": {
+          "firstRow": {
+            "x": 16,
+            "y": 236.36,
+            "width": 358,
+            "height": 371.7
+          },
+          "signals": {
+            "x": 18.39,
+            "y": 370.59,
+            "width": 353.22,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-board-phone-390.png",
+      "sha256": "a4befc4ab7568933128e978deb3af6ea9d2ee740d41bacf64b53626846655a34",
+      "bytes": 53149,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "phone-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-board=\"true\"]",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 9,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 130.05,
+        "height": 44,
+        "label": "Tamamlandı0"
+      },
+      "domSnapshot": {
+        "regionText": "Tamamlandı 0 İptal edildi 0 DÜZELTME İSTENDİ 0 Tümünü gör Bu aşamada iş yok. UYGULANIYOR 1 Tümünü gör Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Normal öncelik Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz KABUL EDİLDİ 1 Tümünü gör Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Normal öncelik Müşteri Boğaziçi Diş Kliniği Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz ATANDI 0 Tümünü gör Bu aşamada iş yok. YÖNETİCİ KONTROLÜNDE 0 Tümünü gör Bu aşamada iş yok.",
+        "boxes": {
+          "boardCard": {
+            "x": 16,
+            "y": 244.11,
+            "width": 358,
+            "height": 355.58
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-detail-phone-390.png",
+      "sha256": "7a252ea68b91eadcd52f31774465598ebde3e439fe4cb834ffb83f6567b86eb7",
+      "bytes": 65073,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "phone-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-detail-meta=\"true\"]",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 0,
+      "targetViolations": [],
+      "minTarget": null,
+      "domSnapshot": {
+        "regionText": "Uygulanıyor Normal öncelik",
+        "boxes": {
+          "meta": {
+            "x": 16,
+            "y": 408.05,
+            "width": 358,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-list-tablet.png",
+      "sha256": "c39865185d86a26998fdd03259734629ab4aed0a37bc78b6474b280aa33cd75d",
+      "bytes": 81204,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "tablet",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".structured-job-list",
+      "overflow": {
+        "documentWidth": 768,
+        "viewportWidth": 768,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 1024
+      },
+      "targetsChecked": 4,
+      "targetViolations": [
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Anadolu Dental ürün sunumu",
+          "width": 224.52,
+          "height": 25
+        },
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Boğaziçi Diş kontrol ziyareti",
+          "width": 212.95,
+          "height": 25
+        }
+      ],
+      "minTarget": {
+        "width": 224.52,
+        "height": 25,
+        "label": "Anadolu Dental ürün sunumu"
+      },
+      "domSnapshot": {
+        "regionText": "Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Uygulanıyor Normal öncelik 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 Kontrole göndermek için aç Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Müşteri Boğaziçi Diş Kliniği Kabul edildi Normal öncelik 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 İşi başlatmak için aç",
+        "boxes": {
+          "firstRow": {
+            "x": 16,
+            "y": 341.36,
+            "width": 736,
+            "height": 342.11
+          },
+          "signals": {
+            "x": 18.39,
+            "y": 446,
+            "width": 731.22,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-board-tablet.png",
+      "sha256": "6134a4c9b3e524fe1b3e0acbe62d873caea71205286cdee4f8d3385a9218473b",
+      "bytes": 65607,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "tablet",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-board=\"true\"]",
+      "overflow": {
+        "documentWidth": 768,
+        "viewportWidth": 768,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 1024
+      },
+      "targetsChecked": 9,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 130.05,
+        "height": 44,
+        "label": "Tamamlandı0"
+      },
+      "domSnapshot": {
+        "regionText": "Tamamlandı 0 İptal edildi 0 DÜZELTME İSTENDİ 0 Tümünü gör Bu aşamada iş yok. UYGULANIYOR 1 Tümünü gör Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Normal öncelik Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz KABUL EDİLDİ 1 Tümünü gör Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Normal öncelik Müşteri Boğaziçi Diş Kliniği Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz ATANDI 0 Tümünü gör Bu aşamada iş yok. YÖNETİCİ KONTROLÜNDE 0 Tümünü gör Bu aşamada iş yok.",
+        "boxes": {
+          "boardCard": {
+            "x": 16,
+            "y": 334.11,
+            "width": 736,
+            "height": 355.58
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-detail-tablet.png",
+      "sha256": "0c7bbf69bed384623d2ba197059529ef212f78c10a2c52e392dc8320c9d53c92",
+      "bytes": 84155,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "tablet",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-detail-meta=\"true\"]",
+      "overflow": {
+        "documentWidth": 768,
+        "viewportWidth": 768,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 1024
+      },
+      "targetsChecked": 0,
+      "targetViolations": [],
+      "minTarget": null,
+      "domSnapshot": {
+        "regionText": "Uygulanıyor Normal öncelik",
+        "boxes": {
+          "meta": {
+            "x": 16,
+            "y": 442.05,
+            "width": 736,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-list-desktop.png",
+      "sha256": "d070401b4195f1f38d7519d1932882456160dcebd00327ee34eb2fc99d54505a",
+      "bytes": 127431,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".structured-job-list",
+      "overflow": {
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 4,
+      "targetViolations": [
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Anadolu Dental ürün sunumu",
+          "width": 224.52,
+          "height": 25
+        },
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Boğaziçi Diş kontrol ziyareti",
+          "width": 212.95,
+          "height": 25
+        }
+      ],
+      "minTarget": {
+        "width": 224.52,
+        "height": 25,
+        "label": "Anadolu Dental ürün sunumu"
+      },
+      "domSnapshot": {
+        "regionText": "Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Uygulanıyor Normal öncelik 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 Kontrole göndermek için aç Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Müşteri Boğaziçi Diş Kliniği Kabul edildi Normal öncelik 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 İşi başlatmak için aç",
+        "boxes": {
+          "firstRow": {
+            "x": 312,
+            "y": 313.19,
+            "width": 1088,
+            "height": 273.94
+          },
+          "signals": {
+            "x": 314.39,
+            "y": 420.22,
+            "width": 589.64,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-board-desktop.png",
+      "sha256": "b8922fa66d59a1e6719b8255b3913df675d3fe9e57869b48498f1ba1deaa88d7",
+      "bytes": 99840,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-board=\"true\"]",
+      "overflow": {
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 9,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 130.05,
+        "height": 44,
+        "label": "Tamamlandı0"
+      },
+      "domSnapshot": {
+        "regionText": "Tamamlandı 0 İptal edildi 0 ATANDI 0 Tümünü gör Bu aşamada iş yok. KABUL EDİLDİ 1 Tümünü gör Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Normal öncelik Müşteri Boğaziçi Diş Kliniği Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz UYGULANIYOR 1 Tümünü gör Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Normal öncelik Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz YÖNETİCİ KONTROLÜNDE 0 Tümünü gör Bu aşamada iş yok. DÜZELTME İSTENDİ 0 Tümünü gör Bu aşamada iş yok.",
+        "boxes": {
+          "boardCard": {
+            "x": 312,
+            "y": 271.97,
+            "width": 263,
+            "height": 355.58
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-detail-desktop.png",
+      "sha256": "88241a918f90508d31de91b29635603eb9709cc5ac75d2d6a03c1ac38cbd2591",
+      "bytes": 140924,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-detail-meta=\"true\"]",
+      "overflow": {
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 0,
+      "targetViolations": [],
+      "minTarget": null,
+      "domSnapshot": {
+        "regionText": "Uygulanıyor Normal öncelik",
+        "boxes": {
+          "meta": {
+            "x": 288,
+            "y": 235.88,
+            "width": 1136,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-list-text-200.png",
+      "sha256": "0b88a8574082232045ffa316192b529f91e1e301b70ea620568c3821a9ea77bd",
+      "bytes": 118357,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "text-200",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "textScale": 200,
+      "motion": "no-preference",
+      "regionSelector": ".structured-job-list",
+      "overflow": {
+        "documentWidth": 1280,
+        "viewportWidth": 1280,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 4,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 449.02,
+        "height": 51,
+        "label": "Anadolu Dental ürün sunumu"
+      },
+      "domSnapshot": {
+        "regionText": "Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Uygulanıyor Normal öncelik 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 Kontrole göndermek için aç Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Müşteri Boğaziçi Diş Kliniği Kabul edildi Normal öncelik 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 İşi başlatmak için aç",
+        "boxes": {
+          "firstRow": {
+            "x": 576,
+            "y": 119.09,
+            "width": 672,
+            "height": 661.27
+          },
+          "signals": {
+            "x": 580.8,
+            "y": 309.23,
+            "width": 622.41,
+            "height": 56
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-board-text-200.png",
+      "sha256": "07d890b86815eceee0d4e6ea2211543be95e4593803cad5ce23a2290a891f37d",
+      "bytes": 90108,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "text-200",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "textScale": 200,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-board=\"true\"]",
+      "overflow": {
+        "documentWidth": 1280,
+        "viewportWidth": 1280,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 9,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 162.05,
+        "height": 88,
+        "label": "Tamamlandı0"
+      },
+      "domSnapshot": {
+        "regionText": "Tamamlandı 0 İptal edildi 0 ATANDI 0 Tümünü gör Bu aşamada iş yok. KABUL EDİLDİ 1 Tümünü gör Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Normal öncelik Müşteri Boğaziçi Diş Kliniği Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz UYGULANIYOR 1 Tümünü gör Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Normal öncelik Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz YÖNETİCİ KONTROLÜNDE 0 Tümünü gör Bu aşamada iş yok. DÜZELTME İSTENDİ 0 Tümünü gör Bu aşamada iş yok.",
+        "boxes": {
+          "boardCard": {
+            "x": 576,
+            "y": -156.78,
+            "width": 208,
+            "height": 1213.03
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-detail-text-200.png",
+      "sha256": "9ebbccefa3f0ed79836166fff9f9ab0b4e4ea8a2accd4e1f2889de51a136df9d",
+      "bytes": 108325,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "text-200",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "textScale": 200,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-detail-meta=\"true\"]",
+      "overflow": {
+        "documentWidth": 1280,
+        "viewportWidth": 1280,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 900
+      },
+      "targetsChecked": 0,
+      "targetViolations": [],
+      "minTarget": null,
+      "domSnapshot": {
+        "regionText": "Uygulanıyor Normal öncelik",
+        "boxes": {
+          "meta": {
+            "x": 576,
+            "y": 421.94,
+            "width": 672,
+            "height": 56
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-list-reflow-400.png",
+      "sha256": "c2efd52df5b5a8a89eec3e054625a2792afa4988a2ff86ce117e9f184b12439f",
+      "bytes": 16773,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "reflow-400",
+      "viewport": {
+        "width": 320,
+        "height": 225
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": ".structured-job-list",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 225
+      },
+      "targetsChecked": 4,
+      "targetViolations": [
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Anadolu Dental ürün sunumu",
+          "width": 224.52,
+          "height": 25
+        },
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Boğaziçi Diş kontrol ziyareti",
+          "width": 212.95,
+          "height": 25
+        }
+      ],
+      "minTarget": {
+        "width": 224.52,
+        "height": 25,
+        "label": "Anadolu Dental ürün sunumu"
+      },
+      "domSnapshot": {
+        "regionText": "Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Uygulanıyor Normal öncelik 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 Kontrole göndermek için aç Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Müşteri Boğaziçi Diş Kliniği Kabul edildi Normal öncelik 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 İşi başlatmak için aç",
+        "boxes": {
+          "firstRow": {
+            "x": 16,
+            "y": -84.64,
+            "width": 288,
+            "height": 394.09
+          },
+          "signals": {
+            "x": 18.39,
+            "y": 49.59,
+            "width": 283.22,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-board-reflow-400.png",
+      "sha256": "8095b94078b38d516c597788e3ade5e8fc3854a681174023ccc5f5b43a5cc00b",
+      "bytes": 13501,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "reflow-400",
+      "viewport": {
+        "width": 320,
+        "height": 225
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-board=\"true\"]",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 225
+      },
+      "targetsChecked": 9,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 130.05,
+        "height": 44,
+        "label": "Tamamlandı0"
+      },
+      "domSnapshot": {
+        "regionText": "Tamamlandı 0 İptal edildi 0 DÜZELTME İSTENDİ 0 Tümünü gör Bu aşamada iş yok. UYGULANIYOR 1 Tümünü gör Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Normal öncelik Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz KABUL EDİLDİ 1 Tümünü gör Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Normal öncelik Müşteri Boğaziçi Diş Kliniği Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz ATANDI 0 Tümünü gör Bu aşamada iş yok. YÖNETİCİ KONTROLÜNDE 0 Tümünü gör Bu aşamada iş yok.",
+        "boxes": {
+          "boardCard": {
+            "x": 16,
+            "y": -64.89,
+            "width": 288,
+            "height": 355.58
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-detail-reflow-400.png",
+      "sha256": "35a9dfb2b9068de69758e522154a6c1d9705c5c618a72498984cd2002c4bc97e",
+      "bytes": 14315,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "reflow-400",
+      "viewport": {
+        "width": 320,
+        "height": 225
+      },
+      "textScale": 100,
+      "motion": "no-preference",
+      "regionSelector": "[data-job-detail-meta=\"true\"]",
+      "overflow": {
+        "documentWidth": 320,
+        "viewportWidth": 320,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 225
+      },
+      "targetsChecked": 0,
+      "targetViolations": [],
+      "minTarget": null,
+      "domSnapshot": {
+        "regionText": "Uygulanıyor Normal öncelik",
+        "boxes": {
+          "meta": {
+            "x": 16,
+            "y": 98.05,
+            "width": 288,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-list-reduced-motion.png",
+      "sha256": "6e0873ca336d1082da0e5bca7bcbba505513c5b88d96d488e63374f266c0ef44",
+      "bytes": 61125,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "reduced-motion",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "reduce",
+      "regionSelector": ".structured-job-list",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 4,
+      "targetViolations": [
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Anadolu Dental ürün sunumu",
+          "width": 224.52,
+          "height": 25
+        },
+        {
+          "selector": "a.job-row-title-link",
+          "label": "Boğaziçi Diş kontrol ziyareti",
+          "width": 212.95,
+          "height": 25
+        }
+      ],
+      "minTarget": {
+        "width": 224.52,
+        "height": 25,
+        "label": "Anadolu Dental ürün sunumu"
+      },
+      "domSnapshot": {
+        "regionText": "Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Uygulanıyor Normal öncelik 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 Kontrole göndermek için aç Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Müşteri Boğaziçi Diş Kliniği Kabul edildi Normal öncelik 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 İşi başlatmak için aç",
+        "boxes": {
+          "firstRow": {
+            "x": 16,
+            "y": 236.36,
+            "width": 358,
+            "height": 371.7
+          },
+          "signals": {
+            "x": 18.39,
+            "y": 370.59,
+            "width": 353.22,
+            "height": 28
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-board-reduced-motion.png",
+      "sha256": "a4befc4ab7568933128e978deb3af6ea9d2ee740d41bacf64b53626846655a34",
+      "bytes": 53149,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "reduced-motion",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "reduce",
+      "regionSelector": "[data-job-board=\"true\"]",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 9,
+      "targetViolations": [],
+      "minTarget": {
+        "width": 130.05,
+        "height": 44,
+        "label": "Tamamlandı0"
+      },
+      "domSnapshot": {
+        "regionText": "Tamamlandı 0 İptal edildi 0 DÜZELTME İSTENDİ 0 Tümünü gör Bu aşamada iş yok. UYGULANIYOR 1 Tümünü gör Anadolu Dental ürün sunumu Müşteri / kurum ziyareti Normal öncelik Müşteri Anadolu Dental Polikliniği İlgili kişi Dr. Deniz Kaya Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 3 / 5 · Uygulanıyor İşlem beklenen: Ayşe Yılmaz KABUL EDİLDİ 1 Tümünü gör Boğaziçi Diş kontrol ziyareti Müşteri / kurum ziyareti Normal öncelik Müşteri Boğaziçi Diş Kliniği Sorumlu Ayşe Yılmaz Planlanan görüşme 1 Ara 2026 12:00–13:00 2 / 5 · Kabul edildi İşlem beklenen: Ayşe Yılmaz ATANDI 0 Tümünü gör Bu aşamada iş yok. YÖNETİCİ KONTROLÜNDE 0 Tümünü gör Bu aşamada iş yok.",
+        "boxes": {
+          "boardCard": {
+            "x": 16,
+            "y": 244.11,
+            "width": 358,
+            "height": 355.58
+          }
+        }
+      }
+    },
+    {
+      "file": "c-flag-off-detail-reduced-motion.png",
+      "sha256": "7a252ea68b91eadcd52f31774465598ebde3e439fe4cb834ffb83f6567b86eb7",
+      "bytes": 65073,
+      "profile": "baseline",
+      "source": "7ea637acb1ba802dbd557e08a811004a2b96338c",
+      "scenario": "C-flag-off",
+      "role": "STAFF",
+      "mode": "reduced-motion",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "textScale": 100,
+      "motion": "reduce",
+      "regionSelector": "[data-job-detail-meta=\"true\"]",
+      "overflow": {
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "documentOverflow": false,
+        "formWidth": null,
+        "formScrollWidth": null,
+        "formOverflow": false,
+        "drawerWidth": null,
+        "drawerScrollWidth": null,
+        "drawerOverflow": false,
+        "drawerTop": null,
+        "drawerBottom": null,
+        "wheelWidth": null,
+        "wheelScrollWidth": null,
+        "wheelOverflow": false,
+        "viewportHeight": 844
+      },
+      "targetsChecked": 0,
+      "targetViolations": [],
+      "minTarget": null,
+      "domSnapshot": {
+        "regionText": "Uygulanıyor Normal öncelik",
+        "boxes": {
+          "meta": {
+            "x": 16,
+            "y": 408.05,
+            "width": 358,
+            "height": 28
+          }
+        }
+      }
+    }
+  ]
+}

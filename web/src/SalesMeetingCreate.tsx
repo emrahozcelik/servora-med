@@ -31,6 +31,8 @@ import { CustomerCreateSideFlow } from './CustomerCreateSideFlow';
 import { PageHeader } from './ui/PageHeader';
 import { WheelDateTimeField } from './ui/WheelDateTimeField';
 import './jobs/job-create.css';
+import { useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 type LoadState = 'loading' | 'ready' | 'error';
 type FieldErrors = {
@@ -67,6 +69,19 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
   const [ackRequest, setAckRequest] = useState<CreateAttempt | null>(null);
   const [ackPending, setAckPending] = useState(false);
   const [ackError, setAckError] = useState('');
+  // UI-GUARD-001 phase 5: typed input, a create in flight or a retained
+  // unknown-outcome attempt exists only on this screen until it is created.
+  const formChanges = useFormChanges([title, description, priority, engagementKind, scheduledLocal, customerId, assignedTo]);
+  const leaveGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving'
+      : ackRequest !== null || formChanges.dirty ? 'dirty' : null,
+    'Görüşme / ziyaret planla',
+  );
+  /** A created record replaces this screen: drop protection, then navigate. */
+  function finishCreate(...args: Parameters<typeof onCreated>) {
+    leaveGuard.release();
+    onCreated(...args);
+  }
   const [customerCreateOpen, setCustomerCreateOpen] = useState(false);
   const customerCreateTriggerRef = useRef<HTMLButtonElement>(null);
   const activeStaffIds = useRef(new Set<string>());
@@ -148,7 +163,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
     setPending(true); setError('');
     try {
       const job = await createJobCard(input);
-      attemptRef.current = null; setAmbiguous(false); onCreated(job.id);
+      attemptRef.current = null; setAmbiguous(false); finishCreate(job.id);
     } catch (caught) {
       // Fail-safe: only an authoritative non-retryable server response proves
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
@@ -216,7 +231,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
         ...pastStartAcknowledgementPayload(acknowledgement),
       } as Parameters<typeof createJobCard>[0]);
       setAckRequest(null);
-      onCreated(job.id);
+      finishCreate(job.id);
     } catch (caught) {
       setAckError(assignmentWindowErrorMessage(
         caught,
@@ -239,7 +254,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
         </p>
       ))}
     </div>}
-    <form className="task-form job-create-form" onSubmit={submit} noValidate><fieldset disabled={pending || ambiguous}>
+    <form ref={formChanges.ref} className="task-form job-create-form" onSubmit={submit} noValidate><fieldset disabled={pending || ambiguous}>
       <section className="job-create-section" aria-labelledby="meeting-info-heading">
         <h2 id="meeting-info-heading">Müşteri ve amaç</h2>
         <div className="field-group"><div className="field-label-row"><label htmlFor="meeting-customer">Müşteri</label><button ref={customerCreateTriggerRef} className="inline-action" type="button" onClick={() => setCustomerCreateOpen(true)}>Yeni müşteri ekle</button></div>
@@ -354,6 +369,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
     <PastStartAcknowledgementDrawer
       open={ackRequest !== null}
       description="Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın."
+      guardedByParent
       pending={ackPending}
       error={ackError}
       onShiftToFuture={() => {

@@ -169,4 +169,53 @@ describe('Messaging M4 context-first list/header presentation', () => {
     expect(container.textContent).not.toContain('Konuşmalar yüklenemedi');
     unmount();
   });
+
+  it('8: conversation list passes avatar src for participant with avatarVersion and initials without', async () => {
+    const sha = 'c'.repeat(64);
+    const withPhoto = conv({
+      id: 'c-with-photo',
+      participants: [
+        { userId: 'admin-1', name: 'Admin', isActive: true, avatarVersion: null },
+        { userId: 'staff-2', name: 'Ayşe Yılmaz', isActive: true, avatarVersion: sha },
+      ],
+    });
+    const withoutPhoto = conv({
+      id: 'c-without-photo',
+      participants: [
+        { userId: 'admin-1', name: 'Admin', isActive: true, avatarVersion: null },
+        { userId: 'staff-3', name: 'Mehmet Kaya', isActive: true, avatarVersion: null },
+      ],
+    });
+    const fallbackNoParticipants = conv({
+      id: 'c-fallback',
+      participantName: 'Zeynep Şahin',
+      participantId: 'staff-4',
+      participants: [],
+    });
+    mockListConversations.mockResolvedValue({
+      items: [withPhoto, withoutPhoto, fallbackNoParticipants],
+      nextCursor: null,
+    });
+    mockGetUnread.mockResolvedValue(0);
+
+    const { container, unmount } = render();
+    await tick();
+
+    const items = container.querySelectorAll('.conversation-item');
+    expect(items.length).toBe(3);
+
+    const img0 = items[0]!.querySelector('.servora-user-avatar img') as HTMLImageElement | null;
+    expect(img0).not.toBeNull();
+    expect(img0!.getAttribute('src')).toBe(`/api/users/staff-2/avatar?v=${sha}`);
+
+    const img1 = items[1]!.querySelector('.servora-user-avatar img');
+    expect(img1).toBeNull();
+    expect(items[1]!.querySelector('.servora-user-avatar')?.textContent).toBe('MK');
+
+    const img2 = items[2]!.querySelector('.servora-user-avatar img');
+    expect(img2).toBeNull();
+    expect(items[2]!.querySelector('.servora-user-avatar')?.textContent).toBe('ZŞ');
+
+    unmount();
+  });
 });

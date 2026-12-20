@@ -1,0 +1,12 @@
+host=lima-servora-r4-20261012 head=080_demo_data_retirement guard=abf4f3bfe762 (head d9e4e38)
+manual probe:
+READY
+EXACT
+COUNTS={"organizations":1,"admins":1,"staff":0,"customers":1,"products":0,"jobs":0,"demo_data":0}
+exit=0
+ok 1 - rejects another cluster identity even with the exact same migration history
+ok 2 - the service-UID guard holds the real migration lock until the root protocol releases it
+ok 3 - the guard reports the aggregate business invariants over the same exact lock
+# tests 3
+# pass 3
+# fail 0

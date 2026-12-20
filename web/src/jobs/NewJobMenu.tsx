@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 
 import { NEW_JOB_OPTIONS, type NewJobOptionKey } from './new-job-options';
+import { focusMovedToUpperModal } from '../ui/antd/overlay-focus';
 
 export type NewJobMenuProps = {
   onCreateMeeting?: () => void;
@@ -142,6 +143,7 @@ export function NewJobMenu({
     // Same containment contract as the shell menu panel: focus may not leave
     // the modal sheet by any means, not only by Tab.
     function containFocus(event: FocusEvent) {
+      if (focusMovedToUpperModal(panel, event.target)) return;
       if (event.target instanceof Node && !panel.contains(event.target)) {
         focusables()[0]?.focus();
       }

@@ -9,6 +9,7 @@ import {
   parseApprovalReportQuery,
   parseDashboardReportQuery,
   parseDeliveryReportQuery,
+  parseStaffPerformanceQuery,
   parseStaffReportPathId,
   parseStaffReportQuery,
 } from '../src/modules/reports/query.js';
@@ -204,4 +205,11 @@ describe('Canonical Reports type contracts', () => {
     expectTypeOf<StaffOperationalSummaryPort['getOne']>()
       .returns.resolves.toEqualTypeOf<StaffOperationalSummary | null>();
   });
+});
+
+it('limits the avatar version opt-in to staff performance', () => {
+  expect(parseStaffPerformanceQuery({ includeAvatarVersion: 'true' }).includeAvatarVersion).toBe(true);
+  expect(parseStaffPerformanceQuery({})).not.toHaveProperty('includeAvatarVersion');
+  expect(() => parseStaffPerformanceQuery({ includeAvatarVersion: 'yes' })).toThrowError(validation);
+  expect(() => parseStaffReportQuery({ includeAvatarVersion: 'true' })).toThrowError(validation);
 });

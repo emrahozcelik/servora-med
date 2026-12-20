@@ -65,18 +65,35 @@ describe('login screen interactions', () => {
     expect(input.autocomplete).toBe('current-password');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(toggle.getAttribute('aria-label')).toBe('Parolayı göster');
-    expect(toggle.textContent).toBe('Göster');
+    expect(toggle.textContent).toBe('');
+    expect(toggle.querySelector('svg[aria-hidden="true"] circle')).not.toBeNull();
 
     await act(async () => toggle.click());
     expect(input.type).toBe('text');
     expect(input.autocomplete).toBe('current-password');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     expect(toggle.getAttribute('aria-label')).toBe('Parolayı gizle');
-    expect(toggle.textContent).toBe('Gizle');
+    expect(toggle.querySelector('svg path')).not.toBeNull();
+    expect(toggle.querySelector('svg circle')).toBeNull();
 
     await act(async () => toggle.click());
     expect(input.type).toBe('password');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it.each([false, true])('only requests a long session with explicit consent (%s)', async (rememberMe) => {
+    stubMatchMedia(false);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+    await renderLogin();
+    const checkbox = container.querySelector<HTMLInputElement>('#remember-me')!;
+    expect(checkbox.checked).toBe(false);
+    if (rememberMe) await act(async () => checkbox.click());
+    await act(async () => {
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    const call = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login')!;
+    expect(JSON.parse(call[1].body)).toMatchObject({ rememberMe });
   });
 
   it('announces caps lock politely while it is active on the password field', async () => {

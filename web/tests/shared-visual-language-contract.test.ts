@@ -313,12 +313,12 @@ describe('shared visual language adoption (T1B)', () => {
     );
   });
 
-  it('associates .form-actions with shared button gutter and mobile column-reverse', () => {
+  it('associates .form-actions with shared button gutter and mobile column default', () => {
     expect(stylesCss).toMatch(
       /\.form-actions\s*\{[^}]*display:\s*flex;[^}]*gap:\s*0\.75rem;[^}]*margin-top:\s*1\.75rem;[^}]*padding-top:\s*1\.25rem;[^}]*border-top:\s*1px\s+solid\s+var\(--rule\);/s,
     );
     expect(stylesCss).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*\.form-actions\s*\{[^}]*flex-direction:\s*column-reverse;/s,
+      /@media \(max-width: 720px\)[\s\S]*\.form-actions\s*\{[^}]*align-items:\s*stretch;\s*flex-direction:\s*column;/s,
     );
     expect(stylesCss).toMatch(
       /@media \(max-width: 720px\)[\s\S]*\.form-actions button\s*\{[^}]*width:\s*100%;/s,
@@ -339,30 +339,23 @@ describe('shared visual language adoption (T1B)', () => {
     );
   });
 
-  it('uses column layout for operational form footers at compact width (T4A repair)', () => {
-    // T4A repair: scoped column so DOM/tab order matches visual order (Cancel first).
+  it('uses global 720px column default without column-reverse while preserving rem thresholds and special horizontal groups', () => {
     expect(stylesCss).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*\.task-form .form-actions,\s*\.delivery-form .form-actions\s*\{[^}]*flex-direction:\s*column;/s,
+      /@media \(max-width: 720px\)[\s\S]*\.form-actions\s*\{[^}]*flex-direction:\s*column;/s,
     );
-    // Generic .form-actions still uses column-reverse for non-T4A consumers.
-    expect(stylesCss).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*\.form-actions\s*\{[^}]*flex-direction:\s*column-reverse;/s,
-    );
-    // All .form-actions buttons remain full-width at compact width.
+    expect(stylesCss).not.toMatch(/column-reverse/);
     expect(stylesCss).toMatch(
       /@media \(max-width: 720px\)[\s\S]*\.form-actions button\s*\{[^}]*width:\s*100%;/s,
     );
-  });
-
-  it('uses column layout for CRM form footers at compact width (T4B)', () => {
-    // T4B: customer-form .form-actions and record-form .form-actions use column
-    // so DOM/tab order matches visual order (Cancel first).
+    // Functional rem thresholds stay active for enlarged browser default font sizes (>=20px).
     expect(stylesCss).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*\.customer-form .form-actions,\s*\.record-form .form-actions\s*\{[^}]*flex-direction:\s*column;/s,
+      /@media \(max-width: 40rem\)[\s\S]*\.product-form \.form-actions,\s*\.people-form \.form-actions\s*\{[^}]*flex-direction:\s*column;/s,
     );
-    // T4B: inline contact-create form actions also use column.
     expect(stylesCss).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*\.inline-record-form .form-actions\s*\{[^}]*flex-direction:\s*column;/s,
+      /@media \(max-width: 40rem\)[\s\S]*\.offboarding-form \.form-actions,\s*\.offboarding-result-actions\s*\{[^}]*flex-direction:\s*column;/s,
+    );
+    expect(stylesCss).toMatch(
+      /\.weekly-editor-actions\.form-actions\s*\{[^}]*flex-direction:\s*row;/s,
     );
   });
 });
