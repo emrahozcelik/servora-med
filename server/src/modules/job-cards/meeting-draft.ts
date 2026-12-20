@@ -1,3 +1,4 @@
+import { earliestFollowUpAllowedAt } from './follow-up-policy.js';
 import { CONFIRMATION_LABEL, confirmationDigest } from './meeting-history-restore.js';
 import { canonicalScheduledDurationMs } from './job-card-duration.js';
 import type { MeetingTypedState } from './meeting-history-reader.js';
@@ -95,8 +96,9 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
   if (d.requestedChannel === 'PHONE') fields.push('requestedChannel');
   if (m.nextFollowUpAt && m.nextFollowUpAt !== d.customerConfirmedAt) fields.push('nextFollowUpAt');
   if (d.preferredAt && d.preferredAt !== d.customerConfirmedAt) fields.push('preferredAt');
-  if (d.customerConfirmedAt && Date.parse(d.customerConfirmedAt) <= Math.max(now.getTime(),
-    m.meetingAt ? Date.parse(m.meetingAt) : 0)) fields.push('customerConfirmedAt');
+  if (d.customerConfirmedAt && Date.parse(d.customerConfirmedAt) < earliestFollowUpAllowedAt({
+    requestAt: now, meetingAt: m.meetingAt ? new Date(m.meetingAt) : null,
+  }).getTime()) fields.push('customerConfirmedAt');
   if (routine && !job.assignedTo) fields.push('assignedTo');
   const mapped: MeetingDetailsCandidate['outcome'] = absent
     ? 'FOLLOW_UP_REQUIRED' : legacy[d.typedOutcome as keyof typeof legacy] ?? null;

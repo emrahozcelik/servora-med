@@ -1,3 +1,4 @@
+import { requiresMandatoryFollowUpProposal } from './follow-up-policy.js';
 import { k3LegacyProjection } from './meeting-reader-policy.js';
 import type { SubmissionProof } from './meeting-submission.js';
 import { evaluateDraft, routineEffect, type StoredMeeting } from './meeting-draft.js';
@@ -119,6 +120,16 @@ async function evaluateMeeting(
     const sender = await reader.getAssignee(actor.organizationId, actor.id);
     if (!sender?.isActive || sender.role !== actor.role || sender.organizationId !== actor.organizationId) {
       throw new AppError('FORBIDDEN', 403, 'Gönderen yetkisi doğrulanamadı.');
+    }
+    if (!details?.draft) {
+      const source = reader.meetingSource(jobCard);
+      if (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER'
+        || (source === 'NON_ROUTINE' && requiresMandatoryFollowUpProposal({ ...jobCard, ...details }))) {
+        return readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
+          { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'draft' }],
+        assigneeFailure(assigneeRequirement) ?? new AppError('MEETING_NOT_READY', 400,
+          'Görüşmenin takip sınıfını tipli beyanla doğrulayın.'));
+      }
     }
     meetingProof = { canonicalInput: null, fixedAt: null };
   }

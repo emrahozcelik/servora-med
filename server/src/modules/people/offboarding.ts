@@ -1,3 +1,5 @@
+import { readOpenCycle } from '../job-cards/meeting-resolution.js';
+import { meetingHistoryIntegrityViolation, type EngHistoryProposalChangeEvidence } from '../job-cards/meeting-history-evidence.js';
 import { addressDigest } from './address-reservation.js';
 import { outcomeWriterGeneration } from '../job-cards/outcome-generation.js';
 import { createHash } from 'node:crypto';
@@ -484,7 +486,8 @@ export class PostgresStaffOffboardingService {
       }
 
       const appended: RealtimeEventRecord[] = [];
-      const summary = await this.applyMutations(client, actor, targetUserId, input, currentPlan, appended);
+      const deferred: Array<(receipt: string) => Promise<void>> = [];
+      const summary = await this.applyMutations(client, actor, targetUserId, input, currentPlan, appended, deferred);
       const { removedAvatar, retired } = await retireStaffIdentity(client, actor.organizationId, targetUserId, this.now());
       if (removedAvatar) {
         await client.query(
@@ -526,13 +529,15 @@ export class PostgresStaffOffboardingService {
       const response: OffboardingResponse = {
         status: 'OFFBOARDED', targetUserId, planHash: input.planHash, summary,
       };
-      await client.query(
+      const completed = await client.query<{ id: string }>(
         `UPDATE processed_actions SET status = 'completed', status_code = 200,
             response_body = $2::jsonb, completed_at = $3
           WHERE organization_id = $1 AND user_id = $4
-            AND client_action_id = $5 AND operation_key = $6`,
+            AND client_action_id = $5 AND operation_key = $6 RETURNING id`,
         [actor.organizationId, JSON.stringify(response), this.now(), actor.id, input.clientActionId, operationKey],
       );
+      // Migration 087 freezes a linked receipt as soon as its activity exists.
+      for (const write of deferred) await write(completed.rows[0]!.id);
       await client.query('COMMIT');
       committed = true;
       // SALE-003.1B P2-01b: the job-card events this transaction appended are
@@ -600,6 +605,7 @@ export class PostgresStaffOffboardingService {
     input: OffboardingDecisionInput,
     plan: StaffOffboardingPlan,
     appended: RealtimeEventRecord[],
+    deferred: Array<(receipt: string) => Promise<void>>,
   ): Promise<OffboardingSummary> {
     const jobDecision = new Map(input.jobDecisions.map((item) => [item.jobCardId, item.replacementUserId]));
     const followUpDecision = new Map(input.followUpDecisions.map((item) => [item.jobCardId, item.replacementUserId]));
@@ -649,6 +655,10 @@ export class PostgresStaffOffboardingService {
           if (breach.kind === 'unprovable' && breach.reason === 'REVISION_MISSING') throw overdueRevisionMissingError();
         }
       }
+      const cycle = followUpDecision.has(jobId)
+        ? await readOpenCycle(client, actor.organizationId, jobId) : null;
+      if (cycle && (cycle.b?.proposedAssigneeId !== targetUserId
+        || cycle.version !== currentFollowUps.get(jobId)?.version)) throw meetingHistoryIntegrityViolation();
       const updated = await client.query(
         `UPDATE job_cards SET
             status = CASE WHEN status = 'ACCEPTED' AND $2::uuid IS NOT NULL
@@ -713,15 +723,23 @@ export class PostgresStaffOffboardingService {
         }
       }
       if (followUpDecision.has(jobId) && previousFollowUp) {
-        appended.push(await this.appendJobFieldsEffect(
-          client,
-          actor,
-          input,
-          jobId,
-          { followUpProposedAssignee: previousFollowUp.proposedAssignee },
-          { followUpProposedAssignee: followUpDecision.get(jobId)! },
-          followUpDecision.get(jobId)!,
-        ));
+        const replacement = followUpDecision.get(jobId)!;
+        const write = async (receiptId?: string) => {
+          const link = cycle && cycle.b && receiptId ? {
+            submission: cycle.id, tip: cycle.tip, receiptId,
+            evidence: {
+              evidenceVersion: 1, kind: 'PROPOSAL_CHANGE', source: 'STAFF_OFFBOARDING',
+              previousJobVersion: cycle.version, resultingJobVersion: cycle.version + 1,
+              before: cycle.b, after: { ...cycle.b, proposedAssigneeId: replacement },
+            } satisfies EngHistoryProposalChangeEvidence,
+          } : undefined;
+          appended.push(await this.appendJobFieldsEffect(client, actor, input, jobId,
+            { followUpProposedAssignee: previousFollowUp.proposedAssignee },
+            { followUpProposedAssignee: replacement }, replacement, link));
+          if (cycle) await readOpenCycle(client, actor.organizationId, jobId);
+        };
+        if (cycle) deferred.push(write);
+        else await write();
       }
     }
 
@@ -1030,14 +1048,17 @@ export class PostgresStaffOffboardingService {
     oldValue: Record<string, unknown>,
     newValue: Record<string, unknown>,
     audienceUserId: string,
+    link?: { submission: string; tip: string; receiptId: string; evidence: EngHistoryProposalChangeEvidence },
   ) {
     const activity = await client.query<{ id: string }>(
       `INSERT INTO job_card_activity_logs
-        (organization_id, job_card_id, actor_id, event_type, old_value, new_value, metadata, client_action_id)
-       VALUES ($1, $2, $3, 'JOB_FIELDS_UPDATED', $4::jsonb, $5::jsonb, $6::jsonb, $7)
+        (organization_id, job_card_id, actor_id, event_type, old_value, new_value, metadata, client_action_id
+          ${link ? ', meeting_proposal_submission_id, meeting_proposal_previous_activity_id, meeting_proposal_receipt_id' : ''})
+       VALUES ($1, $2, $3, 'JOB_FIELDS_UPDATED', $4::jsonb, $5::jsonb, $6::jsonb, $7${link ? ', $8, $9, $10' : ''})
        RETURNING id`,
       [actor.organizationId, jobCardId, actor.id, JSON.stringify(oldValue), JSON.stringify(newValue),
-        JSON.stringify({ reason: 'STAFF_OFFBOARDED' }), `${input.clientActionId}:follow-up:${jobCardId}`],
+        JSON.stringify({ reason: 'STAFF_OFFBOARDED', engHistory: link?.evidence }), `${input.clientActionId}:follow-up:${jobCardId}`,
+        ...(link ? [link.submission, link.tip, link.receiptId] : [])],
     );
     await acquireRealtimeOrderingLock(client, actor.organizationId);
     const occurredAt = this.now();

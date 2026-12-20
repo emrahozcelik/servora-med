@@ -5,13 +5,14 @@ import {
 import { AppError } from '../../errors/index.js';
 import { hashRequestIdentity } from './critical-action-request-hash.js';
 import {
+  uuidString,
   optionalLifecycleNote,
   requireActionId,
   validation,
 } from './validation.js';
 
 const INVALIDATION_FIELDS = [
-  'clientActionId', 'expectedVersion', 'reasonCode', 'note',
+  'meetingSubmissionId', 'clientActionId', 'expectedVersion', 'reasonCode', 'note',
 ] as const;
 
 export const JOB_CARD_INVALIDATION_OPERATION_VERSION = 'JOB_CARD_INVALIDATE:v1';
@@ -40,6 +41,9 @@ export function parseJobCardInvalidationInput(value: unknown): JobCardInvalidati
     );
   }
   return {
+    ...(record.meetingSubmissionId === undefined ? {} : {
+      meetingSubmissionId: uuidString(record.meetingSubmissionId, 'meetingSubmissionId').toLowerCase(),
+    }),
     clientActionId,
     expectedVersion: record.expectedVersion as number,
     reasonCode: record.reasonCode as JobCardInvalidationInput['reasonCode'],
@@ -59,5 +63,6 @@ export function jobCardInvalidationRequestHash(
     expectedVersion: input.expectedVersion,
     reasonCode: input.reasonCode,
     note: input.note,
+    ...(input.meetingSubmissionId ? { meetingSubmissionId: input.meetingSubmissionId } : {}),
   });
 }

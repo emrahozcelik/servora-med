@@ -142,3 +142,13 @@ describe('K3 intent columns across all six purposes', () => {
     },
   );
 });
+
+it('uses the later of request and meeting for the 15 minute customer commitment boundary', () => {
+  for (const instant of [meetingAt, new Date(now.valueOf() + 300000).toISOString()]) {
+    const floor = Math.max(now.valueOf(), Date.parse(instant)) + 900000;
+    const state = (ms: number) => evaluateDraft(job, { ...meeting, meetingAt: instant },
+      { ...held, customerConfirmedAt: new Date(ms).toISOString() }, tz, now);
+    expect(state(floor - 1).fields).toContain('customerConfirmedAt');
+    expect(state(floor).cell).toBe('G14');
+  }
+});

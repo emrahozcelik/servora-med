@@ -1,3 +1,4 @@
+import { PostgresStaffOffboardingService } from '../../src/modules/people/offboarding.js';
 import { gatePoolStatements, sabotageDispatchedStatements, waitFor } from '../support/lifecycle-intent-harness.js';
 import { AppError } from '../../src/errors/index.js';
 import { randomUUID } from 'node:crypto';
@@ -26,12 +27,56 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
   const repo = await open(source);
   const service = new JobCardService(repo);
   const v2 = { meetingContractVersion: '2' };
+  async function recordSchedule(ids: string[]) {
+    await db.query(`INSERT INTO job_card_schedule_revisions
+      (organization_id,job_card_id,revision_no,scheduled_at,scheduled_ends_at,organization_timezone,source,created_by,created_at)
+      SELECT organization_id,id,1,scheduled_at,scheduled_ends_at,'UTC','CREATE',created_by,created_at
+      FROM job_cards WHERE id=ANY($1::uuid[])`, [ids]);
+  }
+
+  // Marked legacy resolves from the locked cycle. No client target is invented.
+  const { rows: [legacy] } = await db.query(`INSERT INTO job_cards
+    (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
+     started_at,accepted_at,accepted_by,version)
+    SELECT organization_id,'SALES_MEETING','Legacy',id,$1,$1,'CUSTOMER_VISIT','IN_PROGRESS',
+      now()-interval '2 hours',now()-interval '3 hours',$1,3 FROM customers RETURNING id,customer_id`, [actor.id]);
+  await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)',
+    [actor.organizationId, legacy.id]);
+  await recordSchedule([legacy.id]);
+  const savedLegacy = await service.patchMeetingDetails(actor, legacy.id, {
+    clientActionId: randomUUID(), expectedVersion: 3, meetingSummary: 'Legacy result',
+    outcome: 'POSITIVE', meetingAt: new Date(Date.now() - 3600000).toISOString(),
+  });
+  const key = [actor.organizationId, legacy.id, legacy.customer_id, 'CUSTOMER_VISIT'].join('/');
+  const sendLegacy = () => service.submitForApproval(actor, legacy.id, {
+    clientActionId: randomUUID(), expectedVersion: savedLegacy.jobCardVersion, note: 'Complete legacy visit',
+  });
+  for (const membership of ['ACTIVE_MEMBER', 'ROUTINE_ROOT', 'NON_ROUTINE'] as const) {
+    sources.set(key, membership);
+    await expect(sendLegacy()).rejects.toMatchObject({ code: 'MEETING_NOT_READY' });
+  }
+  sources.delete(key);
+  await sendLegacy();
+  const supervisor = { ...actor, role: 'MANAGER' as const, id: (await db.query(`INSERT INTO users
+    (organization_id,name,email,password_hash,role) VALUES ($1,'Manager',$2,'synthetic','MANAGER') RETURNING id`,
+  [actor.organizationId, randomUUID()+'@eng.invalid'])).rows[0].id };
+  const legacyCancel = { clientActionId: randomUUID(), expectedVersion: savedLegacy.jobCardVersion + 1, cancelReason: 'Customer cancelled' };
+  await service.cancel(supervisor, legacy.id, legacyCancel);
+  await service.cancel(supervisor, legacy.id, legacyCancel);
+  expect((await db.query(`SELECT resolution_kind,b_proposed_at,c_scheduled_at
+    FROM job_card_meeting_submission_resolutions WHERE job_card_id=$1`, [legacy.id])).rows)
+    .toEqual([{ resolution_kind: 'CANCEL', b_proposed_at: null, c_scheduled_at: null }]);
+  await assertRestoredMeetingHistory(db);
   for (const [cell, saleStatus] of [
     ['G0', null], ['G7', 'IN_PROGRESS'], ['G14', 'WAITING_APPROVAL'], ['G7', null], ['G14', null],
   ] as const) {
     const kind = cell === 'G0' ? 'TRAINING' : 'CUSTOMER_VISIT';
     const patchWins = cell === 'G0' || saleStatus === 'WAITING_APPROVAL';
     const submitWins = cell === 'G14' && !saleStatus;
+    const original = actor;
+    if (submitWins) actor = { ...actor, id: (await db.query(`INSERT INTO users
+      (organization_id,name,email,password_hash,role) VALUES ($1,'Leaving',$2,'synthetic','STAFF') RETURNING id`,
+    [actor.organizationId, randomUUID()+'@eng.invalid'])).rows[0].id };
     const { rows: [visit] } = await db.query(`INSERT INTO job_cards
       (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
        started_at,accepted_at,accepted_by,version)
@@ -77,10 +122,7 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
         INSERT INTO job_card_sale_items(organization_id,job_card_id,product_id,quantity,product_name_snapshot,sort_order)
         SELECT $1,$2,id,1,'Product',0 FROM product`, [actor.organizationId, sale.id]);
     }
-    await db.query(`INSERT INTO job_card_schedule_revisions
-      (organization_id,job_card_id,revision_no,scheduled_at,scheduled_ends_at,organization_timezone,source,created_by,created_at)
-      SELECT organization_id,id,1,scheduled_at,scheduled_ends_at,'UTC','CREATE',created_by,created_at
-      FROM job_cards WHERE id=ANY($1::uuid[])`, [[visit.id, sale?.id ?? null]]);
+    await recordSchedule(sale ? [visit.id, sale.id] : [visit.id]);
     const body = { expectedVersion: ready.jobCardVersion, note: 'Meeting completed', clientActionId: randomUUID(),
       ...(sale ? { expectedSaleVersion: sale.version } : {}) };
     const submit = () => service.submitForApproval(actor, visit.id, body, v2);
@@ -269,6 +311,109 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
       const saleAfter = await db.query('SELECT version FROM job_cards WHERE id=$1', [sale.id]);
       expect(saleAfter.rows[0].version).toBe(4);
     }
+    const manager = committed ? supervisor : { ...actor, role: 'ADMIN' as const, id: (await db.query(`INSERT INTO users
+      (organization_id,name,email,password_hash,role) VALUES ($1,'Admin',$2,'synthetic','ADMIN') RETURNING id`,
+    [actor.organizationId, randomUUID()+'@eng.invalid'])).rows[0].id };
+    const target = { expectedVersion: snapshot.submitted_version, meetingSubmissionId: snapshot.id,
+      clientActionId: randomUUID(), ...(sale ? { expectedSaleVersion: snapshot.sale_submitted_version } : {}) };
+    const decision = cell === 'G0' ? { meetingDecision: 'NON_ROUTINE_NO_FOLLOW_UP' as const }
+      : committed ? { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED' as const,
+        followUp: { scheduledAt: new Date(fixed.valueOf() + 3600000).toISOString(),
+          type: 'SALES_MEETING' as const, assignedTo: actor.id, followUpInstructions: 'Manager confirmed' } }
+        : { meetingDecision: 'ROUTINE_CONTINUE' as const };
+    const delivery = saleStatus === 'IN_PROGRESS' ? {
+      assignedTo: actor.id, scheduledAt: new Date(fixed.valueOf() + 86400000).toISOString(),
+      items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
+        [sale.id])).rows,
+    } : undefined;
+    const approve = () => service.approve(manager, visit.id, { ...target, ...decision, delivery });
+    const stale = (id?: string) => service.approve(manager, visit.id, { ...target, ...decision,
+      clientActionId: randomUUID(), meetingSubmissionId: id });
+    await expect(stale(randomUUID())).rejects.toMatchObject({ statusCode: 409 });
+    await expect(stale()).rejects.toMatchObject({ statusCode: 409 });
+    if (cell === 'G0') {
+      for (const kind of ['REQUEST_REVISION', 'WITHDRAW_FROM_APPROVAL']) {
+        const previous = target.meetingSubmissionId;
+        if (kind === 'REQUEST_REVISION') {
+          await service.requestRevision(manager, visit.id, { ...target, revisionReason: 'Clarify notes' });
+          await service.resume(actor, visit.id, { clientActionId: randomUUID(), expectedVersion: ++target.expectedVersion });
+        } else {
+          await service.withdrawFromApproval(actor, visit.id, target);
+        }
+        const resolution = await db.query('SELECT * FROM job_card_meeting_submission_resolutions WHERE submission_id=$1',
+          [previous]);
+        expect(resolution.rows[0]).toMatchObject({ resolution_kind: kind, b_proposed_at: null,
+          c_scheduled_at: null, follow_up_job_card_id: null });
+        const sent = await service.submitForApproval(actor, visit.id, { ...body, clientActionId: randomUUID(),
+          expectedVersion: ++target.expectedVersion }, v2);
+        expect(sent.meetingSubmissionId).not.toBe(previous);
+        target.meetingSubmissionId = sent.meetingSubmissionId;
+        target.expectedVersion++;
+        target.clientActionId = randomUUID();
+        await expect(stale(previous)).rejects.toMatchObject({ statusCode: 409 });
+      }
+    }
+    if (delivery) {
+      const failed = sabotageDispatchedStatements(db, 'INSERT INTO job_card_meeting_submission_resolutions', {
+        makeError: () => new AppError('VERSION_CONFLICT', 409, 'Injected after resolution'),
+      });
+      const injected = new JobCardService(await open(source, failed.pool));
+      const attempt = { ...target, ...decision, delivery, clientActionId: randomUUID() };
+      await expect(injected.approve(manager, visit.id, attempt)).rejects.toThrow('Injected after resolution');
+      const rollback = await db.query(`SELECT
+        (SELECT count(*)::int FROM job_cards WHERE source_job_card_id=$1 OR delivery_source_sale_id=$2) AS children,
+        (SELECT count(*)::int FROM processed_actions WHERE client_action_id=$3) AS receipts,
+        (SELECT count(*)::int FROM job_cards WHERE id IN ($1,$2) AND status='WAITING_APPROVAL') AS waiting,
+        (SELECT open_submission_id FROM job_card_meeting_details WHERE job_card_id=$1) AS slot`,
+      [visit.id, sale.id, attempt.clientActionId]);
+      expect(rollback.rows[0]).toEqual({ children: 0, receipts: 0, waiting: 2, slot: snapshot.id });
+    }
+    if (submitWins) {
+      const admin = { ...manager, name: 'Admin', email: 'admin@eng.invalid', mustChangePassword: false,
+        isActive: true, version: 1 };
+      const offboarding = new PostgresStaffOffboardingService(db);
+      const plan = await offboarding.preview(admin, actor.id);
+      const transfer = { jobCardId: visit.id, replacementUserId: original.id };
+      const action = { clientActionId: randomUUID(), planHash: plan.planHash, reasonCode: 'ACCESS_ENDED' as const,
+        jobDecisions: [transfer], followUpDecisions: [transfer], customerDecisions: [],
+        calendarDecisions: [], reminderDecisions: [] };
+      const receipt = await offboarding.execute(admin, actor.id, action);
+      expect(await offboarding.execute(admin, actor.id, action)).toEqual(receipt);
+      target.expectedVersion++;
+      await assertRestoredMeetingHistory(db);
+    }
+    if (cell === 'G7' && !sale) {
+      const key = [actor.organizationId, visit.id, visit.customer_id, kind].join('/');
+      sources.set(key, 'ACTIVE_MEMBER');
+      const invalidate = () => service.invalidate(manager, visit.id, { ...target, reasonCode: 'DUPLICATE', note: null });
+      await expect(invalidate()).rejects.toMatchObject({ statusCode: 409 });
+      sources.set(key, 'ROUTINE_ROOT');
+      await invalidate();
+      await invalidate();
+      await expect(service.invalidate(manager, visit.id, { ...target, meetingSubmissionId: randomUUID(),
+        reasonCode: 'DUPLICATE', note: null })).rejects.toMatchObject({ code: 'CLIENT_ACTION_REUSED' });
+    } else {
+      await expect(service.approve(manager, visit.id, { ...target, clientActionId: randomUUID() }))
+        .rejects.toMatchObject({ statusCode: 409 });
+      const approved = await approve();
+      await expect(service.approve(manager, visit.id, { ...target, ...decision, delivery,
+        meetingSubmissionId: randomUUID() })).rejects.toMatchObject({ code: 'CLIENT_ACTION_REUSED' });
+      expect((await approve()).followUpJobCardId).toBe(approved.followUpJobCardId);
+      expect(Boolean(approved.followUpJobCardId)).toBe(cell !== 'G0');
+    }
+    const closed = await db.query('SELECT * FROM job_card_meeting_submission_resolutions WHERE submission_id=$1',
+      [target.meetingSubmissionId]);
+    if (committed) expect(closed.rows[0]).toMatchObject({ manager_adjusted: true, system_rescheduled: false,
+      b_proposed_at: fixed, c_scheduled_at: new Date(fixed.valueOf() + 3600000) });
+    if (delivery) expect(closed.rows[0].sale_delivery_job_card_id).toBeTruthy();
+    if (cell === 'G7' && !sale) expect(closed.rows[0]).toMatchObject({
+      resolution_kind: 'INVALIDATE', resolution_intent_id: null, invalidation_reason_code: 'DUPLICATE',
+      b_proposed_at: null, c_scheduled_at: null, follow_up_job_card_id: null,
+    });
+    expect(closed.rows).toHaveLength(1);
+    if (submitWins) expect(closed.rows[0]).toMatchObject({ preapproval_operational_change: true,
+      b_proposed_assignee_id: original.id, c_assignee_id: original.id });
+    await assertRestoredMeetingHistory(db);
     if (saleStatus === 'IN_PROGRESS') {
       const other = await db.query(`INSERT INTO users(organization_id,name,email,password_hash,role)
         VALUES ($1,'Replacement','new@eng.invalid','synthetic','STAFF') RETURNING id`, [actor.organizationId]);

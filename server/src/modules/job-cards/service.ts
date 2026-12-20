@@ -1,3 +1,4 @@
+import type { MeetingDecision, MeetingTarget } from './types.js';
 import { meetingProposalInput, submitEvidence, type SubmissionProof } from './meeting-submission.js';
 import { prepareDraft, evaluateDraft } from './meeting-draft.js';
 import {
@@ -419,14 +420,18 @@ type DeliveryInput = JobCardDeliveryItemInput;
 type AddDeliveryInput = AddJobCardDeliveryItemInput;
 type PatchDeliveryInput = PatchJobCardDeliveryItemInput;
 type LifecycleInput = JobCardLifecycleBaseInput & { note?: string | null };
-type PairLifecycleInput = JobCardPairLifecycleInput & { note?: string | null };
+type PairLifecycleInput = MeetingTarget & JobCardPairLifecycleInput & { note?: string | null };
 type SubmitInput = JobCardSubmitInput;
 type ApproveInput = JobCardApproveInput;
 type StartInput = JobCardStartInput;
 type RevisionInput = JobCardRevisionInput;
 type CancelInput = JobCardCancelInput;
 // Preserve the original identity of all approvals without a hold decision.
-function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: FieldVerificationInput) {
+function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: FieldVerificationInput, definition?: LifecycleDefinition) {
+  if (definition?.meetingSubmissionId || definition?.meetingDecision) {
+    base = createHash('sha256').update(JSON.stringify(['MEETING_RESOLUTION', base,
+      definition.meetingSubmissionId ?? null, definition.meetingDecision ?? null])).digest('hex');
+  }
   if (evidence) base = createHash('sha256').update(JSON.stringify(['FIELD_VERIFICATION', base, evidence])).digest('hex');
   if (!releaseHeldSlot) return { requestHash: base };
   return { releaseHeldSlot, requestHash: createHash('sha256')
@@ -488,7 +493,26 @@ function assertFollowUpMinimumLead(input: {
 
 type LifecyclePresentation = { includeSubmitLocationCapability?: boolean; meetingContractVersion?: unknown };
 
-type LifecycleDefinition = {
+function meetingTarget(input: MeetingTarget) {
+  return input.meetingSubmissionId === undefined ? undefined
+    : uuidString(input.meetingSubmissionId, 'meetingSubmissionId').toLowerCase();
+}
+
+async function stageDecision(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
+  definition: LifecycleDefinition, sale?: JobCard) {
+  const { command, meetingSubmissionId: target, meetingDecision: decision } = definition;
+  if (command !== 'APPROVE' && command !== 'REQUEST_REVISION'
+    && command !== 'WITHDRAW_FROM_APPROVAL' && command !== 'CANCEL') return;
+  if (!tx.stageMeetingResolution && (target || decision)) throw validation('meetingSubmissionId');
+  await tx.stageMeetingResolution?.({
+    actor, job, sale, kind: command, target, decision,
+    reason: definition.revisionReason ?? definition.cancelReason ?? definition.note,
+    correctionDueAt: definition.correctionDueAt, explicitTime: definition.approveFollowUp?.scheduledAt !== undefined,
+  });
+}
+
+type LifecycleDefinition = MeetingTarget & {
+  meetingDecision?: MeetingDecision;
   meetingContractVersion?: unknown;
   releaseHeldSlot?: string;
   command: LifecycleCommand;
@@ -1822,6 +1846,7 @@ export class JobCardService {
       );
     }
     const normalizedInput: JobCardInvalidationInput = {
+      meetingSubmissionId: meetingTarget(input),
       clientActionId,
       expectedVersion: input.expectedVersion,
       reasonCode: input.reasonCode,
@@ -1841,7 +1866,7 @@ export class JobCardService {
         // Staff-user lock contract (assignee-lock.ts): the invalidation note's
         // author snapshot is a users-row lock, so it is acquired BEFORE the
         // JobCard row instead of underneath it.
-        if (note !== null) {
+        if (note !== null || tx.meetingSource) {
           await this.lockUsersInOrder(tx, actor.organizationId, [actor.id]);
         }
         const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
@@ -1852,6 +1877,8 @@ export class JobCardService {
         if (job.version !== normalizedInput.expectedVersion) {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
+        await tx.stageMeetingResolution?.({ actor, job, kind: 'INVALIDATE', target: normalizedInput.meetingSubmissionId,
+          reason: note, invalidationCode: normalizedInput.reasonCode });
         const activeChildren = await tx.listActiveFollowUpChildrenForUpdate(
           actor.organizationId,
           jobCardId,
@@ -6702,9 +6729,13 @@ export class JobCardService {
 
   async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput) {
     const lifecycleInput = this.lifecycleInput(input);
+    if (input.meetingDecision !== undefined && !['NON_ROUTINE_NO_FOLLOW_UP', 'ROUTINE_CONTINUE',
+      'ROUTINE_CONTINUE_RESCHEDULED'].includes(input.meetingDecision)) throw validation('meetingDecision');
     if (input.releaseHeldSlot !== undefined && input.releaseHeldSlot !== true) throw validation('releaseHeldSlot');
     const definition: PairLifecycleDefinition = {
       ...(input.releaseHeldSlot ? { releaseHeldSlot: boundedTrimmedString(input.note, 'note', 1, 2000) } : {}),
+      meetingSubmissionId: meetingTarget(input),
+      meetingDecision: input.meetingDecision,
       command: 'APPROVE', operationKey: 'JOB_APPROVE', target: 'COMPLETED', event: 'JOB_APPROVED',
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
@@ -6724,6 +6755,7 @@ export class JobCardService {
     const correctionDueAt = revisionCorrectionDueAt(input);
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
+      meetingSubmissionId: meetingTarget(input),
       command: 'REQUEST_REVISION', operationKey: 'JOB_REQUEST_REVISION', target: 'REVISION_REQUESTED',
       event: 'JOB_REVISION_REQUESTED', note: null,
       revisionReason: lifecycleReason(input.revisionReason, 'revisionReason'), cancelReason: null,
@@ -6736,6 +6768,7 @@ export class JobCardService {
   async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
+      meetingSubmissionId: meetingTarget(input),
       command: 'WITHDRAW_FROM_APPROVAL', operationKey: 'JOB_WITHDRAW_FROM_APPROVAL',
       target: 'IN_PROGRESS', event: 'JOB_APPROVAL_WITHDRAWN',
       note: null, revisionReason: null, cancelReason: null,
@@ -6756,6 +6789,7 @@ export class JobCardService {
 
   async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput) {
     return this.runLifecycle(actor, jobCardId, this.lifecycleInput(input), {
+      meetingSubmissionId: meetingTarget(input),
       command: 'CANCEL', operationKey: 'JOB_CANCEL', target: 'CANCELLED', event: 'JOB_CANCELLED',
       note: null, revisionReason: null,
       cancelReason: lifecycleReason(input.cancelReason, 'cancelReason'),
@@ -7231,7 +7265,7 @@ export class JobCardService {
         locationCapture: capture ?? null,
         correctionDueAt: definition.correctionDueAt ?? null,
         delivery: definition.saleDelivery ?? null,
-      }), definition.releaseHeldSlot, definition.fieldVerification),
+      }), definition.releaseHeldSlot, definition.fieldVerification, definition),
     };
   }
 
@@ -7308,7 +7342,7 @@ export class JobCardService {
           const mayWriteTransitionNote = definition.noteContext !== null
             && (definition.note ?? definition.revisionReason ?? definition.cancelReason) !== null;
           const userIds: Array<string | null | undefined> = [
-            ...(mayWriteTransitionNote ? [actor.id] : []),
+            ...(mayWriteTransitionNote || tx.meetingSource ? [actor.id] : []),
           ];
           if (mayScheduleFollowUp) {
             const needsSchedulingUserLocks = jobSnapshot.type === 'SALES_MEETING'
@@ -7405,6 +7439,7 @@ export class JobCardService {
     // Re-prove the pair policy in the finalize transaction under the same
     // locks; a stale view is a 409 and writes nothing.
     await this.assertPairPolicy(tx, context.actor, visit, sale, definition, requestTime);
+    await stageDecision(tx, context.actor, visit, definition, sale);
     const pairOptions = {
       context,
       visit,
@@ -7990,6 +8025,7 @@ export class JobCardService {
             requestTime,
           });
         }
+        await stageDecision(tx, actor, job, definition);
         // OVR-2: derive the semantic obligation resolved by this command
         // independently from breach discovery. A current revision may be on
         // time while an older revision-bound incident is still open.
@@ -8472,7 +8508,7 @@ export class JobCardService {
           const mayWriteTransitionNote = definition.noteContext !== null
             && (definition.note ?? definition.revisionReason ?? definition.cancelReason) !== null;
           const userIds: Array<string | null | undefined> = [
-            ...(mayWriteTransitionNote ? [actor.id] : []),
+            ...(mayWriteTransitionNote || tx.meetingSource ? [actor.id] : []),
           ];
           if (mayReschedule || mayScheduleFollowUp || mayReclaimReleasedSlot) {
             // One unlocked snapshot decides which users to lock; the finalize
@@ -9200,7 +9236,7 @@ export class JobCardService {
         ...(definition.saleDelivery ? { delivery: definition.saleDelivery } : {}),
         // PM past-meeting recovery: present only for RECORD_PAST_MEETING.
         ...(definition.meetingAt !== undefined ? { meetingAt: definition.meetingAt } : {}),
-      }), definition.releaseHeldSlot, definition.fieldVerification),
+      }), definition.releaseHeldSlot, definition.fieldVerification, definition),
     };
   }
 

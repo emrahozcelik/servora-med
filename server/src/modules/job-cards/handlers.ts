@@ -385,7 +385,7 @@ export function createJobCardHandlers(service: JobCardService) {
     requestRevision: async (request: FastifyRequest<{ Params: Params }>) =>
       service.requestRevision(actor(request), request.params.id, body(request, JOB_CARD_REVISION_FIELDS) as never),
     withdrawFromApproval: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.withdrawFromApproval(actor(request), request.params.id, body(request, JOB_CARD_PAIR_VERSION_FIELDS) as never),
+      service.withdrawFromApproval(actor(request), request.params.id, body(request, [...JOB_CARD_PAIR_VERSION_FIELDS, 'meetingSubmissionId']) as never),
     resume: async (request: FastifyRequest<{ Params: Params }>) =>
       service.resume(actor(request), request.params.id, body(request, JOB_CARD_PAIR_VERSION_FIELDS) as never),
     cancel: async (request: FastifyRequest<{ Params: Params }>) =>
