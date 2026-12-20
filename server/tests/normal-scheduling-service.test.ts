@@ -655,6 +655,7 @@ describe('normal customer scheduling — patch / reschedule', () => {
       title: 'Güncellenmiş başlık',
     });
 
+    expect(repository.lockOrder).toEqual(['customer', 'job']);
     expect(repository.lockOrder).not.toContain('assignee');
   });
 

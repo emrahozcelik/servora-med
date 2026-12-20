@@ -3699,6 +3699,10 @@ export class JobCardService {
         requestHash: meetingDetailsUpdateRequestHash(jobCardId, input),
       },
       async (transaction) => {
+        const refs = await transaction.lockMeetingReferences({
+          organizationId: actor.organizationId, jobCardId, expectedVersion: input.expectedVersion,
+          staffId: actor.role === 'STAFF' ? actor.id : undefined, metContactId: input.metContactId,
+        });
         const job = await transaction.getJobForUpdate(actor.organizationId, jobCardId);
         if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
           throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -3717,6 +3721,10 @@ export class JobCardService {
           jobCardId,
         );
         if (!current) invariantViolation();
+        if (!refs || refs.customerId !== job.customerId || refs.plannedContactId !== job.contactId
+          || refs.previousMetContactId !== (current.metContactId ?? null)) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Görüşme bilgileri değişti. Kartı yenileyin.');
+        }
         if (current.draft && !input.draft) {
           assertV1Representable({
             ...current.draft, detailFormat: 1,
@@ -3759,7 +3767,7 @@ export class JobCardService {
         const metContactChanged = metContactId !== (current.metContactId ?? null);
         let metContact: MeetingDetailsContact | null = null;
         if (metContactId !== null) {
-          const contact = await transaction.getContactForUpdate(actor.organizationId, metContactId);
+          const contact = refs.metContact;
           if (!contact) {
             throw new AppError('CONTACT_NOT_FOUND', 404, 'İlgili kişi bulunamadı.');
           }
@@ -3983,6 +3991,18 @@ export class JobCardService {
           [snapshot.assignedTo, fields.assignedTo],
         )
         : new Map<string, JobCardAssignee>();
+      // Either participant can also be edited via the general PATCH endpoint.
+      // Acquire the target references before the card, preserving error precedence
+      // by validating them only after locked access/version and pair checks.
+      const patchReferences = (card: JobCard) => ({
+        customerId: fields.customerId !== undefined ? fields.customerId : card.customerId,
+        contactId: fields.contactId !== undefined ? fields.contactId
+          : fields.customerId !== undefined && fields.customerId !== card.customerId ? null : card.contactId,
+      });
+      const planned = patchReferences(snapshot);
+      const early = snapshot.type === 'SALES_MEETING' || snapshot.type === 'SALE'
+        ? await this.lockJobReferences(transaction, actor.organizationId, planned.customerId, planned.contactId)
+        : undefined;
       const job = await transaction.getJobForUpdate(actor.organizationId, jobCardId);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       if (job.version !== input.expectedVersion) {
@@ -4118,11 +4138,11 @@ export class JobCardService {
           throw new AppError('ASSIGNEE_NOT_FOUND', 404, 'Atanacak personel bulunamadı.');
         }
       }
-      const nextCustomerId = fields.customerId !== undefined ? fields.customerId : job.customerId;
-      const nextContactId = fields.contactId !== undefined ? fields.contactId
-        : fields.customerId !== undefined && fields.customerId !== job.customerId ? null : job.contactId;
-      if (nextCustomerId) await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId);
-      else if (nextContactId) throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
+      const { customerId: nextCustomerId, contactId: nextContactId } = patchReferences(job);
+      if (early && (planned.customerId !== nextCustomerId || planned.contactId !== nextContactId)) {
+        throw new AppError('VERSION_CONFLICT', 409, 'İş kartının müşteri veya kişi bilgileri değişti.');
+      }
+      await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId, early);
       if (job.type === 'SALES_MEETING' && (nextCustomerId !== job.customerId || assigneeChanged
         || (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind))) {
         const meeting = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
@@ -4732,18 +4752,27 @@ export class JobCardService {
     }
   }
 
-  private async validateJobReferences(tx: JobCardTransaction, organizationId: string, customerId: string | null, contactId: string | null) {
+  private async lockJobReferences(tx: JobCardTransaction, organizationId: string,
+    customerId: string | null, contactId: string | null) {
+    const customer = customerId ? await tx.getCustomerForUpdate(organizationId, customerId) : null;
+    const contact = customer && customer.status !== 'inactive' && contactId
+      ? await tx.getContactForUpdate(organizationId, contactId) : null;
+    return { customer, contact };
+  }
+
+  private async validateJobReferences(tx: JobCardTransaction, organizationId: string,
+    customerId: string | null, contactId: string | null,
+    locked?: Awaited<ReturnType<JobCardService['lockJobReferences']>>) {
     if (!customerId) {
       if (contactId) {
         throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
       }
       return;
     }
-    const customer = await tx.getCustomerForUpdate(organizationId, customerId);
+    const { customer, contact } = locked ?? await this.lockJobReferences(tx, organizationId, customerId, contactId);
     if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     if (customer.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Pasif müşteri için iş oluşturulamaz.');
     if (!contactId) return;
-    const contact = await tx.getContactForUpdate(organizationId, contactId);
     if (!contact) throw new AppError('CONTACT_NOT_FOUND', 404, 'İlgili kişi bulunamadı.');
     if (contact.customerId !== customerId) throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
     if (!contact.isActive) throw new AppError('CONTACT_INACTIVE', 409, 'Pasif ilgili kişi iş kartında kullanılamaz.');

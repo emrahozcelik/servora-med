@@ -1,4 +1,4 @@
-import { gatePoolStatements, sabotageDispatchedStatements } from '../support/lifecycle-intent-harness.js';
+import { gatePoolStatements, sabotageDispatchedStatements, waitFor } from '../support/lifecycle-intent-harness.js';
 import { AppError } from '../../src/errors/index.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
@@ -8,6 +8,15 @@ import { JobCardService } from '../../src/modules/job-cards/service.js';
 import type { PostgresJobCardRepository } from '../../src/modules/job-cards/repository.js';
 import type { MeetingSource } from '../../src/modules/job-cards/meeting-submission.js';
 import { assertRestoredMeetingHistory } from '../../src/modules/job-cards/meeting-history-restore.js';
+
+// The fixture has its own database. Wait for the blocked SQL statement, not
+// a sleep or a particular interleaving of JavaScript promises.
+async function waitForReferenceLock(db: Pool) {
+  await waitFor(async () => (await db.query(`SELECT EXISTS (
+    SELECT FROM pg_stat_activity WHERE datname=current_database() AND usename=current_user
+      AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0
+  ) AS blocked`)).rows[0].blocked, 5000, 'meeting writer waiting for a row lock');
+}
 
 export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
   open: (source: MeetingSource, pool?: Pool) => Promise<PostgresJobCardRepository>) {
@@ -21,19 +30,24 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
     ['G0', null], ['G7', 'IN_PROGRESS'], ['G14', 'WAITING_APPROVAL'], ['G7', null], ['G14', null],
   ] as const) {
     const kind = cell === 'G0' ? 'TRAINING' : 'CUSTOMER_VISIT';
+    const patchWins = cell === 'G0' || saleStatus === 'WAITING_APPROVAL';
+    const submitWins = cell === 'G14' && !saleStatus;
     const { rows: [visit] } = await db.query(`INSERT INTO job_cards
       (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
        started_at,accepted_at,accepted_by,version)
       SELECT organization_id,'SALES_MEETING','ENG visit',id,$1,$1,$2,'IN_PROGRESS',
-        now()-interval '2 hours',now()-interval '3 hours',$1,10 FROM customers
-      RETURNING id,version,customer_id`, [actor.id, kind]);
+        now()-interval '2 hours',now()-interval '3 hours',$1,$3 FROM customers
+      RETURNING id,version,customer_id`, [actor.id, kind, patchWins ? 9 : 10]);
     await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)',
       [actor.organizationId, visit.id]);
     const committed = cell === 'G14' && !!saleStatus;
     const fixed = new Date(Date.now() + 20 * 86400000);
     fixed.setUTCHours(12, 0, 0, 0);
+    const metContactId = patchWins || submitWins ? (await db.query(
+      'SELECT id FROM contacts WHERE customer_id=$1 AND is_primary', [visit.customer_id],
+    )).rows[0].id : null;
     const saved = await service.patchMeetingDetails(actor, visit.id, {
-      expectedVersion: visit.version, clientActionId: randomUUID(), meetingSummary: 'Meeting details',
+      expectedVersion: visit.version, clientActionId: randomUUID(), meetingSummary: 'Meeting details', metContactId,
       meetingAt: cell === 'G7' ? null : new Date(Date.now() - 3600000).toISOString(),
       draft: cell === 'G0'
         ? { occurrence: 'HELD', typedOutcome: 'DECISION_PENDING', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' }
@@ -96,6 +110,44 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
       await db.query('UPDATE job_cards SET scheduled_at=NULL,scheduled_ends_at=NULL WHERE id=$1',
         [conflict.rows[0].id]);
     }
+    if (patchWins) {
+      // PG04: pause after reservation and before the PATCH contact lock.
+      // Wait for a real database lock wait, not an assumed scheduling delay.
+      const refs = gatePoolStatements(db, 'SELECT j.customer_id, j.contact_id');
+      const person = gatePoolStatements(db, 'SELECT id, customer_id, is_active, name, title FROM contacts');
+      const writer = new JobCardService(await open(source, refs.pool));
+      const editor = new JobCardService(await open(source, person.pool));
+      const attempt = { ...body, clientActionId: randomUUID() };
+      const sending = writer.submitForApproval(actor, visit.id, attempt, v2);
+      try {
+        await Promise.race([refs.arrived, sending]);
+        expect(refs.arrivalCount()).toBe(1);
+        const editing = editor.patchMeetingDetails(actor, visit.id, {
+          expectedVersion: body.expectedVersion, clientActionId: randomUUID(),
+          meetingSummary: 'Updated during submit', draft: {},
+        });
+        const results = Promise.allSettled([sending, editing]);
+        try {
+          await Promise.race([person.arrived, editing]);
+          expect(person.arrivalCount()).toBe(1);
+          refs.release();
+          await waitForReferenceLock(db);
+        } finally { person.release(); }
+        const [sent, edited] = await results;
+        expect(sent).toMatchObject({ status: 'rejected', reason: { code: 'VERSION_CONFLICT', statusCode: 409 } });
+        expect(edited).toMatchObject({ status: 'fulfilled', value: { jobCardVersion: body.expectedVersion + 1 } });
+        const { rows: [state] } = await db.query(`SELECT j.status, d.open_submission_id,
+          (SELECT count(*)::int FROM processed_actions WHERE client_action_id=$2) AS receipts,
+          (SELECT count(*)::int FROM job_card_lifecycle_intents WHERE client_action_id=$2 AND state='FAILED') AS failed
+          FROM job_cards j JOIN job_card_meeting_details d ON j.id=d.job_card_id WHERE j.id=$1`,
+        [visit.id, attempt.clientActionId]);
+        expect(state).toEqual({ status: 'IN_PROGRESS', open_submission_id: null, receipts: 0, failed: sale ? 2 : 1 });
+        body.expectedVersion++;
+      } finally {
+        refs.release();
+        person.release();
+      }
+    }
     const marker = 'INSERT INTO job_card_meeting_submissions';
     if (cell === 'G0') {
       // Hold the snapshot statement until the DB deadline passes. Only the
@@ -145,9 +197,32 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
       if (results[1].status === 'fulfilled') Object.assign(body, other);
       return winners[0]!.value;
     }
-    const result = saleStatus === 'WAITING_APPROVAL'
-      ? await new JobCardService(await open(source, loseAck.pool)).submitForApproval(actor, visit.id, body, v2)
-      : cell === 'G7' && !sale ? await race() : await submit();
+    async function submitDuringEdit() {
+      if (saleStatus === 'WAITING_APPROVAL') {
+        return new JobCardService(await open(source, loseAck.pool)).submitForApproval(actor, visit.id, body, v2);
+      }
+      if (cell === 'G7' && !sale) return race();
+      if (!submitWins) return submit();
+
+      // Opposite order: a stale PATCH cannot clear the submitted contact.
+      const gate = gatePoolStatements(db, marker);
+      const writer = new JobCardService(await open(source, gate.pool));
+      const sending = writer.submitForApproval(actor, visit.id, body, v2);
+      try {
+        await Promise.race([gate.arrived, sending]);
+        expect(gate.arrivalCount()).toBe(1);
+        const editing = service.patchMeetingDetails(actor, visit.id, {
+          expectedVersion: body.expectedVersion, clientActionId: randomUUID(), metContactId: null, draft: {},
+        });
+        const results = Promise.allSettled([sending, editing]);
+        try { await waitForReferenceLock(db); } finally { gate.release(); }
+        const [sent, edited] = await results;
+        expect(edited).toMatchObject({ status: 'rejected', reason: { code: 'VERSION_CONFLICT', statusCode: 409 } });
+        if (sent.status === 'rejected') throw sent.reason;
+        return sent.value;
+      } finally { gate.release(); }
+    }
+    const result = await submitDuringEdit();
     if (saleStatus === 'WAITING_APPROVAL') expect(loseAck.arrivalCount()).toBe(1);
     expect(result.meetingSubmissionId).toBeTruthy();
     expect(result.meetingSaleId).toBe(sale?.id);
@@ -159,6 +234,10 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
       JOIN job_card_meeting_details d USING (organization_id,job_card_id) WHERE s.job_card_id=$1`, [visit.id]);
     expect(rows).toHaveLength(1);
     const snapshot = rows[0];
+    if (submitWins) expect(snapshot.met_contact_id).toBe(metContactId);
+    if (patchWins) expect(snapshot).toMatchObject({
+      met_contact_id: metContactId, meeting_summary: 'Updated during submit',
+    });
     expect(snapshot).toMatchObject({ id: result.meetingSubmissionId, open_submission_id: result.meetingSubmissionId,
       sale_job_card_id: sale?.id ?? null, sale_submitted_version: !sale ? null : saleStatus === 'IN_PROGRESS' ? 5 : 4,
       confirmed_effect_version: confirmEffect?.version ?? null, confirmed_effect_signature: confirmEffect?.signature ?? null });

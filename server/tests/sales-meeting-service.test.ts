@@ -76,6 +76,17 @@ class SalesMeetingRepository implements JobCardRepository {
     const activitiesBefore = [...this.activities];
     const activityMetadataBefore = [...this.activityMetadata];
     const transaction = {
+      lockMeetingReferences: async ({ organizationId, jobCardId, staffId, expectedVersion, metContactId }:
+        Parameters<JobCardTransaction['lockMeetingReferences']>[0]) => {
+        const job = await this.findJobCard(organizationId, jobCardId);
+        if (!job || job.version !== expectedVersion || (staffId && staffId !== job.assignedTo)) return null;
+        const previousMetContactId = (await this.findMeetingDetails(organizationId, jobCardId))?.metContactId ?? null;
+        const next = metContactId === undefined ? previousMetContactId : metContactId;
+        if (job.customerId) this.lockOrder.push('customers');
+        if (next || previousMetContactId || job.contactId) this.lockOrder.push('contacts');
+        return { customerId: job.customerId, plannedContactId: job.contactId, previousMetContactId,
+          metContact: this.contacts.find(c => c.organizationId === organizationId && c.id === next) ?? null };
+      },
       getJobForUpdate: async (organizationId: string, jobCardId: string) => {
         this.lockOrder.push('job_cards');
         return this.jobs.find(
@@ -487,7 +498,7 @@ describe('Sales Meeting detail reads and mutations', () => {
     expect(repository.activityMetadata).toEqual([{
       changedFields: ['outcome', 'unsuccessfulReason', 'meetingSummary'],
     }]);
-    expect(repository.lockOrder).toEqual(['job_cards', 'meeting_details']);
+    expect(repository.lockOrder).toEqual(['customers', 'job_cards', 'meeting_details']);
   });
 
   it('clears a stale unsuccessful reason when the outcome leaves the follow-up path', async () => {

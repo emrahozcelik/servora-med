@@ -1441,9 +1441,25 @@ export interface SubmissionReader extends WeeklyReportSubmissionReader {
 
 import { readFieldVerification, recordFieldVerification, type FieldVerificationInput } from './field-verification.js';
 
+type MeetingReferenceRequest = {
+  organizationId: string;
+  jobCardId: string;
+  expectedVersion: number;
+  staffId?: string;
+  metContactId?: string | null;
+};
+
+type LockedMeetingReferences = {
+  customerId: string | null;
+  plannedContactId: string | null;
+  previousMetContactId: string | null;
+  metContact: JobContactReference | null;
+};
+
 export interface JobCardTransaction
   extends SubmissionReader, WeeklyReportSubmissionWriter, WeeklyReportDraftTransaction,
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
+  lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   pendingMeetingSubmission?: PendingSubmission;
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
   readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
@@ -4286,6 +4302,36 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       : null;
   }
 
+  // PATCH and 049 finalize must both lock customer -> ordered contacts -> cards.
+  // The unlocked read is only a lock plan. Callers recheck the version and
+  // permissions on the locked card before using any of these references.
+  async lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null> {
+    const { organizationId, jobCardId, expectedVersion, staffId } = input;
+    const { rows: [ref] } = await this.client.query<{
+      customer_id: string | null; contact_id: string | null; met_contact_id: string | null;
+    }>(`SELECT j.customer_id, j.contact_id, to_jsonb(d)->>'met_contact_id' AS met_contact_id
+         FROM job_cards j JOIN job_card_meeting_details d
+           ON d.organization_id=j.organization_id AND d.job_card_id=j.id
+        WHERE j.organization_id=$1 AND j.id=$2 AND j.type='SALES_MEETING'
+          AND j.version=$3 AND ($4::uuid IS NULL OR j.assigned_to=$4)`,
+    [organizationId, jobCardId, expectedVersion, staffId ?? null]);
+    if (!ref) return null;
+    if (ref.customer_id) await this.getCustomerForUpdate(organizationId, ref.customer_id);
+    const next = input.metContactId === undefined ? ref.met_contact_id : input.metContactId;
+    const ids = [ref.contact_id, ref.met_contact_id, next].filter((id): id is string => id !== null);
+    const contacts = ids.length ? (await this.client.query<{
+      id: string; customer_id: string; is_active: boolean; name: string; title: string | null;
+    }>(`SELECT id, customer_id, is_active, name, title FROM contacts
+        WHERE organization_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR SHARE`,
+    [organizationId, ids])).rows : [];
+    const contact = contacts.find(row => row.id === next?.toLowerCase());
+    return {
+      customerId: ref.customer_id, plannedContactId: ref.contact_id, previousMetContactId: ref.met_contact_id,
+      metContact: contact ? { id: contact.id, customerId: contact.customer_id, isActive: contact.is_active,
+        name: contact.name, title: contact.title } : null,
+    };
+  }
+
   async getContactForUpdate(organizationId: string, contactId: string) {
     const result = await this.client.query<{
       id: string; customer_id: string; is_active: boolean; name: string; title: string | null;
@@ -6326,26 +6372,14 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       if (options.lockUsers) await options.lockUsers(tx);
       if (options.lockReferences) await options.lockReferences(tx);
       if (this.meetingSource && claim.command === 'SUBMIT_FOR_APPROVAL') {
-        // Read references before card locks. The expected versions below fence
-        // this set against concurrent edits, including changes to sale items.
-        const refs = await client.query(`
-          SELECT j.customer_id, j.contact_id, d.met_contact_id FROM job_cards j
-          JOIN job_card_meeting_details d ON d.organization_id=j.organization_id AND d.job_card_id=j.id
-          WHERE j.organization_id=$1 AND j.id=$2 AND j.type='SALES_MEETING'`,
-        [claim.organizationId, options.jobCardId]);
-        const ref = refs.rows[0];
-        if (ref) {
-          await client.query('SELECT id FROM customers WHERE organization_id=$1 AND id=$2 FOR UPDATE',
-            [claim.organizationId, ref.customer_id]);
-          await client.query(`SELECT id FROM contacts WHERE organization_id=$1 AND customer_id=$2
-            AND id=ANY($3::uuid[]) ORDER BY id FOR SHARE`,
-          [claim.organizationId, ref.customer_id, [ref.contact_id, ref.met_contact_id]]);
-          if (participantJobCardIds.length) {
-            await client.query(`SELECT p.id FROM products p JOIN job_card_sale_items i
-              ON i.product_id=p.id AND i.organization_id=p.organization_id
-              WHERE p.organization_id=$1 AND i.job_card_id=ANY($2::uuid[]) ORDER BY p.id FOR SHARE OF p`,
-            [claim.organizationId, participantJobCardIds]);
-          }
+        const refs = await tx.lockMeetingReferences({
+          organizationId: claim.organizationId, jobCardId: options.jobCardId, expectedVersion: claim.expectedVersion,
+        });
+        if (refs && participantJobCardIds.length) {
+          await client.query(`SELECT p.id FROM products p JOIN job_card_sale_items i
+            ON i.product_id=p.id AND i.organization_id=p.organization_id
+            WHERE p.organization_id=$1 AND i.job_card_id=ANY($2::uuid[]) ORDER BY p.id FOR SHARE OF p`,
+          [claim.organizationId, participantJobCardIds]);
         }
       }
       const locked = new Map<string, JobCard>();
