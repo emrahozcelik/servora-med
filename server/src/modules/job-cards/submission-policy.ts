@@ -1,3 +1,4 @@
+import { evaluateDraft } from './meeting-draft.js';
 import { AppError } from '../../errors/index.js';
 import { isRetrospectiveMeetingTimeValid } from './policy.js';
 import { MAX_SALE_ITEMS, saleQuantity } from './sale-input.js';
@@ -110,6 +111,15 @@ async function evaluateMeeting(
     actor.organizationId,
     jobCard.id,
   );
+  if (details?.draft) {
+    const draftReadiness = evaluateDraft(jobCard, details, details.draft, details.timezone!,
+      evaluatedAt, details.confirmation);
+    const result = readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
+      { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: draftReadiness.fields[0] }],
+    assigneeFailure(assigneeRequirement) ?? new AppError('MEETING_NOT_READY', 400,
+      'Tipli görüşme henüz gönderilemez.', { blocker: draftReadiness.blocker, fields: draftReadiness.fields }));
+    return { ...result, readiness: { ...result.readiness, draftReadiness } };
+  }
   const isRetrospective = (jobCard.retrospectiveRecordedAt ?? null) !== null;
   const acceptedAt = isRetrospective
     ? ((jobCard as { lifecycle?: { acceptedAt?: string | null } }).lifecycle?.acceptedAt

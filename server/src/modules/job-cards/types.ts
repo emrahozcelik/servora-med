@@ -703,6 +703,7 @@ export const MEETING_DETAIL_FIELDS = [
 export type MeetingDetailField = (typeof MEETING_DETAIL_FIELDS)[number];
 
 export type PatchMeetingDetailsInput = {
+  draft?: import('./meeting-draft.js').DraftPatch;
   clientActionId: string;
   expectedVersion: number;
   meetingAt?: string | null;
@@ -1291,7 +1292,7 @@ export const SUBMISSION_REQUIREMENT_CODES = [
   'CUSTOMER_ELIGIBLE', 'ASSIGNEE_ELIGIBLE', 'DELIVERY_ITEM_PRESENT',
   'DELIVERY_ITEMS_VALID', 'TASK_TITLE_VALID', 'MEETING_TIME_VALID',
   'MEETING_OUTCOME_VALID', 'MEETING_SUMMARY_PRESENT', 'UNSUCCESSFUL_REASON_PRESENT',
-  'FOLLOW_UP_TIME_VALID',
+  'FOLLOW_UP_TIME_VALID', 'TYPED_SUBMISSION_DISABLED',
   'WEEKLY_REPORT_FOUND', 'WEEKLY_DRAFT_VALID', 'WEEKLY_ANSWERS_COMPLETE',
   'WEEKLY_SOURCE_WORK_READY',
 ] as const;
@@ -1302,6 +1303,7 @@ export type SubmissionRequirement = {
   field?: string;
 };
 export type SubmissionReadiness = {
+  draftReadiness?: ReturnType<typeof import('./meeting-draft.js').evaluateDraft>;
   evaluatedAt: string;
   ready: boolean;
   items: SubmissionRequirement[];

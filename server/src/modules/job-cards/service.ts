@@ -1,3 +1,4 @@
+import { prepareDraft, evaluateDraft } from './meeting-draft.js';
 import {
   assertV1Representable,
   buildMeetingDetailsV2,
@@ -3583,7 +3584,17 @@ export class JobCardService {
       if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
         throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       }
-      return buildMeetingDetailsV2(jobCardId, model);
+      const response = buildMeetingDetailsV2(jobCardId, model);
+      if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
+      if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+      const draftReadiness = evaluateDraft(job, {
+        meetingAt: model.meetingAt, meetingSummary: model.meetingSummary, outcome: null,
+        metContactId: model.metContactId, nextFollowUpAt: model.nextFollowUpAt,
+      }, model.typed, await this.repository.getOrganizationTimezone(actor.organizationId), this.now(),
+      model.confirmedEffectSignature ? { version: model.confirmedEffectVersion!,
+        policyVersion: model.confirmedEffectPolicyVersion!, signature: model.confirmedEffectSignature } : null);
+      return { ...response, draftReadiness,
+        effectConfirmation: draftReadiness.confirmed ? response.effectConfirmation : null };
     }
     const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
     if (!details) invariantViolation();
@@ -3658,7 +3669,8 @@ export class JobCardService {
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
       throw validation('expectedVersion');
     }
-    if (!MEETING_DETAIL_FIELDS.some((field) => Object.hasOwn(input, field))) {
+    if (input.draft && !this.repository.draftWritesEnabled) throw validation('draft');
+    if (!input.draft && !MEETING_DETAIL_FIELDS.some((field) => Object.hasOwn(input, field))) {
       throw validation('body');
     }
     const requestTime = this.now();
@@ -3689,6 +3701,14 @@ export class JobCardService {
           jobCardId,
         );
         if (!current) invariantViolation();
+        if (current.draft && !input.draft) {
+          assertV1Representable({
+            ...current.draft, detailFormat: 1,
+            declarationEngagementKind: current.declarationEngagementKind ?? null,
+          }, current, job.engagementKind);
+          if (!input.meetingSummary || MEETING_DETAIL_FIELDS.some(field =>
+            field !== 'meetingSummary' && Object.hasOwn(input, field))) throw validation('draft');
+        }
         const outcome = input.outcome === undefined ? current.outcome : input.outcome;
         const metContactId = input.metContactId === undefined
           ? current.metContactId ?? null
@@ -3709,6 +3729,12 @@ export class JobCardService {
             : input.nextFollowUpAt,
           metContactId,
         };
+        const typed = input.draft ? prepareDraft(job, current, candidate, input,
+          current.timezone ?? await transaction.getOrganizationTimezone(actor.organizationId), requestTime) : null;
+        if (typed) {
+          candidate.outcome = typed.outcome;
+          candidate.unsuccessfulReason = typed.unsuccessfulReason;
+        }
         // Görüşülen kişi must belong to this job's customer, live in the same
         // organization and be active; the row lock keeps the check race-free.
         // A resubmitted unchanged reference is never re-validated: a contact
@@ -3755,10 +3781,12 @@ export class JobCardService {
         // Validate the merged post-patch state so a partial update cannot
         // persist FOLLOW_UP_REQUIRED without its structured unsuccessful reason.
         validateMeetingDetailsCandidate(candidate, { requireUnsuccessfulReason: true });
-        const changedFields = MEETING_DETAIL_FIELDS.filter((field) => (
+        const changedFields: string[] = MEETING_DETAIL_FIELDS.filter((field) => (
+          typed !== null ||
           Object.hasOwn(input, field)
           || (field === 'unsuccessfulReason' && Object.hasOwn(input, 'outcome'))
         ) && candidate[field] !== current[field]);
+        if (typed) changedFields.push(...typed.fields);
         if (changedFields.length === 0) {
           throw new AppError(
             'MEETING_DETAILS_UNCHANGED',
@@ -3770,6 +3798,10 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           ...candidate,
+          ...(typed ? { declaration: {
+            draft: typed.draft, confirmation: typed.confirmation, actorId: actor.id,
+            customerId: job.customerId!, contactId: job.contactId, engagementKind: job.engagementKind!,
+          } } : {}),
         });
         const updated = await transaction.bumpVersion(
           actor.organizationId,
@@ -3803,10 +3835,10 @@ export class JobCardService {
           afterAssigneeId: job.assignedTo,
         });
         return {
-          response: meetingDetailsResponse(jobCardId, updated.version, {
-            ...candidate,
-            metContact,
-          }),
+          response: {
+            ...meetingDetailsResponse(jobCardId, updated.version, { ...candidate, metContact }),
+            ...(typed ? { draft: typed.draft, draftReadiness: typed.readiness } : {}),
+          },
           realtimeEvents,
         };
       },
@@ -4072,9 +4104,18 @@ export class JobCardService {
         : fields.customerId !== undefined && fields.customerId !== job.customerId ? null : job.contactId;
       if (nextCustomerId) await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId);
       else if (nextContactId) throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
-      if (job.type === 'SALES_MEETING' && nextCustomerId !== job.customerId) {
+      if (job.type === 'SALES_MEETING' && (nextCustomerId !== job.customerId || assigneeChanged
+        || (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind))) {
         const meeting = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
-        if (meeting?.metContactId != null) {
+        if (meeting?.draft) {
+          if (nextCustomerId !== job.customerId) throw validation('customerId');
+          const next = { ...job, ...fields };
+          const state = evaluateDraft(next, meeting, meeting.draft, meeting.timezone!, this.now());
+          if (meeting.confirmation || (!state.projection && meeting.outcome)) {
+            await transaction.invalidateMeetingEffect(actor.organizationId, jobCardId);
+          }
+        }
+        if (nextCustomerId !== job.customerId && meeting?.metContactId != null) {
           throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
         }
       }
@@ -7955,6 +7996,7 @@ export class JobCardService {
             actor.organizationId, jobCardId,
           );
           if (!existingDetails) invariantViolation();
+          if (existingDetails.draft) throw validation('draft');
           await tx.updateMeetingDetails({
             organizationId: actor.organizationId,
             jobCardId,

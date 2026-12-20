@@ -671,6 +671,10 @@ export class PostgresStaffOffboardingService {
       const previousFollowUp = currentFollowUps.get(jobId);
       if (previousJob && jobDecision.get(jobId)
         && previousJob.assignedTo !== jobDecision.get(jobId)) {
+        // Only touch the restricted v2 columns when a confirmed declaration exists.
+        const tx = new PostgresJobCardTransaction(client);
+        const details = await tx.getSubmissionMeetingDetails(actor.organizationId, jobId);
+        if (details?.confirmation) await tx.invalidateMeetingEffect(actor.organizationId, jobId);
         // JOB-010 §1a: the transfer reassigns ownership, so a live early-start
         // authorization held by the offboarded Staff member is voided one-way
         // in this same transaction.
