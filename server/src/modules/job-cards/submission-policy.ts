@@ -1,4 +1,6 @@
-import { evaluateDraft } from './meeting-draft.js';
+import { k3LegacyProjection } from './meeting-reader-policy.js';
+import type { SubmissionProof } from './meeting-submission.js';
+import { evaluateDraft, routineEffect, type StoredMeeting } from './meeting-draft.js';
 import { AppError } from '../../errors/index.js';
 import { isRetrospectiveMeetingTimeValid } from './policy.js';
 import { MAX_SALE_ITEMS, saleQuantity } from './sale-input.js';
@@ -12,22 +14,22 @@ import {
   type JobCard,
   type JobCardActor,
   type MeetingDetailField,
-  type MeetingDetailsCandidate,
   type SubmissionReadiness,
   type SubmissionRequirement,
 } from './types.js';
 
 export type SubmissionEvaluation = {
+  meetingProof?: SubmissionProof;
   readiness: SubmissionReadiness;
   failure: AppError | null;
-  meetingDetails?: MeetingDetailsCandidate | null;
+  meetingDetails?: StoredMeeting | null;
 };
 
 function readiness(
   evaluatedAt: Date,
   items: SubmissionRequirement[],
   failure: AppError | null,
-  meetingDetails?: MeetingDetailsCandidate | null,
+  meetingDetails?: StoredMeeting | null,
 ): SubmissionEvaluation {
   return {
     readiness: {
@@ -111,14 +113,41 @@ async function evaluateMeeting(
     actor.organizationId,
     jobCard.id,
   );
+  let draftReadiness: ReturnType<typeof evaluateDraft> | undefined;
+  let meetingProof: SubmissionProof | undefined;
+  if (reader.meetingSource) {
+    const sender = await reader.getAssignee(actor.organizationId, actor.id);
+    if (!sender?.isActive || sender.role !== actor.role || sender.organizationId !== actor.organizationId) {
+      throw new AppError('FORBIDDEN', 403, 'Gönderen yetkisi doğrulanamadı.');
+    }
+    meetingProof = { canonicalInput: null, fixedAt: null };
+  }
   if (details?.draft) {
-    const draftReadiness = evaluateDraft(jobCard, details, details.draft, details.timezone!,
+    draftReadiness = evaluateDraft(jobCard, details, details.draft, details.timezone!,
       evaluatedAt, details.confirmation);
-    const result = readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
-      { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: draftReadiness.fields[0] }],
-    assigneeFailure(assigneeRequirement) ?? new AppError('MEETING_NOT_READY', 400,
-      'Tipli görüşme henüz gönderilemez.', { blocker: draftReadiness.blocker, fields: draftReadiness.fields }));
-    return { ...result, readiness: { ...result.readiness, draftReadiness } };
+    const { cell, projection, confirmed } = draftReadiness;
+    const source = reader.meetingSource?.(jobCard);
+    const permitted = cell === 'G0'
+      ? source === 'NON_ROUTINE' && !details.confirmation && k3LegacyProjection({
+        ...details.draft, engagementKind: details.declarationEngagementKind ?? null,
+        legacyOutcome: details.outcome, legacyUnsuccessfulReason: details.unsuccessfulReason ?? null,
+      }) === 'LOSSLESS'
+      : (cell === 'G7' || cell === 'G14') && confirmed
+        && (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER');
+    if (!permitted || !projection || projection.outcome !== details.outcome
+      || projection.unsuccessfulReason !== details.unsuccessfulReason
+      || details.declarationEngagementKind !== jobCard.engagementKind || jobCard.status !== 'IN_PROGRESS') {
+      const result = readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
+        { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: draftReadiness.fields[0] }],
+      assigneeFailure(assigneeRequirement) ?? new AppError('MEETING_NOT_READY', 400,
+        'Tipli görüşme henüz gönderilemez.', { blocker: draftReadiness.blocker, fields: draftReadiness.fields }));
+      return { ...result, readiness: { ...result.readiness, draftReadiness } };
+    }
+    if (cell === 'G7' || cell === 'G14') {
+      const effect = routineEffect(jobCard, details.draft, details.meetingAt,
+        details.timezone!, cell === 'G7' ? 7 : 14);
+      meetingProof = { canonicalInput: effect.canonicalInput, fixedAt: effect.plan.fixedAt };
+    }
   }
   const isRetrospective = (jobCard.retrospectiveRecordedAt ?? null) !== null;
   const acceptedAt = isRetrospective
@@ -233,7 +262,11 @@ async function evaluateMeeting(
     }
   }
 
-  return readiness(evaluatedAt, items, failure, details);
+  const result = readiness(evaluatedAt, items, failure, details);
+  if (draftReadiness) {
+    result.readiness.draftReadiness = { ...draftReadiness, ready: !failure, blocker: failure?.code ?? null };
+  }
+  return { ...result, meetingProof };
 }
 
 async function evaluateSale(

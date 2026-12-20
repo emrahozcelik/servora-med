@@ -1,3 +1,4 @@
+import { meetingProposalInput, submitEvidence, type SubmissionProof } from './meeting-submission.js';
 import { prepareDraft, evaluateDraft } from './meeting-draft.js';
 import {
   assertV1Representable,
@@ -485,7 +486,10 @@ function assertFollowUpMinimumLead(input: {
   }
 }
 
+type LifecyclePresentation = { includeSubmitLocationCapability?: boolean; meetingContractVersion?: unknown };
+
 type LifecycleDefinition = {
+  meetingContractVersion?: unknown;
   releaseHeldSlot?: string;
   command: LifecycleCommand;
   operationKey: string;
@@ -704,6 +708,8 @@ function saleDeliveryReconciliationRequired() {
 }
 
 type DecodedLifecycleReceipt = {
+  meetingSubmissionId?: string;
+  meetingSaleId?: string;
   jobCardId: string;
   evaluatedAt: Date | null;
   followUpJobCardId: string | null;
@@ -760,7 +766,10 @@ function decodeJobCardMutationReceipt(value: unknown): DecodedLifecycleReceipt {
       };
     }
   }
-  return { jobCardId, evaluatedAt, followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId, submitLocationComparison };
+  return { jobCardId, evaluatedAt,
+    meetingSubmissionId: typeof record.meetingSubmissionId === 'string' ? record.meetingSubmissionId : undefined,
+    meetingSaleId: typeof record.meetingSaleId === 'string' ? record.meetingSaleId : undefined,
+    followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId, submitLocationComparison };
 }
 
 function assertStaffStartActor(actor: JobCardActor) {
@@ -3587,6 +3596,13 @@ export class JobCardService {
       const response = buildMeetingDetailsV2(jobCardId, model);
       if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
       if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+      if (this.repository.meetingSource) {
+        const { readiness } = await evaluateSubmission(this.repository, actor, job, this.now());
+        const current = await this.findReadableMeetingJob(actor, jobCardId);
+        if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+        return { ...response, draftReadiness: readiness.draftReadiness,
+          effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };
+      }
       const draftReadiness = evaluateDraft(job, {
         meetingAt: model.meetingAt, meetingSummary: model.meetingSummary, outcome: null,
         metContactId: model.metContactId, nextFollowUpAt: model.nextFollowUpAt,
@@ -3683,6 +3699,10 @@ export class JobCardService {
         requestHash: meetingDetailsUpdateRequestHash(jobCardId, input),
       },
       async (transaction) => {
+        const refs = await transaction.lockMeetingReferences({
+          organizationId: actor.organizationId, jobCardId, expectedVersion: input.expectedVersion,
+          staffId: actor.role === 'STAFF' ? actor.id : undefined, metContactId: input.metContactId,
+        });
         const job = await transaction.getJobForUpdate(actor.organizationId, jobCardId);
         if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
           throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -3701,6 +3721,10 @@ export class JobCardService {
           jobCardId,
         );
         if (!current) invariantViolation();
+        if (!refs || refs.customerId !== job.customerId || refs.plannedContactId !== job.contactId
+          || refs.previousMetContactId !== (current.metContactId ?? null)) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Görüşme bilgileri değişti. Kartı yenileyin.');
+        }
         if (current.draft && !input.draft) {
           assertV1Representable({
             ...current.draft, detailFormat: 1,
@@ -3743,7 +3767,7 @@ export class JobCardService {
         const metContactChanged = metContactId !== (current.metContactId ?? null);
         let metContact: MeetingDetailsContact | null = null;
         if (metContactId !== null) {
-          const contact = await transaction.getContactForUpdate(actor.organizationId, metContactId);
+          const contact = refs.metContact;
           if (!contact) {
             throw new AppError('CONTACT_NOT_FOUND', 404, 'İlgili kişi bulunamadı.');
           }
@@ -3834,10 +3858,13 @@ export class JobCardService {
           beforeAssigneeId: job.assignedTo,
           afterAssigneeId: job.assignedTo,
         });
+        const evaluated = typed && transaction.meetingSource
+          ? await evaluateSubmission(transaction, actor, { ...job, version: updated.version }, this.now())
+          : null;
         return {
           response: {
             ...meetingDetailsResponse(jobCardId, updated.version, { ...candidate, metContact }),
-            ...(typed ? { draft: typed.draft, draftReadiness: typed.readiness } : {}),
+            ...(typed ? { draft: typed.draft, draftReadiness: evaluated?.readiness.draftReadiness ?? typed.readiness } : {}),
           },
           realtimeEvents,
         };
@@ -3964,6 +3991,18 @@ export class JobCardService {
           [snapshot.assignedTo, fields.assignedTo],
         )
         : new Map<string, JobCardAssignee>();
+      // Either participant can also be edited via the general PATCH endpoint.
+      // Acquire the target references before the card, preserving error precedence
+      // by validating them only after locked access/version and pair checks.
+      const patchReferences = (card: JobCard) => ({
+        customerId: fields.customerId !== undefined ? fields.customerId : card.customerId,
+        contactId: fields.contactId !== undefined ? fields.contactId
+          : fields.customerId !== undefined && fields.customerId !== card.customerId ? null : card.contactId,
+      });
+      const planned = patchReferences(snapshot);
+      const early = snapshot.type === 'SALES_MEETING' || snapshot.type === 'SALE'
+        ? await this.lockJobReferences(transaction, actor.organizationId, planned.customerId, planned.contactId)
+        : undefined;
       const job = await transaction.getJobForUpdate(actor.organizationId, jobCardId);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       if (job.version !== input.expectedVersion) {
@@ -4099,11 +4138,11 @@ export class JobCardService {
           throw new AppError('ASSIGNEE_NOT_FOUND', 404, 'Atanacak personel bulunamadı.');
         }
       }
-      const nextCustomerId = fields.customerId !== undefined ? fields.customerId : job.customerId;
-      const nextContactId = fields.contactId !== undefined ? fields.contactId
-        : fields.customerId !== undefined && fields.customerId !== job.customerId ? null : job.contactId;
-      if (nextCustomerId) await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId);
-      else if (nextContactId) throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
+      const { customerId: nextCustomerId, contactId: nextContactId } = patchReferences(job);
+      if (early && (planned.customerId !== nextCustomerId || planned.contactId !== nextContactId)) {
+        throw new AppError('VERSION_CONFLICT', 409, 'İş kartının müşteri veya kişi bilgileri değişti.');
+      }
+      await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId, early);
       if (job.type === 'SALES_MEETING' && (nextCustomerId !== job.customerId || assigneeChanged
         || (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind))) {
         const meeting = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
@@ -4713,18 +4752,27 @@ export class JobCardService {
     }
   }
 
-  private async validateJobReferences(tx: JobCardTransaction, organizationId: string, customerId: string | null, contactId: string | null) {
+  private async lockJobReferences(tx: JobCardTransaction, organizationId: string,
+    customerId: string | null, contactId: string | null) {
+    const customer = customerId ? await tx.getCustomerForUpdate(organizationId, customerId) : null;
+    const contact = customer && customer.status !== 'inactive' && contactId
+      ? await tx.getContactForUpdate(organizationId, contactId) : null;
+    return { customer, contact };
+  }
+
+  private async validateJobReferences(tx: JobCardTransaction, organizationId: string,
+    customerId: string | null, contactId: string | null,
+    locked?: Awaited<ReturnType<JobCardService['lockJobReferences']>>) {
     if (!customerId) {
       if (contactId) {
         throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
       }
       return;
     }
-    const customer = await tx.getCustomerForUpdate(organizationId, customerId);
+    const { customer, contact } = locked ?? await this.lockJobReferences(tx, organizationId, customerId, contactId);
     if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     if (customer.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Pasif müşteri için iş oluşturulamaz.');
     if (!contactId) return;
-    const contact = await tx.getContactForUpdate(organizationId, contactId);
     if (!contact) throw new AppError('CONTACT_NOT_FOUND', 404, 'İlgili kişi bulunamadı.');
     if (contact.customerId !== customerId) throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
     if (!contact.isActive) throw new AppError('CONTACT_INACTIVE', 409, 'Pasif ilgili kişi iş kartında kullanılamaz.');
@@ -6632,12 +6680,13 @@ export class JobCardService {
     actor: JobCardActor,
     jobCardId: string,
     input: SubmitInput,
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
   ) {
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
       target: 'WAITING_APPROVAL', event: 'JOB_SUBMITTED_FOR_APPROVAL',
+      meetingContractVersion: presentation?.meetingContractVersion,
       note: requireSubmissionNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'SUBMIT_FOR_APPROVAL',
       followUpProposal: input.followUpProposal,
@@ -6723,6 +6772,102 @@ export class JobCardService {
     return { clientActionId, expectedVersion: input.expectedVersion };
   }
 
+  private async submissionProposal(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
+    requestTime: Date, lockedAssignees: ReadonlyMap<string, JobCardAssignee>,
+    submission: Awaited<ReturnType<typeof validateSubmission>>, definition: LifecycleDefinition) {
+    this.assertMeetingContract(submission, definition);
+    const supplied = definition.followUpProposal;
+    const submissionMeetingDetails = submission.meetingDetails;
+    const proposalInput = meetingProposalInput(job, submissionMeetingDetails, supplied, submission.meetingProof);
+    const followUpRequired = requiresMandatoryFollowUpProposal({
+      ...job,
+      ...submissionMeetingDetails,
+    });
+    if (!followUpRequired && proposalInput !== undefined) {
+      throw new AppError(
+        'FOLLOW_UP_PROPOSAL_INVALID',
+        400,
+        'Bu iş türü için takip işi planı desteklenmiyor.',
+      );
+    }
+    let persistedProposal: {
+      scheduledAt: Date;
+      type: JobCardType;
+      assignedTo: string;
+      instructions: string;
+      origin: FollowUpProposalOrigin;
+      proposedBy: string | null;
+    } | null = null;
+    if (followUpRequired) {
+      const autoScheduled = proposalInput?.scheduledAt === undefined;
+      const proposal = autoScheduled
+        ? await this.autoScheduleFollowUpProposal(
+          tx,
+          actor,
+          job,
+          requestTime,
+          submissionMeetingDetails?.meetingAt ?? null,
+          false,
+          proposalInput,
+          undefined,
+          lockedAssignees,
+          {
+            outcome: submissionMeetingDetails?.outcome ?? null,
+            nextFollowUpAt: submissionMeetingDetails?.nextFollowUpAt ?? null,
+          },
+        )
+        : await this.validateFollowUpProposal(
+          actor,
+          job,
+          proposalInput,
+          requestTime,
+          lockedAssignees,
+          {
+            followUpRequired,
+            meetingAt: submissionMeetingDetails?.meetingAt ?? null,
+          },
+        );
+      if (submission.meetingProof?.fixedAt) {
+        const startsAt = proposal.scheduledAt.toISOString();
+        await tx.assertCalendarAvailability({
+          organizationId: actor.organizationId, jobCardId: job.id, assignedUserId: proposal.assignedTo,
+          startsAt, endsAt: canonicalScheduledEnd('SALES_MEETING', startsAt)!,
+          includeCalendarEvents: this.calendar.enabled,
+        });
+      }
+      persistedProposal = {
+        scheduledAt: new Date(proposal.scheduledAt),
+        type: proposal.type,
+        assignedTo: proposal.assignedTo,
+        instructions: proposal.followUpInstructions,
+        origin: autoScheduled ? 'SYSTEM' : 'STAFF_ADJUSTED',
+        proposedBy: actor.id,
+      };
+    }
+    return persistedProposal;
+  }
+
+  private assertMeetingContract(result: Awaited<ReturnType<typeof validateSubmission>>,
+    definition: LifecycleDefinition) {
+    const details = result.meetingDetails;
+    if (!details?.draft) return;
+    const version = parseMeetingContractVersion(definition.meetingContractVersion);
+    if (version === 1) {
+      assertV1Representable({ ...details.draft, detailFormat: 1,
+        declarationEngagementKind: details.declarationEngagementKind ?? null },
+      details, details.declarationEngagementKind ?? null);
+    }
+  }
+
+  private async preflightMeeting(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
+    definition: LifecycleDefinition, instant: Date) {
+    if (tx.meetingSource && job.type === 'SALES_MEETING' && definition.command === 'SUBMIT_FOR_APPROVAL') {
+      const result = await validateSubmission(tx, actor, job, instant);
+      this.assertMeetingContract(result, definition);
+      meetingProposalInput(job, result.meetingDetails, definition.followUpProposal, result.meetingProof);
+    }
+  }
+
   private async assertLifecycleReservation(
     tx: JobCardTransaction,
     actor: JobCardActor,
@@ -6749,6 +6894,7 @@ export class JobCardService {
       reservedAt,
       { assignmentWindowEnabled: this.assignmentWindowEnabled() },
     );
+    await this.preflightMeeting(tx, actor, job, definition, reservedAt);
     if (definition.command === 'START') assertPlannedIntervalForStart(job);
     if (definition.command === 'CANCEL') {
       assertFollowUpCancelContinuity(job, definition.cancelContinuity ?? null, reservedAt);
@@ -6768,7 +6914,7 @@ export class JobCardService {
     input: { clientActionId: string; expectedVersion: number },
     definition: PairLifecycleDefinition,
     expectedSaleVersionInput: unknown,
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
     capture?: ActionLocationCapture,
   ) {
     const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
@@ -7013,6 +7159,7 @@ export class JobCardService {
       throw saleApprovalDeliveryNotAllowed();
     }
     if (definition.command === 'SUBMIT_FOR_APPROVAL') {
+      await this.preflightMeeting(tx, actor, visit, definition, instant);
       // §4.3 step 3: the sale must be submittable by itself. A sale that still
       // needs a single-card command gets that exact next action, never a
       // silent split submission.
@@ -7099,7 +7246,7 @@ export class JobCardService {
     plan: Extract<PairPlan, { kind: 'pair' }>,
     input: { clientActionId: string; expectedVersion: number },
     definition: PairLifecycleDefinition,
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
     capture?: ActionLocationCapture,
   ) {
     const visitId = plan.visit.id;
@@ -7492,7 +7639,6 @@ export class JobCardService {
     // Step 1: the visit's own validation runs first, so the familiar
     // MEETING_NOT_READY field errors keep their order.
     const submission = await validateSubmission(tx, actor, input.visit, requestTime);
-    const submissionMeetingDetails = submission.meetingDetails ?? null;
     // Step 2: the linked sale is validated with its own readiness contract. A
     // failure returns the sale's own error and writes nothing (D3: no split
     // submission, no "skip the sale" option).
@@ -7515,69 +7661,15 @@ export class JobCardService {
     if (!saleMoves && input.sale.status !== 'WAITING_APPROVAL') {
       throw new AppError('INVALID_TRANSITION', 409, 'JobCard bu geçiş için uygun durumda değil.');
     }
-    // Step 4: the visit's JOB-008 follow-up proposal persists exactly as today.
-    const followUpRequired = requiresMandatoryFollowUpProposal({
-      ...input.visit,
-      ...submissionMeetingDetails,
-    });
-    if (!followUpRequired && definition.followUpProposal !== undefined) {
-      throw new AppError(
-        'FOLLOW_UP_PROPOSAL_INVALID',
-        400,
-        'Bu iş türü için takip işi planı desteklenmiyor.',
-      );
-    }
-    let persistedProposal: {
-      scheduledAt: Date;
-      type: JobCardType;
-      assignedTo: string;
-      instructions: string;
-      origin: FollowUpProposalOrigin;
-      proposedBy: string | null;
-    } | null = null;
-    if (followUpRequired) {
-      const autoScheduled = definition.followUpProposal?.scheduledAt === undefined;
-      const proposal = autoScheduled
-        ? await this.autoScheduleFollowUpProposal(
-          tx,
-          actor,
-          input.visit,
-          requestTime,
-          submissionMeetingDetails?.meetingAt ?? null,
-          false,
-          definition.followUpProposal,
-          undefined,
-          input.lockedAssignees,
-          {
-            outcome: submissionMeetingDetails?.outcome ?? null,
-            nextFollowUpAt: submissionMeetingDetails?.nextFollowUpAt ?? null,
-          },
-        )
-        : await this.validateFollowUpProposal(
-          actor,
-          input.visit,
-          definition.followUpProposal,
-          requestTime,
-          input.lockedAssignees,
-          {
-            followUpRequired,
-            meetingAt: submissionMeetingDetails?.meetingAt ?? null,
-          },
-        );
-      persistedProposal = {
-        scheduledAt: new Date(proposal.scheduledAt),
-        type: proposal.type,
-        assignedTo: proposal.assignedTo,
-        instructions: proposal.followUpInstructions,
-        origin: autoScheduled ? 'SYSTEM' : 'STAFF_ADJUSTED',
-        proposedBy: actor.id,
-      };
-    }
+    const persistedProposal = await this.submissionProposal(tx, actor, input.visit, requestTime,
+      input.lockedAssignees, submission, definition);
+    const evidence = submission.meetingProof && submitEvidence(input.visit, submission.meetingProof);
     // Step 5: both transitions use the same reservation instant.
     const visitEffects = await this.applyPairCardTransition(tx, input, {
       card: input.visit,
       otherJobCardId: input.sale.id,
       target: 'WAITING_APPROVAL',
+      metadataExtra: evidence ? { engHistory: evidence } : undefined,
       followUpProposal: persistedProposal,
     });
     const saleEffects = saleMoves
@@ -7587,6 +7679,13 @@ export class JobCardService {
         target: 'WAITING_APPROVAL',
       })
       : null;
+    if (evidence) {
+      tx.pendingMeetingSubmission = {
+        actor, evidence, activityId: visitEffects.activityId, canonicalInput: submission.meetingProof!.canonicalInput,
+        sale: { id: input.sale.id, previousVersion: input.sale.version,
+          submittedVersion: saleEffects?.updated.version ?? input.sale.version },
+      };
+    }
     let submitLocationComparison: JobActionLocationComparison | null = null;
     if (context.actionLocation) {
       submitLocationComparison = await this.resolveSubmitLocationComparison(
@@ -7604,6 +7703,7 @@ export class JobCardService {
     }
     return {
       response: {
+        ...(evidence ? { meetingSubmissionId: evidence.submissionId, meetingSaleId: input.sale.id } : {}),
         jobCardId: input.visit.id,
         evaluatedAt: requestTime.toISOString(),
         ...(saleEffects ? { linkedSaleJobCardId: input.sale.id } : {}),
@@ -7748,7 +7848,7 @@ export class JobCardService {
     definition: LifecycleDefinition,
     actionLocation?: { action: JobActionLocationAction; capture: JobActionLocationCapture },
     preReserved?: { claim: LifecycleIntentClaim; reservation: LifecycleIntentReservation },
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
   ) {
     const claim = preReserved?.claim
       ?? this.intentClaim(actor, jobCardId, input.clientActionId, definition, input, actionLocation?.capture);
@@ -7911,7 +8011,7 @@ export class JobCardService {
           origin: FollowUpProposalOrigin;
           proposedBy: string | null;
         } | null = null;
-        let submissionMeetingDetails: MeetingDetailsCandidate | null = null;
+        let meetingProof: SubmissionProof | undefined;
         let approval: {
           proposal: ValidatedFollowUpProposal;
           priority: JobCardPriority;
@@ -7919,59 +8019,9 @@ export class JobCardService {
         } | null = null;
         if (definition.command === 'SUBMIT_FOR_APPROVAL') {
           const submission = await validateSubmission(tx, actor, job, requestTime);
-          submissionMeetingDetails = submission.meetingDetails ?? null;
-          const followUpRequired = requiresMandatoryFollowUpProposal({
-            ...job,
-            ...submissionMeetingDetails,
-          });
-          if (!followUpRequired
-            && definition.followUpProposal !== undefined) {
-            throw new AppError(
-              'FOLLOW_UP_PROPOSAL_INVALID',
-              400,
-              'Bu iş türü için takip işi planı desteklenmiyor.',
-            );
-          }
-          if (followUpRequired) {
-            const autoScheduled = definition.followUpProposal?.scheduledAt === undefined;
-            const proposal = autoScheduled
-              ? await this.autoScheduleFollowUpProposal(
-                tx,
-                actor,
-                job,
-                requestTime,
-                submissionMeetingDetails?.meetingAt ?? null,
-                false,
-                definition.followUpProposal,
-                undefined,
-                lockedAssignees,
-                {
-                  outcome: submissionMeetingDetails?.outcome ?? null,
-                  nextFollowUpAt: submissionMeetingDetails?.nextFollowUpAt ?? null,
-                },
-              )
-              : await this.validateFollowUpProposal(
-                actor,
-                job,
-                definition.followUpProposal,
-                requestTime,
-                lockedAssignees,
-                {
-                  followUpRequired,
-                  meetingAt: submissionMeetingDetails?.meetingAt ?? null,
-                },
-              );
-            if (!autoScheduled) {
-            }
-            persistedProposal = {
-              scheduledAt: new Date(proposal.scheduledAt),
-              type: proposal.type,
-              assignedTo: proposal.assignedTo,
-              instructions: proposal.followUpInstructions,
-              origin: autoScheduled ? 'SYSTEM' : 'STAFF_ADJUSTED',
-              proposedBy: actor.id,
-            };
-          }
+          meetingProof = submission.meetingProof;
+          persistedProposal = await this.submissionProposal(tx, actor, job, requestTime,
+            lockedAssignees, submission, definition);
         }
         if (definition.command === 'APPROVE') {
           await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId);
@@ -8190,6 +8240,8 @@ export class JobCardService {
           };
         }
 
+        const evidence = meetingProof && submitEvidence(job, meetingProof);
+        if (evidence) metadata = { ...metadata, engHistory: evidence };
         const activity = await tx.appendActivity({
           organizationId: actor.organizationId,
           jobCardId,
@@ -8200,6 +8252,12 @@ export class JobCardService {
           newValue: { status: updated.status, version: updated.version },
           metadata,
         });
+
+        if (evidence) {
+          tx.pendingMeetingSubmission = {
+            actor, evidence, activityId: activity.id, canonicalInput: meetingProof!.canonicalInput,
+          };
+        }
 
         // Weekly Report atomic submit (V1 Slice 2): the immutable submission
         // snapshot is appended in this SAME transaction, linked to the exact
@@ -8384,6 +8442,7 @@ export class JobCardService {
         return {
           response: {
             jobCardId,
+            ...(evidence ? { meetingSubmissionId: evidence.submissionId } : {}),
             evaluatedAt: requestTime.toISOString(),
             ...(followUpJobCardId ? { followUpJobCardId } : {}),
             ...(saleDeliveryJobCardId ? { deliveryJobCardId: saleDeliveryJobCardId } : {}),
@@ -8469,7 +8528,7 @@ export class JobCardService {
   private async presentLifecycleReceipt(
     actor: JobCardActor,
     receipt: ReturnType<typeof decodeJobCardMutationReceipt>,
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
   ) {
     const detail = await this.detailAt(actor, receipt.jobCardId, receipt.evaluatedAt ?? this.now(), {
       ...presentation,
@@ -8489,8 +8548,13 @@ export class JobCardService {
       visibleLink(receipt.linkedSaleJobCardId),
       visibleLink(receipt.deliveryJobCardId),
     ]);
+    const v2 = presentation?.meetingContractVersion === '2' && receipt.meetingSubmissionId;
+    if (v2) await this.findReadableMeetingJob(actor, receipt.jobCardId);
+    const meetingSaleId = v2 && await visibleLink(receipt.meetingSaleId ?? null);
     return {
       ...detail,
+      ...(v2 ? { meetingSubmissionId: v2 } : {}),
+      ...(meetingSaleId ? { meetingSaleId } : {}),
       ...(followUpJobCardId ? { followUpJobCardId } : {}),
       ...(linkedSaleJobCardId ? { linkedSaleJobCardId } : {}),
       ...(deliveryJobCardId ? { deliveryJobCardId } : {}),

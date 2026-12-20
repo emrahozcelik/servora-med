@@ -1518,6 +1518,8 @@ export type OpenSubmissionLateItem = {
 export type PaginatedOverdueIncidentHistory = Paginated<OverdueIncidentHistoryItem>;
 
 export type JobCardMutationReceipt = {
+  meetingSubmissionId?: string;
+  meetingSaleId?: string;
   jobCardId: string;
   evaluatedAt?: string;
   followUpJobCardId?: string;

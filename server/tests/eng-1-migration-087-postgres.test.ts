@@ -1347,18 +1347,22 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
     });
   }, 180_000);
 
-  it('keeps every non-migration server source free of direct ENG history writes', async () => {
+  it('allows only the ENG-A2.2-C snapshot insert and no direct resolution, slot or proposal writes', async () => {
     const files = (await walk(sourceRoot)).filter((file) => !file.includes(`${path.sep}db${path.sep}migrations${path.sep}`));
     const violations: string[] = [];
+    const writers: string[] = [];
     for (const file of files) {
       const text = await readFile(file, 'utf8');
-      if (/\bINSERT\s+INTO\s+(?:public\.)?job_card_meeting_submissions?\b/i.test(text)
-        || /\bINSERT\s+INTO\s+(?:public\.)?job_card_meeting_submission_resolutions?\b/i.test(text)
+      for (const _ of text.matchAll(/\bINSERT\s+INTO\s+(?:public\.)?job_card_meeting_submissions?\b/gi)) {
+        writers.push(path.relative(sourceRoot, file));
+      }
+      if (/\bINSERT\s+INTO\s+(?:public\.)?job_card_meeting_submission_resolutions?\b/i.test(text)
         || /\bUPDATE\s+(?:public\.)?job_card_meeting_details\b[\s\S]{0,300}?\b(open_submission_id|current_proposal_activity_id)\b/i.test(text)
         || /\bUPDATE\s+(?:public\.)?job_card_activity_logs\b[\s\S]{0,300}?\bmeeting_proposal_(submission|previous_activity|receipt)_id\b/i.test(text)) {
         violations.push(path.relative(sourceRoot, file));
       }
     }
+    expect(writers).toEqual([path.join('modules', 'job-cards', 'meeting-submission.ts')]);
     expect(violations).toEqual([]);
   });
 

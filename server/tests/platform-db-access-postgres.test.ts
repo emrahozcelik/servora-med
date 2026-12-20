@@ -1,3 +1,5 @@
+import { exerciseMeetingSubmissions } from './helpers/eng-submit.js';
+import type { MeetingSource } from '../src/modules/job-cards/meeting-submission.js';
 import { evaluateSubmission, validateSubmission } from '../src/modules/job-cards/submission-policy.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
@@ -1497,14 +1499,15 @@ esac
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       };
       // Only this isolated fixture can supply the writer. No activation switch in the package.
-      const open = async (release: Release) => {
+      const open = async (release: Release, source?: MeetingSource, pool = runtime) => {
         if (release.kind !== 'v5b' || release.record.profileVersion !== 2
           || release.record.profileName !== engProfileV2.profileName
           || release.record.activeAclDigest !== engProfileV2.activeAclDigest) throw new Error('ENG_PROFILE_REQUIRED');
         await verifyStartup(release, runtime, env, expectedVersions);
         return new class extends PostgresJobCardRepository {
           readonly draftWritesEnabled = true;
-        }(runtime);
+          readonly meetingSource = source;
+        }(pool);
       };
       await expect(open({ kind: 'legacy' })).rejects.toThrow('ENG_PROFILE_REQUIRED');
       await expect(open({ kind: 'v5a', head: PLATFORM_ACCESS_V11_HEAD })).rejects.toThrow('ENG_PROFILE_REQUIRED');
@@ -1625,6 +1628,8 @@ esac
       expect(await service.getMeetingDetails(actor, training.id, { meetingContractVersion: '2' }))
         .toMatchObject({ jobCardVersion: lossless.jobCardVersion + 1, legacy: { meetingSummary: 'Updated' },
           declaration: { declarationEngagementKind: 'TRAINING', notHeldReason: 'CONTACT_BUSY' } });
+
+      await exerciseMeetingSubmissions(runtime, actor, (source, pool) => open({ kind: 'v5b', record }, source, pool));
 
       await runtime.query(`WITH replacement AS (
         INSERT INTO users(organization_id,name,email,password_hash,role)
