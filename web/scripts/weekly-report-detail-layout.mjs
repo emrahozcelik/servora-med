@@ -44,6 +44,7 @@ const fixtureHtml = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/fixture.css" />
     <style>${css}</style>
   </head>
   <body>
@@ -209,7 +210,8 @@ async function bundleFixture() {
           inlineDynamicImports: true,
           entryFileNames: 'fixture.js',
           chunkFileNames: 'fixture-[name].js',
-          assetFileNames: 'fixture.[ext]',
+          assetFileNames: asset => asset.names.some(name => name.endsWith('.css'))
+            ? 'fixture.css' : '[name]-[hash][extname]',
         },
       },
     },
@@ -585,6 +587,38 @@ function checkState(measurement, spec, viewport, failures) {
   }
 }
 
+async function checkDraftReflow(page, label, failures) {
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.evaluate(() => document.fonts.ready);
+  const rail = page.locator('.job-detail-workflow-main');
+  const overflowing = await rail.evaluate((panel) =>
+    [document.documentElement, panel, ...panel.querySelectorAll('*')]
+      .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
+      .map(el => el.className || el.tagName));
+  if (overflowing.length) failures.push(`${label}: draft overflow in ${overflowing.join(', ')}`);
+
+  const field = page.locator('#weekly-summary');
+  await field.fill('Taslak değişikliği');
+  await page.locator('a[href="/jobs"]:visible').first().click();
+  const dialog = page.locator('.unsaved-changes-guard [role="dialog"]');
+  const splitWords = await dialog.locator('h2').evaluate(title => {
+    const range = document.createRange();
+    return Array.from(title.textContent.matchAll(/\S+/g)).filter(match => {
+      range.setStart(title.firstChild, match.index);
+      range.setEnd(title.firstChild, match.index + match[0].length);
+      return range.getClientRects().length !== 1;
+    }).map(match => match[0]);
+  });
+  if (splitWords.length) failures.push(`${label}: split title words ${splitWords.join(', ')}`);
+  if (await dialog.evaluate(el => el.scrollWidth > el.clientWidth + 1)) {
+    failures.push(`${label}: leave dialog overflows horizontally`);
+  }
+  await dialog.getByRole('button', { name: 'Kaydetmeden ayrıl' }).click({ trial: true });
+  await dialog.getByRole('button', { name: 'Düzenlemeye devam et' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  if (await field.inputValue() !== 'Taslak değişikliği') failures.push(`${label}: draft lost`);
+}
+
 async function runCase(browser, baseUrl, viewport, spec, failures) {
   const page = await browser.newPage({ viewport: { width: viewport.width, height: viewport.height }, reducedMotion: 'reduce' });
   const diagnostics = { pageErrors: [], consoleErrors: [], requestFailures: [], badResponses: [] };
@@ -595,6 +629,7 @@ async function runCase(browser, baseUrl, viewport, spec, failures) {
     await page.waitForSelector('html[data-weekly-detail-ready="true"]');
     await page.waitForSelector('[data-weekly-report-detail="true"]');
     await page.waitForSelector('.servora-workflow-steps');
+    await page.evaluate(() => document.fonts.ready);
 
     const measurement = await measure(page);
     checkState(measurement, spec, viewport, failures);
@@ -696,6 +731,9 @@ async function runCase(browser, baseUrl, viewport, spec, failures) {
       await page.keyboard.press('Enter');
     }
 
+    if (viewport.width === 320 && spec.name === 'IN_PROGRESS') {
+      await checkDraftReflow(page, `${label} 200%`, failures);
+    }
     if (viewport.width === 390) {
       await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
       const zoomed = await page.evaluate(
