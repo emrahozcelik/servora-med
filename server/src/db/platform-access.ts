@@ -1,7 +1,7 @@
-import { engAclDigest, engProfileV1 } from './eng-acl-digest.js';
+import { engAclDigest, engProfileV1, engProfileV2 } from './eng-acl-digest.js';
 import { type AccessProfile, guardReads, installEngProfile, verifyEngProfile } from './eng-profile.js';
 import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
-import { ENG_HEAD, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
+import { ENG_HEAD, ENG_V2_HEAD, isEngHead, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
 import type { PoolClient } from 'pg';
 
 import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
@@ -25,6 +25,8 @@ export const PLATFORM_ACCESS_V9 = 'servora-platform-db-access-v9';
 export const PLATFORM_ACCESS_V9_HEAD = OUTCOME_FOLLOWUP_HEAD;
 export const PLATFORM_ACCESS_V10 = 'servora-platform-db-access-v10';
 export const PLATFORM_ACCESS_V10_HEAD = ENG_HEAD;
+export const PLATFORM_ACCESS_V11 = 'servora-platform-db-access-v11';
+export const PLATFORM_ACCESS_V11_HEAD = ENG_V2_HEAD;
 export const PLATFORM_ACCESS_V5_HEAD = '082_past_meeting_recovery';
 
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
@@ -67,6 +69,7 @@ const platformContracts = [
   [PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V7_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V8_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V9_HEAD, [...applicationTables081, ...outcomeTables]],
+  [PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
   [PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
 ] as const;
 
@@ -268,7 +271,7 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
   if (isOutcomeHead(head)) {
     await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(head), head, guard);
   }
-  if (head === ENG_HEAD) {
+  if (isEngHead(head)) {
     await verifyEngGuards(client, owner, guard);
     await verifyEngInventory(client);
   }
@@ -396,12 +399,12 @@ async function verifyOwnershipTransferScope(client: QueryClient, database: strin
               AND p.proname IN ('outcome_write_guard','outcome_commit_guard') AND p.pronargs=0))
           OR ($5 AND d.dbid<>0 AND d.classid='pg_proc'::regclass AND EXISTS (
             SELECT FROM pg_proc p WHERE p.oid=d.objid AND p.pronamespace=to_regnamespace('servora_guard')
-              AND p.proname IN ('eng_history_write','eng_history_commit') AND p.pronargs=0))
+              AND p.proname IN ('eng_history_write','eng_history_commit','eng_declaration_guard') AND p.pronargs=0))
           OR (d.dbid <> 0 AND d.classid = 'pg_extension'::regclass
             AND EXISTS (SELECT 1 FROM pg_extension e WHERE e.oid = d.objid AND e.extname = 'pgcrypto'))
         )
     ) AS invalid
-  `, [fromRole, database, [...applicationTables, 'schema_migrations', 'realtime_events_id_seq'], applicationTables.includes('job_outcome_reviews'), head === ENG_HEAD]);
+  `, [fromRole, database, [...applicationTables, 'schema_migrations', 'realtime_events_id_seq'], applicationTables.includes('job_outcome_reviews'), isEngHead(head)]);
   if (rows[0]?.invalid !== false) throw new Error('PLATFORM_ACCESS_REASSIGN_SCOPE_UNSAFE');
 }
 
@@ -483,9 +486,9 @@ async function assertReviewedLedger(client: QueryClient, expectedVersions: reado
 export async function transferEngGuardOwnership(client: QueryClient, input: {
   database: string; roles: PlatformRoles; profile: Extract<AccessProfile, { kind: 'v5b' }>;
   expectedIdentity: string; expectedVersions: readonly string[];
-}, phase: 'prepare' | 'finish') {
+}, phase: 'prepare' | 'finish' | 'upgrade-v2') {
   const { database, roles, profile, expectedVersions } = input;
-  if (profile.kind !== 'v5b' || !['prepare', 'finish'].includes(phase)) {
+  if (profile.kind !== 'v5b' || !['prepare', 'finish', 'upgrade-v2'].includes(phase)) {
     throw new Error('PLATFORM_ACCESS_PROFILE_INVALID');
   }
   await client.query('BEGIN');
@@ -502,7 +505,14 @@ export async function transferEngGuardOwnership(client: QueryClient, input: {
     if (target.rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
     await assertReviewedLedger(client, expectedVersions);
     const preparing = phase === 'prepare';
-    await verifyAccessState(client, database, roles, 'active', profile, !preparing);
+    // Only the explicit 087 -> 088 handoff may widen the old column ACL.
+    // Verify both the new physical guards and the exact v1 grants first.
+    const upgrade = phase === 'upgrade-v2';
+    if (upgrade && expectedVersions.at(-1) !== ENG_V2_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    await verifyAccessState(client, database, roles, 'active', profile, !preparing, upgrade);
+    if (upgrade) {
+      await installEngProfile(client, platformIdentifier(profile.guard), platformIdentifier(roles.runtime), false, true);
+    }
     await changeEngRoutineOwner(client, preparing ? roles.owner : profile.guard, roles.runtime);
     await verifyAccessState(client, database, roles, 'active', profile, preparing);
     await client.query('COMMIT');
@@ -530,14 +540,14 @@ export async function verifyPlatformAccess(client: QueryClient, database: string
 }
 
 async function verifyAccessState(client: QueryClient, database: string, roles: PlatformRoles,
-  mode: PlatformAccessMode, profile: AccessProfile, migrationOwner: boolean) {
+  mode: PlatformAccessMode, profile: AccessProfile, migrationOwner: boolean, upgrading = false) {
   const guard = await checkProfileRoles(client, roles, profile);
   const head = await readPlatformLedgerHead(client);
   const applicationTables = reviewedApplicationTables(head);
   await verifyInventory(client, applicationTables, head);
-  if (guard && head !== ENG_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  if (guard && !isEngHead(head)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
   await verifyAuxiliaryInventory(client, head, roles.owner, migrationOwner ? roles.owner : guard);
-  if (guard) await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active');
+  if (guard) await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', head === ENG_V2_HEAD && !upgrading);
   await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
@@ -625,7 +635,8 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
   if (guard && !migrationOwner) {
     const measured = await engAclDigest(client, roles, guard);
-    const expected = mode === 'active' ? engProfileV1.activeAclDigest : engProfileV1.fencedAclDigest;
+    const definition = head === ENG_V2_HEAD ? engProfileV2 : engProfileV1;
+    const expected = mode === 'active' ? definition.activeAclDigest : definition.fencedAclDigest;
     if (measured !== expected) throw new Error('PLATFORM_ACCESS_ACL_DIGEST_MISMATCH');
   }
 }
@@ -667,7 +678,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await assertPlatformDatabaseIdentity(client, input.expectedIdentity ?? '');
     }
     const head = input.expectedVersions.at(-1);
-    if (guard && (head !== ENG_HEAD || guard === previousOwner)) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
+    if (guard && (!isEngHead(head) || guard === previousOwner)) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
     const applicationTables = reviewedApplicationTables(head);
     await assertReviewedLedger(client, input.expectedVersions);
     await verifyInventory(client, applicationTables, head);
@@ -701,7 +712,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
         await client.query(`GRANT SELECT, INSERT ON TABLE ${tables(outcomeTables)} TO ${runtime}`);
         await client.query(`GRANT UPDATE ON TABLE ${tables(outcomeMutable)} TO ${runtime}`);
       }
-      if (head === ENG_HEAD) {
+      if (isEngHead(head)) {
         await client.query(`GRANT SELECT, INSERT ON TABLE ${tables(engTables)} TO ${runtime}`);
       }
       await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
@@ -711,7 +722,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await requireEngAdmin(client);
       await client.query('REVOKE ALL ON SCHEMA servora_guard FROM PUBLIC');
       await changeEngRoutineOwner(client, guard, roles.runtime);
-      await installEngProfile(client, platformIdentifier(guard), runtime, fenced);
+      await installEngProfile(client, platformIdentifier(guard), runtime, fenced, head === ENG_V2_HEAD);
     }
     await verifyPlatformAccess(client, database, roles, fenced ? 'restore-fenced' : 'active', profile);
     await client.query('COMMIT');

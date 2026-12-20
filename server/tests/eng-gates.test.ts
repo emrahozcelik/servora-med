@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { engProfileV1 } from '../src/db/eng-acl-digest.js';
-import { PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD } from '../src/db/platform-access.js';
-import { parseHostRecord, resolveRelease, migrationIdentity, backupFormat } from '../src/db/eng-gates.js';
+import { engProfileV1, engProfileV2 } from '../src/db/eng-acl-digest.js';
+import { PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD } from '../src/db/platform-access.js';
+import { assertReleaseCatalog, sha256, parseHostRecord, resolveRelease, migrationIdentity, backupFormat } from '../src/db/eng-gates.js';
 
 const { fencedAclDigest, ...profile } = engProfileV1;
 const sha = 'a'.repeat(40);
@@ -30,6 +30,19 @@ const credentials = {
 const invocation = { ...credentials, MIGRATION_EXPECTED_INVOCATION_ID: record.invocationId };
 
 describe('PG14b startup and migration', () => {
+  it('binds the controlled catalog and the pending ledger prefix before migration', () => {
+    const versions = [PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_V11_HEAD];
+    const prior = versions.slice(0, 1);
+    const host = JSON.stringify({ ...record, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest,
+      status: 'pending', ledgerDigest: sha256(JSON.stringify(prior)) });
+    const candidate = resolveRelease({ ...installed, marker: PLATFORM_ACCESS_V11 + '\n',
+      definition: JSON.stringify(engProfileV2), host }, 'migration');
+    assertReleaseCatalog(candidate, versions);
+    expect(() => assertReleaseCatalog(candidate, prior)).toThrow('ENG_CATALOG_MISMATCH');
+    expect(() => assertReleaseCatalog(prep, versions)).toThrow('ENG_CATALOG_MISMATCH');
+    expect(() => assertReleaseCatalog(candidate, ['001_changed', ...versions])).toThrow('ENG_HOST_RECORD_MISMATCH');
+  });
+
   it('allows format 1 only for legacy and V5a', () => {
     expect(legacy.kind).toBe('legacy');
     expect(prep.kind).toBe('v5a');
@@ -117,4 +130,21 @@ it.each([
   ], { env: { NODE_ENV: 'production' }, encoding: 'utf8', timeout: 10000 });
   expect(result.status).toBe(1);
   expect(result.stderr.trim()).toBe('PLATFORM_ACCESS_ACTION_INVALID');
+});
+
+it('binds V11 to v2 and permits 087 only as the pending predecessor', () => {
+  const current = { ...installed, marker: PLATFORM_ACCESS_V11 + '\n', definition: JSON.stringify(engProfileV2) };
+  const v2 = { ...record, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest, ledgerHead: PLATFORM_ACCESS_V11_HEAD };
+  const host = JSON.stringify(v2);
+  expect(backupFormat(resolveRelease({ ...current, host }))).toMatchObject({
+    formatVersion: 2, platformProfile: { profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest },
+  });
+  for (const input of [{ ...current, host, marker }, { ...current, host, definition },
+    { ...current, host: JSON.stringify(record) }, { ...installed, host },
+    { ...current, host: JSON.stringify({ ...v2, ledgerHead: PLATFORM_ACCESS_V10_HEAD }) }]) {
+    expect(() => resolveRelease(input)).toThrow('ENG_HOST_RECORD_MISMATCH');
+  }
+  const prior = JSON.stringify({ ...v2, status: 'pending', ledgerHead: PLATFORM_ACCESS_V10_HEAD });
+  expect(resolveRelease({ ...current, host: prior }, 'migration').kind).toBe('v5b');
+  expect(() => resolveRelease({ ...current, host: prior })).toThrow();
 });

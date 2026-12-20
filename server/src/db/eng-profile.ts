@@ -1,3 +1,4 @@
+import { typedDetailColumns } from './eng-access.js';
 import type { PoolClient } from 'pg';
 
 type Connection = Pick<PoolClient, 'query'>;
@@ -8,20 +9,21 @@ export const guardReads = ['job_card_meeting_details', 'job_card_activity_logs',
 const insert = ['organization_id', 'job_card_id'];
 const update = ['meeting_at', 'outcome', 'unsuccessful_reason_code', 'meeting_summary',
   'next_follow_up_at', 'met_contact_id', 'updated_at'];
+const typedUpdate = [...update, ...typedDetailColumns];
 const slots = ['open_submission_id', 'current_proposal_activity_id'];
 
-// Called only after role validation and the V10 object inventory check, within configure's transaction.
-export async function installEngProfile(client: Connection, guard: string, runtime: string, fenced: boolean) {
+// Called only after role validation and the versioned object inventory check, within configure's transaction.
+export async function installEngProfile(client: Connection, guard: string, runtime: string, fenced: boolean, typed: boolean) {
   await client.query(`GRANT USAGE ON SCHEMA public TO ${guard}`);
   await client.query(`GRANT SELECT ON ${guardReads.map(t => 'public.' + t).join(', ')} TO ${guard}`);
   await client.query(`GRANT UPDATE (${slots.join(', ')}) ON public.job_card_meeting_details TO ${guard}`);
   if (!fenced) {
-    await client.query(`GRANT SELECT, INSERT (${insert.join(', ')}), UPDATE (${update.join(', ')})
+    await client.query(`GRANT SELECT, INSERT (${insert.join(', ')}), UPDATE (${(typed ? typedUpdate : update).join(', ')})
       ON public.job_card_meeting_details TO ${runtime}`);
   }
 }
 
-export async function verifyEngProfile(client: Connection, owner: string, guard: string, runtime: string, active: boolean) {
+export async function verifyEngProfile(client: Connection, owner: string, guard: string, runtime: string, active: boolean, typed: boolean) {
   const { rows } = await client.query(`
     WITH expected AS (
       SELECT $2::text::regrole::oid AS grantee, 'UPDATE' AS privilege_type, unnest($4::text[]) AS col
@@ -46,6 +48,6 @@ export async function verifyEngProfile(client: Connection, owner: string, guard:
         SELECT FROM actual a FULL JOIN expected e USING (grantee, privilege_type, col)
         WHERE a.grantee IS NULL OR e.grantee IS NULL OR a.is_grantable OR a.grantor<>$1::regrole
       ) AS valid
-  `, [owner, guard, runtime, slots, active ? insert : [], active ? update : [], guardReads]);
+  `, [owner, guard, runtime, slots, active ? insert : [], active ? (typed ? typedUpdate : update) : [], guardReads]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
 }

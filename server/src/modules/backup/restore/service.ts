@@ -8,7 +8,7 @@ import { readPlatformRoles, verifyPlatformAccess } from '../../../db/platform-ac
 import { loadInstalledRecoveryCatalog } from '../../../db/recovery-catalog.js';
 
 import type { AccessProfile } from '../../../db/eng-profile.js';
-import type { archiveProfile } from '../../../db/eng-gates.js';
+import type { ArchiveProfile } from '../../../db/eng-gates.js';
 import { hashFile, type BackupManifest } from '../engine.js';
 import {
   PostgresBackupRepository,
@@ -120,7 +120,7 @@ type SafeRestoreEvidence = {
     status: 'pending';
     invocationId: string;
     databaseIdentity: string;
-    sourceProfile: typeof archiveProfile;
+    sourceProfile: ArchiveProfile;
     fencedAclDigest: string;
     rolsuper: true;
   };
@@ -401,7 +401,9 @@ export class RestoreService {
       // The caller selects an already installed, verified release. Read-only
       // inspect/verify remain usable for older backups without enabling restore.
       const release = await loadInstalledRecoveryCatalog(this.options.releaseSha ?? '');
-      if (Boolean(release.profile) !== (prepared.manifest.formatVersion === 2)) {
+      if (Boolean(release.profile) !== (prepared.manifest.formatVersion === 2)
+        || (prepared.manifest.formatVersion === 2
+          && prepared.manifest.platformProfile.profileVersion !== release.profile?.profileVersion)) {
         throw new RestoreOperationError('backup format does not match the selected release', 'RESTORE_FORMAT_UNSUPPORTED');
       }
       const profile: AccessProfile = release.profile

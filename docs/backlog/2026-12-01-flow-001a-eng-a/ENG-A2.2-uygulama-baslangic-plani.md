@@ -1,6 +1,6 @@
 # ENG-A2.2 · Görüşme komutları ve tarihçe için uygulama planı
 
-**20 Aralık 2026 · Revizyon 2 · Karar taslağı.** [#782](https://github.com/emrahozcelik/servora-med/pull/782) BR7 eksiğini kapattı. [#785](https://github.com/emrahozcelik/servora-med/pull/785) görüşme komutlarının hazırlığını tamamladı. **Sıradaki karar A2.2-A’nın kapsamı ve kodlama onayıdır.** [ENG Space](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5) üzerindeki 18 Aralık onayı ENG-3 ile sınırlıydı. Bu plan uygulama, merge, migration, dağıtım veya aktivasyon yetkisi vermez.
+**20 Aralık 2026 · Revizyon 2 · Karar taslağı.** [#782](https://github.com/emrahozcelik/servora-med/pull/782) BR7 eksiğini kapattı. [#785](https://github.com/emrahozcelik/servora-med/pull/785) görüşme komutlarının hazırlığını tamamladı. **A2.2-A kodlaması onaylandı.** [#786](https://github.com/emrahozcelik/servora-med/pull/786) sonrasında yalnız A dilimi taslak incelemede. [ENG Space](https://chatgpt.com/space/page_4553d07873e4819190a4b33c4e656aa5) üzerindeki 18 Aralık onayı ENG-3 ile sınırlıydı. Bu plan uygulama, merge, migration, dağıtım veya aktivasyon yetkisi vermez.
 
 ## 1. Başlangıç ve kapsam
 
@@ -37,7 +37,7 @@ Her satır ayrı inceleme ve geri dönüş sınırıdır. Aşağıdaki harfler b
 
 - Yeni migration numarasını ve katalog sürümünü uygulama gününde belirle. [K-ENG3-2](ENG-3-uygulama-baslangic-plani.md) gereği `detail_format=1` geri alınamaz. Kimlik ve beyan bağlamını koruyan fiziksel trigger ile V5b profil v2 birlikte doğrulanmadan 18 sütuna güncelleme izni verme. Tipli değerleri legacy’ye çevirme ve başka müşteriye taşıma girişimlerini doğrudan SQL ile de dene.
 - [Profil v1](../../../server/src/db/eng-profile.ts) değişmeden kalır. v2’de yalnız gerekli sütunlara izin ver. İki kimlik sütunuyla INSERT, detay DELETE yasağı, iki slotun yalnız guard tarafından güncellenmesi ve tarihçenin değişmezliği sürer. Önce tüm detay yazıcılarını yeniden tara. Mevcut iki INSERT ve yedi UPDATE sütunu dışında yazım bulursan izin listesini genişletmeden incele. Sahiplik devrini §7.3/7 uyarınca tek işlemde doğrula. Aktif ve kapalı hedef izin özetlerini taze kurulum ve geri yüklemede karşılaştır.
-- [Başlangıç denetimi](../../../server/src/db/eng-gates.ts), [platform kataloğu](../../../server/src/db/platform-access.ts) ve [aday rebind aracı](../../../ops/recovery-tools/v5b-rebind.mjs#L505-L527) bugün V10 veya profil v1 bekliyor. Desteklenen eski ve yeni eşleşmeleri açıkça listele. Yanlış kombinasyon, eksik kayıt, pending profil veya yanlış fiziksel DB yazımı açamaz. 087’den yükseltme, sıfır migration geri dönüşü ve ilerlemiş ledger için yalnız ileri kurtarma senaryolarını sınamadan geçişi kabul etme.
+- [Başlangıç denetimi](../../../server/src/db/eng-gates.ts), [platform kataloğu](../../../server/src/db/platform-access.ts) ve [aday rebind aracı](../../../ops/recovery-tools/v5b-rebind.mjs#L505-L527) için önceki sınır V10 ve profil v1 idi. Desteklenen eski ve yeni eşleşmeleri açıkça listele. Yanlış kombinasyon, eksik kayıt, pending profil veya yanlış fiziksel DB yazımı açamaz. 087’den yükseltme, sıfır migration geri dönüşü ve ilerlemiş ledger için yalnız ileri kurtarma senaryolarını sınamadan geçişi kabul etme.
 
 ### B · Kaydetme ve gönderilebilirlik
 
@@ -76,7 +76,7 @@ Her satır ayrı inceleme ve geri dönüş sınırıdır. Aşağıdaki harfler b
 
 ## 4. Karar ve teslim
 
-1. **Karar bekliyor.** A–E sırasını ve A diliminin kodlama kapsamını değerlendir. 087 üzerinde değişiklik yapmadan yeni migration, fiziksel korumalar ve V5b profil v2 birlikte ele alınmalı.
+1. **A dilimi incelemede.** [088](../../../server/src/db/migrations/088_eng_declaration_guard.sql) ve V11, profil v2 ile eşleşir. 087/V10 ve v1 korunur. Her iki aktif profil de arşiv biçimi 2 kullanır. B–E ve genel açılış bekliyor.
 2. **Doğrulama.** Her PR güncel main’den başlar. Önce başarısız regresyon, sonra düzeltme, sunucu derlemesi, iki izole PG17 kümesi, sunucu testleri ve web derlemesi gelir. [049](../../../server/tests/job-card-lifecycle-intent-proofs-postgres.test.ts), [çiftli tekrar](../../../server/tests/sale-002-s2-pair-idempotency-postgres.test.ts), [devir](../../../server/tests/staff-offboarding-postgres.test.ts) ve [BR7](../../../server/tests/platform-db-access-postgres.test.ts) testlerini genişlet. Her kabul satırında PASS, FAIL veya NOT RUN belirt.
 3. **Teslim** için PR ve Space §11’e tam base/head SHA, kapsam, test sayıları, atlananlar, kanıtlar ve kalan riski yaz. Gerçek veri, sır, ham istek veya kanonik teyit metni ekleme. Güncel commit için CI ve bağımsız inceleme, ayrı merge onayı, ardından main CI ve release-package gerekir.
 4. **Genel açılış** ayrı karardır. V5a şeması doğrulanmalı, aktif V5b gerçek runtime rolüyle kanıtlanmalı, ENG-ACCEPT bitmeli, ürün sahibi ve operasyon onay vermelidir. Yol haritasındaki ENG-B.1 → UI-A/B/C → ENG-ACCEPT → BR5 izole prova ve başlangıç ölçümü kabulü korunur. Süreklilik kanıtı gerektiren hücreler ENG-B.1’e, arayüz ve eski istemci kabulü ilgili UI dilimlerine kalır. R4 yalnız yetkili kurtarmada kullanılır.

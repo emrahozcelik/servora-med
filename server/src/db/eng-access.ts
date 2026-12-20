@@ -6,6 +6,11 @@ type Connection = Pick<PoolClient, 'query'>;
 /** V10 head. */
 export const ENG_HEAD = '087_eng_meeting_history';
 
+export const ENG_V2_HEAD = '088_eng_declaration_guard';
+export function isEngHead(head?: string): head is typeof ENG_HEAD | typeof ENG_V2_HEAD {
+  return head === ENG_HEAD || head === ENG_V2_HEAD;
+}
+
 export const engTables = [
   'job_card_meeting_submissions',
   'job_card_meeting_submission_resolutions',
@@ -32,14 +37,18 @@ const engIndexes = [
   'job_card_activity_logs_eng_proposal_receipt_idx',
 ] as const;
 
+export const typedDetailColumns = [
+  'detail_format', 'occurrence', 'typed_outcome', 'not_held_reason', 'other_explanation',
+  'follow_up_intent', 'requested_channel', 'end_request_reason', 'preferred_at',
+  'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
+  'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at',
+  'confirmed_effect_version', 'confirmed_effect_policy_version', 'confirmed_effect_signature',
+] as const;
+
 /** Columns 087 adds to existing tables; both ENG tables are covered in full. */
 const engAddedColumns: Readonly<Record<string, readonly string[]>> = {
   job_card_meeting_details: [
-    'detail_format', 'occurrence', 'typed_outcome', 'not_held_reason', 'other_explanation',
-    'follow_up_intent', 'requested_channel', 'end_request_reason', 'preferred_at',
-    'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
-    'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at',
-    'confirmed_effect_version', 'confirmed_effect_policy_version', 'confirmed_effect_signature',
+    ...typedDetailColumns,
     'open_submission_id', 'current_proposal_activity_id',
   ],
   job_card_activity_logs: [

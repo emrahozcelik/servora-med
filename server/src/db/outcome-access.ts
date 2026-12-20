@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 
-import { ENG_HEAD, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
+import { ENG_HEAD, ENG_V2_HEAD, isEngHead, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
 
 type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
@@ -45,19 +45,19 @@ const outcomeGuardHashes: Readonly<Record<string, readonly [string, string]>> = 
   ],
 };
 
-export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD | typeof ENG_HEAD {
-  return !!head && Object.hasOwn(outcomeGuardHashes, head);
+export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD | typeof ENG_HEAD | typeof ENG_V2_HEAD {
+  return !!head && (head === ENG_V2_HEAD || Object.hasOwn(outcomeGuardHashes, head));
 }
 
 export function outcomeGuardHashesFor(head: string): readonly [string, string] {
-  const hashes = outcomeGuardHashes[head];
+  const hashes = outcomeGuardHashes[head === ENG_V2_HEAD ? ENG_HEAD : head];
   if (!hashes) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
   return hashes;
 }
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.
 export async function verifyOutcomeGuards(client: Connection, owner: string, hashes: readonly [string, string], head?: string, engOwner = owner) {
-  if (head === ENG_HEAD) {
+  if (isEngHead(head)) {
     const { rows } = await client.query<{ valid: boolean }>(`
       WITH guards AS (
         SELECT oid FROM pg_namespace n WHERE nspname='servora_guard' AND nspowner=$1::regrole
@@ -73,7 +73,7 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
         AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace IN (SELECT oid FROM guards))
         AND NOT EXISTS (SELECT FROM pg_type WHERE typnamespace IN (SELECT oid FROM guards))
         AND NOT EXISTS (SELECT FROM pg_default_acl WHERE defaclnamespace IN (SELECT oid FROM guards))
-        AND (SELECT count(*)=4
+        AND (SELECT count(*)=4 + ($9::boolean)::int
           AND count(*) FILTER (WHERE proname='outcome_write_guard')=1
           AND count(*) FILTER (WHERE proname='outcome_commit_guard')=1
           AND count(*) FILTER (WHERE proname='eng_history_write')=1
@@ -93,13 +93,15 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
                 AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$2
               WHEN 'outcome_commit_guard' THEN NOT prosecdef
                 AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$3
+              WHEN 'eng_declaration_guard' THEN $9 AND NOT prosecdef
+                AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$10
               WHEN 'eng_history_write' THEN prosecdef
                 AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$6
               WHEN 'eng_history_commit' THEN prosecdef
                 AND encode(sha256(convert_to(prosrc,'UTF8')),'hex')=$7
               ELSE false END
           ) IS TRUE) FROM routines)
-        AND (SELECT count(*)=cardinality($4::text[])+cardinality($5::text[])+9
+        AND (SELECT count(*)=cardinality($4::text[])+cardinality($5::text[])+9+2*($9::boolean)::int
           AND count(*) FILTER (WHERE (
             relnamespace='public'::regnamespace AND tgenabled='O' AND tgqual IS NULL
             AND tgnargs=0 AND tgattr=''::int2vector AND tgoldtable IS NULL AND tgnewtable IS NULL
@@ -121,12 +123,17 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
                 OR (tgname='outcome_commit' AND proname='outcome_commit_guard' AND relname=ANY($5)
                   AND tgtype=CASE relname WHEN 'job_cards' THEN 21 ELSE 29 END
                   AND tgconstraint<>0 AND tgdeferrable AND tginitdeferred)))
+              OR ($9 AND proname='eng_declaration_guard' AND tgqual IS NULL
+                AND tgconstraint=0 AND NOT tgdeferrable AND NOT tginitdeferred
+                AND ((tgname='eng_parent' AND relname='job_cards' AND tgtype=19)
+                  OR (tgname='eng_declaration' AND relname='job_card_meeting_details' AND tgtype=23)))
               OR (tgname IN ('eng_write_after','eng_write_before','eng_commit')
                 AND proname IN ('eng_history_write','eng_history_commit'))
             )
           ) IS TRUE) FROM triggers) AS valid
     `, [owner, ...hashes, writeTables, commitTables,
-      engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, engOwner]);
+      engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, engOwner, head === ENG_V2_HEAD,
+      '17cd58c190590335f7160f68c1640673e62daedb1a159e3613d7fed3799d3c37']);
     if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
     return;
   }
@@ -183,10 +190,17 @@ export async function resealRestoredGuards(client: Connection) {
   );
   const head = ledger[0]?.version ?? '';
   await verifyOutcomeGuards(client, rows[0].owner, outcomeGuardHashesFor(head), head);
-  if (head === ENG_HEAD) {
+  if (isEngHead(head)) {
     await verifyEngGuards(client, rows[0].owner);
     await verifyEngInventory(client);
     await verifyEngRestoreSlots(client);
+    if (head === ENG_V2_HEAD) {
+      const result = await client.query(`
+        SELECT FROM public.job_card_meeting_details d JOIN public.job_cards j ON j.id=d.job_card_id
+        WHERE d.detail_format=1 AND (j.type<>'SALES_MEETING' OR d.declaration_customer_id IS DISTINCT FROM j.customer_id)
+        LIMIT 1`);
+      if (result.rowCount) throw new Error('ENG_RESTORE_INCONSISTENT');
+    }
   }
   // COPY precedes constraint triggers. A valid catalog does not certify copied state.
   // Recheck all restored aggregates with the pinned commit function itself.

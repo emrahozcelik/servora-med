@@ -1,4 +1,4 @@
-import { archiveProfile, backupFormat, type Release } from '../../db/eng-gates.js';
+import { type ArchiveProfile, backupFormat, type Release } from '../../db/eng-gates.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
@@ -54,7 +54,7 @@ export type BackupManifestV1 = {
 
 export type BackupManifest = BackupManifestV1 | (Omit<BackupManifestV1, 'formatVersion' | 'application'> & {
   formatVersion: 2;
-  platformProfile: typeof archiveProfile;
+  platformProfile: ArchiveProfile;
   application: { applicationVersion: string; gitCommit: string };
 });
 

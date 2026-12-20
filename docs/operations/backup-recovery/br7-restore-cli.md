@@ -202,7 +202,7 @@ Releases with the platform access marker require the target ownership and ACL
 gate for their exact contract, V1/078, V2/079, V3/080 or V4/081. The V4 gate
 includes `user_avatars` in the fenced ownership and ACL inventory. An unmarked
 preparation release keeps the legacy restore path at its exact catalog.
-For ENG at V10/087, legacy and V5a preparation archives remain format 1.
+For ENG at V10/087 (profile v1) or V11/088 (profile v2), legacy and V5a preparation archives remain format 1.
 An active V5b source writes format 2. BR7 requires the matching installed
 profile and exact release commit; it never treats a format 1 archive as a
 V5b backup. After verifying the target's fenced privileges, BR7 records its

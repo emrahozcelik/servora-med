@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const evidencePin = 'a4a5c59ce8c50ee05317f83a875a937bbcfb3175d48562f571069a1ea31cab5a';
-const rebindPin = '309a450add792a0e69af9c4878695a69cfccd4e07872beb547ede0ca930ca971';
+const rebindPin = '801243a16d0e8fab534938cf38c3292c16e7ea9fdd392878b6b1e5c396233347';
 const tools = [
   {
     path: 'ops/scripts/bootstrap-fence.sh', mode: 0o755,
@@ -22,12 +22,12 @@ const tools = [
   {
     path: 'ops/scripts/deploy-production-host.sh', mode: 0o755,
     source: '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483',
-    candidate: 'bdd60118c0be6d421c1e8d7461865a8fc1f250e14e87c847ed995655ec3caa8f',
+    candidate: '6c663f3b22b0f4024f8541a5de4a9d957c785a7cfa32fc1a2abfdb6e0bbc369c',
   },
   {
     path: 'ops/scripts/deployment-controller.mjs', mode: 0o644,
     source: '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d',
-    candidate: '9f0ad728fc4d32dc58604bc76fd98e4b27c5caea665d939b044fea293816f07b',
+    candidate: '74432a0568787d34a6408603e7fc3156f7a32fba46e7514e5cc5656d1b013cdb',
   },
 ];
 

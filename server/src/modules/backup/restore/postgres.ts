@@ -1,7 +1,7 @@
 import { assertRestoredDeliveryMarkers } from '../../job-cards/repository.js';
 import { isOutcomeHead, resealRestoredGuards } from '../../../db/outcome-access.js';
 import type { AccessProfile } from '../../../db/eng-profile.js';
-import { ENG_HEAD } from '../../../db/eng-access.js';
+import { isEngHead } from '../../../db/eng-access.js';
 import {
   assertRestoredMeetingHistory,
   MeetingHistoryRestoreError,
@@ -503,7 +503,7 @@ export async function validateRestoredDatabase(
           await assertRestoreBinding(client, binding);
           await resealRestoredGuards(client);
           await assertRestoredDeliveryMarkers(client);
-          if (schemaVersion === ENG_HEAD) {
+          if (isEngHead(schemaVersion)) {
             // ENG-2b: semantic history checks after the ENG-1 slot reseal.
             try {
               await assertRestoredMeetingHistory(client);

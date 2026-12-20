@@ -47,6 +47,7 @@ const MIGRATION_084 = '084_outcome_review_continuity';
 const MIGRATION_085 = '085_outcome_withdrawal_review';
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
 const MIGRATION_087 = '087_eng_meeting_history';
+const MIGRATION_088 = '088_eng_declaration_guard';
 const MIGRATION_APPLICATION_NAME = 'demo080-migration';
 
 const PROTECTED_TABLES = [
@@ -908,8 +909,8 @@ async function waitForBlockedMigration(
 describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
   it('retires the demo schema on a populated BUSINESS database without changing any row', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(87);
-    expect(catalog.head?.version).toBe(MIGRATION_087);
+    expect(catalog.count).toBe(88);
+    expect(catalog.head?.version).toBe(MIGRATION_088);
 
     await withSchemaAt079(async (pool) => {
       const graph = await insertBusinessGraph(pool);
@@ -937,7 +938,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088] });
 
       // PK sets and content hashes without data_class/demo_dataset_id for the
       // six roots, full content for every dependent table and audit history.
@@ -973,8 +974,8 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
         expect(definition, predicate).toContain(predicate);
       }
 
-      expect(await currentHead(pool)).toBe(MIGRATION_087);
-      expect(await rowCount(pool, 'schema_migrations')).toBe(87);
+      expect(await currentHead(pool)).toBe(MIGRATION_088);
+      expect(await rowCount(pool, 'schema_migrations')).toBe(88);
     });
   });
 
@@ -984,7 +985,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088] });
 
       await expect(pool.query(
         `INSERT INTO job_cards
@@ -1019,11 +1020,11 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088] });
 
       expect(await demoColumnsInSchema(pool)).toEqual([]);
       expect(await demoTableNames(pool)).toEqual([]);
-      expect(await currentHead(pool)).toBe(MIGRATION_087);
+      expect(await currentHead(pool)).toBe(MIGRATION_088);
     });
   });
 
@@ -1072,7 +1073,7 @@ describe.skipIf(!databaseUrl)('DEMO-RETIRE slice B migration 080', () => {
       expect(await runMigrations({
         migrationsDirectory,
         store: new PostgresMigrationStore(pool),
-      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087] });
+      })).toEqual({ appliedVersions: [MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088] });
       expect(await demoTableNames(pool)).toEqual([]);
       const retired = await pool.query(BUSINESS_DATA_INVARIANTS_SQL);
       expect(retired.rows[0]).toMatchObject({
