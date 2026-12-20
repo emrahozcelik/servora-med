@@ -267,6 +267,11 @@ pgp_sym_encrypt_bytea(bytea, text)=pgp_sym_encrypt_bytea
 pgp_sym_encrypt_bytea(bytea, text, text)=pgp_sym_encrypt_bytea
 `.trim().split('\n');
 
+// V10 V5a retains its historical table grants. V11 restricts both profiles.
+function usesDetailColumns(head: string | undefined, guard?: string) {
+  return guard !== undefined || head === ENG_V2_HEAD;
+}
+
 async function verifyAuxiliaryInventory(client: QueryClient, head: string | undefined, owner: string, guard?: string) {
   if (isOutcomeHead(head)) {
     await verifyOutcomeGuards(client, owner, outcomeGuardHashesFor(head), head, guard);
@@ -308,7 +313,7 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
         WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
           AND NOT ($3 AND c.relname='job_card_meeting_details')
       ) AS valid
-  `, [pgcryptoRoutines, isOutcomeHead(head), guard !== undefined]);
+  `, [pgcryptoRoutines, isOutcomeHead(head), usesDetailColumns(head, guard)]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
@@ -547,7 +552,10 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
   await verifyInventory(client, applicationTables, head);
   if (guard && !isEngHead(head)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
   await verifyAuxiliaryInventory(client, head, roles.owner, migrationOwner ? roles.owner : guard);
-  if (guard) await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', head === ENG_V2_HEAD && !upgrading);
+  const detailColumns = usesDetailColumns(head, guard);
+  if (detailColumns) {
+    await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', head === ENG_V2_HEAD && !upgrading);
+  }
   await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
@@ -578,7 +586,7 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
               AND a.privilege_type='SELECT' AND c.relname=ANY($11::text[]))
             AND (NOT $6 OR a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable
               OR NOT (a.privilege_type = ANY(CASE
-                  WHEN $10::text IS NOT NULL AND c.relname='job_card_meeting_details' THEN ARRAY['SELECT']
+                  WHEN $12 AND c.relname='job_card_meeting_details' THEN ARRAY['SELECT']
                   WHEN c.relname='schema_migrations' THEN ARRAY['SELECT']
                   WHEN c.relkind='S' THEN ARRAY['USAGE','SELECT']
                   WHEN c.relname=ANY($9::text[]) THEN ARRAY['SELECT','INSERT']
@@ -623,7 +631,7 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
       AND NOT EXISTS (
         SELECT 1 FROM unnest($5::text[]) AS t(name)
         WHERE ($6 AND NOT (has_table_privilege($3, format('public.%I', t.name), 'SELECT')
-          AND has_table_privilege($3, format('public.%I', t.name), 'INSERT') = ($10::text IS NULL OR t.name<>'job_card_meeting_details')
+          AND has_table_privilege($3, format('public.%I', t.name), 'INSERT') = (NOT $12 OR t.name<>'job_card_meeting_details')
           AND has_table_privilege($3, format('public.%I', t.name), 'UPDATE') = ((t.name<>ALL($7::text[]) AND t.name<>ALL($9::text[])) OR t.name=ANY($8::text[]))
           AND has_table_privilege($3, format('public.%I', t.name), 'DELETE') = (t.name<>ALL($7::text[]) AND t.name<>ALL($9::text[]))))
           OR (NOT $6 AND has_table_privilege($3, format('public.%I', t.name), 'SELECT,INSERT,UPDATE,DELETE'))
@@ -631,7 +639,7 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
           OR has_table_privilege($3, format('public.%I', t.name), 'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION')
       ) AS valid
   `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable,
-    guard ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads]);
+    detailColumns ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads, detailColumns]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
   if (guard && !migrationOwner) {
     const measured = await engAclDigest(client, roles, guard);
@@ -703,7 +711,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await client.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
       await client.query(`GRANT SELECT ON TABLE public.schema_migrations TO ${runtime}`);
       const relations = applicationTables
-        .filter((t) => !guard || t !== 'job_card_meeting_details')
+        .filter((t) => !usesDetailColumns(head, guard) || t !== 'job_card_meeting_details')
         .filter((t) => !(outcomeTables as readonly string[]).includes(t) && !(engTables as readonly string[]).includes(t))
         .map((name) => `public.${platformIdentifier(name)}`).join(', ');
       await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ${relations} TO ${runtime}`);
@@ -722,7 +730,9 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await requireEngAdmin(client);
       await client.query('REVOKE ALL ON SCHEMA servora_guard FROM PUBLIC');
       await changeEngRoutineOwner(client, guard, roles.runtime);
-      await installEngProfile(client, platformIdentifier(guard), runtime, fenced, head === ENG_V2_HEAD);
+    }
+    if (usesDetailColumns(head, guard)) {
+      await installEngProfile(client, guard ? platformIdentifier(guard) : undefined, runtime, fenced, head === ENG_V2_HEAD);
     }
     await verifyPlatformAccess(client, database, roles, fenced ? 'restore-fenced' : 'active', profile);
     await client.query('COMMIT');

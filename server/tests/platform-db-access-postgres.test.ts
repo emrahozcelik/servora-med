@@ -1217,8 +1217,14 @@ esac
       await runMigrations({ migrationsDirectory: prefix, store: new PostgresMigrationStore(pool) });
       await expect(pool.query('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1'))
         .resolves.toMatchObject({ rows: [{ version: '087_eng_meeting_history' }] });
+      await onDatabase(engUpgrade, undefined, c => configurePlatformAccess(c, {
+        database: engUpgrade, previousOwner: roles.owner, roles, expectedVersions: expectedVersions.slice(0, -1),
+      }));
       await expect(runMigrations({ migrationsDirectory: migrations, store: new PostgresMigrationStore(pool) }))
         .resolves.toEqual({ appliedVersions: [PLATFORM_ACCESS_V11_HEAD] });
+      // The old V10 table grants cannot pass V11 admission before reconfiguration.
+      await expect(onDatabase(engUpgrade, roles.runtime, c => verifyPlatformAccess(c, engUpgrade, roles)))
+        .rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
       await expect(runMigrations({ migrationsDirectory: migrations, store: new PostgresMigrationStore(pool) }))
         .resolves.toEqual({ appliedVersions: [] });
     } finally { await pool.end(); }
@@ -1299,6 +1305,83 @@ esac
     } finally { await Promise.all([runtime.end(), migrator.end()]); }
   });
 
+  async function seedLegacyMeeting(c: Client) {
+    const table = 'public.job_card_meeting_details';
+    await c.query(`
+      INSERT INTO organizations(name,timezone) VALUES ('ENG fixture','UTC');
+      INSERT INTO users(organization_id,name,email,password_hash,role)
+        SELECT id,'Staff',id::text || '@eng.invalid','synthetic','STAFF' FROM organizations;
+      INSERT INTO customers(organization_id,name,customer_type,status)
+        SELECT id,'Customer','clinic','active' FROM organizations;
+      INSERT INTO contacts(organization_id,customer_id,name,is_primary)
+        SELECT organization_id,id,'Contact',true FROM customers;
+      INSERT INTO job_cards(organization_id,type,title,customer_id,contact_id,assigned_to,created_by,engagement_kind)
+        SELECT c.organization_id,'SALES_MEETING','Meeting',c.id,ct.id,u.id,u.id,'SALES_MEETING'
+        FROM customers c JOIN contacts ct ON ct.customer_id=c.id JOIN users u ON u.organization_id=c.organization_id
+    `);
+    // Committing the insert also fires the deferred ENG trigger without runtime schema USAGE.
+    expect((await c.query(`INSERT INTO ${table}(organization_id,job_card_id)
+      SELECT organization_id,id FROM job_cards`)).rowCount).toBe(1);
+    expect((await c.query(`SELECT * FROM ${table} FOR UPDATE`)).rowCount).toBe(1);
+    expect((await c.query(`UPDATE ${table} SET meeting_at=now(), updated_at=now()`)).rowCount).toBe(1);
+  }
+
+  const declare = `UPDATE public.job_card_meeting_details d SET detail_format=1, declaration_actor_id=j.created_by,
+        declaration_customer_id=j.customer_id, declaration_engagement_kind=j.engagement_kind,
+        declaration_at=now() FROM job_cards j WHERE j.id=d.job_card_id`;
+
+  async function checkDetailColumns(c: Client, typed: boolean) {
+    const table = 'public.job_card_meeting_details';
+    const denied = (sql: string) => expect(c.query(sql)).rejects.toMatchObject({ code: '42501' });
+    const legacy = ['meeting_at', 'outcome', 'unsuccessful_reason_code', 'meeting_summary',
+      'next_follow_up_at', 'met_contact_id', 'updated_at'];
+    const writable = typed ? [...legacy, 'detail_format', 'occurrence', 'typed_outcome',
+      'not_held_reason', 'other_explanation', 'follow_up_intent', 'requested_channel', 'end_request_reason',
+      'preferred_at', 'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
+      'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at', 'confirmed_effect_version',
+      'confirmed_effect_policy_version', 'confirmed_effect_signature'] : legacy;
+    const columns = await c.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped", [table]);
+    expect(columns.rows).toHaveLength(30);
+    for (const { attname } of columns.rows) {
+      const sql = `UPDATE ${table} SET ${attname}=DEFAULT WHERE false`;
+      if (writable.includes(attname)) await c.query(sql);
+      else await denied(sql);
+      if (!['organization_id', 'job_card_id'].includes(attname)) {
+        await denied(`INSERT INTO ${table}(${attname}) SELECT ${attname} FROM ${table} WHERE false`);
+      }
+    }
+  }
+
+  it('PG14b restricts V11 V5a to legacy detail writes until V5b v2', async () => {
+    const database = engUpgrade + '_prep';
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    try {
+      await onDatabase(database, undefined, c => configurePlatformAccess(c, {
+        database, previousOwner: roles.owner, roles, expectedVersions,
+      }));
+      await onDatabase(database, roles.runtime, async c => {
+        await verifyPlatformAccess(c, database, roles);
+        await seedLegacyMeeting(c);
+        await expect(c.query(declare)).rejects.toMatchObject({ code: '42501' });
+        await expect(c.query('DELETE FROM job_card_meeting_details')).rejects.toMatchObject({ code: '42501' });
+        await checkDetailColumns(c, false);
+      });
+      await onDatabase(database, roles.runtime, async c => {
+        expect((await c.query('SELECT detail_format, meeting_at IS NOT NULL AS saved FROM job_card_meeting_details')).rows)
+          .toEqual([{ detail_format: null, saved: true }]);
+      });
+      await onDatabase(database, undefined, async c => {
+        for (const privilege of ['UPDATE(detail_format)', 'INSERT', 'UPDATE', 'DELETE']) {
+          await c.query('BEGIN');
+          try {
+            await c.query(`GRANT ${privilege} ON job_card_meeting_details TO ${roles.runtime}`);
+            await expect(verifyPlatformAccess(c, database, roles)).rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+          } finally { await c.query('ROLLBACK'); }
+        }
+      });
+    } finally { await cluster.query(`DROP DATABASE ${database}`); }
+  }, 60_000);
+
   it('PG11a and PG14b enforce V5b column grants and guard ownership in both modes', async () => {
     const profile = { kind: 'v5b', guard: guardRole } as const;
     const input = { previousOwner: roles.owner, roles, expectedVersions, profile };
@@ -1322,26 +1405,7 @@ esac
       const denied = (sql: string) => expect(c.query(sql)).rejects.toMatchObject({ code: '42501' });
       await denied(`DELETE FROM ${table} WHERE false`);
       await verifyPlatformAccess(c, engUpgrade, roles, 'active', profile);
-      await c.query(`
-        INSERT INTO organizations(name,timezone) VALUES ('ENG fixture','UTC');
-        INSERT INTO users(organization_id,name,email,password_hash,role)
-          SELECT id,'Staff',id::text || '@eng.invalid','synthetic','STAFF' FROM organizations;
-        INSERT INTO customers(organization_id,name,customer_type,status)
-          SELECT id,'Customer','clinic','active' FROM organizations;
-        INSERT INTO contacts(organization_id,customer_id,name,is_primary)
-          SELECT organization_id,id,'Contact',true FROM customers;
-        INSERT INTO job_cards(organization_id,type,title,customer_id,contact_id,assigned_to,created_by,engagement_kind)
-          SELECT c.organization_id,'SALES_MEETING','Meeting',c.id,ct.id,u.id,u.id,'SALES_MEETING'
-          FROM customers c JOIN contacts ct ON ct.customer_id=c.id JOIN users u ON u.organization_id=c.organization_id
-      `);
-      // Committing the insert also fires the deferred ENG trigger without runtime schema USAGE.
-      expect((await c.query(`INSERT INTO ${table}(organization_id,job_card_id)
-        SELECT organization_id,id FROM job_cards`)).rowCount).toBe(1);
-      expect((await c.query(`SELECT * FROM ${table} FOR UPDATE`)).rowCount).toBe(1);
-      expect((await c.query(`UPDATE ${table} SET meeting_at=now(), updated_at=now()`)).rowCount).toBe(1);
-      const declare = `UPDATE ${table} d SET detail_format=1, declaration_actor_id=j.created_by,
-        declaration_customer_id=j.customer_id, declaration_engagement_kind=j.engagement_kind,
-        declaration_at=now() FROM job_cards j WHERE j.id=d.job_card_id`;
+      await seedLegacyMeeting(c);
       await expect(c.query(declare.replace('=j.customer_id', '=gen_random_uuid()')))
         .rejects.toThrow('ENG_DECLARATION_CONTEXT');
       expect((await c.query(declare)).rowCount).toBe(1);
@@ -1353,22 +1417,7 @@ esac
       await expect(c.query('UPDATE job_cards SET customer_id=gen_random_uuid()'))
         .rejects.toThrow('ENG_DECLARATION_PARENT');
       await denied('SELECT servora_guard.eng_declaration_guard()');
-      const writable = ['meeting_at', 'outcome', 'unsuccessful_reason_code', 'meeting_summary',
-        'next_follow_up_at', 'met_contact_id', 'updated_at', 'detail_format', 'occurrence', 'typed_outcome',
-        'not_held_reason', 'other_explanation', 'follow_up_intent', 'requested_channel', 'end_request_reason',
-        'preferred_at', 'customer_confirmed_at', 'declaration_actor_id', 'declaration_customer_id',
-        'declaration_contact_id', 'declaration_engagement_kind', 'declaration_at', 'confirmed_effect_version',
-        'confirmed_effect_policy_version', 'confirmed_effect_signature'];
-      const columns = await c.query("SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped", [table]);
-      expect(columns.rows).toHaveLength(30);
-      for (const { attname } of columns.rows) {
-        const sql = `UPDATE ${table} SET ${attname}=DEFAULT WHERE false`;
-        if (writable.includes(attname)) await c.query(sql);
-        else await denied(sql);
-        if (!['organization_id', 'job_card_id'].includes(attname)) {
-          await denied(`INSERT INTO ${table}(${attname}) SELECT ${attname} FROM ${table} WHERE false`);
-        }
-      }
+      await checkDetailColumns(c, true);
       await denied(`SET ROLE ${guardRole}`);
       await denied('SELECT servora_guard.eng_history_write()');
       await denied('SELECT servora_guard.eng_history_commit()');

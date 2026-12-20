@@ -19,6 +19,19 @@ the exact source contract, verify the fenced ACL digest and identity, and
 treat a subsequent upgrade as a separate operation. A marked release without
 a profile remains V5a. The default artifact remains unmarked.
 
+On V11, active V5a permits SELECT on meeting details, INSERT of the two
+keys and UPDATE of the seven legacy columns only. Runtime cannot DELETE
+details or write the 18 typed columns or either slot. A fenced restore
+grants no runtime writes. The verifier checks table and column privileges
+separately, including grants that would bypass the column restrictions.
+
+When upgrading V10 V5a, isolate runtime connections before migration and
+keep them isolated through access configuration. Migration 088 installs
+the guards. It does not replace the existing table grants. Run
+`configurePlatformAccess` for the V11 catalog before resuming runtime.
+V11 admission rejects the old table grants. Verify with the runtime login
+before reopening access.
+
 Migration 088 installs invoker triggers on the detail and its parent.
 A typed declaration cannot revert to legacy, change its recorded actor or
 context, or move to another customer. V2 adds only the 18 typed UPDATE
@@ -170,7 +183,7 @@ restore with `RESTORE_INTEGRITY_FAILED` and only its category
 logged. The rules are in the
 [ENG-2 plan §5](../backlog/2026-12-01-flow-001a-eng-a/ENG-2-uygulama-baslangic-plani.md#5-eng-2b-sözleşmesi).
 The history writer stays closed.
-Until V5b, the runtime keeps its existing UPDATE grant on
+On V10 V5a, the runtime keeps its existing UPDATE grant on
 `job_card_meeting_details`, so it can still write the open-slot columns
 directly. The deferred commit guard only checks that the slot pair is
 symmetric. V10 is therefore not the closed slot boundary; do not enable the
@@ -314,7 +327,7 @@ The disposable PG14b installation test first verifies that the existing
 `root:servora-med` release permissions block the migration account. It then
 uses a separate read-only `servora-release` group for the installed tree.
 Each account can read only its own credential file. The built migration CLI
-runs as `servora-med-migrate` on a fresh V5a database and upgrades an 086
+runs as `servora-med-migrate` on a fresh V5a database and upgrades an 087
 database to 088 with a matching pending V5b record. This fixture does not
 change the production helper. Before activation, host provisioning must
 provide equivalent read access while keeping the two credential groups separate.
