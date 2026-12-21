@@ -2022,6 +2022,8 @@ export interface JobCardTransaction
 }
 
 export interface MeetingSnapshotReader extends SubmissionReader {
+  findJobCardDetail(organizationId: string, jobCardId: string): Promise<PersistedJobCardDetail | null>;
+  getFollowUpSource(organizationId: string, sourceJobCardId: string): Promise<FollowUpSourceReference | null>;
   getOrganizationTimezone(organizationId: string): Promise<string>;
   findJobCard(organizationId: string, jobCardId: string): Promise<JobCard | null>;
   findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
@@ -6039,7 +6041,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     } else if (readSource) this.meetingSource = meetingSourceFrom(readSource);
   }
 
-  // A V2 GET may straddle a withdrawal or approval. Keep authorization,
+  // Card and V2 meeting GETs can straddle a decision. Keep authorization,
   // details, the active tip and readiness on the same non-blocking snapshot.
   private async readMeetingSnapshot<T>(read: (reader: MeetingSnapshotReader) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
@@ -6060,7 +6062,11 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       class SnapshotReader extends PostgresJobCardTransaction implements MeetingSnapshotReader {
         findJobCard = (org: string, id: string) => repo.findJobCard(org, id, client);
         findMeetingReadModel = (org: string, id: string) => repo.findMeetingReadModel(org, id, client);
-        // The write transaction's implementation takes FOR UPDATE.
+        findJobCardDetail = (org: string, id: string) => this.getJobDetail(org, id);
+        // The command variants of these reads take FOR UPDATE by default.
+        override getFollowUpSource = (org: string, id: string) => super.getFollowUpSource(org, id, false);
+        override getSubmissionDeliveryItems = (org: string, id: string) =>
+          repo.getSubmissionDeliveryItems(org, id, client);
         override getSubmissionMeetingDetails = (org: string, id: string) =>
           repo.getSubmissionMeetingDetails(org, id, client);
         async activeVisitCycle(job: JobCard) {
@@ -7459,8 +7465,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return mapSubmissionMeeting(result.rows[0]);
   }
 
-  async getSubmissionDeliveryItems(organizationId: string, jobCardId: string) {
-    const result = await this.pool.query<DeliveryRow>(
+  async getSubmissionDeliveryItems(organizationId: string, jobCardId: string, db: SqlExecutor = this.pool) {
+    const result = await db.query<DeliveryRow>(
       `SELECT ${DELIVERY_COLUMNS} FROM job_card_delivery_items
        WHERE organization_id=$1 AND job_card_id=$2 ORDER BY sort_order, created_at, id`,
       [organizationId, jobCardId]);

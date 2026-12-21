@@ -3626,11 +3626,16 @@ export class JobCardService {
   }
 
   private async detailAt(actor: JobCardActor, jobCardId: string, evaluatedAt: Date, options?: { includeSubmitLocationCapability?: boolean; submitLocationComparison?: JobActionLocationComparison | null }) {
-    const job = await this.repository.findJobCardDetail(actor.organizationId, jobCardId);
-    if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
-      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-    }
-    return this.presentDetail(this.repository, actor, job, evaluatedAt, undefined, options);
+    const read = async (reader: JobCardRepository | MeetingSnapshotReader) => {
+      const job = await reader.findJobCardDetail(actor.organizationId, jobCardId);
+      if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
+        throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+      }
+      return this.presentDetail(reader, actor, job, evaluatedAt, undefined, options);
+    };
+    return this.repository.withMeetingSnapshot
+      ? this.repository.withMeetingSnapshot(read)
+      : read(this.repository);
   }
 
   async getMeetingDetails(
@@ -10113,7 +10118,7 @@ export class JobCardService {
   }
 
   private async presentDetail(
-    reader: JobCardRepository | JobCardTransaction,
+    reader: JobCardRepository | JobCardTransaction | MeetingSnapshotReader,
     actor: JobCardActor,
     persisted: PersistedJobCardDetail,
     evaluatedAt: Date,
