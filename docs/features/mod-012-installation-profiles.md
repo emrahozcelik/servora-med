@@ -51,6 +51,35 @@ Repository baseline `a3df25979ad7fa938403452b7213d572fae288b7`. Review the curre
 | [#516 · Maintenance](https://github.com/emrahozcelik/servora-med/blob/74347fc2f9ac4328e403059a562edc4a6aff2ae2/docs/backlog/2026-11-26-maintenance-module-research/07-owner-approved-product-direction.md) | Default off. Device → case → one or more visits. Part-use evidence survives without a Warehouse posting. | Which existing visit actions and evidence remain accessible on shutdown or unreadable state? |
 | [#517 · WH-A](https://github.com/emrahozcelik/servora-med/blob/ddf26e32bc1c4d8b9cc6fcc01cd48815bb8ae8e7/docs/backlog/2026-11-26-warehouse-module-research/07-wh-a-implementation-contract.md) | Default off. Opening counts, receipts, transfers and corrections have their own authority and readiness. | How are location counts reconciled after downtime or a change in stock authority? |
 
+## Permanent Overview transition
+
+**21 Aralık 2026 · Genel Bakış kalıcı giriş ekranıdır.** İşletme
+Genel Bakış'ı kapatamaz. Hangi kartların gösterileceğini etkin süreçler,
+rol ve kişisel erişim belirler. Bu karar [eski operatör pilotunun](operator-module-pilot.md)
+ürün hedefini değiştirir. Mevcut sürümde anahtar hâlâ bulunur.
+
+1. **Inventory.** Trace the registry, legacy seed, capability response, operator
+   reads and writes, navigation, default route, API gates and restore cases.
+   Record ON, OFF, absent and unreadable installations. Preserve the original
+   evidence, including [switch tests](../../web/tests/overview-module-switch.test.tsx).
+2. **Transition design.** Specify version compatibility and rollback first.
+   Coordinate panel removal with rejection of stale toggle commands and the
+   new route and capability behavior. Preserve historical keys and audit.
+   Do not delete rows, force a flag, change host configuration or relax auth.
+   An unreadable source cannot authorize a summary or become a zero count.
+3. **Acceptance after separate implementation approval.** Test fresh, formerly
+   OFF and ON installs, restore, older clients, direct requests, refresh, logout
+   and role changes. Show a usable home even with no optional areas or a failed
+   summary. Preserve authorized deep links and direct work routes. A staff
+   member sees their next task. A manager sees permitted pending decisions.
+   Test T08 and T09 on mobile and desktop. Keep mandatory work reachable if
+   optional personalization is introduced later.
+
+**Agent handoff.** Carry the revised Overview row into step 2 alongside
+#515–517. Reconcile previous evidence against the target before coding.
+Report current behavior, gaps, rollback risks, exact revision and evidence.
+No replacement flag, new generic engine or R4 product activation.
+
 ## Evaluate each linked action
 
 | Business choice | Consequence |
@@ -84,8 +113,8 @@ source separately from an observed zero. Retain period-specific history.
 
 ## Area dependency matrix
 
-The rows describe selectable business areas, not 14 shipped switches. For each
-row, enabling requires an explicit supported configuration, its listed inputs and
+The 14 evidence rows cover one permanent home and 13 profile areas. For each
+optional area, enabling requires an explicit supported configuration, its listed inputs and
 the caller's current permissions. Off stops new area-specific work. Retain
 authorized historical evidence, audit and recovery coverage across all rows.
 External ownership is proposed for stock and finance. No other external writer
@@ -104,7 +133,7 @@ is assumed.
 | Logistics and Fleet · dispatch candidate | Multi-stop shipment, carrier or vehicle coordination | Resolve or hand off open trips first. Preserve individual deliveries and independent stock. Reconcile before restart. | T10 |
 | Customer and Dealer Portal · external access candidate | Scoped external identity, recipient and document version | End external access. Preserve internal reports and receipts. Recheck recipients before restoring access. | T07, T09 |
 | Messaging · Messaging | Authorized participant and current access | Suppress messaging routes, counts and pushes. Preserve handoff, approvals and read history. Recheck membership on return. | T07, T08 |
-| Overview · Overview | Enabled sources and permitted summaries | Preserve direct work and approval routes. Rebuild eligible summaries on return. | T08, T09 |
+| Overview · permanent home | Signed-in user, current role and permitted sources | No off state in the target. Keep the shell and direct routes. Remove only inapplicable cards. | T08, T09 |
 | Weekly Reports · weekly reporting | Period, responsible staff and scope | Resolve the open period before shutdown. Preserve archive and ownership. Do not generate missed obligations on return. | T09, T10 |
 | Advanced Analytics and Reports · reporting | Authorized source, metric and period | Preserve source operations. Revalidate export scope and period on return. No retroactive performance penalty. | T09 |
 
@@ -179,7 +208,7 @@ and the absence of unintended records, prompts and notifications.
 | T05 | Disable at 100 units, change physical stock to 70, enable again. | Keep 100 historical until a fresh count. Reconcile minus 30 exactly once for that key. No unrelated vehicle is validated or interim delivery posted twice. |
 | T06 | Disable finance, revoke access and reactivate. Try an old session. | Keep history without creating invoices, debts or reminders. Deny both read and write to the former grant holder. |
 | T07 | Race shutdown against a stale form, direct request, worker, delayed response and retry. | Exactly one authorized commit before shutdown or a rejection with no effect. No stale message, new portal access, duplicate handoff or unauthorized replay. |
-| T08 | Disable Calendar, Overview and Messaging during assigned work. | Reject conflicting assignments. Keep work, handoff, approvals, PM/V3 evidence and required job notifications. No message pushes. Show conflicts on reopening without moving jobs. |
+| T08 | Disable Calendar and Messaging during assigned work. Try to turn off Overview after transition. | Keep Overview available with no operator off action or accepted disable request. Reject conflicting assignments. Preserve work, handoff, approvals, PM/V3 evidence and required job notifications. No message pushes. Show conflicts on Calendar reopening without moving jobs. |
 | T09 | Compare unused, unauthorized, unavailable and measured-zero sources. Check UI, counter and export. | Do not leak restricted records, count excluded work or replace unknown with zero. Preserve permitted historical reporting and internal receipts. |
 | T10 | Attempt an invalid profile with open trips or an unresolved weekly period. Reverse a valid change and restore a backup. | Name the missing prerequisite. No silent enablement, stranded work or retrospective obligation. Preserve the applicable state, history and audit. |
 

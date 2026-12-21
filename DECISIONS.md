@@ -4358,6 +4358,10 @@ turning a module off must not weaken a core workflow rule.
 
 ## MOD-002 — Installation operator and runtime module state (Overview pilot)
 
+> The [MOD-012 amendment](#permanent-overview-amendment) retires Overview as
+> an optional product surface in the target design. This pilot remains the
+> implementation baseline until its controls are safely transitioned.
+
 - **Date:** 2026-11-26
 - **Status:** Accepted by the owner ("ayrı hesap + oturum seçeneği mantıklı",
   2026-11-25; "Onaylıyorum, başla", 2026-11-26, with the proposed defaults: 2-hour
@@ -5052,6 +5056,9 @@ governs new work without operator activation. Preserve assignment and
 timing rules, evidence, transaction boundaries, replay and manager approval.
 Keep Overview and Messaging independently manageable.
 
+> Amendment 2026-12-21: the [MOD-012 Overview decision](#permanent-overview-amendment)
+> supersedes this direction for Overview only. Messaging stays optional.
+
 The [transition contract](docs/operations/mod-011-core-admission.md)
 applies [MOD-009](#mod-009--lifetime-of-pm-and-v3-admission-controls).
 Keep both controls in force pending compatibility verification. Never
@@ -5172,3 +5179,23 @@ Run the first two design steps alongside ENG and settle them before implementing
 Warehouse, Maintenance or Preliminary Accounting. This adds no global hold on
 ENG, UI or independent fixes and grants no implementation, merge, deployment,
 migration, integration or live configuration authority.
+
+### Permanent Overview amendment
+
+**2026-12-21 · Product owner decision.** Overview (Genel Bakış) is the
+permanent signed-in home of OPNEX. This replaces the optional Overview
+product choice in MOD-002, MOD-011 and the original MOD-012 matrix.
+Retain the 14 evidence rows, with one permanent home and 13 profile areas.
+This is not a grant of new data access or a new operator switch.
+
+Keep the shell available for every role. Show the employee's next work or
+the manager's pending decisions using only authorized, applicable sources.
+Hide unavailable module actions and restricted counts. Keep accessible direct
+work and approval routes. No optional source may block the entire home.
+Contextual help remains a platform capability. Personal card ordering or hiding
+is a later option and cannot disable the home or remove required work.
+
+The current operator and server behavior remains in force until a separately
+authorized transition. Preserve registry identity, audit, restore and rollback.
+Keep Messaging optional and PM/V3 in Core. See the
+[transition and acceptance plan](docs/features/mod-012-installation-profiles.md#permanent-overview-transition).
