@@ -1,0 +1,146 @@
+-- Controlled ENG-B.1 installation on 088. Not part of the V11 release.
+-- No legacy backfill. Only routine continuation has an authorized writer.
+CREATE TABLE visit_cycles (
+  organization_id uuid NOT NULL,
+  id uuid PRIMARY KEY,
+  customer_id uuid NOT NULL,
+  root_id uuid NOT NULL,
+  founding_activity_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  version integer NOT NULL CHECK (version > 0),
+  state text NOT NULL CHECK (state IN ('ACTIVE','ENDED')),
+  current_id uuid,
+  end_activity_id uuid,
+  UNIQUE (organization_id,root_id),
+  UNIQUE (organization_id,id,customer_id),
+  FOREIGN KEY (organization_id,root_id,founding_activity_id)
+    REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
+  CHECK ((state='ACTIVE' AND current_id IS NOT NULL AND end_activity_id IS NULL)
+      OR (state='ENDED' AND current_id IS NULL AND end_activity_id IS NOT NULL)),
+  -- Remove only with the authorized end command and its evidence verification.
+  CHECK (state='ACTIVE')
+);
+CREATE INDEX visit_cycles_customer ON visit_cycles(organization_id,customer_id,state);
+
+CREATE TABLE visit_cycle_members (
+  organization_id uuid NOT NULL,
+  cycle_id uuid NOT NULL,
+  customer_id uuid NOT NULL,
+  job_card_id uuid NOT NULL,
+  required_type varchar(40) NOT NULL DEFAULT 'SALES_MEETING' CHECK (required_type='SALES_MEETING'),
+  position integer NOT NULL CHECK (position >= 0),
+  previous_id uuid,
+  entry_kind text NOT NULL,
+  creation_activity_id uuid NOT NULL,
+  resolution_id uuid UNIQUE REFERENCES job_card_meeting_submission_resolutions(id),
+  PRIMARY KEY (organization_id,job_card_id),
+  UNIQUE (organization_id,cycle_id,job_card_id),
+  UNIQUE (organization_id,cycle_id,position),
+  UNIQUE (organization_id,cycle_id,previous_id),
+  FOREIGN KEY (organization_id,cycle_id,customer_id) REFERENCES visit_cycles(organization_id,id,customer_id),
+  FOREIGN KEY (organization_id,job_card_id,customer_id,required_type)
+    REFERENCES job_cards(organization_id,id,customer_id,type),
+  FOREIGN KEY (organization_id,job_card_id,creation_activity_id)
+    REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
+  FOREIGN KEY (organization_id,cycle_id,previous_id)
+    REFERENCES visit_cycle_members(organization_id,cycle_id,job_card_id) DEFERRABLE INITIALLY DEFERRED,
+  CHECK ((entry_kind='ROUTINE_START' AND position=0 AND previous_id IS NULL AND resolution_id IS NULL)
+      OR (entry_kind='APPROVAL_CHILD' AND position>0 AND previous_id IS NOT NULL AND resolution_id IS NOT NULL))
+);
+ALTER TABLE visit_cycles
+  ADD FOREIGN KEY (organization_id,id,root_id)
+    REFERENCES visit_cycle_members(organization_id,cycle_id,job_card_id) DEFERRABLE INITIALLY DEFERRED,
+  ADD FOREIGN KEY (organization_id,id,current_id)
+    REFERENCES visit_cycle_members(organization_id,cycle_id,job_card_id) DEFERRABLE INITIALLY DEFERRED;
+
+-- One verifier for deferred writes and restored data. Bind both sides to
+-- the actual closure and JOB_CREATED, independently of mutable scheduling.
+CREATE VIEW visit_cycle_evidence WITH (security_invoker=true) AS
+SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,
+  j.status,j.engagement_kind,j.source_job_card_id,r.resolution_activity_id,
+  (a.event_type='JOB_CREATED' AND a.actor_id=j.created_by AND a.client_action_id IS NOT NULL
+    AND a.metadata->'engSource'=jsonb_build_object('version',1,'kind',m.entry_kind,
+      'customerId',j.customer_id,'engagementKind',j.engagement_kind)
+    AND CASE WHEN m.position=0 THEN m.job_card_id=c.root_id AND j.source_job_card_id IS NULL
+      AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
+    ELSE j.source_job_card_id=m.previous_id AND j.engagement_kind='FOLLOW_UP'
+      AND p.position=m.position-1 AND r.organization_id=m.organization_id
+      AND r.job_card_id=m.previous_id AND r.follow_up_job_card_id=m.job_card_id
+      AND r.resolution_kind='APPROVE' AND r.resolver_role IN ('ADMIN','MANAGER')
+      AND r.resolved_by=a.actor_id AND (m.position<>1 OR r.resolution_activity_id=c.founding_activity_id)
+      AND b.metadata->'engCycle'=jsonb_build_object('id',c.id,'from',m.position-1,'to',m.position)
+    END AND CASE WHEN m.position=c.version THEN j.id=c.current_id
+      AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
+    ELSE m.position<c.version AND j.status IN ('COMPLETED','INVALIDATED') AND j.id<>c.current_id END
+  ) IS TRUE AS valid
+FROM visit_cycle_members m
+JOIN visit_cycles c ON c.id=m.cycle_id AND c.organization_id=m.organization_id
+JOIN job_cards j ON j.id=m.job_card_id AND j.organization_id=m.organization_id
+JOIN job_card_activity_logs a ON a.id=m.creation_activity_id
+LEFT JOIN visit_cycle_members p ON p.organization_id=m.organization_id AND p.job_card_id=m.previous_id
+LEFT JOIN job_card_meeting_submission_resolutions r ON r.id=m.resolution_id
+LEFT JOIN job_card_activity_logs b ON b.id=r.resolution_activity_id;
+
+CREATE FUNCTION check_visit_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+DECLARE target uuid;
+BEGIN
+  IF TG_TABLE_NAME='visit_cycles' THEN
+    target:=NEW.id;
+    IF TG_OP='UPDATE' AND NEW.version<>OLD.version+1 THEN
+      RAISE EXCEPTION 'Invalid cycle version' USING ERRCODE='23514';
+    END IF;
+  ELSIF TG_TABLE_NAME='visit_cycle_members' THEN
+    target:=NEW.cycle_id;
+  ELSE
+    SELECT cycle_id INTO target FROM visit_cycle_members
+      WHERE organization_id=NEW.organization_id AND job_card_id=NEW.id;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+  END IF;
+  IF EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE cycle_id=target AND NOT valid)
+    OR NOT EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE cycle_id=target AND position=version)
+  THEN RAISE EXCEPTION 'Invalid visit cycle' USING ERRCODE='23514'; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER visit_cycle_commit AFTER INSERT OR UPDATE ON visit_cycles
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_visit_cycle();
+CREATE CONSTRAINT TRIGGER visit_member_commit AFTER INSERT ON visit_cycle_members
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_visit_cycle();
+CREATE CONSTRAINT TRIGGER visit_tip_commit AFTER UPDATE OF status,source_job_card_id,engagement_kind,created_by ON job_cards
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_visit_cycle();
+
+-- Runtime may append activities, but cannot erase/replace continuity or
+-- retroactively mark an existing creation. Keep unmarked history untouched.
+CREATE FUNCTION protect_visit_origin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF OLD.metadata ?| ARRAY['engSource','engCycle']
+    OR (TG_OP='UPDATE' AND NEW.metadata ?| ARRAY['engSource','engCycle'])
+  THEN RAISE EXCEPTION 'Immutable visit evidence' USING ERRCODE='23514'; END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER visit_origin_guard BEFORE UPDATE OR DELETE ON job_card_activity_logs
+  FOR EACH ROW EXECUTE FUNCTION protect_visit_origin();
+
+CREATE FUNCTION verify_visit_activity() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF NEW.metadata ? 'engCycle' AND NOT EXISTS (
+    SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=NEW.id AND valid
+  ) THEN RAISE EXCEPTION 'Missing cycle transition' USING ERRCODE='23514'; END IF;
+  IF NEW.metadata ? 'engSource' AND NOT EXISTS (
+    SELECT 1 FROM job_cards j WHERE j.id=NEW.job_card_id AND j.organization_id=NEW.organization_id
+      AND NEW.event_type='JOB_CREATED' AND NEW.actor_id=j.created_by AND NEW.client_action_id IS NOT NULL
+      AND j.type='SALES_MEETING' AND j.customer_id IS NOT NULL AND j.engagement_kind IS NOT NULL
+      AND NEW.metadata->'engSource'=jsonb_build_object('version',1,'kind',NEW.metadata#>>'{engSource,kind}',
+        'customerId',j.customer_id,'engagementKind',j.engagement_kind)
+      AND CASE NEW.metadata#>>'{engSource,kind}'
+        WHEN 'ROUTINE_START' THEN j.source_job_card_id IS NULL AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
+        WHEN 'NON_ROUTINE' THEN true
+        WHEN 'APPROVAL_CHILD' THEN EXISTS (
+          SELECT 1 FROM visit_cycle_evidence WHERE creation_activity_id=NEW.id AND valid)
+        ELSE false END
+  ) THEN RAISE EXCEPTION 'Invalid visit origin' USING ERRCODE='23514'; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER visit_activity_commit AFTER INSERT ON job_card_activity_logs
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  WHEN (NEW.metadata ?| ARRAY['engSource','engCycle']) EXECUTE FUNCTION verify_visit_activity();

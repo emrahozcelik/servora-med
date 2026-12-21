@@ -122,7 +122,7 @@ async function evaluateMeeting(
       throw new AppError('FORBIDDEN', 403, 'Gönderen yetkisi doğrulanamadı.');
     }
     if (!details?.draft) {
-      const source = reader.meetingSource(jobCard);
+      const source = await reader.meetingSource(jobCard);
       if (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER' || source === 'HISTORICAL_MEMBER'
         || (source === 'NON_ROUTINE' && requiresMandatoryFollowUpProposal({ ...jobCard, ...details }))) {
         return readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
@@ -137,7 +137,7 @@ async function evaluateMeeting(
     draftReadiness = evaluateDraft(jobCard, details, details.draft, details.timezone!,
       evaluatedAt, details.confirmation);
     const { cell, projection, confirmed } = draftReadiness;
-    const source = reader.meetingSource?.(jobCard);
+    const source = await reader.meetingSource?.(jobCard);
     const permitted = cell === 'G0'
       ? source === 'NON_ROUTINE' && !details.confirmation && k3LegacyProjection({
         ...details.draft, engagementKind: details.declarationEngagementKind ?? null,

@@ -1,8 +1,9 @@
+import { readVisitSource, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
-import { prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest, type StartVisitCycle } from './meeting-resolution.js';
-import { insertMeetingSubmission, type MeetingSource, type PendingSubmission } from './meeting-submission.js';
+import { prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest, type CycleWriter } from './meeting-resolution.js';
+import { insertMeetingSubmission, type MeetingLookup, type PendingSubmission } from './meeting-submission.js';
 import type { Confirmation, Draft, StoredMeeting } from './meeting-draft.js';
 import {
   type MeetingReadModel,
@@ -1424,7 +1425,7 @@ export type PersistedFollowUpListItem = PersistedJobCardListItem & {
 };
 
 export interface SubmissionReader extends WeeklyReportSubmissionReader {
-  readonly meetingSource?: MeetingSource;
+  readonly meetingSource?: MeetingLookup;
   getSubmissionSale(organizationId: string, jobCardId: string): Promise<SaleSubmissionSnapshot | null>;
   getAssignee(organizationId: string, userId: string): Promise<JobCardAssignee | null>;  getSubmissionCustomer(
     organizationId: string,
@@ -3717,7 +3718,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   private readonly webPush: PostgresWebPushTransaction;
 
   constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false,
-    readonly meetingSource?: MeetingSource, private readonly startCycle?: StartVisitCycle) {
+    readonly meetingSource?: MeetingLookup, private readonly startCycle?: CycleWriter) {
     this.sale = new PostgresSaleTransaction(client);
     this.realtime = new PostgresRealtimeEventTransaction(client);
     this.notifications = new PostgresNotificationTransaction(client);
@@ -3944,7 +3945,13 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     const pending = this.pendingResolution;
     const resolution = pending && pending.request.job.id === input.jobCardId
       && input.event === RESOLUTION_EVENT[pending.request.kind] ? pending : undefined;
-    if (resolution) input = { ...input, metadata: { ...input.metadata as object, engHistory: resolution.evidence } };
+    if (resolution) input = { ...input, metadata: { ...input.metadata as object, engHistory: resolution.evidence,
+      ...(resolution.plan && { engCycle: resolution.plan }) } };
+    if (pending?.plan && input.event === 'JOB_CREATED'
+      && (input.metadata as {sourceJobCardId?: string} | undefined)?.sourceJobCardId === pending.request.job.id) {
+      input = { ...input, metadata: { ...input.metadata as object,
+        ...visitOrigin('APPROVAL_CHILD', pending.request.job.customerId, 'FOLLOW_UP') } };
+    }
     const result = await this.client.query<{ id: string; created_at: Date }>(
       `INSERT INTO job_card_activity_logs
          (organization_id, job_card_id, actor_id, event_type, old_value, new_value, metadata, client_action_id)
@@ -6009,11 +6016,21 @@ export function unacceptedPastStartSql(refs: {
 
 export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
-  readonly meetingSource?: MeetingSource;
+  readonly meetingSource?: MeetingLookup;
   readonly saleReads: SaleReadPort;
-  constructor(private readonly pool: Pool, readSource?: MeetingSourceReader, private readonly startCycle?: StartVisitCycle) {
+  constructor(private readonly pool: Pool, readSource?: MeetingSourceReader | 'ledger', private readonly startCycle?: CycleWriter) {
     this.saleReads = new PostgresSaleReader(pool);
-    if (readSource) this.meetingSource = meetingSourceFrom(readSource);
+    this.ledger = readSource === 'ledger';
+    if (readSource === 'ledger') {
+      this.meetingSource = job => readVisitSource(pool, job, false);
+      this.startCycle = visitCycleWriter;
+    } else if (readSource) this.meetingSource = meetingSourceFrom(readSource);
+  }
+
+  private readonly ledger: boolean;
+
+  private lockedSource(client: PoolClient): MeetingLookup | undefined {
+    return this.ledger ? job => readVisitSource(client, job, true) : this.meetingSource;
   }
 
   /**
@@ -6189,7 +6206,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   ): Promise<CriticalActionResult<T>> {
     const preventReviewConflict = /^(JOB_ASSIGNMENT_REOFFER|JOB_CHANGE_REQUEST_RESOLVE|JOB_CHANGE_REQUEST_CREATE|DELIVERY_ITEM_CREATE)(:|$)/.test(claim.operationKey);
     return runCriticalAction(this.pool, claim, async (client) => {
-      const tx = new PostgresJobCardTransaction(client, preventReviewConflict, this.meetingSource);
+      const tx = new PostgresJobCardTransaction(client, preventReviewConflict, this.lockedSource(client));
       const result = await work(tx);
       const pending = tx.pendingResolution;
       return pending ? { ...result, afterReceipt: (id: string) =>
@@ -6241,7 +6258,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       active = true;
-      const tx = new PostgresJobCardTransaction(client, false, this.meetingSource);
+      const tx = new PostgresJobCardTransaction(client, false, this.lockedSource(client));
       // SALE-002 §4.6 (R19): the whole lock set is taken FOR UPDATE in sorted
       // id order BEFORE the receipt recheck and the reservedAt sample. Locking
       // the anchor alone would invert the order finalization uses (and
@@ -6413,7 +6430,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         await client.query('COMMIT'); active = false;
         return { kind:'replay', response:replay.response, realtimeEvents:[] };
       }
-      const tx = new PostgresJobCardTransaction(client, false, this.meetingSource, this.startCycle);
+      const tx = new PostgresJobCardTransaction(client, false, this.lockedSource(client), this.startCycle);
       if (options.lockUsers) await options.lockUsers(tx);
       if (options.lockReferences) await options.lockReferences(tx);
       if (this.meetingSource && claim.command === 'SUBMIT_FOR_APPROVAL') {
@@ -7434,7 +7451,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     let rollbackFailed = false;
     try {
       await client.query('BEGIN');
-      const result = await work(new PostgresJobCardTransaction(client, false, this.meetingSource));
+      const result = await work(new PostgresJobCardTransaction(client, false, this.lockedSource(client)));
       await client.query('COMMIT');
       return result;
     } catch (error) {

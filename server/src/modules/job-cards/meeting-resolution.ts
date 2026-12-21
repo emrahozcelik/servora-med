@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AppError } from '../../errors/index.js';
 import type { JobCard, JobCardActor, JobCardMutationReceipt, MeetingDecision } from './types.js';
-import type { MeetingSource } from './meeting-submission.js';
+import type { MeetingLookup } from './meeting-submission.js';
 import { meetingHistoryIntegrityViolation as corrupt, type EngHistoryProposalFields,
   type EngHistoryResolutionEvidence, type EngHistoryResolutionKind } from './meeting-history-evidence.js';
 import { MeetingHistoryRestoreError, proposalChangeEvidenceProjection, sameJson, verifyMeetingCycle } from './meeting-history-restore.js';
@@ -71,20 +71,28 @@ export async function readOpenCycle(client: PoolClient, org: string, visit: stri
     typed: open.row.source === 'TYPED', tip: String(open.tip), changes: proposalChangeEvidenceProjection(open.chain) };
 }
 
-// The default application supplies no writer. A future implementation must
-// persist the cycle and both memberships using this same locked transaction.
+// The default application supplies no writer. The controlled binding shares the command transaction.
+export type CyclePlan = { id: string; from: number; to: number };
 export type StartVisitCycle = (client: PoolClient, input: {
-  organizationId: string; rootId: string; childId: string; resolutionId: string;
+  organizationId: string; rootId: string; childId: string; resolutionId: string; plan?: CyclePlan;
 }) => Promise<void>;
 
-export async function prepareResolution(client: PoolClient, request: ResolutionRequest, source: MeetingSource,
-  startCycle?: StartVisitCycle) {
+export type CycleWriter = StartVisitCycle | {
+  plan(client: PoolClient, job: JobCard, first: boolean): Promise<CyclePlan>;
+  write: StartVisitCycle;
+};
+
+export async function prepareResolution(client: PoolClient, request: ResolutionRequest, source: MeetingLookup,
+  writer?: CycleWriter) {
+  const startCycle = typeof writer === 'function' ? writer : writer?.write;
+  const ledger = typeof writer === 'object' ? writer : undefined;
   const { actor, job, kind, target, decision } = request;
-  const membership = source(job);
-  // No cycle writer yet. A legacy CANCEL cannot dispose of a modern
+  const membership = await source(job);
+  // A legacy CANCEL cannot dispose of a modern
   // follow-up or move the active tip, and history can never reclaim it.
   if (membership === 'HISTORICAL_MEMBER' && kind !== 'INVALIDATE') throw conflict();
-  if (membership === 'ACTIVE_MEMBER' && ['INVALIDATE', 'CANCEL', 'APPROVE'].includes(kind)) throw conflict();
+  if (membership === 'ACTIVE_MEMBER' && (['INVALIDATE', 'CANCEL'].includes(kind)
+    || (kind === 'APPROVE' && !ledger))) throw conflict();
   if (kind === 'CANCEL' && job.engagementKind === 'FOLLOW_UP' && membership !== 'UNKNOWN_LEGACY') throw conflict();
   const firstApproval = kind === 'APPROVE' && membership === 'ROUTINE_ROOT';
   if (firstApproval && !startCycle) throw conflict();
@@ -113,7 +121,9 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
     evidenceVersion: 1, kind: 'RESOLUTION', submissionId: open.id, resolutionId: randomUUID(),
     resolutionKind: kind, previousJobVersion: job.version, resultingJobVersion: job.version + 1,
   };
-  return { request, open, evidence, startCycle: firstApproval ? startCycle : undefined };
+  const plan = kind === 'APPROVE' && ledger && (firstApproval || membership === 'ACTIVE_MEMBER')
+    ? await ledger.plan(client, job, firstApproval) : undefined;
+  return { request, open, evidence, plan, startCycle: firstApproval || plan ? startCycle : undefined };
 }
 
 export type PendingResolution = NonNullable<Awaited<ReturnType<typeof prepareResolution>>> & { activityId?: string };
@@ -173,6 +183,6 @@ export async function finishResolution(client: PoolClient, pending: PendingResol
   if (pending.startCycle) {
     if (!childId || child?.type !== 'SALES_MEETING') throw corrupt();
     await pending.startCycle(client, { organizationId: actor.organizationId, rootId: job.id,
-      childId, resolutionId: evidence.resolutionId });
+      childId, resolutionId: evidence.resolutionId, plan: pending.plan });
   }
 }

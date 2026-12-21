@@ -1,0 +1,122 @@
+import { randomUUID } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
+import { AppError } from '../../errors/index.js';
+import type { JobCard } from './types.js';
+import { classifyMeetingSource } from './meeting-source.js';
+import type { StartVisitCycle } from './meeting-resolution.js';
+
+function invalid(): never {
+  throw new AppError('MEETING_SOURCE_INTEGRITY_VIOLATION', 500, 'Görüşme kaynağı doğrulanamadı.');
+}
+
+// Only the server creation command may supply this part of JOB_CREATED.
+export function visitOrigin(kind: 'ROUTINE_START' | 'NON_ROUTINE' | 'APPROVAL_CHILD',
+  customerId: string | null, engagementKind: JobCard['engagementKind']) {
+  return { engSource: { version: 1, kind, customerId, engagementKind } };
+}
+
+// Lifecycle callers already hold the card lock. Immutable membership and
+// creation evidence cannot move while the cycle row is locked.
+export async function readVisitSource(db: PoolClient | Pool, job: JobCard, lock: boolean) {
+  const key = [job.organizationId, job.id];
+  if (lock) {
+    await db.query(`SELECT c.id FROM visit_cycle_members m JOIN visit_cycles c ON c.id=m.cycle_id
+      WHERE m.organization_id=$1 AND m.job_card_id=$2 FOR UPDATE OF c`, key);
+  }
+  const { rows } = await db.query(`SELECT a.id AS activity,a.metadata->'engSource' AS marker,
+      a.metadata ? 'engSource' AS marked,a.actor_id=j.created_by AND a.client_action_id IS NOT NULL AS authorized,
+      m.cycle_id AS membership_id, e.*,
+      EXISTS (SELECT 1 FROM job_card_activity_logs b WHERE b.organization_id=j.organization_id
+        AND b.job_card_id=j.id AND b.metadata ? 'engCycle') AS has_transition
+    FROM job_cards j
+    LEFT JOIN job_card_activity_logs a ON a.organization_id=j.organization_id
+      AND a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+    LEFT JOIN visit_cycle_members m ON m.organization_id=j.organization_id AND m.job_card_id=j.id
+    LEFT JOIN visit_cycle_evidence e ON e.cycle_id=m.cycle_id
+    WHERE j.organization_id=$1 AND j.id=$2 ORDER BY e.position`, key);
+  const first = rows[0];
+  if (!first || job.type !== 'SALES_MEETING') invalid();
+  if (first.membership_id !== first.cycle_id || (first.has_transition && !first.membership_id)) invalid();
+  if (!first.marked && !first.cycle_id && rows.length === 1) return 'UNKNOWN_LEGACY' as const;
+  const marker = first.marker;
+  if (!first.authorized || !first.marked || !marker || marker.customerId !== job.customerId
+    || marker.engagementKind !== job.engagementKind || rows.some(row => row.activity !== first.activity)) invalid();
+  const creation = { ...job, version: marker.version, activityId: first.activity, kind: marker.kind };
+  if (!first.cycle_id) {
+    return classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: null, cycle: null });
+  }
+  if (rows.length !== first.version + 1 || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
+  const members = rows.map(row => ({
+    cycleId: row.cycle_id, previousId: row.previous_id,
+    creation: { id: row.job_card_id, activityId: row.creation_activity_id, version: 1 as const,
+      organizationId: row.organization_id, customerId: row.customer_id, type: 'SALES_MEETING' as const,
+      engagementKind: row.engagement_kind, sourceJobCardId: row.source_job_card_id, kind: row.entry_kind },
+    transition: row.previous_id ? { kind: 'APPROVE' as const, activityId: row.resolution_activity_id,
+      from: row.previous_id, to: row.job_card_id } : null,
+  }));
+  return classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: first.cycle_id, cycle: {
+    id: first.cycle_id, rootId: first.root_id, organizationId: first.organization_id,
+    customerId: first.customer_id, version: first.version, members, state: 'ACTIVE',
+    currentId: first.current_id, currentStatus: rows.at(-1)!.status, endActivityId: null,
+  } });
+}
+
+async function planContinuation(client: PoolClient, job: JobCard, first: boolean) {
+  if (first) return { id: randomUUID(), from: 0, to: 1 };
+  const { rows: [cycle] } = await client.query(`SELECT c.id,c.version FROM visit_cycles c
+    JOIN visit_cycle_members m ON m.cycle_id=c.id AND m.job_card_id=c.current_id
+    WHERE c.organization_id=$1 AND c.current_id=$2 AND c.state='ACTIVE' FOR UPDATE OF c`,
+  [job.organizationId, job.id]);
+  if (!cycle) invalid();
+  return { id: cycle.id as string, from: Number(cycle.version), to: Number(cycle.version) + 1 };
+}
+
+const writeVisitCycle: StartVisitCycle = async (client, input) => {
+  const { organizationId, rootId: previous, childId, resolutionId, plan } = input;
+  if (!plan) invalid();
+  const { rows } = await client.query(`SELECT r.resolution_activity_id,j.customer_id,a.id AS parent,b.id AS child
+    FROM job_card_meeting_submission_resolutions r
+    JOIN job_cards j ON j.id=r.job_card_id
+    JOIN job_card_activity_logs a ON a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+    JOIN job_card_activity_logs b ON b.job_card_id=r.follow_up_job_card_id AND b.event_type='JOB_CREATED'
+    WHERE r.organization_id=$1 AND r.job_card_id=$2 AND r.follow_up_job_card_id=$3 AND r.id=$4
+      AND r.resolution_kind='APPROVE' AND j.status='COMPLETED'`,
+  [organizationId, previous, childId, resolutionId]);
+  if (rows.length !== 1) invalid();
+  const proof = rows[0]!;
+  const scope = [organizationId, plan.id, proof.customer_id];
+  if (plan.from === 0) {
+    await client.query(`INSERT INTO visit_cycles
+      (organization_id,id,customer_id,root_id,founding_activity_id,version,state,current_id)
+      VALUES ($1,$2,$3,$4,$5,1,'ACTIVE',$6)`, [...scope, previous, proof.resolution_activity_id, childId]);
+    await client.query(`INSERT INTO visit_cycle_members
+      (organization_id,cycle_id,customer_id,job_card_id,position,entry_kind,creation_activity_id)
+      VALUES ($1,$2,$3,$4,0,'ROUTINE_START',$5)`, [...scope, previous, proof.parent]);
+  } else {
+    const result = await client.query(`UPDATE visit_cycles SET current_id=$6,version=version+1
+      WHERE organization_id=$1 AND id=$2 AND customer_id=$3 AND current_id=$4 AND version=$5 AND state='ACTIVE'`,
+    [...scope, previous, plan.from, childId]);
+    if (result.rowCount !== 1) invalid();
+  }
+  await client.query(`INSERT INTO visit_cycle_members
+    (organization_id,cycle_id,customer_id,job_card_id,position,entry_kind,creation_activity_id,previous_id,resolution_id)
+    VALUES ($1,$2,$3,$4,$5,'APPROVAL_CHILD',$6,$7,$8)`,
+  [...scope, childId, plan.to, proof.child, previous, resolutionId]);
+};
+
+export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle };
+
+// pg_restore installs constraint triggers after COPY. Validate the entire
+// graph, including orphan evidence that reading only the active tips misses.
+export async function assertRestoredVisitCycles(db: PoolClient | Pool) {
+  const result = await db.query(`SELECT 1 WHERE
+    EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
+    OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
+      GROUP BY c.id HAVING count(m.job_card_id)<>c.version+1)
+    OR EXISTS (SELECT 1 FROM job_card_activity_logs a
+      WHERE (a.metadata ? 'engCycle' AND NOT EXISTS (
+        SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=a.id))
+      OR (a.metadata#>>'{engSource,kind}'='APPROVAL_CHILD' AND NOT EXISTS (
+        SELECT 1 FROM visit_cycle_members WHERE creation_activity_id=a.id)))`);
+  if (result.rowCount !== 0) invalid();
+}
