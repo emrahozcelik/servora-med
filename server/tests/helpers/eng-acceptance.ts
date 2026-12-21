@@ -1,3 +1,4 @@
+import type { MeetingSourceReader, MeetingSourceEvidence } from '../../src/modules/job-cards/meeting-source.js';
 import { meetingFixture } from './eng-submit.js';
 import Fastify from 'fastify';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +17,7 @@ import { PostgresReportsRepository } from '../../src/modules/reports/repository.
 import { waitFor } from '../support/lifecycle-intent-harness.js';
 
 type Isolation = 'READ COMMITTED' | 'REPEATABLE READ';
-type Request = { legacySource?: boolean; actor: string; path: string; payload?: Record<string, unknown>; version?: string };
+type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string };
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
@@ -66,6 +67,14 @@ export async function exerciseAcceptance(db: Pool) {
       VALUES ($1,'Acceptance',$2,'synthetic',$3) RETURNING id`,
     [organizationId, randomUUID()+'@eng.invalid', role])).rows[0].id;
   }
+  // Stand in for the future locked creation/membership projection. No
+  // request field selects a class, even on the legacy endpoints.
+  const records = new Map<string, MeetingSourceEvidence>();
+  const readSource: MeetingSourceReader = job => {
+    const proof = records.get(job.id);
+    if (!proof) throw new Error('Missing fixture projection');
+    return proof;
+  };
   const admin = await user('ADMIN');
   const manager = await user('MANAGER');
   const submit = 'submit-for-approval';
@@ -96,8 +105,7 @@ export async function exerciseAcceptance(db: Pool) {
     } else {
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
-        readonly meetingSource = () => request.legacySource ? 'UNKNOWN_LEGACY' as const : 'ROUTINE_ROOT' as const;
-      }(pool);
+      }(pool, readSource);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo) });
     }
     try {
@@ -113,13 +121,21 @@ export async function exerciseAcceptance(db: Pool) {
     expect(result.status, request.path + ' ' + result.body.code).toBe(200);
     return result.body;
   }
-  async function prepare(first: string, second: string, paired = false, legacySource = false) {
+  async function prepare(first: string, second: string, paired = false,
+    mode: 'typed' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed') {
+    const legacySource = mode !== 'typed';
+    const marked = mode !== 'legacy' && mode !== 'legacy-follow-up';
+    const engagementKind = mode === 'one-off' || mode === 'legacy-follow-up' ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
     const staff = await user('STAFF');
     const { rows: [job] } = await db.query(`INSERT INTO job_cards
       (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
        started_at,accepted_at,accepted_by,version)
-      SELECT organization_id,'SALES_MEETING','Race',id,$1,$1,'CUSTOMER_VISIT','IN_PROGRESS',
-        now()-interval '2 hours',now()-interval '3 hours',$1,3 FROM customers RETURNING id`, [staff]);
+      SELECT organization_id,'SALES_MEETING','Race',id,$1,$1,$2,'IN_PROGRESS',
+        now()-interval '2 hours',now()-interval '3 hours',$1,3 FROM customers WHERE name='Customer' RETURNING id,customer_id`, [staff, engagementKind]);
+    records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
+      version: 1, kind: mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', activityId: randomUUID(), id: job.id, organizationId,
+      customerId: job.customer_id, type: 'SALES_MEETING', engagementKind, sourceJobCardId: null,
+    } } : { origin: 'UNMARKED', creation: null, cycleId: null, cycle: null });
     await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)',
       [organizationId, job.id]);
     const path = `job-cards/${job.id}/`;
@@ -137,7 +153,7 @@ export async function exerciseAcceptance(db: Pool) {
         clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
     }
     const sale = await meetingFixture(db, organizationId).prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null);
-    const submission = { legacySource, version: legacySource ? '' : undefined, actor: staff, path: path + submit, payload: {
+    const submission = { version: legacySource ? '' : undefined, actor: staff, path: path + submit, payload: {
       clientActionId: randomUUID(), expectedVersion: ready.jobCardVersion, note: 'Race submission', ...(sale ? { expectedSaleVersion: sale.version } : {}) } };
     const sent = [first, second].includes(submit) ? null : await ok(submission);
     async function command(name: string): Promise<Request> {
@@ -360,6 +376,74 @@ export async function exerciseAcceptance(db: Pool) {
   }
   expect(await effects(db)).toEqual(beforeReplay);
 
+  // An unmarked approval from a pre-writer client must not turn a
+  // classified routine into a completed visit without a successor.
+  for (const paired of [false, true]) for (const marked of [true, false]) {
+    const visit = await prepare(submit, patch, paired, marked ? 'prewriter-root' : 'legacy');
+    const old = new JobCardService(new PostgresJobCardRepository(db));
+    const staff = { id: visit.first.actor, organizationId, role: 'STAFF' as const };
+    const saved = await old.patchMeetingDetails(staff, visit.id, {
+      expectedVersion: Number(visit.first.payload!.expectedVersion), clientActionId: randomUUID(), outcome: 'NO_DECISION',
+    });
+    await old.submitForApproval(staff, visit.id, {
+      clientActionId: randomUUID(), expectedVersion: saved.jobCardVersion, note: 'Before history writer',
+      ...(paired ? { expectedSaleVersion: visit.sale.version } : {}),
+    });
+    const delivery = paired ? { assignedTo: staff.id, scheduledAt: new Date(Date.now()+864000000).toISOString(),
+      items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
+        [visit.sale.id])).rows } : undefined;
+    const approve = { actor: manager, path: `job-cards/${visit.id}/approve`, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: saved.jobCardVersion + 1,
+      ...(paired ? { expectedSaleVersion: visit.sale.version + 1, delivery } : {}),
+    } };
+    const baseline = await effects(db);
+    if (marked) {
+      expect(await send(approve)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      expect(await effects(db)).toEqual(baseline);
+    } else {
+      expect(await ok(approve)).not.toHaveProperty('meetingSubmissionId');
+    }
+  }
+
+  // Before the first cycle effect there is no membership row to protect
+  // the root. Its original customer and purpose are still authoritative.
+  const root = await prepare(submit, patch, false, 'prewriter-root');
+  const editor = new JobCardService(new PostgresJobCardRepository(db, readSource));
+  const supervisor = { id: manager, organizationId, role: 'MANAGER' as const };
+  const customer = (await db.query(`INSERT INTO customers(organization_id,name,customer_type,status)
+    VALUES ($1,'Other clinic','clinic','active') RETURNING id`, [organizationId])).rows[0].id;
+  const expectedVersion = Number(root.first.payload!.expectedVersion);
+  const unchangedRoot = await effects(db);
+  for (const change of [{ engagementKind: 'TRAINING' as const }, { customerId: customer }]) {
+    await expect(editor.patch(supervisor, root.id, { expectedVersion, ...change }))
+      .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(await effects(db)).toEqual(unchangedRoot);
+  }
+  await editor.patch(supervisor, root.id, { expectedVersion, title: 'Updated title' });
+
+  // Identical FOLLOW_UP/POSITIVE inputs, different server creation evidence.
+  // A one-off cannot inherit the JOB-008 proposal or JOB-009 end semantics.
+  for (const paired of [false, true]) {
+    const oneOff = await prepare(submit, patch, paired, 'one-off');
+    const baseline = await effects(db);
+    expect(await send(oneOff.first)).toMatchObject({ status: 400, body: { code: 'MEETING_NOT_READY' } });
+    expect(await effects(db)).toEqual(baseline);
+  }
+  for (const mode of ['one-off', 'legacy-follow-up'] as const) {
+    const visit = await prepare(submit, patch, false, mode);
+    const cancel = { actor: manager, path: `job-cards/${visit.id}/cancel`, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: visit.first.payload!.expectedVersion,
+      cancelReason: 'Visit cancelled', followUpContinuity: { decision: 'END_CYCLE', endReason: 'NOT_INTERESTED' },
+    } };
+    const baseline = await effects(db);
+    if (mode === 'one-off') {
+      expect(await send(cancel)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      expect(await effects(db)).toEqual(baseline);
+    } else {
+      expect((await ok(cancel)).status).toBe('CANCELLED');
+    }
+  }
+
   const uncertain = await prepare('approve', 'approve');
   let closed = false;
   let lost = 0;
@@ -389,7 +473,7 @@ export async function exerciseAcceptance(db: Pool) {
   }
 
   for (const paired of [false, true]) for (const legacySource of [false, true]) {
-    const paused = await prepare(patch, submit, paired, legacySource);
+    const paused = await prepare(patch, submit, paired, legacySource ? 'legacy' : 'typed');
     const beforeStop = await effects(db);
     expect(await send(paused.first, undefined, false)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
     expect(await send(paused.second, undefined, false)).toMatchObject({ status: 409, body: { code: 'MEETING_NOT_READY' } });

@@ -1,4 +1,5 @@
 import type { JobCardMutationReceipt } from './types.js';
+import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
 import { prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest } from './meeting-resolution.js';
 import { insertMeetingSubmission, type MeetingSource, type PendingSubmission } from './meeting-submission.js';
@@ -6008,9 +6009,12 @@ export function unacceptedPastStartSql(refs: {
 
 export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
-  declare readonly meetingSource?: MeetingSource;
+  readonly meetingSource?: MeetingSource;
   readonly saleReads: SaleReadPort;
-  constructor(private readonly pool: Pool) { this.saleReads = new PostgresSaleReader(pool); }
+  constructor(private readonly pool: Pool, readSource?: MeetingSourceReader) {
+    this.saleReads = new PostgresSaleReader(pool);
+    if (readSource) this.meetingSource = meetingSourceFrom(readSource);
+  }
 
   /**
    * SALE-003.1B §5.2 (P2-06): the sale row, every linked attempt and each

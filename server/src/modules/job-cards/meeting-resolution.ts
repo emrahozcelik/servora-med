@@ -74,10 +74,16 @@ export async function readOpenCycle(client: PoolClient, org: string, visit: stri
 export async function prepareResolution(client: PoolClient, request: ResolutionRequest, source: MeetingSource) {
   const { actor, job, kind, target, decision } = request;
   const membership = source(job);
-  if (kind === 'INVALIDATE' && membership === 'ACTIVE_MEMBER') throw conflict();
+  // No cycle writer yet. A legacy CANCEL cannot dispose of a modern
+  // follow-up or move the active tip, and history can never reclaim it.
+  if (membership === 'HISTORICAL_MEMBER' && kind !== 'INVALIDATE') throw conflict();
+  if (membership === 'ACTIVE_MEMBER' && ['INVALIDATE', 'CANCEL', 'APPROVE'].includes(kind)) throw conflict();
+  if (kind === 'CANCEL' && job.engagementKind === 'FOLLOW_UP' && membership !== 'UNKNOWN_LEGACY') throw conflict();
   const open = await readOpenCycle(client, actor.organizationId, job.id);
   if (!open) {
-    if (target || decision) throw conflict();
+    // Pre-writer approval has no immutable plan/decision to bind. Only
+    // genuine legacy cards may keep using JOB-008 without that evidence.
+    if (target || decision || (kind === 'APPROVE' && membership !== 'UNKNOWN_LEGACY')) throw conflict();
     return;
   }
   if (open.version !== job.version || (open.typed ? target !== open.id : target !== undefined)) throw conflict();

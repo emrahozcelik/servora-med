@@ -9,7 +9,7 @@ import { defaultFollowUpInstructions, FOLLOW_UP_MIN_LEAD_MINUTES } from './follo
 // Server-side evidence only. No production binding until membership and closure
 // writers are available. A FOLLOW_UP label alone never supplies this proof.
 export type MeetingSource = (job: JobCard) =>
-  'NON_ROUTINE' | 'ROUTINE_ROOT' | 'ACTIVE_MEMBER' | 'UNKNOWN_LEGACY';
+  'NON_ROUTINE' | 'ROUTINE_ROOT' | 'ACTIVE_MEMBER' | 'HISTORICAL_MEMBER' | 'UNKNOWN_LEGACY';
 
 export type SubmissionProof = { canonicalInput: string | null; fixedAt: string | null };
 export type PendingSubmission = {
