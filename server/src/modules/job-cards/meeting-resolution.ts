@@ -71,13 +71,28 @@ export async function readOpenCycle(client: PoolClient, org: string, visit: stri
     typed: open.row.source === 'TYPED', tip: String(open.tip), changes: proposalChangeEvidenceProjection(open.chain) };
 }
 
-export async function prepareResolution(client: PoolClient, request: ResolutionRequest, source: MeetingSource) {
+// The default application supplies no writer. A future implementation must
+// persist the cycle and both memberships using this same locked transaction.
+export type StartVisitCycle = (client: PoolClient, input: {
+  organizationId: string; rootId: string; childId: string; resolutionId: string;
+}) => Promise<void>;
+
+export async function prepareResolution(client: PoolClient, request: ResolutionRequest, source: MeetingSource,
+  startCycle?: StartVisitCycle) {
   const { actor, job, kind, target, decision } = request;
   const membership = source(job);
-  if (kind === 'INVALIDATE' && membership === 'ACTIVE_MEMBER') throw conflict();
+  // No cycle writer yet. A legacy CANCEL cannot dispose of a modern
+  // follow-up or move the active tip, and history can never reclaim it.
+  if (membership === 'HISTORICAL_MEMBER' && kind !== 'INVALIDATE') throw conflict();
+  if (membership === 'ACTIVE_MEMBER' && ['INVALIDATE', 'CANCEL', 'APPROVE'].includes(kind)) throw conflict();
+  if (kind === 'CANCEL' && job.engagementKind === 'FOLLOW_UP' && membership !== 'UNKNOWN_LEGACY') throw conflict();
+  const firstApproval = kind === 'APPROVE' && membership === 'ROUTINE_ROOT';
+  if (firstApproval && !startCycle) throw conflict();
   const open = await readOpenCycle(client, actor.organizationId, job.id);
   if (!open) {
-    if (target || decision) throw conflict();
+    // Pre-writer approval has no immutable plan/decision to bind. Only
+    // genuine legacy cards may keep using JOB-008 without that evidence.
+    if (target || decision || (kind === 'APPROVE' && membership !== 'UNKNOWN_LEGACY')) throw conflict();
     return;
   }
   if (open.version !== job.version || (open.typed ? target !== open.id : target !== undefined)) throw conflict();
@@ -98,7 +113,7 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
     evidenceVersion: 1, kind: 'RESOLUTION', submissionId: open.id, resolutionId: randomUUID(),
     resolutionKind: kind, previousJobVersion: job.version, resultingJobVersion: job.version + 1,
   };
-  return { request, open, evidence };
+  return { request, open, evidence, startCycle: firstApproval ? startCycle : undefined };
 }
 
 export type PendingResolution = NonNullable<Awaited<ReturnType<typeof prepareResolution>>> & { activityId?: string };
@@ -155,4 +170,9 @@ export async function finishResolution(client: PoolClient, pending: PendingResol
     child?.scheduled_at, child?.scheduled_ends_at, child?.type, child?.assigned_to, child?.follow_up_instructions,
     child?.priority, child?.due_date, childId, sale?.id, sale?.version, saleVersion, intents[1], result.deliveryJobCardId]);
   if (await verifyCycle(client, actor.organizationId, job.id, open.id)) throw corrupt();
+  if (pending.startCycle) {
+    if (!childId || child?.type !== 'SALES_MEETING') throw corrupt();
+    await pending.startCycle(client, { organizationId: actor.organizationId, rootId: job.id,
+      childId, resolutionId: evidence.resolutionId });
+  }
 }

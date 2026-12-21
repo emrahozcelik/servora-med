@@ -3748,6 +3748,9 @@ export class JobCardService {
           );
         }
         assertCanEditMeetingResult(actor, job);
+        if (transaction.meetingSource?.(job) === 'HISTORICAL_MEMBER') {
+          throw new AppError('VERSION_CONFLICT', 409, 'Geçmiş döngü üyesi değiştirilemez.');
+        }
         const current = await transaction.getSubmissionMeetingDetails(
           actor.organizationId,
           jobCardId,
@@ -4177,6 +4180,13 @@ export class JobCardService {
       await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId, early);
       if (job.type === 'SALES_MEETING' && (nextCustomerId !== job.customerId || assigneeChanged
         || (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind))) {
+        const source = transaction.meetingSource?.(job);
+        if (source && source !== 'UNKNOWN_LEGACY') {
+          if (nextCustomerId !== job.customerId) throw validation('customerId');
+          if (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind) {
+            throw validation('engagementKind');
+          }
+        }
         const meeting = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
         if (meeting?.draft) {
           if (nextCustomerId !== job.customerId) throw validation('customerId');

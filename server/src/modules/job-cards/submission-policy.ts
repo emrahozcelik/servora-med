@@ -123,7 +123,7 @@ async function evaluateMeeting(
     }
     if (!details?.draft) {
       const source = reader.meetingSource(jobCard);
-      if (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER'
+      if (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER' || source === 'HISTORICAL_MEMBER'
         || (source === 'NON_ROUTINE' && requiresMandatoryFollowUpProposal({ ...jobCard, ...details }))) {
         return readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
           { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'draft' }],
