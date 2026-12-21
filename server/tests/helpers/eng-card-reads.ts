@@ -11,7 +11,7 @@ import { instrument } from './eng-acceptance.js';
 type Edit = { method: 'DELETE' | 'PATCH' | 'POST'; path: string; payload: Record<string, unknown> };
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
-export async function exerciseCardReads(db: Pool) {
+async function cardFixture(db: Pool) {
   const { rows: [seed] } = await db.query(`SELECT organization_id, assigned_to, customer_id
     FROM job_cards WHERE type='SALES_MEETING'`);
   const staff = { id: seed.assigned_to, organizationId: seed.organization_id, role: 'STAFF' as const,
@@ -36,7 +36,7 @@ export async function exerciseCardReads(db: Pool) {
   // Freeze only the service clock. Both real HTTP readers must return the
   // same complete DTO, including evaluatedAt, without normalizing fields.
   const instant = new Date();
-  async function request(path: string, ledger: boolean, probe: Probe = async () => {}, edit?: Edit) {
+  async function inject(path: string, ledger: boolean, probe: Probe = async () => {}, edit?: Edit) {
     const pool = instrument(db, 'READ COMMITTED', probe, !edit);
     const repo = new PostgresJobCardRepository(pool, ledger ? 'ledger' : undefined);
     const app = Fastify();
@@ -48,22 +48,73 @@ export async function exerciseCardReads(db: Pool) {
       authenticate: async req => { req.currentUser = staff; },
       service: new JobCardService(repo, () => new Date(instant)) });
     try {
-      const url = '/api/job-cards/' + path + (path === sale.jobCardId ? '?includeSaleCapability=true' : '');
-      const response = await app.inject({ method: edit?.method ?? 'GET', url, payload: edit?.payload });
-      expect(response.statusCode, path + ' ' + response.json().code).toBe(edit?.method === 'POST' ? 201 : 200);
-      return response.json();
+      return await app.inject({ method: edit?.method ?? 'GET', url: '/api/job-cards/' + path, payload: edit?.payload });
     } finally { await app.close(); }
   }
 
+  async function request(path: string, ledger: boolean, probe?: Probe, edit?: Edit) {
+    const response = await inject(path, ledger, probe, edit);
+    expect(response.statusCode, path + ' ' + response.json().code).toBe(edit?.method === 'POST' ? 201 : 200);
+    return response.json();
+  }
+  return { sale, saleItem, product, delivery, line, instant, inject, request };
+}
+
+const optIn = '?includeSaleCapability=true';
+
+// Keep identifiers and the evaluation clock fixed across real in-place upgrades.
+export async function legacyCardReader(db: Pool) {
+  const { sale, delivery, inject, request, product } = await cardFixture(db);
+  return async (ledger = false) => {
+    const id = sale.jobCardId;
+    for (const path of [id, id + '/sale-details']) {
+      const hidden = await inject(path, ledger);
+      expect(hidden.statusCode, path).toBe(404);
+      expect(hidden.json()).toEqual({ code: 'JOB_CARD_NOT_FOUND', error: 'JobCard bulunamadı.' });
+    }
+    const visible = await request(id + optIn, ledger);
+    expect(visible).toMatchObject({ id, type: 'SALE', workflowContext: { submissionReadiness: { ready: true } } });
+    const details = await request(id + '/sale-details' + optIn, ledger);
+    expect(details).toMatchObject({ jobCardId: id, items: [{ productId: product.id, quantity: '2' }] });
+    const legacyDelivery = await request(delivery.id, ledger);
+    expect(legacyDelivery).toMatchObject({ id: delivery.id, type: 'PRODUCT_DELIVERY',
+      workflowContext: { submissionReadiness: { ready: false } } });
+    expect(await request(delivery.id + optIn, ledger)).toEqual(legacyDelivery);
+    // The fixture has one meeting, one delivery and one sale. Hidden sales
+    // must also be excluded from totals before pagination.
+    for (const query of ['', optIn]) {
+      const list = await request(query, ledger);
+      const column = (await request('board' + query, ledger)).columns.IN_PROGRESS;
+      const active = [expect.objectContaining({ id: delivery.id })];
+      if (query) active.push(expect.objectContaining({ id }));
+      expect(list.total).toBe(active.length + 1);
+      expect(list.items).toHaveLength(list.total);
+      expect(list.items).toEqual(expect.arrayContaining([...active, expect.objectContaining({ type: 'SALES_MEETING' })]));
+      expect(column.count).toBe(active.length);
+      expect(column.items).toHaveLength(active.length);
+      expect(column.items).toEqual(expect.arrayContaining(active));
+    }
+    const page = await request('?limit=1&offset=1', ledger);
+    expect(page.total).toBe(2);
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0].id).not.toBe(id);
+    return { visible, details, legacyDelivery };
+  };
+}
+
+export async function exerciseCardReads(db: Pool) {
+  const { sale, saleItem, product, delivery, line, instant, request } = await cardFixture(db);
+  const detailPath = (id: string) => id === sale.jobCardId ? id + optIn : id;
+
   async function compare(id: string, ready: boolean) {
-    const baseline = await request(id, false);
+    const baseline = await request(detailPath(id), false);
     const saleCard = id === sale.jobCardId;
     expect(baseline).toMatchObject({ id, type: saleCard ? 'SALE' : 'PRODUCT_DELIVERY', status: 'IN_PROGRESS',
       workflowContext: { submissionReadiness: { ready, items: expect.arrayContaining([
         expect.objectContaining({ code: saleCard ? 'SALE_ITEMS_VALID' : 'DELIVERY_ITEMS_VALID',
           state: ready ? 'met' : saleCard ? 'missing' : 'invalid' }),
       ]) } } });
-    expect(await request(id, true)).toEqual(baseline);
+    expect(await request(detailPath(id), true)).toEqual(baseline);
     return baseline;
   }
 
@@ -79,7 +130,7 @@ export async function exerciseCardReads(db: Pool) {
     let writerPid: number | undefined;
     let sawItems = false;
     let checkedLocks = false;
-    const during = await request(id, true, async (sql, reader) => {
+    const during = await request(detailPath(id), true, async (sql, reader) => {
       // Capability lookup precedes the detail transaction.
       if (!clients.size && !sql.startsWith('BEGIN')) return;
       clients.add(reader);
