@@ -12,7 +12,7 @@ type Edit = { method: 'DELETE' | 'PATCH' | 'POST'; path: string; payload: Record
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 async function cardFixture(db: Pool) {
-  const { rows: [seed] } = await db.query(`SELECT organization_id, assigned_to, customer_id
+  const { rows: [seed] } = await db.query(`SELECT id, organization_id, assigned_to, customer_id
     FROM job_cards WHERE type='SALES_MEETING'`);
   const staff = { id: seed.assigned_to, organizationId: seed.organization_id, role: 'STAFF' as const,
     name: 'Staff', email: 'staff@eng.invalid', isActive: true, mustChangePassword: false, version: 1 };
@@ -57,14 +57,14 @@ async function cardFixture(db: Pool) {
     expect(response.statusCode, path + ' ' + response.json().code).toBe(edit?.method === 'POST' ? 201 : 200);
     return response.json();
   }
-  return { sale, saleItem, product, delivery, line, instant, inject, request };
+  return { meetingId: seed.id, sale, saleItem, product, delivery, line, instant, inject, request };
 }
 
 const optIn = '?includeSaleCapability=true';
 
 // Keep identifiers and the evaluation clock fixed across real in-place upgrades.
 export async function legacyCardReader(db: Pool) {
-  const { sale, delivery, inject, request, product } = await cardFixture(db);
+  const { meetingId, sale, delivery, inject, request, product } = await cardFixture(db);
   return async (ledger = false) => {
     const id = sale.jobCardId;
     for (const path of [id, id + '/sale-details']) {
@@ -89,15 +89,19 @@ export async function legacyCardReader(db: Pool) {
       if (query) active.push(expect.objectContaining({ id }));
       expect(list.total).toBe(active.length + 1);
       expect(list.items).toHaveLength(list.total);
-      expect(list.items).toEqual(expect.arrayContaining([...active, expect.objectContaining({ type: 'SALES_MEETING' })]));
+      expect(list.items).toEqual(expect.arrayContaining([
+        ...active, expect.objectContaining({ id: meetingId, type: 'SALES_MEETING' }),
+      ]));
       expect(column.count).toBe(active.length);
       expect(column.items).toHaveLength(active.length);
       expect(column.items).toEqual(expect.arrayContaining(active));
     }
-    const page = await request('?limit=1&offset=1', ledger);
-    expect(page.total).toBe(2);
-    expect(page.items).toHaveLength(1);
-    expect(page.items[0].id).not.toBe(id);
+    // Default order is newest update first. The delivery was created after
+    // the meeting, with the hidden sale between them.
+    for (const [offset, expectedId] of [delivery.id, meetingId].entries()) {
+      const page = await request(`?limit=1&offset=${offset}`, ledger);
+      expect(page).toMatchObject({ total: 2, items: [{ id: expectedId }] });
+    }
     return { visible, details, legacyDelivery };
   };
 }
