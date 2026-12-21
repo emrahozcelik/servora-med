@@ -13,6 +13,24 @@
 
 Örnek: 20 gün sonrasına konmuş takip için personel 15. günde aynı müşteriye gitmek ister. Aynı ihtiyacı karşılayan takip öne alınabiliyorsa eski tarihte ikinci bir açık takip bırakılmamalıdır. Başka ürün veya başka amaç için yapılan iş, ilk takibi kendiliğinden karşılamış sayılmaz.
 
+### 21 Aralık 2026 · Tek güncel plan
+
+25 Aralık takibi 20 Aralık’a başarıyla taşındığında kullanıcı yalnız 20 Aralık işini görür.
+25 Aralık bilgisi değişiklik geçmişinde kalır. O güne ait açık kart, doluluk, hatırlatma,
+gecikme veya performans eksiği kalmaz. Daha önce kuyruğa alınan bildirim gönderilmeden
+hemen önce güncel planı kontrol et. Önceden gerçekleşmiş olay ve denetim geçmişini koru.
+
+Öne almak görüşmeyi başlatmaz veya tamamlamaz. Personel 20 Aralık görüşmesinin
+sonucunu kaydeder. Takip gerekiyorsa öneri bu görüşmenin sonucuna ve geçerli
+zamanlama kuralına dayanır. Personel öneriyi değiştirirse gerekçe seçer. Yönetici
+onayında örneğin 30 Aralık için aynı döngüde tam bir yeni takip oluşur. Eski plan
+kendiliğinden geri gelmez. Geçerli sonlandırma kararında yeni takip oluşmaz.
+Görüşme gerçekleşmezse mevcut kartın gerçek sonucunu çöz. Eski planı canlandırma.
+
+Vazgeçme veya başarısız kayıt ilk planı değiştirmez. Yanıt belirsizse makbuzu ve
+sunucudaki son durumu doğrula. Başka amaçlı ya da başka ürüne ait bağımsız bir
+takip, yalnız müşteri aynı diye taşınamaz veya kapatılamaz.
+
 ## 2. Mevcut kararlara etkisi
 
 | Sözleşme | Bu ekin anlamı |
@@ -53,7 +71,7 @@ Karar seçenekleri **“Bu takibi öne al”** ve **“Ayrı iş oluştur”** �
 
 “Bu takibi öne al” seçiminde tanıdık iş oluşturma formu mevcut müşteri ve takip bağlamıyla açılır. İş türü, yeni zaman ve o türün gerekli alanları gösterilir. Kullanıcının girdiği uygun yeni zaman varsa taşınır; uygulama kendiliğinden “şimdi” seçip planı değiştirmez.
 
-**Önerilen ilk uygulama: mevcut JobCard kimliğini koru.** Form yeni iş oluşturma kadar kolaydır; işlem seçilmiş takip kartının planını günceller. Kaynak kart, döngü kimliği ve üyelik korunur; eski tarihte ikinci açık kart veya ikinci takvim rezervasyonu kalmaz. Yalnız yeniden planlamak üyeliği ilerletmez ve yeni rutin çocuk üretmez. İptal/ikame gerektiren ayrı JOB-009 akışı bu forma gizlenmez.
+**21 Aralık 2026 · Ürün sahibi kararı. Mevcut JobCard kimliğini koru.** Form yeni iş oluşturma kadar kolaydır; işlem seçilmiş takip kartının planını günceller. Kaynak kart, döngü kimliği ve üyelik korunur; eski tarihte ikinci açık kart veya ikinci takvim rezervasyonu kalmaz. Yalnız yeniden planlamak üyeliği ilerletmez ve yeni rutin çocuk üretmez. İptal/ikame gerektiren ayrı JOB-009 akışı bu forma gizlenmez.
 
 “İş türü” ile “hangi takip ihtiyacı karşılanıyor?” ayrı olgulardır. Örneğin aynı implant takibi için görüşmenin satış görüşmesine dönüşmesi değerlendirilebilir. Uygun türler ve bu türlerin rutin karar davranışı sunucu sözleşmesinde açıkça eşlenir; yalnız `engagementKind` metnini değiştirerek üyelik kuralı aşılmaz.
 
@@ -177,6 +195,12 @@ The rows below are planned acceptance cases, not executed results.
 | FP-15 | Roll back a final-stage mutation failure, restore records, and use an older client. | Keep job, cycle, reservation and receipt consistency; preserve preference/decision provenance; reject lossy writes without fabricated legacy mappings. |
 | FP-16 | Exercise staff and manager paths in all required AppShell modes and refresh/error states. | Keep one reachable action, conditional fields, focus and valid drafts; provide actual screenshots, interaction evidence and real-command results. |
 
+### FP-01 regression checks · 21 December 2026
+
+- **FP-01a** Move 25 December to 20 December. Assert one active card, the same ID and one reservation. Run the old reminder and lateness jobs after the move. Assert no stale notification, task, adverse metric or overdue item. Preserve the change log.
+- **FP-01b** Complete the moved visit. On approval with continuation, create exactly one successor based on that visit (e.g. 30 December). Repeat the request and refresh all views. Assert no resurrected plan. An authorized cycle end creates zero successors.
+- **FP-01c** Cancel the form, reject a conflicting write and simulate a lost response separately. The first two keep the previous plan. Resolve the last by receipt. An unrelated purpose stays unchanged in all cases.
+
 ## 9. Uygulama yeri ve doğrulama durumu
 
 Bu kapsam ENG-B / AK-03 içinde kalır; ayrı bir genel öneri motoru veya onaylanmış yeni “ENG-B.2” fazı ilan edilmez.
@@ -185,5 +209,7 @@ Bu kapsam ENG-B / AK-03 içinde kalır; ayrı bir genel öneri motoru veya onayl
 2. D03-6 ve ENG-A2.1/A2.2 öneri/snapshot/karar alanlarına zaman kaynağı ve yapılandırılmış gerekçe eklenir. Mevcut sürümlü kapanış ve replay düzeni korunur.
 3. ENG-UI-A/B/C ilgili oluşturma, personel, yönetici ve müşteri girişlerinde aynı sözleşmeyi kullanır. Form değişiklikleri mevcut PM/V3 yüzeylerinin kabul edilmiş düzenini temel alır.
 4. ENG-ACCEPT, FP-01–16'yı izole PostgreSQL 17, gerçek API/Vite, personel/yönetici oturumları ve gereken tarayıcı/görsel kanıtlarla çalıştırır. PM/V3 ile eşzamanlı dosya sahipliği ilgili uygulama PR'larında koordine edilir.
+
+**Agent handoff.** Reconcile ENG-B.1, D03-6, JOB-010 and current main before coding. Design the server-side move, reminder invalidation and retry contract together. Check Calendar, Jobs, customer history, notifications, reporting and intervention views against FP-01a–c. Record exact revision, commands, expected and observed effects, unresolved permission or kind mappings and remaining risks. Capture tutorial media only after the real workflow ships to the isolated test environment. This document does not grant implementation or deployment authority.
 
 **Bu doküman değişikliğinin kanıt sınırı:** mevcut belgeler ve ürün talebi üzerinden tasarım/tutarlılık incelemesi yapılmıştır. Yeni sunucu komutu, veritabanı alanı, arayüz veya bildirim uygulanmamıştır. Build, PostgreSQL, Chrome/Chromium/Playwright ve production senaryoları bu ek için çalıştırılmamıştır.
