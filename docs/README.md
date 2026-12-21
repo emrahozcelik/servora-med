@@ -43,7 +43,7 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | Installed-OLD plan versus execution authority | [B1-03 cutover attestation](operations/b1-03-cutover-attestation.md) — future unused OPS-R4-002 path; no renewal of legacy grants, no production authority |
 | Restore, offsite DR, and forward recovery | [Backup/recovery](operations/backup-recovery/README.md), [backup/restore](operations/backup-restore.md), [R4](operations/r4-forward-recovery.md), [OPS-R4-002 67d3318 recovery](operations/ops-r4-002-67d3318-installed-old-recovery.md), [OPS-R4-003 historical disposition](operations/ops-r4-003-historical-recovery-disposition.md), [forward-only releases](operations/forward-only-release.md), [separate failure recovery](operations/forward-only-failure-recovery.md), and [post-recovery release continuity](operations/forward-only-release-continuity.md) |
 | Pilot and staging | [macOS pilot](operations/local-macos-cloudflare-tunnel.md) and [staging contract](operations/staging-contract.md) |
-| End-user guidance | [Turkish user manual](user-manual/servora-med-user-manual.md) |
+| End-user guidance | [Turkish user manual](user-manual/servora-med-user-manual.md) and [DOC-001–005 learning, contextual help and capture plan](features/in-app-learning-and-help.md). Implementation pending. |
 
 Baseline documents can retain valid contracts alongside old coverage/status
 statements. A filename containing `DRAFT`, `PLAN`, or a date does not by itself
