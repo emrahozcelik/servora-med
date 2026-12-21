@@ -1,4 +1,4 @@
-import { exerciseCardReads } from './helpers/eng-card-reads.js';
+import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
 import { assertRestoredVisitCycles } from '../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
@@ -1778,8 +1778,44 @@ esac
         GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });
-    await onDatabase(database, roles.runtime, seedLegacyMeeting);
   }
+
+  it('ENG-B.1 preserves sale opt-in and delivery reads across 086, 087, 088 and ledger installation', async () => {
+    const database = engUpgrade + '_legacy_reads';
+    const prefix = await mkdtemp(path.join(root, 'legacy-reads-'));
+    const catalog = await loadMigrationCatalog(migrations);
+    await cluster.query(`CREATE DATABASE ${database} OWNER ${roles.owner}`);
+    const migrator = new Pool({ connectionString: url(database, roles.migrator), options: `-c role=${roles.owner}` });
+    const runtime = new Pool({ connectionString: url(database, roles.runtime) });
+    try {
+      async function upgrade(head: number) {
+        for (const entry of catalog.entries.slice(head === 86 ? 0 : head - 1, head)) {
+          await copyFile(entry.path, path.join(prefix, entry.filename));
+        }
+        await runMigrations({ migrationsDirectory: prefix, store: new PostgresMigrationStore(migrator) });
+        await onDatabase(database, undefined, c => configurePlatformAccess(c, {
+          database, previousOwner: roles.owner, roles, expectedVersions: expectedVersions.slice(0, head),
+        }));
+        expect((await runtime.query(`SELECT max(version) AS head, to_regclass('public.visit_cycles') AS cycles,
+          to_regclass('public.visit_cycle_members') AS members FROM schema_migrations`)).rows)
+          .toEqual([{ head: expectedVersions[head - 1], cycles: null, members: null }]);
+      }
+      await upgrade(86);
+      await onDatabase(database, roles.runtime, seedLegacyMeeting);
+      const read = await legacyCardReader(runtime);
+      const original = await read();
+      for (const head of [87, 88]) {
+        await upgrade(head);
+        expect(await read(), 'schema ' + head).toEqual(original);
+      }
+      await installVisitLedger(database);
+      expect(await read()).toEqual(original);
+      expect(await read(true)).toEqual(original);
+    } finally {
+      await Promise.all([runtime.end(), migrator.end()]);
+      await cluster.query(`DROP DATABASE ${database}`);
+    }
+  }, 120_000);
 
   it('ENG-B.1 compares sale and delivery DTOs and readiness across concurrent item edits', async () => {
     const database = engUpgrade + '_reads';
@@ -1787,6 +1823,7 @@ esac
     const runtime = new Pool({ connectionString: url(database, roles.runtime) });
     try {
       await installVisitLedger(database);
+      await onDatabase(database, roles.runtime, seedLegacyMeeting);
       await exerciseCardReads(runtime);
     } finally {
       await runtime.end();
@@ -1802,6 +1839,7 @@ esac
     const copy = new Pool({ connectionString: url(restored, roles.runtime) });
     try {
       await installVisitLedger(database);
+      await onDatabase(database, roles.runtime, seedLegacyMeeting);
       await exerciseAcceptance(runtime, async () => {
         const dump = path.join(root, 'cycles.dump');
         await exec(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc','--file',dump],
