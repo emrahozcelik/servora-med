@@ -6714,6 +6714,7 @@ export class JobCardService {
     input: SubmitInput,
     presentation?: LifecyclePresentation,
   ) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
@@ -6893,6 +6894,11 @@ export class JobCardService {
   private assertMeetingContract(result: Awaited<ReturnType<typeof validateSubmission>>,
     definition: LifecycleDefinition) {
     const details = result.meetingDetails;
+    // A classified legacy meeting can also create a snapshot. Pause all
+    // new ENG history without affecting the unclassified legacy pipeline.
+    if (result.meetingProof && !this.repository.draftWritesEnabled) {
+      throw new AppError('MEETING_NOT_READY', 409, 'Yeni görüşme gönderimleri durduruldu.');
+    }
     if (!details?.draft) return;
     const version = parseMeetingContractVersion(definition.meetingContractVersion);
     if (version === 1) {

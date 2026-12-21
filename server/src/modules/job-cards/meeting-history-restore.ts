@@ -362,6 +362,8 @@ const INTENT_JSON = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL 
 const RECEIPT_JSON = (alias: string) => `CASE WHEN ${alias}.id IS NULL THEN NULL ELSE jsonb_build_object(
   'organization_id', ${alias}.organization_id, 'user_id', ${alias}.user_id,
   'client_action_id', ${alias}.client_action_id, 'operation_key', ${alias}.operation_key,
+  'submission_id', ${alias}.response_body->>'meetingSubmissionId',
+  'resolution_id', ${alias}.response_body->>'meetingResolutionId',
   'request_hash', ${alias}.request_hash, 'status', ${alias}.status, 'status_code', ${alias}.status_code) END`;
 
 /**
@@ -652,6 +654,13 @@ function verifySubmissionRow(
 
   const evidence = parseOr('RESOLUTION_EVIDENCE', resolution.resolution_metadata);
   const kind = resolution.resolution_kind as string;
+  // Legacy receipts without meeting identifiers remain readable. If either
+  // identifier is present the pair must identify the same historical cycle.
+  const closing = resolution.resolution_receipt as Rec;
+  if (closing && (closing.submission_id !== null || closing.resolution_id !== null)
+    && (closing.submission_id !== row.id || closing.resolution_id !== resolution.id)) {
+    fail('RESOLUTION_EVIDENCE');
+  }
   if (
     evidence === null || evidence.kind !== 'RESOLUTION'
     || evidence.submissionId !== row.id
