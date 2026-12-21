@@ -1,3 +1,4 @@
+import { startFixtureCycle } from './eng-cycle-fixture.js';
 import type { MeetingSourceReader, MeetingSourceEvidence } from '../../src/modules/job-cards/meeting-source.js';
 import { meetingFixture } from './eng-submit.js';
 import Fastify from 'fastify';
@@ -48,7 +49,7 @@ function instrument(pool: Pool, level: Isolation, probe: Probe): Pool {
   } });
 }
 
-const tables = ['job_cards', 'job_card_meeting_details', 'job_card_meeting_submissions',
+const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', 'job_card_meeting_submissions',
   'job_card_meeting_submission_resolutions', 'job_card_activity_logs', 'processed_actions',
   'job_card_schedule_revisions', 'realtime_events', 'job_card_sale_details', 'job_card_sale_items',
   'users', 'job_card_delivery_items', 'in_app_notifications', 'audit_events'];
@@ -83,6 +84,8 @@ export async function exerciseAcceptance(db: Pool) {
   const revision = 'request-revision';
   const transfer = 'offboarding/execute';
   let level: Isolation = 'READ COMMITTED';
+  // Start with only the reader installed, as in a staged deployment.
+  let writer: typeof startFixtureCycle | undefined;
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
     const pool = instrument(db, level, probe);
     const app = Fastify();
@@ -105,7 +108,7 @@ export async function exerciseAcceptance(db: Pool) {
     } else {
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
-      }(pool, readSource);
+      }(pool, readSource, writer);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo) });
     }
     try {
@@ -122,10 +125,10 @@ export async function exerciseAcceptance(db: Pool) {
     return result.body;
   }
   async function prepare(first: string, second: string, paired = false,
-    mode: 'typed' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed') {
-    const legacySource = mode !== 'typed';
+    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed') {
+    const legacySource = mode !== 'typed' && mode !== 'follow-up-root';
     const marked = mode !== 'legacy' && mode !== 'legacy-follow-up';
-    const engagementKind = mode === 'one-off' || mode === 'legacy-follow-up' ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
+    const engagementKind = ['one-off', 'legacy-follow-up', 'follow-up-root'].includes(mode) ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
     const staff = await user('STAFF');
     const { rows: [job] } = await db.query(`INSERT INTO job_cards
       (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
@@ -180,6 +183,84 @@ export async function exerciseAcceptance(db: Pool) {
     }
     return { id: job.id, sale, sent, details, first: await command(first), second: await command(second) };
   }
+
+  // A reader alone cannot authorize the first routine effect. Try the
+  // original key again and verify that neither participant advances.
+  for (const paired of [false, true]) {
+    const { first, sale, details, id } = await prepare('approve', 'approve', paired);
+    if (paired) {
+      first.payload!.expectedSaleVersion = sale.version + 1;
+      first.payload!.delivery = { assignedTo: details.actor, scheduledAt: new Date(Date.now()+864000000).toISOString(),
+        items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
+          [sale.id])).rows };
+    }
+    const before = await effects(db);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await send(first)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      expect(await effects(db)).toEqual(before);
+    }
+    expect((await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [id])).rows).toEqual([]);
+  }
+
+  writer = startFixtureCycle;
+  // Exercise the same customer's FOLLOW_UP cards through the handlers.
+  // The test writer joins the actual resolution and child on this database.
+  const linked = await prepare('approve', 'approve', false, 'follow-up-root');
+  const accepted = await ok(linked.first);
+  const { rows: [link] } = await db.query(`SELECT c.*, j.status, j.version, root.version AS root_version,
+      r.resolution_activity_id, a.id AS creation_activity_id
+    FROM eng_fixture_cycles c JOIN job_cards j ON j.id=c.child_id
+    JOIN job_cards root ON root.id=c.root_id
+    JOIN job_card_meeting_submission_resolutions r ON r.id=c.resolution_id
+    JOIN job_card_activity_logs a ON a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+    WHERE c.root_id=$1`, [linked.id]);
+  expect(link).toMatchObject({ child_id: accepted.followUpJobCardId, resolution_id: accepted.meetingResolutionId });
+  const rootRecord = records.get(linked.id);
+  if (!rootRecord?.creation) throw new Error('Missing root creation');
+  const child = { ...rootRecord.creation, id: link.child_id, activityId: link.creation_activity_id,
+    sourceJobCardId: linked.id, kind: 'APPROVAL_CHILD' as const };
+  const cycle = { id: link.id, organizationId, customerId: rootRecord.creation.customerId!,
+    state: 'ACTIVE' as const, currentId: child.id, currentStatus: link.status, endActivityId: null,
+    rootId: linked.id, version: 1, members: [
+      { cycleId: link.id, creation: rootRecord.creation, previousId: null, transition: null },
+      { cycleId: link.id, creation: child, previousId: linked.id, transition: {
+        kind: 'APPROVE' as const, activityId: link.resolution_activity_id, from: linked.id, to: child.id } },
+    ] };
+  for (const creation of [rootRecord.creation, child]) {
+    records.set(creation.id, { origin: 'MARKED', creation, cycleId: link.id, cycle });
+  }
+  const unchangedChain = await effects(db);
+  expect(await ok(linked.first)).toMatchObject({ meetingResolutionId: link.resolution_id, followUpJobCardId: child.id });
+  expect(await send({ ...linked.second, payload: { ...linked.second.payload, expectedVersion: link.root_version } }))
+    .toMatchObject({ status: 409, body: { code: 'INVALID_TRANSITION' } });
+  const invalidateCard = (id: string, expectedVersion: number, version: string) => send({
+    actor: admin, path: `job-cards/${id}/invalidate`, version, payload: {
+      clientActionId: randomUUID(), expectedVersion, reasonCode: 'DUPLICATE', note: null,
+    },
+  });
+  // Both views must reject inconsistent evidence before any mutation.
+  const currentStatus = cycle.currentStatus;
+  cycle.currentStatus = 'CANCELLED';
+  try {
+    for (const [id, version] of [[linked.id, link.root_version], [child.id, link.version]]) {
+      expect(await invalidateCard(id, version, '')).toMatchObject({
+        status: 500, body: { code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' },
+      });
+    }
+  } finally { cycle.currentStatus = currentStatus; }
+  for (const version of ['', '?meetingContractVersion=1', '?meetingContractVersion=2']) {
+    expect(await invalidateCard(child.id, link.version, version))
+      .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    // A valid historical member reaches the existing active-child rule.
+    expect(await invalidateCard(linked.id, link.root_version, version))
+      .toMatchObject({ status: 409, body: { code: 'JOB_HAS_ACTIVE_FOLLOW_UPS' } });
+  }
+  expect(await effects(db)).toEqual(unchangedChain);
+  const independent = await prepare(submit, patch, false, 'legacy-follow-up');
+  expect(await invalidateCard(independent.id, Number(independent.first.payload!.expectedVersion), ''))
+    .toMatchObject({ status: 200, body: { status: 'INVALIDATED' } });
+  expect((await db.query('SELECT id,root_id,child_id FROM eng_fixture_cycles')).rows)
+    .toEqual([{ id: link.id, root_id: linked.id, child_id: child.id }]);
 
   const pairs = [[patch, submit], ['approve', 'approve'], ['approve', withdraw], ['approve', revision],
     ['invalidate', 'approve'], [transfer, 'approve'], [transfer, withdraw], [transfer, submit]];
@@ -339,11 +420,16 @@ export async function exerciseAcceptance(db: Pool) {
       items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
         [pair.sale.id])).rows } } };
   const approved = await atomic(approval);
+  // atomic() has already replayed the same key and compared every row,
+  // including the fixture cycle UUID, after the replay.
+  expect((await db.query(`SELECT id, child_id, resolution_id FROM eng_fixture_cycles
+    WHERE root_id=$1`, [pair.id])).rows).toEqual([{ id: expect.any(String),
+    child_id: approved.result.followUpJobCardId, resolution_id: approved.result.meetingResolutionId }]);
   for (const name of [patch, withdraw, revision, 'invalidate', 'cancel', transfer]) {
     const fixture = await prepare(name, name === patch ? submit : name);
     await atomic(fixture.first);
   }
-  for (const name of ['job_cards', 'job_card_meeting_submissions', 'job_card_meeting_submission_resolutions',
+  for (const name of ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_submissions', 'job_card_meeting_submission_resolutions',
     'job_card_delivery_items', 'processed_actions', 'job_card_lifecycle_intents', 'job_card_activity_logs', 'realtime_events']) {
     expect(covered.has(name), name).toBe(true);
   }

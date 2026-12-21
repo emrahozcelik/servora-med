@@ -28,8 +28,8 @@ type Cycle = {
   rootId: string;
   version: number;
   members: readonly Member[]; // complete, in predecessor order
-} & ({ state: 'ACTIVE'; currentId: string; endActivityId: null }
-  | { state: 'ENDED'; currentId: null; endActivityId: string });
+} & ({ state: 'ACTIVE'; currentId: string; currentStatus: Visit['status']; endActivityId: null }
+  | { state: 'ENDED'; currentId: null; currentStatus: null; endActivityId: string });
 
 export type MeetingSourceEvidence =
   | { origin: 'UNMARKED'; creation: null; cycleId: null; cycle: null }
@@ -105,11 +105,16 @@ export function classifyMeetingSource(job: Visit, proof: MeetingSourceEvidence):
   }
   if (!previous || !seen.has(job.id)) corrupt();
   if (cycle.state === 'ENDED') {
-    if (cycle.currentId !== null || activities.has(cycle.endActivityId)) corrupt();
+    if (cycle.currentId !== null || cycle.currentStatus !== null || activities.has(cycle.endActivityId)) corrupt();
     uuid(cycle.endActivityId);
-  } else if (cycle.state !== 'ACTIVE' || cycle.currentId !== previous.id || cycle.endActivityId !== null) corrupt();
+    return 'HISTORICAL_MEMBER';
+  }
+  // The reader must project the tip status with the chain even when
+  // reading an older member. Never infer it from the queried card.
+  if (cycle.state !== 'ACTIVE' || cycle.currentId !== previous.id || cycle.endActivityId !== null
+    || !ACTIVE_JOB_CARD_STATUSES.some(status => status === cycle.currentStatus)) corrupt();
   if (cycle.currentId !== job.id) return 'HISTORICAL_MEMBER';
-  if (!ACTIVE_JOB_CARD_STATUSES.some(status => status === job.status)) corrupt();
+  if (cycle.currentStatus !== job.status) corrupt();
   return 'ACTIVE_MEMBER';
 }
 

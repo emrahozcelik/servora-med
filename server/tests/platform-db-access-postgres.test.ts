@@ -1,3 +1,4 @@
+import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
 import * as liveDraft from '../src/modules/job-cards/meeting-draft.js';
 import { exerciseAcceptance } from './helpers/eng-acceptance.js';
@@ -1329,6 +1330,19 @@ esac
     `);
   }
 
+  // Install after verifying the exact release profile. Remove before
+  // rechecking the profile or taking an archive. Only this test DB is used.
+  async function withCycleFixture(database: string, run: () => Promise<void>) {
+    await onDatabase(database, undefined, async client => {
+      await client.query(`CREATE TABLE eng_fixture_cycles (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL,
+        root_id uuid NOT NULL UNIQUE, child_id uuid NOT NULL UNIQUE, resolution_id uuid NOT NULL UNIQUE);
+        GRANT SELECT, INSERT ON eng_fixture_cycles TO ${roles.runtime}`);
+      try { await run(); }
+      finally { await client.query('DROP TABLE eng_fixture_cycles'); }
+    });
+  }
+
   async function seedLegacyMeeting(c: Client) {
     await seedMeetingCard(c);
     const table = 'public.job_card_meeting_details';
@@ -1503,21 +1517,22 @@ esac
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       };
       // Only this isolated fixture can supply the writer. No activation switch in the package.
-      const open = async (release: Release, source?: MeetingSource, pool = runtime) => {
+      const open = async (release: Release) => {
         if (release.kind !== 'v5b' || release.record.profileVersion !== 2
           || release.record.profileName !== engProfileV2.profileName
           || release.record.activeAclDigest !== engProfileV2.activeAclDigest) throw new Error('ENG_PROFILE_REQUIRED');
         await verifyStartup(release, runtime, env, expectedVersions);
-        return new class extends PostgresJobCardRepository {
+        return async (source?: MeetingSource, pool = runtime) => new class extends PostgresJobCardRepository {
           readonly draftWritesEnabled = true;
           readonly meetingSource = source;
-        }(pool);
+        }(pool, undefined, startFixtureCycle);
       };
       await expect(open({ kind: 'legacy' })).rejects.toThrow('ENG_PROFILE_REQUIRED');
       await expect(open({ kind: 'v5a', head: PLATFORM_ACCESS_V11_HEAD })).rejects.toThrow('ENG_PROFILE_REQUIRED');
       await expect(open({ kind: 'v5b', record: { ...record, profileVersion: 1 } })).rejects.toThrow('ENG_PROFILE_REQUIRED');
       await expect(open({ kind: 'v5b', record: { ...record, status: 'pending' } })).rejects.toThrow();
-      const repo = await open({ kind: 'v5b', record });
+      const createRepo = await open({ kind: 'v5b', record });
+      const repo = await createRepo();
       const service = new JobCardService(repo);
       const { rows: [job] } = await runtime.query(`UPDATE job_cards SET status='IN_PROGRESS',
         engagement_kind='CUSTOMER_VISIT', started_at=now(), accepted_at=now(), accepted_by=assigned_to
@@ -1633,7 +1648,8 @@ esac
         .toMatchObject({ jobCardVersion: lossless.jobCardVersion + 1, legacy: { meetingSummary: 'Updated' },
           declaration: { declarationEngagementKind: 'TRAINING', notHeldReason: 'CONTACT_BUSY' } });
 
-      await exerciseMeetingSubmissions(runtime, actor, (source, pool) => open({ kind: 'v5b', record }, source, pool));
+      await withCycleFixture(database, () => exerciseMeetingSubmissions(runtime, actor, createRepo));
+      await verifyStartup({ kind: 'v5b', record }, runtime, env, expectedVersions);
 
       await runtime.query(`WITH replacement AS (
         INSERT INTO users(organization_id,name,email,password_hash,role)
@@ -1777,7 +1793,8 @@ esac
       const release = resolveRelease({ definition, marker: PLATFORM_ACCESS_V11 + '\n',
         releaseSha, installedSha: releaseSha, host: JSON.stringify(record) });
       await verifyStartup(release, runtime, env, expectedVersions);
-      await exerciseAcceptance(runtime);
+      await withCycleFixture(database, () => exerciseAcceptance(runtime));
+      await verifyStartup(release, runtime, env, expectedVersions);
       const catalog = await loadMigrationCatalog(migrations);
       const old = createRecoveryReleaseFixture(path.join(root, 'releases'), 'e6'.repeat(20), catalog.entries.slice(0, 87));
       await expect(checkDatabaseSchemaCompatibility({ pool: runtime, catalog: await loadMigrationCatalog(old) }))

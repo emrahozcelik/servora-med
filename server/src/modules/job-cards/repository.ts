@@ -1,7 +1,7 @@
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
-import { prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest } from './meeting-resolution.js';
+import { prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest, type StartVisitCycle } from './meeting-resolution.js';
 import { insertMeetingSubmission, type MeetingSource, type PendingSubmission } from './meeting-submission.js';
 import type { Confirmation, Draft, StoredMeeting } from './meeting-draft.js';
 import {
@@ -3693,7 +3693,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     }
     const sender = await this.getAssignee(request.actor.organizationId, request.actor.id);
     if (!sender?.isActive || sender.role !== request.actor.role) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
-    this.pendingResolution = await prepareResolution(this.client, request, this.meetingSource);
+    this.pendingResolution = await prepareResolution(this.client, request, this.meetingSource, this.startCycle);
   }
 
   async lockUserForShare(organizationId: string, userId: string) {
@@ -3717,7 +3717,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   private readonly webPush: PostgresWebPushTransaction;
 
   constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false,
-    readonly meetingSource?: MeetingSource) {
+    readonly meetingSource?: MeetingSource, private readonly startCycle?: StartVisitCycle) {
     this.sale = new PostgresSaleTransaction(client);
     this.realtime = new PostgresRealtimeEventTransaction(client);
     this.notifications = new PostgresNotificationTransaction(client);
@@ -6011,7 +6011,7 @@ export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly meetingSource?: MeetingSource;
   readonly saleReads: SaleReadPort;
-  constructor(private readonly pool: Pool, readSource?: MeetingSourceReader) {
+  constructor(private readonly pool: Pool, readSource?: MeetingSourceReader, private readonly startCycle?: StartVisitCycle) {
     this.saleReads = new PostgresSaleReader(pool);
     if (readSource) this.meetingSource = meetingSourceFrom(readSource);
   }
@@ -6413,7 +6413,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         await client.query('COMMIT'); active = false;
         return { kind:'replay', response:replay.response, realtimeEvents:[] };
       }
-      const tx = new PostgresJobCardTransaction(client, false, this.meetingSource);
+      const tx = new PostgresJobCardTransaction(client, false, this.meetingSource, this.startCycle);
       if (options.lockUsers) await options.lockUsers(tx);
       if (options.lockReferences) await options.lockReferences(tx);
       if (this.meetingSource && claim.command === 'SUBMIT_FOR_APPROVAL') {

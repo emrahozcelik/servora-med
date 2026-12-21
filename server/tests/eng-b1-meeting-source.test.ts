@@ -20,7 +20,7 @@ function chain(replacement = false, independent = false) {
     kind: replacement ? 'REPLACEMENT' : 'APPROVAL_CHILD', sourceJobCardId: replacement ? root.sourceJobCardId : root.id };
   const id = randomUUID();
   const cycle: Cycle = { ...scope, id, rootId: root.id, version: 1, state: 'ACTIVE',
-    currentId: child.id, endActivityId: null, members: [
+    currentId: child.id, currentStatus: 'IN_PROGRESS', endActivityId: null, members: [
       { cycleId: id, creation: root, previousId: null, transition: null },
       { cycleId: id, creation: child, previousId: root.id,
         transition: { kind: replacement ? 'CANCEL' : 'APPROVE', activityId: randomUUID(), from: root.id, to: child.id } },
@@ -61,8 +61,25 @@ describe('ENG-B.1 server continuity evidence', () => {
     expect(classify(replacement, moved)).toBe('ACTIVE_MEMBER');
     expect(classify(child, moved)).toBe('HISTORICAL_MEMBER');
     expect(classify(root, moved)).toBe('HISTORICAL_MEMBER');
-    expect(classify(replacement, { ...moved, state: 'ENDED', currentId: null,
+    expect(classify(replacement, { ...moved, state: 'ENDED', currentId: null, currentStatus: null,
       endActivityId: randomUUID() })).toBe('HISTORICAL_MEMBER');
+  });
+
+  it.each(['CANCELLED', 'COMPLETED', 'INVALIDATED'] as const)(
+    'rejects an ACTIVE cycle with a %s tip from both ends', currentStatus => {
+      const { root, child, cycle } = chain();
+      for (const card of [root, child]) {
+        const status = card === root ? 'COMPLETED' : currentStatus;
+        expect(() => classifyMeetingSource({ ...card, status }, {
+          origin: 'MARKED', creation: card, cycleId: cycle.id, cycle: { ...cycle, currentStatus },
+        })).toThrow(expect.objectContaining({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' }));
+      }
+    });
+
+  it('checks the current card against the same snapshot used for history', () => {
+    const { child, cycle } = chain();
+    expect(() => classify(child, { ...cycle, currentStatus: 'WAITING_APPROVAL' })).toThrow();
+    expect(() => classify(child, { ...cycle, currentStatus: undefined } as unknown as Cycle)).toThrow();
   });
 
   it('rejects terminal current cards and missing or unsupported creation evidence', () => {
