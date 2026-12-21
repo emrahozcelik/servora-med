@@ -24,7 +24,7 @@ type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
 // default isolation of the observer, pooled sessions or production code.
-function instrument(pool: Pool, level: Isolation, probe: Probe, observeReads = false): Pool {
+export function instrument(pool: Pool, level: Isolation, probe: Probe, observeReads = false): Pool {
   return new Proxy(pool, { get(target, key) {
     if (observeReads && key === 'query') return async (...args: unknown[]) => {
       const client = await target.connect();
