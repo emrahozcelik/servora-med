@@ -1,3 +1,4 @@
+import { exerciseCardReads } from './helpers/eng-card-reads.js';
 import { assertRestoredVisitCycles } from '../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
@@ -1768,6 +1769,31 @@ esac
     }
   }
 
+  async function installVisitLedger(database: string) {
+    await onDatabase(database, undefined, async c => {
+      await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
+        profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
+      await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
+      await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members TO ${roles.runtime};
+        GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
+        GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
+    });
+    await onDatabase(database, roles.runtime, seedLegacyMeeting);
+  }
+
+  it('ENG-B.1 compares sale and delivery DTOs and readiness across concurrent item edits', async () => {
+    const database = engUpgrade + '_reads';
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    const runtime = new Pool({ connectionString: url(database, roles.runtime) });
+    try {
+      await installVisitLedger(database);
+      await exerciseCardReads(runtime);
+    } finally {
+      await runtime.end();
+      await cluster.query(`DROP DATABASE ${database}`);
+    }
+  }, 60_000);
+
   it('ENG-B.1 commits durable membership and replays after pg_restore', async () => {
     const database = engUpgrade + '_cycles';
     const restored = database + '_copy';
@@ -1775,15 +1801,7 @@ esac
     const runtime = new Pool({ connectionString: url(database, roles.runtime) });
     const copy = new Pool({ connectionString: url(restored, roles.runtime) });
     try {
-      await onDatabase(database, undefined, async c => {
-        await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
-          profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
-        await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
-        await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members TO ${roles.runtime};
-          GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
-          GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
-      });
-      await onDatabase(database, roles.runtime, seedLegacyMeeting);
+      await installVisitLedger(database);
       await exerciseAcceptance(runtime, async () => {
         const dump = path.join(root, 'cycles.dump');
         await exec(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc','--file',dump],
