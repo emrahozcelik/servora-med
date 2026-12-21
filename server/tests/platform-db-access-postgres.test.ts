@@ -1,3 +1,4 @@
+import { createFollowUpPlanReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
 import { assertRestoredVisitCycles } from '../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
@@ -1873,6 +1874,11 @@ esac
         await c.query('ALTER TABLE visit_cycles ENABLE TRIGGER USER');
       });
       await expect(assertRestoredVisitCycles(copy)).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+      const { rows: [scope] } = await copy.query('SELECT organization_id, customer_id FROM visit_cycles LIMIT 1');
+      await expect(createFollowUpPlanReader(copy)(
+        { id: randomUUID(), organizationId: scope.organization_id, role: 'ADMIN' },
+        scope.customer_id, { limit: 25, offset: 0 },
+      )).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
     } finally {
       await runtime.end();
       await copy.end();

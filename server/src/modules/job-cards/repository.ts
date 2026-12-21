@@ -6026,6 +6026,20 @@ export function unacceptedPastStartSql(refs: {
           AND NOT COALESCE(${assignmentOfferNeedsActionSql(refs)}, FALSE)`;
 }
 
+export async function withJobCardReadSnapshot<T>(pool: Pool, read: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const result = await read(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { discard = true; }
+    throw error;
+  } finally { client.release(discard); }
+}
+
 export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly meetingSource?: MeetingLookup;
@@ -6044,10 +6058,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   // Card and V2 meeting GETs can straddle a decision. Keep authorization,
   // details, the active tip and readiness on the same non-blocking snapshot.
   private async readMeetingSnapshot<T>(read: (reader: MeetingSnapshotReader) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect();
-    let discard = false;
-    try {
-      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    return withJobCardReadSnapshot(this.pool, async client => {
       // Reuse the validated chain for the projection and readiness, scoped
       // to this transaction and the exact card object read in it.
       const sources = new WeakMap<JobCard, ReturnType<typeof readVisitSource>>();
@@ -6074,13 +6085,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         }
       }
       const reader = new SnapshotReader(client, false, async job => (await sourceFor(job)).source);
-      const result = await read(reader);
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      try { await client.query('ROLLBACK'); } catch { discard = true; }
-      throw error;
-    } finally { client.release(discard); }
+      return read(reader);
+    });
   }
 
   private readonly ledger: boolean;

@@ -555,6 +555,37 @@ tracking-requirement endpoints in MVP.
 
 Staff-provided `assignedTo` filters never broaden server-enforced self scope.
 
+### ENG-B.1 controlled follow-up discovery
+
+`GET /api/job-cards/customers/:customerId/follow-up-plans` requires authentication
+and explicit registration of the ledger reader. The default server leaves this
+route unregistered. The controlled reader uses the candidate ENG-B.1 schema.
+
+The customer UUID selects active `SALES_MEETING` cards with purpose `FOLLOW_UP`.
+Apply the visibility rules above before counting and paging. An empty result
+reveals no customer or inaccessible card counts. Order by scheduled start
+ascending, unscheduled last, then card UUID ascending. No calendar or date filter
+is required. Use `limit` (1–100, default 25) and `offset` (default 0).
+The private, non-cacheable response contains `items`, `total`, `limit` and `offset`.
+Each request uses one read-only snapshot. Separate pages can see later commits.
+
+Each item carries `id`, `version`, `title`, `followUpInstructions`, `status`,
+`assignedTo`, `assigneeName`, `scheduledAt`, `scheduledEndsAt`, `source`,
+`visitCycle` (ID and version for a verified active tip, otherwise null) and
+`nextStep`. Invalid continuity evidence fails the read. The caller must distinguish
+a failed read from an empty list.
+
+| Advisory next step | Meaning |
+| --- | --- |
+| `OPEN_JOB` | Continue through the existing job or review workflow. |
+| `REVIEW_TIMING` | The plan lacks a valid future interval. |
+| `REVIEW_ASSIGNMENT` | Resolve assignment, offer or pending change issues. |
+| `CONTACT_MANAGEMENT` | Staff can ask management about a future plan. |
+| `REVIEW_EARLIER_TIME` | Management can review an earlier time. |
+
+Discovery grants no new permissions and reserves no time. The current scheduled
+interval carries no inference about customer confirmation or D03-6 preferences.
+
 ### CRUD and list
 
 | Method | Path | Roles | Behavior |

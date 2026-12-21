@@ -1,3 +1,4 @@
+import { createFollowUpPlanReader } from '../../src/modules/job-cards/follow-up-plans.js';
 import { assertRestoredVisitCycles, visitOrigin } from '../../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './eng-cycle-fixture.js';
 import type { MeetingSourceReader, MeetingSourceEvidence } from '../../src/modules/job-cards/meeting-source.js';
@@ -120,7 +121,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
       }(pool, restoreLedger ? 'ledger' : readSource, writer);
-      await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo) });
+      await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo),
+        followUpPlans: restoreLedger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
       const method = !request.payload ? 'GET' : request.path.endsWith(patch) ? 'PATCH' : 'POST';
@@ -262,6 +264,29 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect((await db.query('SELECT id FROM job_cards WHERE delivery_source_sale_id=$1', [second.sale.id])).rows)
       .toHaveLength(1);
     expect((await chain()).filter(r => r.root_id === first.id)).toEqual(history);
+    const customer = (await db.query('SELECT customer_id FROM job_cards WHERE id=$1', [child])).rows[0].customer_id;
+    const plans = { actor: manager, path: `job-cards/customers/${customer}/follow-up-plans`, version: '' };
+    let evidenceQueries = 0;
+    const readPlans = await send(plans, async sql => {
+      if (sql.includes('visit_cycle_evidence')) evidenceQueries++;
+    });
+    expect(readPlans.status).toBe(200);
+    expect(evidenceQueries).toBe(1);
+    const originalPlans = readPlans.body;
+    expect(originalPlans.total).toBe(2);
+    expect(originalPlans.items).toEqual(expect.arrayContaining([approved, pairedResult].map(receipt =>
+      expect.objectContaining({ id: receipt.followUpJobCardId, source: 'ACTIVE_MEMBER', visitCycle: receipt.visitCycle }))));
+    expect(await ok({ ...plans, actor: first.details.actor })).toMatchObject({ total: 1, items: [{ id: child }] });
+    expect(await ok({ ...plans, actor: await user('STAFF') })).toMatchObject({ total: 0, items: [] });
+    expect(await ok({ ...plans, path: plans.path.replace(customer, randomUUID()) })).toEqual({
+      total: 0, items: [], limit: 25, offset: 0 });
+    expect((await send({ ...plans, version: '?assignedTo=' + first.details.actor })).status).toBe(400);
+    expect((await send({ ...plans, version: '?limit=0' })).status).toBe(400);
+    expect((await send({ ...plans, path: plans.path.replace(customer, 'bad') })).status).toBe(400);
+    for (const [offset, item] of originalPlans.items.entries()) {
+      expect(await ok({ ...plans, version: `?limit=1&offset=${offset}` })).toEqual({
+        items: [item], total: 2, limit: 1, offset });
+    }
     const next = await prepare('approve', 'approve', false, 'follow-up-root', child);
     Object.assign(next.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
       scheduledAt: new Date(Date.now() + 14 * 86400000).toISOString(), type: 'SALES_MEETING',
@@ -368,12 +393,62 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       { cycle_id: history[0].cycle_id, version: 2, position: 2, previous_id: child,
         current_id: advanced.followUpJobCardId, resolution_id: advanced.meetingResolutionId },
     ]);
+    // A far-future unmarked plan remains discoverable without creating membership.
+    const otherOrg = await createFollowUpPlanReader(db)(
+      { id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer, { limit: 25, offset: 0 });
+    expect(otherOrg).toEqual({ items: [], total: 0, limit: 25, offset: 0 });
+    const legacyStaff = await user('STAFF');
+    const legacyPlans = { ...plans, actor: legacyStaff };
+    const { rows: [future, overdue] } = await db.query(`INSERT INTO job_cards
+      (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+      SELECT $1,'SALES_MEETING','Legacy plan',$2,$3,$3,'FOLLOW_UP',t,t+interval '1 hour'
+      FROM (VALUES (now()+interval '20 days'), (now()-interval '2 days')) AS plans(t)
+      RETURNING id, scheduled_at`, [organizationId, customer, legacyStaff]);
+    const visible = await ok(legacyPlans);
+    expect(visible).toMatchObject({ total: 2, items: [
+      { id: overdue.id, source: 'UNKNOWN_LEGACY', visitCycle: null, nextStep: 'REVIEW_TIMING' },
+      { id: future.id, scheduledAt: future.scheduled_at.toISOString(), source: 'UNKNOWN_LEGACY',
+        visitCycle: null, nextStep: 'CONTACT_MANAGEMENT' },
+    ] });
+    // Reassign between count and page on a second connection. The next
+    // snapshot loses visibility; the in-flight read must not mix versions.
+    const replacement = await user('STAFF');
+    let changed = false;
+    const during = await send(legacyPlans, async (sql, client) => {
+      if (!sql.includes('transaction_timestamp() AS instant')) return;
+      expect((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only).toBe('on');
+      expect((await db.query('UPDATE job_cards SET assigned_to=$1, version=version+1 WHERE id=$2',
+        [replacement, overdue.id])).rowCount).toBe(1);
+      changed = true;
+    });
+    expect(changed).toBe(true);
+    expect(during).toEqual({ status: 200, body: visible });
+    expect(await ok(legacyPlans)).toMatchObject({ total: 1, items: [{ id: future.id }] });
+    expect(await ok({ ...plans, actor: replacement })).toMatchObject({ total: 1, items: [{ id: overdue.id }] });
+    const discovery = await ok(plans);
+    expect(discovery.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: future.id, nextStep: 'REVIEW_EARLIER_TIME' }),
+      expect.objectContaining({ id: advanced.followUpJobCardId, nextStep: 'OPEN_JOB', visitCycle: advanced.visitCycle }),
+      expect.objectContaining({ id: pairedResult.followUpJobCardId, nextStep: 'OPEN_JOB', visitCycle: pairedResult.visitCycle }),
+    ]));
+    expect(discovery.items.map((job: { id: string }) => job.id)).not.toContain(child);
+    expect(await ok({ ...plans, actor: admin })).toEqual(discovery);
+    await db.query(`INSERT INTO job_card_assignment_offers
+      (organization_id,job_card_id,assignee_user_id,opened_at,opened_reason,opened_by,acceptance_due_at,state)
+      VALUES ($1,$2,$3,now()-interval '2 days','CREATE',$4,now()-interval '1 day','OPEN')`,
+    [organizationId, future.id, legacyStaff, manager]);
+    const review = await ok(plans);
+    expect(review.items).toContainEqual(expect.objectContaining({ id: future.id, nextStep: 'REVIEW_ASSIGNMENT' }));
     for (const restored of [false, true]) {
       if (restored) db = await restoreLedger();
       await assertRestoredMeetingHistory(db);
       await assertRestoredVisitCycles(db);
       expect(await chain()).toEqual(both);
       const baseline = await effects(db, true);
+      expect(await ok(plans)).toEqual(review);
+      expect(await ok(legacyPlans)).toMatchObject({ total: 1, items: [
+        { id: future.id, nextStep: 'REVIEW_ASSIGNMENT' },
+      ] });
       for (const [request, original] of [[first.first, approved], [paired, pairedResult], [next.first, advanced]] as const) {
         expect(await ok(request)).toMatchObject({ visitCycle: original.visitCycle,
           meetingSubmissionId: original.meetingSubmissionId, meetingResolutionId: original.meetingResolutionId,
