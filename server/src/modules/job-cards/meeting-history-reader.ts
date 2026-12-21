@@ -96,6 +96,7 @@ export function assertCurrentCycleIntegrity(model: MeetingReadModel) {
 export type MeetingHistoryWriterCoverage = 'NONE' | 'PARTIAL';
 
 export type MeetingDetailsV2Response = {
+  visitCycle?: import('./types.js').VisitCycleRef;
   draftReadiness?: ReturnType<typeof import('./meeting-draft.js').evaluateDraft>;
   contractVersion: 2;
   jobCardId: string;

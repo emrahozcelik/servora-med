@@ -535,6 +535,7 @@ export type JobCard = {
   earlyStartAuthorized?: boolean;
 };
 
+export type VisitCycleRef = { id: string; version: number };
 export type MeetingTarget = { meetingSubmissionId?: string };
 export type MeetingDecision = 'NON_ROUTINE_NO_FOLLOW_UP' | 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED';
 
@@ -1070,6 +1071,7 @@ export const JOB_CARD_SUBMIT_FIELDS = [
 
 export type JobCardApproveInput = MeetingTarget & JobCardPairLifecycleInput & {
   meetingDecision?: MeetingDecision;
+  expectedVisitCycle?: VisitCycleRef;
   note?: string | null;
   releaseHeldSlot?: true;
   followUp?: ApproveFollowUpInput;
@@ -1078,7 +1080,7 @@ export type JobCardApproveInput = MeetingTarget & JobCardPairLifecycleInput & {
   fieldVerification?: unknown;
 };
 export const JOB_CARD_APPROVE_FIELDS = [
-  'meetingSubmissionId', 'meetingDecision',
+  'meetingSubmissionId', 'meetingDecision', 'expectedVisitCycle',
   ...JOB_CARD_LIFECYCLE_FIELDS, 'note', 'releaseHeldSlot', 'followUp', 'expectedSaleVersion', 'delivery', 'fieldVerification',
 ] as const satisfies readonly (keyof JobCardApproveInput)[];
 
@@ -1525,6 +1527,7 @@ export type OpenSubmissionLateItem = {
 export type PaginatedOverdueIncidentHistory = Paginated<OverdueIncidentHistoryItem>;
 
 export type JobCardMutationReceipt = {
+  visitCycle?: VisitCycleRef;
   meetingResolutionId?: string;
   meetingSubmissionId?: string;
   meetingSaleId?: string;

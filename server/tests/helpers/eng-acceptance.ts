@@ -1,3 +1,4 @@
+import { assertRestoredVisitCycles, visitOrigin } from '../../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './eng-cycle-fixture.js';
 import type { MeetingSourceReader, MeetingSourceEvidence } from '../../src/modules/job-cards/meeting-source.js';
 import { meetingFixture } from './eng-submit.js';
@@ -23,8 +24,16 @@ type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
 // default isolation of the observer, pooled sessions or production code.
-function instrument(pool: Pool, level: Isolation, probe: Probe): Pool {
+function instrument(pool: Pool, level: Isolation, probe: Probe, observeReads = false): Pool {
   return new Proxy(pool, { get(target, key) {
+    if (observeReads && key === 'query') return async (...args: unknown[]) => {
+      const client = await target.connect();
+      try {
+        const result = await Reflect.apply(client.query, client, args);
+        await probe(String(args[0]), client);
+        return result;
+      } finally { client.release(); }
+    };
     if (key !== 'connect') {
       const value = Reflect.get(target, key);
       return typeof value === 'function' ? value.bind(target) : value;
@@ -35,7 +44,8 @@ function instrument(pool: Pool, level: Isolation, probe: Probe): Pool {
         if (property !== 'query') return Reflect.get(c, property);
         return async (...args: unknown[]) => {
           const sql = String(typeof args[0] === 'string' ? args[0] : (args[0] as { text: string }).text).trim();
-          const begin = /^BEGIN\b/i.test(sql);
+          // A command can also open a separate read-only detail snapshot after commit.
+          const begin = /^BEGIN\b/i.test(sql) && !observeReads && !/READ ONLY/i.test(sql);
           if (begin) args[0] = 'BEGIN ISOLATION LEVEL ' + level;
           if (sql === 'COMMIT') await probe('before commit', c);
           const result = await Reflect.apply(c.query, c, args);
@@ -55,13 +65,14 @@ const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', '
   'users', 'job_card_delivery_items', 'in_app_notifications', 'audit_events'];
 // Compare all row values including versions, slot, 027 and receipt payloads.
 // 049 reservations are durable separately, so compare only completed intents.
-async function effects(db: Pool | PoolClient) {
-  return (await db.query('SELECT ' + [...tables, 'job_card_lifecycle_intents'].map(table =>
+async function effects(db: Pool | PoolClient, ledger = false) {
+  const selected = ledger ? ['visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
+  return (await db.query('SELECT ' + [...selected, 'job_card_lifecycle_intents'].map(table =>
     `(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM ${table} t
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
 }
 
-export async function exerciseAcceptance(db: Pool) {
+export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise<Pool>) {
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
   async function user(role: string): Promise<string> {
     return (await db.query(`INSERT INTO users(organization_id,name,email,password_hash,role)
@@ -87,7 +98,7 @@ export async function exerciseAcceptance(db: Pool) {
   // Start with only the reader installed, as in a staged deployment.
   let writer: typeof startFixtureCycle | undefined;
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
-    const pool = instrument(db, level, probe);
+    const pool = instrument(db, level, probe, !!restoreLedger && !request.payload);
     const app = Fastify();
     const authenticate = async (req: import('fastify').FastifyRequest) => {
       req.currentUser = { id: request.actor, organizationId, name: 'Acceptance', email: 'test@eng.invalid',
@@ -108,7 +119,7 @@ export async function exerciseAcceptance(db: Pool) {
     } else {
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
-      }(pool, readSource, writer);
+      }(pool, restoreLedger ? 'ledger' : readSource, writer);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo) });
     }
     try {
@@ -125,21 +136,31 @@ export async function exerciseAcceptance(db: Pool) {
     return result.body;
   }
   async function prepare(first: string, second: string, paired = false,
-    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed') {
+    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed', activeId?: string) {
     const legacySource = mode !== 'typed' && mode !== 'follow-up-root';
     const marked = mode !== 'legacy' && mode !== 'legacy-follow-up';
     const engagementKind = ['one-off', 'legacy-follow-up', 'follow-up-root'].includes(mode) ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
-    const staff = await user('STAFF');
-    const { rows: [job] } = await db.query(`INSERT INTO job_cards
+    const staff = activeId ? (await db.query('SELECT assigned_to FROM job_cards WHERE id=$1', [activeId])).rows[0].assigned_to
+      : await user('STAFF');
+    const { rows: [job] } = activeId ? await db.query(`UPDATE job_cards SET status='IN_PROGRESS',
+      started_at=now()-interval '2 hours',accepted_at=now()-interval '3 hours',accepted_by=assigned_to,version=3
+      WHERE id=$1 RETURNING id,customer_id`, [activeId]) : await db.query(`INSERT INTO job_cards
       (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,status,
        started_at,accepted_at,accepted_by,version)
       SELECT organization_id,'SALES_MEETING','Race',id,$1,$1,$2,'IN_PROGRESS',
         now()-interval '2 hours',now()-interval '3 hours',$1,3 FROM customers WHERE name='Customer' RETURNING id,customer_id`, [staff, engagementKind]);
-    records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
+    if (restoreLedger && !activeId) {
+      await db.query(`INSERT INTO job_card_activity_logs
+        (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
+        VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, job.id, staff,
+        marked ? visitOrigin(mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', job.customer_id, engagementKind) : {},
+        randomUUID()]);
+    }
+    if (!restoreLedger) records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
       version: 1, kind: mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', activityId: randomUUID(), id: job.id, organizationId,
       customerId: job.customer_id, type: 'SALES_MEETING', engagementKind, sourceJobCardId: null,
     } } : { origin: 'UNMARKED', creation: null, cycleId: null, cycle: null });
-    await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)',
+    if (!activeId) await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)',
       [organizationId, job.id]);
     const path = `job-cards/${job.id}/`;
     const details = { actor: staff, path: path + patch };
@@ -155,7 +176,7 @@ export async function exerciseAcceptance(db: Pool) {
       return ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
         clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
     }
-    const sale = await meetingFixture(db, organizationId).prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null);
+    const sale = activeId ? null : await meetingFixture(db, organizationId).prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null);
     const submission = { version: legacySource ? '' : undefined, actor: staff, path: path + submit, payload: {
       clientActionId: randomUUID(), expectedVersion: ready.jobCardVersion, note: 'Race submission', ...(sale ? { expectedSaleVersion: sale.version } : {}) } };
     const sent = [first, second].includes(submit) ? null : await ok(submission);
@@ -184,16 +205,202 @@ export async function exerciseAcceptance(db: Pool) {
     return { id: job.id, sale, sent, details, first: await command(first), second: await command(second) };
   }
 
+  async function attachDelivery(request: Request, sale: { id: string; version: number }, assignedTo: string) {
+    request.payload!.expectedSaleVersion = sale.version + 1;
+    request.payload!.delivery = { assignedTo, scheduledAt: new Date(Date.now() + 864000000).toISOString(),
+      items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
+        [sale.id])).rows };
+  }
+
+  if (restoreLedger) {
+    const first = await prepare('approve', 'approve', false, 'follow-up-root');
+    const chain = async () => (await db.query('SELECT * FROM visit_cycle_evidence ORDER BY cycle_id,position')).rows;
+    expect(await chain()).toEqual([]);
+    for (const failAt of [1, 2, 3]) {
+      let writes = 0;
+      const failed = await send({ ...first.first, payload: { ...first.first.payload, clientActionId: randomUUID() } },
+        async sql => {
+          if (/^INSERT INTO visit_cycle/.test(sql) && ++writes === failAt) {
+            throw new AppError('VERSION_CONFLICT', 409, 'Injected after cycle write');
+          }
+        });
+      expect(writes).toBe(failAt);
+      expect(failed.status).toBe(409);
+      expect(await chain()).toEqual([]);
+      expect((await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [first.id])).rows).toEqual([]);
+    }
+    const approved = await ok(first.first);
+    const history = await chain();
+    expect(approved.visitCycle).toEqual({ id: history[0].cycle_id, version: 1 });
+    expect(history).toMatchObject([
+      { valid: true, position: 0, job_card_id: first.id, previous_id: null },
+      { valid: true, position: 1, previous_id: first.id, job_card_id: approved.followUpJobCardId,
+        resolution_id: approved.meetingResolutionId, current_id: approved.followUpJobCardId },
+    ]);
+    const child = approved.followUpJobCardId;
+    await expect(db.query("UPDATE job_cards SET status='CANCELLED' WHERE id=$1", [child])).rejects.toThrow();
+    await expect(db.query('UPDATE visit_cycles SET version=version+2 WHERE root_id=$1', [first.id]))
+      .rejects.toMatchObject({ code: '23514' });
+    await expect(db.query('UPDATE visit_cycles SET current_id=root_id WHERE root_id=$1', [first.id]))
+      .rejects.toMatchObject({ code: '23514' });
+    await expect(db.query('DELETE FROM visit_cycle_members')).rejects.toMatchObject({ code: '42501' });
+    const invalidate = { actor: admin, path: `job-cards/${child}/invalidate`, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: (await db.query('SELECT version FROM job_cards WHERE id=$1', [child])).rows[0].version,
+      reasonCode: 'DUPLICATE', note: null } };
+    expect(await send(invalidate)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    const second = await prepare('approve', 'approve', true);
+    await attachDelivery(second.first, second.sale, second.details.actor);
+    second.second.payload = { ...second.first.payload, clientActionId: randomUUID() };
+    const results = await Promise.all([send(second.first), send(second.second)]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    const winner = results.findIndex(r => r.status === 200);
+    const paired = winner === 0 ? second.first : second.second;
+    const pairedResult = results[winner]!.body;
+    expect(pairedResult).toMatchObject({ deliveryJobCardId: expect.any(String), linkedSaleJobCardId: second.sale.id,
+      visitCycle: { id: expect.any(String), version: 1 } });
+    expect(pairedResult.visitCycle.id).not.toBe(approved.visitCycle.id);
+    expect((await db.query('SELECT id FROM job_cards WHERE delivery_source_sale_id=$1', [second.sale.id])).rows)
+      .toHaveLength(1);
+    expect((await chain()).filter(r => r.root_id === first.id)).toEqual(history);
+    const next = await prepare('approve', 'approve', false, 'follow-up-root', child);
+    Object.assign(next.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
+      scheduledAt: new Date(Date.now() + 14 * 86400000).toISOString(), type: 'SALES_MEETING',
+      assignedTo: next.details.actor, followUpInstructions: 'Next visit' } });
+    const shown = (await ok({ ...next.details, actor: manager })).visitCycle;
+    expect(shown).toEqual(approved.visitCycle);
+    const before = await effects(db, true);
+    for (const [target, status] of [[undefined, 409], [pairedResult.visitCycle, 409], [{ ...shown, version: 2 }, 409],
+      [{ id: shown.id }, 400], [{ ...shown, version: 0 }, 400], [{ ...shown, id: 'bad' }, 400]] as const) {
+      const rejected = await send({ ...next.first, payload: { ...next.first.payload, clientActionId: randomUUID(),
+        expectedVisitCycle: target } });
+      expect(rejected.status).toBe(status);
+      if (status === 409) expect(rejected.body.code).toBe('VERSION_CONFLICT');
+      expect(await effects(db, true)).toEqual(before);
+    }
+    // Commit a real decision on a second backend between the GET's model
+    // and tip reads. The first GET must still see the entire prior state.
+    async function readAcrossDecision(request: Request, decision: Request, boundary: string) {
+      let settings: { pid: number; isolation: string; readonly: string } | undefined;
+      let writerPid: number | undefined;
+      const readers = new Set<PoolClient>();
+      const statements: string[] = [];
+      let mutation: Awaited<ReturnType<typeof send>> | undefined;
+      const concurrent = await send(request, async (sql, reader) => {
+        readers.add(reader);
+        statements.push(sql);
+        if (!sql.includes(boundary) || settings) return;
+        settings = (await reader.query(`SELECT pg_backend_pid() AS pid,
+          current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS readonly`)).rows[0];
+        mutation = await send(decision, async (statement, writer) => {
+          if (statement.includes('INSERT INTO job_card_meeting_submission_resolutions')) {
+            writerPid = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+          }
+        });
+      });
+      expect(writerPid).toBeTypeOf('number');
+      expect(writerPid).not.toBe(settings?.pid);
+      expect(mutation?.status).toBe(200);
+      expect(concurrent.status, concurrent.body.code).toBe(200);
+      expect(settings).toMatchObject({ pid: expect.any(Number), isolation: 'repeatable read', readonly: 'on' });
+      expect(readers.size).toBe(1);
+      expect(statements.some(sql => sql.includes('visit_cycle_evidence'))).toBe(true);
+      expect(statements.some(sql => sql.includes('FROM job_card_meeting_details m WHERE'))).toBe(true);
+      return { body: concurrent.body, result: mutation!.body };
+    }
+
+    async function raceDecision(visit: Awaited<ReturnType<typeof prepare>>, decision: Request) {
+      const prior = await ok(visit.details);
+      expect(prior.history.openSubmissionId).toBe(visit.sent.meetingSubmissionId);
+      const { body, result } = await readAcrossDecision(visit.details, decision, 'AS last_submit_metadata');
+      expect(body).toMatchObject({ jobCardVersion: prior.jobCardVersion,
+        history: prior.history, visitCycle: prior.visitCycle, draftReadiness: prior.draftReadiness });
+      const after = await ok(visit.details);
+      expect(after).toMatchObject({ jobCardVersion: prior.jobCardVersion + 1, history: { openSubmissionId: null } });
+      return { result, after };
+    }
+
+    next.first.payload!.expectedVisitCycle = { id: shown.id.toUpperCase(), version: shown.version };
+    const { result: advanced, after: historical } = await raceDecision(next, next.first);
+    expect(historical).not.toHaveProperty('visitCycle');
+    expect(advanced.visitCycle).toEqual({ id: shown.id, version: 2 });
+    // A new successor has no readable meeting result until work starts.
+    const successor = await send({ actor: manager, path: `job-cards/${advanced.followUpJobCardId}/meeting-details` });
+    expect(successor).toMatchObject({ status: 409, body: { code: 'JOB_NOT_EDITABLE' } });
+    next.first.payload!.expectedVisitCycle = shown;
+    // Fresh job version and submission, correct UUID, stale cycle version only.
+    const latest = await prepare('approve', withdraw, false, 'follow-up-root', advanced.followUpJobCardId);
+    expect(await ok({ ...latest.details, actor: manager })).toMatchObject({
+      jobCardId: advanced.followUpJobCardId, visitCycle: advanced.visitCycle });
+    const beforeStale = await effects(db, true);
+    latest.first.payload!.expectedVisitCycle = shown;
+    expect(await send(latest.first)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    expect(await effects(db, true)).toEqual(beforeStale);
+    const withdrawn = await raceDecision(latest, latest.second);
+    expect(withdrawn.after.visitCycle).toEqual(advanced.visitCycle);
+    // The unversioned card endpoint computes readiness separately from
+    // meeting-details. Use another active chain and the real staff route.
+    const card = await prepare(withdraw, withdraw, false, 'follow-up-root', pairedResult.followUpJobCardId);
+    const detail = { actor: card.details.actor, path: `job-cards/${card.id}`, version: '' };
+    const prior = await ok(detail);
+    expect(prior.status).toBe('WAITING_APPROVAL');
+    const { body } = await readAcrossDecision(detail, card.first, 'org.timezone AS organization_timezone');
+    expect(body).toMatchObject({ id: card.id, status: prior.status, version: prior.version,
+      workflowContext: { allowedCommands: prior.workflowContext.allowedCommands,
+        submissionReadiness: { ready: prior.workflowContext.submissionReadiness.ready,
+          items: prior.workflowContext.submissionReadiness.items } } });
+    expect(body).not.toHaveProperty('visitCycle');
+    expect(body.workflowContext.allowedCommands).toContain('WITHDRAW_FROM_APPROVAL');
+    const current = await ok(detail);
+    expect(current).toMatchObject({ id: card.id, status: 'IN_PROGRESS', version: prior.version + 1 });
+    expect(current.workflowContext.allowedCommands).not.toContain('WITHDRAW_FROM_APPROVAL');
+    expect(await send({ ...detail, actor: latest.details.actor }))
+      .toMatchObject({ status: 404, body: { code: 'JOB_CARD_NOT_FOUND' } });
+    expect((await ok(card.details)).visitCycle).toEqual(pairedResult.visitCycle);
+    await prepare(patch, submit, false, 'prewriter-root');
+    await prepare(patch, submit, false, 'one-off');
+    await prepare(patch, submit, false, 'legacy');
+    const both = await chain();
+    expect(both).toHaveLength(5);
+    expect(new Set(both.map(r => r.cycle_id)).size).toBe(2);
+    expect(both.filter(r => r.root_id === first.id)).toMatchObject([
+      { cycle_id: history[0].cycle_id, version: 2, position: 0 },
+      { cycle_id: history[0].cycle_id, version: 2, position: 1 },
+      { cycle_id: history[0].cycle_id, version: 2, position: 2, previous_id: child,
+        current_id: advanced.followUpJobCardId, resolution_id: advanced.meetingResolutionId },
+    ]);
+    for (const restored of [false, true]) {
+      if (restored) db = await restoreLedger();
+      await assertRestoredMeetingHistory(db);
+      await assertRestoredVisitCycles(db);
+      expect(await chain()).toEqual(both);
+      const baseline = await effects(db, true);
+      for (const [request, original] of [[first.first, approved], [paired, pairedResult], [next.first, advanced]] as const) {
+        expect(await ok(request)).toMatchObject({ visitCycle: original.visitCycle,
+          meetingSubmissionId: original.meetingSubmissionId, meetingResolutionId: original.meetingResolutionId,
+          followUpJobCardId: original.followUpJobCardId,
+          ...(request === paired && { deliveryJobCardId: original.deliveryJobCardId, linkedSaleJobCardId: second.sale.id }) });
+      }
+      for (const version of ['', '?meetingContractVersion=1']) {
+        const legacy = await ok({ ...first.first, version });
+        expect(legacy.followUpJobCardId).toBe(child);
+        expect(legacy).not.toHaveProperty('meetingResolutionId');
+        expect(legacy).not.toHaveProperty('visitCycle');
+      }
+      for (const expectedVisitCycle of [pairedResult.visitCycle, advanced.visitCycle]) {
+        expect(await send({ ...next.first, payload: { ...next.first.payload, expectedVisitCycle } }))
+          .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+      }
+      expect(await effects(db, true)).toEqual(baseline);
+      expect(await chain()).toEqual(both);
+    }
+    return;
+  }
+
   // A reader alone cannot authorize the first routine effect. Try the
   // original key again and verify that neither participant advances.
   for (const paired of [false, true]) {
     const { first, sale, details, id } = await prepare('approve', 'approve', paired);
-    if (paired) {
-      first.payload!.expectedSaleVersion = sale.version + 1;
-      first.payload!.delivery = { assignedTo: details.actor, scheduledAt: new Date(Date.now()+864000000).toISOString(),
-        items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
-          [sale.id])).rows };
-    }
+    if (paired) await attachDelivery(first, sale, details.actor);
     const before = await effects(db);
     for (let attempt = 0; attempt < 2; attempt++) {
       expect(await send(first)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });

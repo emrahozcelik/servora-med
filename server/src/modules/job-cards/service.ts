@@ -82,6 +82,7 @@ import type {
   DeliveryItemRecord,
   FollowUpSourceReference,
   JobCardRepository,
+  MeetingSnapshotReader,
   JobCardTransaction,
   JobLifecycleInstants,
   LifecycleIntentClaim,
@@ -432,6 +433,10 @@ function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: Fie
     base = createHash('sha256').update(JSON.stringify(['MEETING_RESOLUTION', base,
       definition.meetingSubmissionId ?? null, definition.meetingDecision ?? null])).digest('hex');
   }
+  if (definition?.expectedVisitCycle) {
+    const { id, version } = definition.expectedVisitCycle;
+    base = createHash('sha256').update(JSON.stringify(['VISIT_CYCLE', base, id, version])).digest('hex');
+  }
   if (evidence) base = createHash('sha256').update(JSON.stringify(['FIELD_VERIFICATION', base, evidence])).digest('hex');
   if (!releaseHeldSlot) return { requestHash: base };
   return { releaseHeldSlot, requestHash: createHash('sha256')
@@ -491,6 +496,14 @@ function assertFollowUpMinimumLead(input: {
   }
 }
 
+function parseCycleRef(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some(key => key !== 'id' && key !== 'version')) throw validation('expectedVisitCycle');
+  const { id, version } = value as Record<string, unknown>;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw validation('expectedVisitCycle');
+  return { id: uuidString(id, 'expectedVisitCycle').toLowerCase(), version };
+}
+
 type LifecyclePresentation = { includeSubmitLocationCapability?: boolean; meetingContractVersion?: unknown };
 
 function meetingTarget(input: MeetingTarget) {
@@ -506,12 +519,14 @@ async function stageDecision(tx: JobCardTransaction, actor: JobCardActor, job: J
   if (!tx.stageMeetingResolution && (target || decision)) throw validation('meetingSubmissionId');
   await tx.stageMeetingResolution?.({
     actor, job, sale, kind: command, target, decision,
+    expectedVisitCycle: definition.expectedVisitCycle, v2: definition.meetingContractVersion === '2',
     reason: definition.revisionReason ?? definition.cancelReason ?? definition.note,
     correctionDueAt: storedCorrectionDueAt?.toISOString() ?? null, scheduledAt: definition.approveFollowUp?.scheduledAt,
   });
 }
 
 type LifecycleDefinition = MeetingTarget & {
+  expectedVisitCycle?: ApproveInput['expectedVisitCycle'];
   meetingDecision?: MeetingDecision;
   meetingContractVersion?: unknown;
   releaseHeldSlot?: string;
@@ -732,6 +747,7 @@ function saleDeliveryReconciliationRequired() {
 }
 
 type DecodedLifecycleReceipt = {
+  visitCycle?: JobCardMutationReceipt['visitCycle'];
   meetingSubmissionId?: string;
   meetingResolutionId?: string;
   meetingSaleId?: string;
@@ -791,7 +807,12 @@ function decodeJobCardMutationReceipt(value: unknown): DecodedLifecycleReceipt {
       };
     }
   }
-  return { jobCardId, evaluatedAt,
+  let visitCycle;
+  if (record.visitCycle !== undefined) {
+    try { visitCycle = parseCycleRef(record.visitCycle); }
+    catch { invariantViolation(); }
+  }
+  return { jobCardId, evaluatedAt, visitCycle,
     meetingResolutionId: typeof record.meetingResolutionId === 'string' ? record.meetingResolutionId : undefined,
     meetingSubmissionId: typeof record.meetingSubmissionId === 'string' ? record.meetingSubmissionId : undefined,
     meetingSaleId: typeof record.meetingSaleId === 'string' ? record.meetingSaleId : undefined,
@@ -3605,11 +3626,16 @@ export class JobCardService {
   }
 
   private async detailAt(actor: JobCardActor, jobCardId: string, evaluatedAt: Date, options?: { includeSubmitLocationCapability?: boolean; submitLocationComparison?: JobActionLocationComparison | null }) {
-    const job = await this.repository.findJobCardDetail(actor.organizationId, jobCardId);
-    if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
-      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-    }
-    return this.presentDetail(this.repository, actor, job, evaluatedAt, undefined, options);
+    const read = async (reader: JobCardRepository | MeetingSnapshotReader) => {
+      const job = await reader.findJobCardDetail(actor.organizationId, jobCardId);
+      if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
+        throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+      }
+      return this.presentDetail(reader, actor, job, evaluatedAt, undefined, options);
+    };
+    return this.repository.withMeetingSnapshot
+      ? this.repository.withMeetingSnapshot(read)
+      : read(this.repository);
   }
 
   async getMeetingDetails(
@@ -3617,32 +3643,16 @@ export class JobCardService {
     jobCardId: string,
     options?: { includeMetContactCapability?: boolean; meetingContractVersion?: unknown },
   ): Promise<MeetingDetailsReaderResponse | MeetingDetailsV2Response> {
+    if (options?.meetingContractVersion === '2' && this.repository.withMeetingSnapshot) {
+      return this.repository.withMeetingSnapshot(async reader => {
+        const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+        return this.meetingDetailsV2(actor, job, reader);
+      });
+    }
     const job = await this.findReadableMeetingJob(actor, jobCardId);
     // ENG-2a §4.1: the version is checked only after access is proven.
     if (parseMeetingContractVersion(options?.meetingContractVersion) === 2) {
-      const model = await this.repository.findMeetingReadModel(actor.organizationId, jobCardId);
-      if (!model) invariantViolation();
-      if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
-        throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-      }
-      const response = buildMeetingDetailsV2(jobCardId, model);
-      if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
-      if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
-      if (this.repository.meetingSource) {
-        const { readiness } = await evaluateSubmission(this.repository, actor, job, this.now());
-        const current = await this.findReadableMeetingJob(actor, jobCardId);
-        if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
-        return { ...response, draftReadiness: readiness.draftReadiness,
-          effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };
-      }
-      const draftReadiness = evaluateDraft(job, {
-        meetingAt: model.meetingAt, meetingSummary: model.meetingSummary, outcome: null,
-        metContactId: model.metContactId, nextFollowUpAt: model.nextFollowUpAt,
-      }, model.typed, await this.repository.getOrganizationTimezone(actor.organizationId), this.now(),
-      model.confirmedEffectSignature ? { version: model.confirmedEffectVersion!,
-        policyVersion: model.confirmedEffectPolicyVersion!, signature: model.confirmedEffectSignature } : null);
-      return { ...response, draftReadiness,
-        effectConfirmation: draftReadiness.confirmed ? response.effectConfirmation : null };
+      return this.meetingDetailsV2(actor, job);
     }
     const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
     if (!details) invariantViolation();
@@ -3651,6 +3661,40 @@ export class JobCardService {
       meetingDetailsResponse(jobCardId, job.version, details),
       options?.includeMetContactCapability === true,
     );
+  }
+
+  private async meetingDetailsV2(actor: JobCardActor, job: JobCard, snapshot?: MeetingSnapshotReader) {
+    const reader = snapshot ?? this.repository;
+    const jobCardId = job.id;
+    const model = await reader.findMeetingReadModel(actor.organizationId, jobCardId);
+    if (!model) invariantViolation();
+    if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    const response = buildMeetingDetailsV2(jobCardId, model);
+    if (snapshot) {
+      const cycle = await snapshot.activeVisitCycle(job);
+      if (cycle) response.visitCycle = cycle;
+    }
+    if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
+    if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+    if (reader.meetingSource) {
+      const { readiness } = await evaluateSubmission(reader, actor, job, this.now());
+      if (!snapshot) {
+        const current = await this.findReadableMeetingJob(actor, jobCardId);
+        if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+      }
+      return { ...response, draftReadiness: readiness.draftReadiness,
+        effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };
+    }
+    const draftReadiness = evaluateDraft(job, {
+      meetingAt: model.meetingAt, meetingSummary: model.meetingSummary, outcome: null,
+      metContactId: model.metContactId, nextFollowUpAt: model.nextFollowUpAt,
+    }, model.typed, await reader.getOrganizationTimezone(actor.organizationId), this.now(),
+    model.confirmedEffectSignature ? { version: model.confirmedEffectVersion!,
+      policyVersion: model.confirmedEffectPolicyVersion!, signature: model.confirmedEffectSignature } : null);
+    return { ...response, draftReadiness,
+      effectConfirmation: draftReadiness.confirmed ? response.effectConfirmation : null };
   }
 
   /** ENG-2a §4.2: submission history, newest submitted version first. */
@@ -3697,8 +3741,9 @@ export class JobCardService {
     return projectSubmissionDetail(raw, { canReadSale: canRead, canReadDelivery: canRead });
   }
 
-  private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string) {
-    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+  private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string,
+    reader: Pick<JobCardRepository, 'findJobCard'> = this.repository) {
+    const job = await reader.findJobCard(actor.organizationId, jobCardId);
     if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
       throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     }
@@ -3748,7 +3793,7 @@ export class JobCardService {
           );
         }
         assertCanEditMeetingResult(actor, job);
-        if (transaction.meetingSource?.(job) === 'HISTORICAL_MEMBER') {
+        if (await transaction.meetingSource?.(job) === 'HISTORICAL_MEMBER') {
           throw new AppError('VERSION_CONFLICT', 409, 'Geçmiş döngü üyesi değiştirilemez.');
         }
         const current = await transaction.getSubmissionMeetingDetails(
@@ -4180,7 +4225,7 @@ export class JobCardService {
       await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId, early);
       if (job.type === 'SALES_MEETING' && (nextCustomerId !== job.customerId || assigneeChanged
         || (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind))) {
-        const source = transaction.meetingSource?.(job);
+        const source = await transaction.meetingSource?.(job);
         if (source && source !== 'UNKNOWN_LEGACY') {
           if (nextCustomerId !== job.customerId) throw validation('customerId');
           if (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind) {
@@ -6748,11 +6793,17 @@ export class JobCardService {
     const lifecycleInput = this.lifecycleInput(input);
     if (input.meetingDecision !== undefined && !['NON_ROUTINE_NO_FOLLOW_UP', 'ROUTINE_CONTINUE',
       'ROUTINE_CONTINUE_RESCHEDULED'].includes(input.meetingDecision)) throw validation('meetingDecision');
+    if (input.expectedVisitCycle !== undefined && (presentation?.meetingContractVersion !== '2'
+      || !input.meetingSubmissionId || !input.meetingDecision?.startsWith('ROUTINE_CONTINUE'))) {
+      throw validation('expectedVisitCycle');
+    }
     if (input.releaseHeldSlot !== undefined && input.releaseHeldSlot !== true) throw validation('releaseHeldSlot');
     const definition: PairLifecycleDefinition = {
       ...(input.releaseHeldSlot ? { releaseHeldSlot: boundedTrimmedString(input.note, 'note', 1, 2000) } : {}),
       meetingSubmissionId: meetingTarget(input),
       meetingDecision: input.meetingDecision,
+      meetingContractVersion: presentation?.meetingContractVersion,
+      expectedVisitCycle: input.expectedVisitCycle === undefined ? undefined : parseCycleRef(input.expectedVisitCycle),
       command: 'APPROVE', operationKey: 'JOB_APPROVE', target: 'COMPLETED', event: 'JOB_APPROVED',
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
@@ -8623,6 +8674,7 @@ export class JobCardService {
     return {
       ...detail,
       ...(v2 ? { meetingSubmissionId: v2 } : {}),
+      ...(v2 && receipt.visitCycle ? { visitCycle: receipt.visitCycle } : {}),
       ...(v2 && receipt.meetingResolutionId ? { meetingResolutionId: receipt.meetingResolutionId } : {}),
       ...(meetingSaleId ? { meetingSaleId } : {}),
       ...(followUpJobCardId ? { followUpJobCardId } : {}),
@@ -10066,7 +10118,7 @@ export class JobCardService {
   }
 
   private async presentDetail(
-    reader: JobCardRepository | JobCardTransaction,
+    reader: JobCardRepository | JobCardTransaction | MeetingSnapshotReader,
     actor: JobCardActor,
     persisted: PersistedJobCardDetail,
     evaluatedAt: Date,
