@@ -4,7 +4,7 @@
 **Statü:** Bağlayıcı olmayan bilgi/araştırma referansı. Uygulama, migration, aktivasyon veya production yetkisi vermez. Mevcut kabul edilmiş sözleşmeler geçerlidir.
 
 **21 Aralık 2026 · [MOD-012](../../DECISIONS.md#mod-012--installation-profiles-and-module-dependencies).**
-OPNEX tek abonelikle sunulur. Modül başına ücret alınmaz. [14 alanın hedef
+OPNEX tek abonelikle sunulur. Modül başına ücret alınmaz. [14 satırın (kalıcı Genel Bakış + 13 alan) hedef
 davranışı ve F-13 yol haritası](../features/mod-012-installation-profiles.md)
 işletme tercihlerini, yetkiyi ve veri sahipliğini ayırır. Aşağıdaki tarihli
 katalog mevcut operatör anahtarlarının veya ücretli paketlerin listesi değildir.
@@ -33,7 +33,7 @@ Diğer satırlar yukarıdaki tarihli gözlemi yansıtır.
 | D-07 | Operasyon raporları | ACCEPTED / OBSERVED_MAIN | DOM-006, REPORT-002, OVR-7 |
 | D-08 | Haftalık rapor | ACCEPTED / OBSERVED_MAIN | WR-WEEK; #519 refactor açık |
 | D-09 | Müdahale Merkezi / RESCUE | ACCEPTED / MERGED_CODE; HOLD | JOB-010…018; #583 read API, #589 UI |
-| M-01 | Genel Bakış (OVERVIEW) | ACCEPTED / MERGED_CODE | MOD-002 |
+| M-01 | Genel Bakış (OVERVIEW) | Kalıcı ana ekran kararı kabul edildi. Geçiş bekliyor. | [MOD-012](../../DECISIONS.md#permanent-overview-amendment) · MOD-002 anahtarı mevcut kodda |
 | M-02 | Mesajlaşma (MESSAGING) | ACCEPTED / MERGED_CODE | MOD-004 |
 | M-03 | Takvim | ACCEPTED / OBSERVED_MAIN | SCH-001, registry geçişi ayrı |
 | S-01 | Bildirim, Web Push, realtime | ACCEPTED / OBSERVED_MAIN | MOD-004; kanal |
