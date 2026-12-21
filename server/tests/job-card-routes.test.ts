@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError, toErrorResponse } from '../src/errors/index.js';
-import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
+import { jobCardRoutes, type JobCardRoutesOptions } from '../src/modules/job-cards/routes.js';
 import { weeklyReportRoutes } from '../src/modules/weekly-reports/routes.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 
@@ -84,16 +84,17 @@ function serviceDouble() {
   };
 }
 
-async function createApp(authenticated = true, role: JobCardActor['role'] = 'STAFF') {
+async function createApp(authenticated = true, role: JobCardActor['role'] = 'STAFF',
+  followUpPlans?: JobCardRoutesOptions['followUpPlans']) {
   const app = Fastify({ logger: false }); const service = serviceDouble();
   app.setErrorHandler((error, _request, reply) => { const response = toErrorResponse(error); reply.code(response.statusCode).send(response.body); });
   const authenticate = async (request: FastifyRequest, _reply: FastifyReply) => {
     if (!authenticated) throw new AppError('UNAUTHENTICATED', 401, 'Oturum açmanız gerekiyor.');
     request.currentUser = {
-      ...actor, role, name: 'Staff', email: 'staff@example.com', mustChangePassword: false,
+      ...actor, role, name: 'Staff', email: 'staff@example.com', mustChangePassword: false, isActive: true, version: 1,
     };
   };
-  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate });
+  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate, followUpPlans });
   await app.register(weeklyReportRoutes, {
     prefix: '/api/job-cards',
     service: service as never,
@@ -563,6 +564,27 @@ describe('JobCard routes', () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(service.list).not.toHaveBeenCalled();
+  });
+
+  it('keeps visit plan discovery unregistered without the controlled reader', async () => {
+    const { app } = await createApp();
+    const response = await app.inject({ method: 'GET',
+      url: '/api/job-cards/customers/11111111-1111-4111-8111-111111111111/follow-up-plans' });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('authenticates before plan discovery and prevents caching the scoped page', async () => {
+    const read = vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
+    const customer = '11111111-1111-4111-8111-111111111111';
+    const url = `/api/job-cards/customers/${customer}/follow-up-plans`;
+    const anonymous = await createApp(false, 'STAFF', read);
+    expect((await anonymous.app.inject({ method: 'GET', url })).statusCode).toBe(401);
+    expect(read).not.toHaveBeenCalled();
+    const { app } = await createApp(true, 'STAFF', read);
+    const result = await app.inject({ method: 'GET', url });
+    expect(result.statusCode).toBe(200);
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(read).toHaveBeenCalledWith(actor, customer, { limit: 25, offset: 0 });
   });
 
   it('dispatches the static board route with parsed defaults and Staff actor', async () => {

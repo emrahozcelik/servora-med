@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { AppError } from '../../errors/index.js';
 import type { JobCard } from './types.js';
-import { classifyMeetingSource } from './meeting-source.js';
+import { classifyMeetingSource, type Visit } from './meeting-source.js';
 import type { StartVisitCycle } from './meeting-resolution.js';
 
 function invalid(): never {
@@ -17,13 +17,21 @@ export function visitOrigin(kind: 'ROUTINE_START' | 'NON_ROUTINE' | 'APPROVAL_CH
 
 // Lifecycle callers already hold the card lock. Immutable membership and
 // creation evidence cannot move while the cycle row is locked.
-export async function readVisitSource(db: PoolClient | Pool, job: JobCard, lock: boolean) {
+export async function readVisitSource(db: PoolClient | Pool, job: Visit, lock: boolean) {
   const key = [job.organizationId, job.id];
   if (lock) {
     await db.query(`SELECT c.id FROM visit_cycle_members m JOIN visit_cycles c ON c.id=m.cycle_id
       WHERE m.organization_id=$1 AND m.job_card_id=$2 FOR UPDATE OF c`, key);
   }
-  const { rows } = await db.query(`SELECT a.id AS activity,a.metadata->'engSource' AS marker,
+  return (await readVisitSources(db, job.organizationId, [job]))[0]!;
+}
+
+// Load the complete chains for one authorized page in one query. Group by
+// requested card, not by cycle, so distinct unmarked jobs never share proof.
+export async function readVisitSources(db: PoolClient | Pool, organizationId: string, jobs: readonly Visit[]) {
+  if (!jobs.length) return [];
+  if (jobs.some(job => job.organizationId !== organizationId)) invalid();
+  const { rows } = await db.query(`SELECT j.id AS requested_id, a.id AS activity,a.metadata->'engSource' AS marker,
       a.metadata ? 'engSource' AS marked,origin.valid AS authorized,
       m.cycle_id AS membership_id, e.*,
       EXISTS (SELECT 1 FROM job_card_activity_logs b WHERE b.organization_id=j.organization_id
@@ -34,7 +42,18 @@ export async function readVisitSource(db: PoolClient | Pool, job: JobCard, lock:
     LEFT JOIN visit_origin_evidence origin ON origin.id=a.id
     LEFT JOIN visit_cycle_members m ON m.organization_id=j.organization_id AND m.job_card_id=j.id
     LEFT JOIN visit_cycle_evidence e ON e.cycle_id=m.cycle_id
-    WHERE j.organization_id=$1 AND j.id=$2 ORDER BY e.position`, key);
+    WHERE j.organization_id=$1 AND j.id=ANY($2::uuid[]) ORDER BY j.id, e.position`,
+  [organizationId, jobs.map(job => job.id)]);
+  const evidence = new Map<string, QueryResultRow[]>();
+  for (const row of rows) {
+    const chain = evidence.get(row.requested_id);
+    if (chain) chain.push(row);
+    else evidence.set(row.requested_id, [row]);
+  }
+  return jobs.map(job => resolveVisitSource(job, evidence.get(job.id) ?? []));
+}
+
+function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   const first = rows[0];
   if (!first || job.type !== 'SALES_MEETING') invalid();
   if (first.membership_id !== first.cycle_id || (first.has_transition && !first.membership_id)) invalid();

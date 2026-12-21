@@ -6,18 +6,22 @@ import {
   createInterventionQueueHandler,
   createInterventionTrackingHandler,
   createJobCardHandlers,
+  page,
   type InterventionHistoryEndpoint,
   type InterventionOperationsReportEndpoint,
   type InterventionQueueEndpoint,
   type InterventionTrackingEndpoint,
 } from './handlers.js';
-import { securedJobCardRoutes } from './http-access.js';
+import { uuidString } from './validation.js';
+import type { FollowUpPlanReader } from './follow-up-plans.js';
+import { jobCardActor, securedJobCardRoutes } from './http-access.js';
 import type { OutcomeService } from './outcome-service.js';
 import type { JobCardService } from './service.js';
 
 export type JobCardRoutesOptions = {
   service: JobCardService;
   outcomes?: OutcomeService;
+  followUpPlans?: FollowUpPlanReader;
   authenticate: preHandlerHookHandler;
   interventionQueue?: InterventionQueueEndpoint;
   interventionHistory?: InterventionHistoryEndpoint;
@@ -29,6 +33,14 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   const h = createJobCardHandlers(options.service);
   const secured = securedJobCardRoutes(options.authenticate, options.service);
   const outcomes = options.outcomes;
+  const plans = options.followUpPlans;
+  if (plans) {
+    app.get<{ Params: { customerId: string } }>('/customers/:customerId/follow-up-plans',
+      { preHandler: options.authenticate }, async (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        return plans(jobCardActor(request), uuidString(request.params.customerId, 'customerId'), page(request.query, 25));
+      });
+  }
   const discover: preHandlerHookHandler = async (_request,reply) => {
     if (outcomes) reply.header('x-job-outcome-review','1');
   };

@@ -88,7 +88,7 @@ function body(request: FastifyRequest, allowed: readonly string[]) {
   return value;
 }
 
-function page(raw: unknown, defaultLimit: number) {
+export function page(raw: unknown, defaultLimit: number) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('query');
   const { includeSaleCapability: _sale, ...value } = raw as Record<string, unknown>;
   void _sale;

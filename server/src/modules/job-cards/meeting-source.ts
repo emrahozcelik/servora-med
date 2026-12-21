@@ -5,7 +5,7 @@ import type { MeetingSource } from './meeting-submission.js';
 // ENG-B.1 §2. This is a projection of verified server records, never request
 // data. The reader owns authorization, command/activity joins and locking.
 // Absence of the projection is not evidence that a card predates the writer.
-type Visit = Pick<JobCard, 'organizationId' | 'id' | 'customerId' | 'type' |
+export type Visit = Pick<JobCard, 'organizationId' | 'id' | 'customerId' | 'type' |
   'engagementKind' | 'sourceJobCardId' | 'status'>;
 type Creation = Omit<Visit, 'status'> & {
   version: 1;
