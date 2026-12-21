@@ -3,6 +3,12 @@
 **Gözlem:** 2026-12-03 · main `bf62b83`; durumlar main `005f62d` ile güncellendi.
 **Statü:** Bağlayıcı olmayan bilgi/araştırma referansı. Uygulama, migration, aktivasyon veya production yetkisi vermez. Mevcut kabul edilmiş sözleşmeler geçerlidir.
 
+**21 Aralık 2026 · [MOD-012](../../DECISIONS.md#mod-012--installation-profiles-and-module-dependencies).**
+OPNEX tek abonelikle sunulur. Modül başına ücret alınmaz. [14 alanın hedef
+davranışı ve F-13 yol haritası](../features/mod-012-installation-profiles.md)
+işletme tercihlerini, yetkiyi ve veri sahipliğini ayırır. Aşağıdaki tarihli
+katalog mevcut operatör anahtarlarının veya ücretli paketlerin listesi değildir.
+
 **13 Aralık 2026 · C-02 ve kurulum kontrolleri.** İlk gözlemde
 `OVERVIEW` ve `MESSAGING` vardı. [Teknik kayıt sistemi](../../server/src/modules/installation-modules/registry.ts)
 artık `PAST_MEETING_RECOVERY` ve `JOB_OUTCOME_REVIEW` kontrollerini de içeriyor.
@@ -49,7 +55,7 @@ Diğer satırlar yukarıdaki tarihli gözlemi yansıtır.
 | F-10 | Offline / senkronizasyon | RESEARCH_ONLY | Komut ve çakışma güvenliği |
 | F-11 | Gelişmiş analitik / dışa aktarma | RESEARCH_ONLY | Operasyon/finans ayrımı |
 | F-12 | AI destekli operasyon | RESEARCH_ONLY | İnsan kontrolü |
-| F-13 | Kurulum profilleri ve yeni kurulum runbook'u | DIRECTION / NOT_STARTED | MOD-002/003; [mimari araştırma §5 adım 4](https://github.com/emrahozcelik/servora-med/blob/005f62d93b551b23150b74c6470100ca1a45f0e2/docs/backlog/2026-11-25-core-modules-architecture-research.md#5-önerilen-sıra); ayrı sözleşme |
+| F-13 | Kurulum profilleri ve yeni kurulum runbook'u | DIRECTION / DESIGN | [MOD-012](../features/mod-012-installation-profiles.md) · MOD-002/003, [mimari araştırma §5 adım 4](https://github.com/emrahozcelik/servora-med/blob/005f62d93b551b23150b74c6470100ca1a45f0e2/docs/backlog/2026-11-25-core-modules-architecture-research.md#5-önerilen-sıra); ayrı sözleşme |
 | F-14 | İşgücü, izin ve mesai | RESEARCH_ONLY | People ve Takvim ayrımı |
 | F-15 | CRM fırsat ve portföy | RESEARCH_ONLY | Müşteri/Sale sahipliği |
 | F-16 | Numune, kontrol listeleri, kayıtlı görünümler | RESEARCH_ONLY | İş alanına özgü |

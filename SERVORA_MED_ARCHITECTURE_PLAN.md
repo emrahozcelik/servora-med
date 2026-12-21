@@ -430,6 +430,19 @@ The product may later support controlled saved views and display preferences. Co
 
 General JSON settings bags, custom fields, user-created database tables, form builders, and workflow designers are outside MVP.
 
+### Installation availability and data ownership
+
+[MOD-012](DECISIONS.md#mod-012--installation-profiles-and-module-dependencies) separates installation availability,
+data authority and individual access. Check all three on the server, including
+queued effects and retries. A business may use an external authority without
+an automated connector. Never duplicate stock or finance balances. Keep
+Core occupancy and authorized completion independent of optional screens.
+
+Use [the existing operator](docs/features/operator-module-pilot.md) for supported
+runtime changes. Retain MOD-007 and MOD-011 boundaries. The
+[profile plan](docs/features/mod-012-installation-profiles.md) specifies target transitions
+without choosing a storage model or adding a new control plane.
+
 ## 14. Deployment and Operations
 
 ### Initial pilot topology (Slice 12)
