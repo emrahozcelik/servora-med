@@ -283,10 +283,6 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect((await send({ ...plans, version: '?assignedTo=' + first.details.actor })).status).toBe(400);
     expect((await send({ ...plans, version: '?limit=0' })).status).toBe(400);
     expect((await send({ ...plans, path: plans.path.replace(customer, 'bad') })).status).toBe(400);
-    for (const [offset, item] of originalPlans.items.entries()) {
-      expect(await ok({ ...plans, version: `?limit=1&offset=${offset}` })).toEqual({
-        items: [item], total: 2, limit: 1, offset });
-    }
     const next = await prepare('approve', 'approve', false, 'follow-up-root', child);
     Object.assign(next.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
       scheduledAt: new Date(Date.now() + 14 * 86400000).toISOString(), type: 'SALES_MEETING',
@@ -330,22 +326,58 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(readers.size).toBe(1);
       expect(statements.some(sql => sql.includes('visit_cycle_evidence'))).toBe(true);
       expect(statements.some(sql => sql.includes('FROM job_card_meeting_details m WHERE'))).toBe(true);
-      return { body: concurrent.body, result: mutation!.body };
+      return { body: concurrent.body, result: mutation!.body, writerPid };
     }
 
     async function raceDecision(visit: Awaited<ReturnType<typeof prepare>>, decision: Request) {
       const prior = await ok(visit.details);
       expect(prior.history.openSubmissionId).toBe(visit.sent.meetingSubmissionId);
-      const { body, result } = await readAcrossDecision(visit.details, decision, 'AS last_submit_metadata');
+      const { body, result, writerPid } = await readAcrossDecision(visit.details, decision, 'AS last_submit_metadata');
       expect(body).toMatchObject({ jobCardVersion: prior.jobCardVersion,
         history: prior.history, visitCycle: prior.visitCycle, draftReadiness: prior.draftReadiness });
       const after = await ok(visit.details);
       expect(after).toMatchObject({ jobCardVersion: prior.jobCardVersion + 1, history: { openSubmissionId: null } });
-      return { result, after };
+      return { result, after, writerPid };
     }
 
     next.first.payload!.expectedVisitCycle = { id: shown.id.toUpperCase(), version: shown.version };
-    const { result: advanced, after: historical } = await raceDecision(next, next.first);
+    // Hold discovery after the page SELECT while the existing detail race
+    // commits a real approval. Both readers must retain their old snapshots.
+    const priorPlans = await ok(plans);
+    const untouched = priorPlans.items.find((item: { id: string }) => item.id === pairedResult.followUpJobCardId);
+    expect(untouched).toMatchObject({ visitCycle: pairedResult.visitCycle });
+    expect(priorPlans.items).toContainEqual(expect.objectContaining({
+      id: child, version: next.first.payload!.expectedVersion, status: 'WAITING_APPROVAL', visitCycle: shown,
+    }));
+    let approval: Awaited<ReturnType<typeof raceDecision>> | undefined;
+    let pageClient: PoolClient | undefined;
+    let evidenceAfterApproval = false;
+    const inFlight = await send(plans, async (sql, reader) => {
+      if (sql.includes('AS "assigneeName"')) {
+        expect(pageClient).toBeUndefined();
+        pageClient = reader;
+        const { rows: [snapshot] } = await reader.query(`SELECT pg_backend_pid() AS pid,
+          current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS readonly`);
+        expect(snapshot).toMatchObject({ isolation: 'repeatable read', readonly: 'on' });
+        approval = await raceDecision(next, next.first);
+        expect(snapshot.pid).not.toBe(approval.writerPid);
+      }
+      if (sql.includes('visit_cycle_evidence')) {
+        expect(reader).toBe(pageClient);
+        expect(approval).toBeDefined();
+        evidenceAfterApproval = true;
+      }
+    });
+    expect(evidenceAfterApproval).toBe(true);
+    expect(inFlight).toEqual({ status: 200, body: priorPlans });
+    const { result: advanced, after: historical } = approval!;
+    expect(advanced.followUpJobCardId).not.toBe(child);
+    const refreshed = await ok(plans);
+    expect(refreshed.total).toBe(2);
+    expect(refreshed.items).toHaveLength(2);
+    expect(refreshed.items).toEqual(expect.arrayContaining([untouched, expect.objectContaining({
+      id: advanced.followUpJobCardId, version: 1, source: 'ACTIVE_MEMBER', visitCycle: advanced.visitCycle,
+    })]));
     expect(historical).not.toHaveProperty('visitCycle');
     expect(advanced.visitCycle).toEqual({ id: shown.id, version: 2 });
     // A new successor has no readable meeting result until work starts.
@@ -397,6 +429,23 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     const otherOrg = await createFollowUpPlanReader(db)(
       { id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer, { limit: 25, offset: 0 });
     expect(otherOrg).toEqual({ items: [], total: 0, limit: 25, offset: 0 });
+    // Insert the tied pair in reverse UUID order. The smallest UUID is
+    // unscheduled and must come last, independent of the endpoint's own order.
+    const pageStaff = await user('STAFF');
+    const low = '10000000-0000-4000-8000-000000000001';
+    const high = '20000000-0000-4000-8000-000000000002';
+    const undated = '00000000-0000-4000-8000-000000000003';
+    await db.query(`INSERT INTO job_cards
+      (id,organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+      SELECT id,$1,'SALES_MEETING','Tied plan',$2,$3,$3,'FOLLOW_UP',t,t+interval '1 hour'
+      FROM (VALUES ($4::uuid,NULL::timestamptz), ($5::uuid,now()+interval '30 days'),
+        ($6::uuid,now()+interval '30 days')) AS plans(id,t)`,
+    [organizationId, customer, pageStaff, undated, high, low]);
+    for (const [offset, id] of [low, high, undated, null].entries()) {
+      expect(await ok({ ...plans, actor: pageStaff, version: `?limit=1&offset=${offset}` })).toMatchObject({
+        total: 3, offset, limit: 1, items: id ? [{ id }] : [],
+      });
+    }
     const legacyStaff = await user('STAFF');
     const legacyPlans = { ...plans, actor: legacyStaff };
     const { rows: [future, overdue] } = await db.query(`INSERT INTO job_cards
@@ -435,10 +484,18 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(await ok({ ...plans, actor: admin })).toEqual(discovery);
     await db.query(`INSERT INTO job_card_assignment_offers
       (organization_id,job_card_id,assignee_user_id,opened_at,opened_reason,opened_by,acceptance_due_at,state)
-      VALUES ($1,$2,$3,now()-interval '2 days','CREATE',$4,now()-interval '1 day','OPEN')`,
-    [organizationId, future.id, legacyStaff, manager]);
+      VALUES ($1,$2,$3,now()-interval '2 days','CREATE',$4,now()-interval '1 day','OPEN'),
+             ($1,$5,$6,now()-interval '4 days','CREATE',$4,now()-interval '3 days','OPEN')`,
+    [organizationId, future.id, legacyStaff, manager, overdue.id, replacement]);
     const review = await ok(plans);
     expect(review.items).toContainEqual(expect.objectContaining({ id: future.id, nextStep: 'REVIEW_ASSIGNMENT' }));
+    // Both the start and the offer deadline have passed. JOB-010 owns
+    // intervention for this NEW card, including on the assignee's page.
+    for (const page of [review, await ok({ ...plans, actor: replacement })]) {
+      expect(page.items).toContainEqual(expect.objectContaining({
+        id: overdue.id, status: 'NEW', nextStep: 'REVIEW_ASSIGNMENT',
+      }));
+    }
     for (const restored of [false, true]) {
       if (restored) db = await restoreLedger();
       await assertRestoredMeetingHistory(db);

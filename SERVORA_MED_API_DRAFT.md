@@ -583,6 +583,10 @@ a failed read from an empty list.
 | `CONTACT_MANAGEMENT` | Staff can ask management about a future plan. |
 | `REVIEW_EARLIER_TIME` | Management can review an earlier time. |
 
+For unstarted `NEW` cards, the shared JOB-010 offer intervention rule takes
+precedence over `REVIEW_TIMING`, including when both the response deadline and
+the scheduled start have passed. Started and historical cards retain `OPEN_JOB`.
+
 Discovery grants no new permissions and reserves no time. The current scheduled
 interval carries no inference about customer confirmation or D03-6 preferences.
 

@@ -11,6 +11,7 @@ type Plan = Pick<JobCard, 'organizationId' | 'id' | 'type' | 'customerId' | 'sta
   scheduledEndsAt: Date | null;
   assigneeName: string;
   started: boolean;
+  assignmentIntervention: boolean;
   needsReview: boolean;
 };
 
@@ -18,6 +19,8 @@ type Plan = Pick<JobCard, 'organizationId' | 'id' | 'type' | 'customerId' | 'sta
 // the job. JOB-010 still owns customer time and assignment interventions.
 function nextStep(plan: Plan, management: boolean, now: Date) {
   if (plan.started || (plan.status !== 'NEW' && plan.status !== 'ACCEPTED')) return 'OPEN_JOB';
+  // JOB-010 owns these NEW offers even after the planned start has passed.
+  if (plan.assignmentIntervention) return 'REVIEW_ASSIGNMENT';
   if (!plan.scheduledAt || !plan.scheduledEndsAt || plan.scheduledAt <= now
     || plan.scheduledEndsAt <= plan.scheduledAt) return 'REVIEW_TIMING';
   if (plan.needsReview) return 'REVIEW_ASSIGNMENT';
@@ -45,10 +48,10 @@ async function readFollowUpPlans(client: PoolClient, actor: JobCardActor, custom
       p.title, p.follow_up_instructions AS "followUpInstructions", p.status, p.version, p.assigned_to AS "assignedTo", u.name AS "assigneeName",
       p.scheduled_at AS "scheduledAt", p.scheduled_ends_at AS "scheduledEndsAt",
       (p.started_at IS NOT NULL OR p.retrospective_recorded_at IS NOT NULL) AS started,
+      COALESCE(${assignmentOfferNeedsActionSql(offer)}, FALSE) AS "assignmentIntervention",
       (NOT u.is_active OR EXISTS (SELECT 1 FROM job_card_change_requests cr
         WHERE cr.organization_id=p.organization_id AND cr.job_card_id=p.id AND cr.state='OPEN')
         OR (o.id IS NOT NULL AND (o.assignee_user_id IS DISTINCT FROM p.assigned_to
-          OR (${assignmentOfferNeedsActionSql(offer)})
           OR CASE WHEN p.status='NEW' THEN o.state<>'OPEN'
                   ELSE o.state<>'ACCEPTED' END))) AS "needsReview"
     FROM (SELECT j.* ${scope} ORDER BY j.scheduled_at ASC NULLS LAST, j.id LIMIT $6 OFFSET $7) p
