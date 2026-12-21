@@ -5127,3 +5127,48 @@ cleanup and merge each require separate authorization.
   account. The [S1–S7 periods](docs/backlog/2026-12-18-pl-d6-retention.md)
   remain proposals. Automated disposal stays disabled pending institutional
   approval, legal review and separate implementation authorization.
+
+## MOD-012 — Installation profiles and module dependencies
+
+**2026-12-21 · Product owner accepted the product direction and planning order.**
+[Delivery plan, area matrix and agent instructions](docs/features/mod-012-installation-profiles.md).
+Extends MOD-001–007, MOD-011 and SCH-001. Existing runtime contracts and
+rollout gates remain in force. This record authorizes documentation only.
+
+1. **One subscription.** OPNEX does not charge per module. The business chooses
+   the processes it uses. Neither a registry entry nor an enabled area
+   implies a pricing tier. Rates, seat terms and offers remain separate decisions.
+2. **Core continuity.** Keep identity, organization and staff identity, roles,
+   JobCard lifecycle, assignment, occupancy, approval, completion, PM/V3,
+   concurrency, replay, audit and installation controls in Core. Domain owners
+   retain customer and product identity, references and historical snapshots
+   even if advanced CRM or catalog screens are unavailable. An existing job
+   must still have a safe, authorized path to completion.
+3. **Process ownership.** Distinguish unused, managed by OPNEX and externally
+   managed processes where supported. Assign exactly one authority for each
+   stock quantity or financial record. External management can use an explicit
+   manual reference. It does not enable a connector. Separate business data
+   authority, installation availability and individual permission.
+4. **Eligibility.** Before suggesting or creating linked work, check the
+   installation, the individual product or service line and the actual
+   transaction. Respect existing equivalent work. Recheck current state,
+   scope, authorization and version at the server-side effect boundary.
+   Block only the dependent action when a genuine prerequisite is absent.
+   Explain the remedy and never enable a dependency silently.
+5. **Absence has consequences.** An unused process creates no new requirement,
+   background work, reminders, intervention or performance deficit. Apply the
+   same policy to direct requests, workers, UI, counts and exports. Distinguish
+   inapplicability, missing evidence, unreadable state and measured zero.
+   Retain protected history, audit, backup coverage and live obligations.
+   Reopening must not replay inactive periods or create historical debt.
+6. **Change control.** Use the existing installation operator and versioned,
+   audited changes. Show affected work and preserved data first. Reject a
+   transition without a safe continuity path. Reversals are new audited changes.
+   R4 owns infrastructure and recovery. PM/V3 remain permanent Core operations.
+   No new per-feature switches, general workflow engine, physical Core split,
+   schema change or automatic module conversion follows from this decision.
+
+Run the first two design steps alongside ENG and settle them before implementing
+Warehouse, Maintenance or Preliminary Accounting. This adds no global hold on
+ENG, UI or independent fixes and grants no implementation, merge, deployment,
+migration, integration or live configuration authority.

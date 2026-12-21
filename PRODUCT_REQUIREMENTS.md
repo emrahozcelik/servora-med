@@ -391,6 +391,16 @@ User-defined physical database tables, custom fields, form builders, workflow bu
 
 Company profile fields may be managed within admin scope. Small user preferences may be introduced with the Kanban UI when a verified need exists. Shared card layouts and configurable field ordering require post-pilot validation.
 
+### Installation profiles
+
+[MOD-012](DECISIONS.md#mod-012--installation-profiles-and-module-dependencies) establishes one subscription
+without per-module pricing. A business selects applicable processes. Determine
+new obligations from the installation, each product or service and the actual
+transaction. Do not demand optional stock, maintenance or finance steps in
+unrelated sales or deliveries. Retain the required identity, evidence and safe
+completion of existing work. The [area matrix](docs/features/mod-012-installation-profiles.md)
+is a planning target. It does not expand the pilot scope or waive the rules above.
+
 ## MVP Scope
 
 - Secure authentication and admin bootstrap
