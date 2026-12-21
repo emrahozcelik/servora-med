@@ -276,51 +276,63 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       if (status === 409) expect(rejected.body.code).toBe('VERSION_CONFLICT');
       expect(await effects(db, true)).toEqual(before);
     }
+    // Commit a real decision on a second backend between the GET's model
+    // and tip reads. The first GET must still see the entire prior state.
+    async function raceDecision(visit: Awaited<ReturnType<typeof prepare>>, decision: Request) {
+      const prior = await ok(visit.details);
+      expect(prior.history.openSubmissionId).toBe(visit.sent.meetingSubmissionId);
+      let readerPid: number | undefined;
+      let writerPid: number | undefined;
+      const readers = new Set<PoolClient>();
+      const statements: string[] = [];
+      let mutation: Awaited<ReturnType<typeof send>> | undefined;
+      const concurrent = await send(visit.details, async (sql, reader) => {
+        readers.add(reader);
+        statements.push(sql);
+        if (!sql.includes('AS last_submit_metadata') || readerPid) return;
+        const { rows: [settings] } = await reader.query(`SELECT pg_backend_pid() AS pid,
+          current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS readonly`);
+        expect(settings).toMatchObject({ isolation: 'repeatable read', readonly: 'on' });
+        readerPid = settings.pid;
+        mutation = await send(decision, async (statement, writer) => {
+          if (statement.includes('INSERT INTO job_card_meeting_submission_resolutions')) {
+            writerPid = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+          }
+        });
+      });
+      expect(readerPid).toBeTypeOf('number');
+      expect(writerPid).toBeTypeOf('number');
+      expect(writerPid).not.toBe(readerPid);
+      expect(concurrent.status, concurrent.body.code).toBe(200);
+      expect(readers.size).toBe(1);
+      expect(statements.some(sql => sql.includes('visit_cycle_evidence'))).toBe(true);
+      expect(statements.some(sql => sql.includes('FROM job_card_meeting_details m WHERE'))).toBe(true);
+      expect(concurrent.body).toMatchObject({ jobCardVersion: prior.jobCardVersion,
+        history: prior.history, visitCycle: prior.visitCycle, draftReadiness: prior.draftReadiness });
+      expect(mutation?.status).toBe(200);
+      const after = await ok(visit.details);
+      expect(after).toMatchObject({ jobCardVersion: prior.jobCardVersion + 1, history: { openSubmissionId: null } });
+      return { result: mutation!.body, after };
+    }
+
     next.first.payload!.expectedVisitCycle = { id: shown.id.toUpperCase(), version: shown.version };
-    const advanced = await ok(next.first);
+    const { result: advanced, after: historical } = await raceDecision(next, next.first);
+    expect(historical).not.toHaveProperty('visitCycle');
     expect(advanced.visitCycle).toEqual({ id: shown.id, version: 2 });
+    // A new successor has no readable meeting result until work starts.
+    const successor = await send({ actor: manager, path: `job-cards/${advanced.followUpJobCardId}/meeting-details` });
+    expect(successor).toMatchObject({ status: 409, body: { code: 'JOB_NOT_EDITABLE' } });
     next.first.payload!.expectedVisitCycle = shown;
     // Fresh job version and submission, correct UUID, stale cycle version only.
     const latest = await prepare('approve', withdraw, false, 'follow-up-root', advanced.followUpJobCardId);
-    expect((await ok({ ...latest.details, actor: manager })).visitCycle).toEqual(advanced.visitCycle);
+    expect(await ok({ ...latest.details, actor: manager })).toMatchObject({
+      jobCardId: advanced.followUpJobCardId, visitCycle: advanced.visitCycle });
     const beforeStale = await effects(db, true);
     latest.first.payload!.expectedVisitCycle = shown;
     expect(await send(latest.first)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
     expect(await effects(db, true)).toEqual(beforeStale);
-    // Hold the GET connection after the model query. Commit a real withdrawal
-    // on a different backend before the GET reads the active tip.
-    const prior = await ok(latest.details);
-    expect(prior.history.openSubmissionId).toBe(latest.sent.meetingSubmissionId);
-    let readerPid: number | undefined;
-    let writerPid: number | undefined;
-    const readers = new Set<PoolClient>();
-    const statements: string[] = [];
-    const concurrent = await send(latest.details, async (sql, reader) => {
-      readers.add(reader);
-      statements.push(sql);
-      if (!sql.includes('AS last_submit_metadata') || readerPid) return;
-      const { rows: [settings] } = await reader.query(`SELECT pg_backend_pid() AS pid,
-        current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS readonly`);
-      expect(settings).toMatchObject({ isolation: 'repeatable read', readonly: 'on' });
-      readerPid = settings.pid;
-      const moved = await send(latest.second, async (statement, writer) => {
-        if (statement.includes('INSERT INTO job_card_meeting_submission_resolutions')) {
-          writerPid = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
-        }
-      });
-      expect(moved.status).toBe(200);
-    });
-    expect(readerPid).toBeTypeOf('number');
-    expect(writerPid).toBeTypeOf('number');
-    expect(writerPid).not.toBe(readerPid);
-    expect(concurrent.status, concurrent.body.code).toBe(200);
-    expect(readers.size).toBe(1);
-    expect(statements.some(sql => sql.includes('visit_cycle_evidence'))).toBe(true);
-    expect(statements.some(sql => sql.includes('FROM job_card_meeting_details m WHERE'))).toBe(true);
-    expect(concurrent.body).toMatchObject({ jobCardVersion: prior.jobCardVersion,
-      history: prior.history, visitCycle: advanced.visitCycle, draftReadiness: prior.draftReadiness });
-    expect(await ok(latest.details)).toMatchObject({ jobCardVersion: prior.jobCardVersion + 1,
-      history: { openSubmissionId: null }, visitCycle: advanced.visitCycle });
+    const withdrawn = await raceDecision(latest, latest.second);
+    expect(withdrawn.after.visitCycle).toEqual(advanced.visitCycle);
     await prepare(patch, submit, false, 'prewriter-root');
     await prepare(patch, submit, false, 'one-off');
     await prepare(patch, submit, false, 'legacy');
