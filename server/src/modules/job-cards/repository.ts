@@ -2021,6 +2021,13 @@ export interface JobCardTransaction
   bumpVersion(organizationId: string, jobCardId: string, expectedVersion: number): Promise<JobCard | null>;
 }
 
+export interface MeetingSnapshotReader extends SubmissionReader {
+  getOrganizationTimezone(organizationId: string): Promise<string>;
+  findJobCard(organizationId: string, jobCardId: string): Promise<JobCard | null>;
+  findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
+  activeVisitCycle(job: JobCard): Promise<JobCardMutationReceipt['visitCycle']>;
+}
+
 export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRepository {
   readonly draftWritesEnabled?: boolean;
   readonly saleReads?: SaleReadPort;
@@ -2176,8 +2183,8 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
     organizationId: string,
     jobCardId: string,
   ): Promise<MeetingDetailsView | null>;
+  readonly withMeetingSnapshot?: <T>(read: (reader: MeetingSnapshotReader) => Promise<T>) => Promise<T>;
   /** ENG-2a V2: card version, detail and open submission in one statement. */
-  readonly activeVisitCycle?: (job: JobCard) => Promise<JobCardMutationReceipt['visitCycle']>;
   findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
   listMeetingSubmissions(
     organizationId: string,
@@ -6020,16 +6027,54 @@ export function unacceptedPastStartSql(refs: {
 export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly meetingSource?: MeetingLookup;
-  readonly activeVisitCycle?: JobCardRepository['activeVisitCycle'];
+  readonly withMeetingSnapshot?: JobCardRepository['withMeetingSnapshot'];
   readonly saleReads: SaleReadPort;
   constructor(private readonly pool: Pool, readSource?: MeetingSourceReader | 'ledger', private readonly startCycle?: CycleWriter) {
     this.saleReads = new PostgresSaleReader(pool);
     this.ledger = readSource === 'ledger';
     if (readSource === 'ledger') {
       this.meetingSource = async job => (await readVisitSource(pool, job, false)).source;
-      this.activeVisitCycle = async job => (await readVisitSource(pool, job, false)).target;
+      this.withMeetingSnapshot = read => this.readMeetingSnapshot(read);
       this.startCycle = visitCycleWriter;
     } else if (readSource) this.meetingSource = meetingSourceFrom(readSource);
+  }
+
+  // A V2 GET may straddle a withdrawal or approval. Keep authorization,
+  // details, the active tip and readiness on the same non-blocking snapshot.
+  private async readMeetingSnapshot<T>(read: (reader: MeetingSnapshotReader) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    let discard = false;
+    try {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      // Reuse the validated chain for the projection and readiness, scoped
+      // to this transaction and the exact card object read in it.
+      const sources = new WeakMap<JobCard, ReturnType<typeof readVisitSource>>();
+      function sourceFor(job: JobCard) {
+        const cached = sources.get(job);
+        if (cached) return cached;
+        const source = readVisitSource(client, job, false);
+        sources.set(job, source);
+        return source;
+      }
+      const repo = this;
+      class SnapshotReader extends PostgresJobCardTransaction implements MeetingSnapshotReader {
+        findJobCard = (org: string, id: string) => repo.findJobCard(org, id, client);
+        findMeetingReadModel = (org: string, id: string) => repo.findMeetingReadModel(org, id, client);
+        // The write transaction's implementation takes FOR UPDATE.
+        override getSubmissionMeetingDetails = (org: string, id: string) =>
+          repo.getSubmissionMeetingDetails(org, id, client);
+        async activeVisitCycle(job: JobCard) {
+          return (await sourceFor(job)).target;
+        }
+      }
+      const reader = new SnapshotReader(client, false, async job => (await sourceFor(job)).source);
+      const result = await read(reader);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch { discard = true; }
+      throw error;
+    } finally { client.release(discard); }
   }
 
   private readonly ledger: boolean;
@@ -6814,8 +6859,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return { columns, closedCounts };
   }
 
-  async findJobCard(organizationId: string, jobCardId: string) {
-    const result = await this.pool.query<JobCardRow>(
+  async findJobCard(organizationId: string, jobCardId: string, db: SqlExecutor = this.pool) {
+    const result = await db.query<JobCardRow>(
       `SELECT ${JOB_CARD_BASE_COLUMNS}
        FROM job_cards WHERE organization_id = $1 AND id = $2`, [organizationId, jobCardId],
     );
@@ -7200,8 +7245,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return result.rows[0] ? mapMeetingDetailsView(result.rows[0]) : null;
   }
 
-  async findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null> {
-    const result = await this.pool.query<MeetingTypedRow & {
+  async findMeetingReadModel(organizationId: string, jobCardId: string, db: SqlExecutor = this.pool): Promise<MeetingReadModel | null> {
+    const result = await db.query<MeetingTypedRow & {
       version: number; assigned_to: string | null; engagement_kind: string | null;
       meeting_at: Date | null; outcome: string | null; unsuccessful_reason_code: string | null;
       meeting_summary: string | null; next_follow_up_at: Date | null; met_contact_id: string | null;
@@ -7407,8 +7452,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       : null;
   }
 
-  async getSubmissionMeetingDetails(organizationId: string, jobCardId: string) {
-    const result = await this.pool.query<SubmissionMeetingRow>(
+  async getSubmissionMeetingDetails(organizationId: string, jobCardId: string, db: SqlExecutor = this.pool) {
+    const result = await db.query<SubmissionMeetingRow>(
       submissionMeetingSql, [organizationId, jobCardId],
     );
     return mapSubmissionMeeting(result.rows[0]);

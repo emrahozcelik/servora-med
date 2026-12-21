@@ -82,6 +82,7 @@ import type {
   DeliveryItemRecord,
   FollowUpSourceReference,
   JobCardRepository,
+  MeetingSnapshotReader,
   JobCardTransaction,
   JobLifecycleInstants,
   LifecycleIntentClaim,
@@ -3637,40 +3638,16 @@ export class JobCardService {
     jobCardId: string,
     options?: { includeMetContactCapability?: boolean; meetingContractVersion?: unknown },
   ): Promise<MeetingDetailsReaderResponse | MeetingDetailsV2Response> {
+    if (options?.meetingContractVersion === '2' && this.repository.withMeetingSnapshot) {
+      return this.repository.withMeetingSnapshot(async reader => {
+        const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+        return this.meetingDetailsV2(actor, job, reader);
+      });
+    }
     const job = await this.findReadableMeetingJob(actor, jobCardId);
     // ENG-2a §4.1: the version is checked only after access is proven.
     if (parseMeetingContractVersion(options?.meetingContractVersion) === 2) {
-      const model = await this.repository.findMeetingReadModel(actor.organizationId, jobCardId);
-      if (!model) invariantViolation();
-      if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
-        throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-      }
-      const response = buildMeetingDetailsV2(jobCardId, model);
-      if (this.repository.activeVisitCycle) {
-        const cycle = await this.repository.activeVisitCycle(job);
-        const current = await this.findReadableMeetingJob(actor, jobCardId);
-        if (current.version !== job.version || job.version !== model.jobCardVersion) {
-          throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
-        }
-        if (cycle) response.visitCycle = cycle;
-      }
-      if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
-      if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
-      if (this.repository.meetingSource) {
-        const { readiness } = await evaluateSubmission(this.repository, actor, job, this.now());
-        const current = await this.findReadableMeetingJob(actor, jobCardId);
-        if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
-        return { ...response, draftReadiness: readiness.draftReadiness,
-          effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };
-      }
-      const draftReadiness = evaluateDraft(job, {
-        meetingAt: model.meetingAt, meetingSummary: model.meetingSummary, outcome: null,
-        metContactId: model.metContactId, nextFollowUpAt: model.nextFollowUpAt,
-      }, model.typed, await this.repository.getOrganizationTimezone(actor.organizationId), this.now(),
-      model.confirmedEffectSignature ? { version: model.confirmedEffectVersion!,
-        policyVersion: model.confirmedEffectPolicyVersion!, signature: model.confirmedEffectSignature } : null);
-      return { ...response, draftReadiness,
-        effectConfirmation: draftReadiness.confirmed ? response.effectConfirmation : null };
+      return this.meetingDetailsV2(actor, job);
     }
     const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
     if (!details) invariantViolation();
@@ -3679,6 +3656,40 @@ export class JobCardService {
       meetingDetailsResponse(jobCardId, job.version, details),
       options?.includeMetContactCapability === true,
     );
+  }
+
+  private async meetingDetailsV2(actor: JobCardActor, job: JobCard, snapshot?: MeetingSnapshotReader) {
+    const reader = snapshot ?? this.repository;
+    const jobCardId = job.id;
+    const model = await reader.findMeetingReadModel(actor.organizationId, jobCardId);
+    if (!model) invariantViolation();
+    if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    const response = buildMeetingDetailsV2(jobCardId, model);
+    if (snapshot) {
+      const cycle = await snapshot.activeVisitCycle(job);
+      if (cycle) response.visitCycle = cycle;
+    }
+    if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
+    if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+    if (reader.meetingSource) {
+      const { readiness } = await evaluateSubmission(reader, actor, job, this.now());
+      if (!snapshot) {
+        const current = await this.findReadableMeetingJob(actor, jobCardId);
+        if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+      }
+      return { ...response, draftReadiness: readiness.draftReadiness,
+        effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };
+    }
+    const draftReadiness = evaluateDraft(job, {
+      meetingAt: model.meetingAt, meetingSummary: model.meetingSummary, outcome: null,
+      metContactId: model.metContactId, nextFollowUpAt: model.nextFollowUpAt,
+    }, model.typed, await reader.getOrganizationTimezone(actor.organizationId), this.now(),
+    model.confirmedEffectSignature ? { version: model.confirmedEffectVersion!,
+      policyVersion: model.confirmedEffectPolicyVersion!, signature: model.confirmedEffectSignature } : null);
+    return { ...response, draftReadiness,
+      effectConfirmation: draftReadiness.confirmed ? response.effectConfirmation : null };
   }
 
   /** ENG-2a §4.2: submission history, newest submitted version first. */
@@ -3725,8 +3736,9 @@ export class JobCardService {
     return projectSubmissionDetail(raw, { canReadSale: canRead, canReadDelivery: canRead });
   }
 
-  private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string) {
-    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+  private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string,
+    reader: Pick<JobCardRepository, 'findJobCard'> = this.repository) {
+    const job = await reader.findJobCard(actor.organizationId, jobCardId);
     if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
       throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     }

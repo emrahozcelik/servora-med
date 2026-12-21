@@ -24,8 +24,16 @@ type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
 // default isolation of the observer, pooled sessions or production code.
-function instrument(pool: Pool, level: Isolation, probe: Probe): Pool {
+function instrument(pool: Pool, level: Isolation, probe: Probe, observeReads = false): Pool {
   return new Proxy(pool, { get(target, key) {
+    if (observeReads && key === 'query') return async (...args: unknown[]) => {
+      const client = await target.connect();
+      try {
+        const result = await Reflect.apply(client.query, client, args);
+        await probe(String(args[0]), client);
+        return result;
+      } finally { client.release(); }
+    };
     if (key !== 'connect') {
       const value = Reflect.get(target, key);
       return typeof value === 'function' ? value.bind(target) : value;
@@ -36,7 +44,7 @@ function instrument(pool: Pool, level: Isolation, probe: Probe): Pool {
         if (property !== 'query') return Reflect.get(c, property);
         return async (...args: unknown[]) => {
           const sql = String(typeof args[0] === 'string' ? args[0] : (args[0] as { text: string }).text).trim();
-          const begin = /^BEGIN\b/i.test(sql);
+          const begin = /^BEGIN\b/i.test(sql) && !observeReads;
           if (begin) args[0] = 'BEGIN ISOLATION LEVEL ' + level;
           if (sql === 'COMMIT') await probe('before commit', c);
           const result = await Reflect.apply(c.query, c, args);
@@ -89,7 +97,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   // Start with only the reader installed, as in a staged deployment.
   let writer: typeof startFixtureCycle | undefined;
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
-    const pool = instrument(db, level, probe);
+    const pool = instrument(db, level, probe, !!restoreLedger && !request.payload);
     const app = Fastify();
     const authenticate = async (req: import('fastify').FastifyRequest) => {
       req.currentUser = { id: request.actor, organizationId, name: 'Acceptance', email: 'test@eng.invalid',
@@ -273,12 +281,46 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(advanced.visitCycle).toEqual({ id: shown.id, version: 2 });
     next.first.payload!.expectedVisitCycle = shown;
     // Fresh job version and submission, correct UUID, stale cycle version only.
-    const latest = await prepare('approve', 'approve', false, 'follow-up-root', advanced.followUpJobCardId);
+    const latest = await prepare('approve', withdraw, false, 'follow-up-root', advanced.followUpJobCardId);
     expect((await ok({ ...latest.details, actor: manager })).visitCycle).toEqual(advanced.visitCycle);
     const beforeStale = await effects(db, true);
     latest.first.payload!.expectedVisitCycle = shown;
     expect(await send(latest.first)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
     expect(await effects(db, true)).toEqual(beforeStale);
+    // Hold the GET connection after the model query. Commit a real withdrawal
+    // on a different backend before the GET reads the active tip.
+    const prior = await ok(latest.details);
+    expect(prior.history.openSubmissionId).toBe(latest.sent.meetingSubmissionId);
+    let readerPid: number | undefined;
+    let writerPid: number | undefined;
+    const readers = new Set<PoolClient>();
+    const statements: string[] = [];
+    const concurrent = await send(latest.details, async (sql, reader) => {
+      readers.add(reader);
+      statements.push(sql);
+      if (!sql.includes('AS last_submit_metadata') || readerPid) return;
+      const { rows: [settings] } = await reader.query(`SELECT pg_backend_pid() AS pid,
+        current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS readonly`);
+      expect(settings).toMatchObject({ isolation: 'repeatable read', readonly: 'on' });
+      readerPid = settings.pid;
+      const moved = await send(latest.second, async (statement, writer) => {
+        if (statement.includes('INSERT INTO job_card_meeting_submission_resolutions')) {
+          writerPid = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+        }
+      });
+      expect(moved.status).toBe(200);
+    });
+    expect(readerPid).toBeTypeOf('number');
+    expect(writerPid).toBeTypeOf('number');
+    expect(writerPid).not.toBe(readerPid);
+    expect(concurrent.status, concurrent.body.code).toBe(200);
+    expect(readers.size).toBe(1);
+    expect(statements.some(sql => sql.includes('visit_cycle_evidence'))).toBe(true);
+    expect(statements.some(sql => sql.includes('FROM job_card_meeting_details m WHERE'))).toBe(true);
+    expect(concurrent.body).toMatchObject({ jobCardVersion: prior.jobCardVersion,
+      history: prior.history, visitCycle: advanced.visitCycle, draftReadiness: prior.draftReadiness });
+    expect(await ok(latest.details)).toMatchObject({ jobCardVersion: prior.jobCardVersion + 1,
+      history: { openSubmissionId: null }, visitCycle: advanced.visitCycle });
     await prepare(patch, submit, false, 'prewriter-root');
     await prepare(patch, submit, false, 'one-off');
     await prepare(patch, submit, false, 'legacy');
