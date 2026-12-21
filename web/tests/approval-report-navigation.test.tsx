@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { validateContextReturn } from '../src/shell/context-return';
 import { stubMatchMedia } from './helpers/match-media';
 import { ApprovalReport } from '../src/reports/ApprovalReport';
 import { getApprovalReport } from '../src/reports/reports-api';
@@ -51,12 +52,24 @@ function Probe() {
   return <output>{location.search}</output>;
 }
 
+function DetailProbe() {
+  const { state } = useLocation();
+  const user = {
+    id: 'manager', name: 'Manager', email: 'manager@example.invalid', organizationId: 'org',
+    mustChangePassword: false, isActive: true, version: 1,
+  };
+  const source = validateContextReturn(state, { ...user, role: 'MANAGER' });
+  const denied = validateContextReturn(state, { ...user, role: 'STAFF' });
+  return <div>{source?.pathname}{source?.search}{denied && 'unexpected access'}</div>;
+}
+
 async function renderQueue(offset: number) {
   await act(async () => root.render(
     <MemoryRouter initialEntries={['/reports/approvals?offset=' + offset]}>
       <Probe />
       <Routes>
         <Route path="/reports/approvals" element={<ApprovalReport />} />
+        <Route path="/jobs/:id" element={<DetailProbe />} />
       </Routes>
     </MemoryRouter>,
   ));
@@ -77,4 +90,14 @@ it('keeps a genuinely empty queue empty without retries', async () => {
   await renderQueue(50);
   expect(host.textContent).toContain('Onay kuyruğu şu an boş');
   expect(getApprovalReport).toHaveBeenCalledTimes(1);
+});
+
+it('preserves the authorized queue position when opening a job from a valid second page', async () => {
+  vi.mocked(getApprovalReport).mockResolvedValue(page(51, 50));
+  await renderQueue(50);
+  expect(getApprovalReport).toHaveBeenCalledTimes(1);
+  const link = host.querySelector<HTMLAnchorElement>('a[href="/jobs/51"]');
+  expect(link).toBeTruthy();
+  await act(async () => link!.click());
+  expect(host.textContent).toBe('/reports/approvals?offset=50');
 });

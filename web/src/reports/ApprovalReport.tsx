@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import { jobEngagementLabel, jobTypeLabels } from '../jobs/job-labels';
 import { paths } from '../paths';
+import { buildContextState } from '../shell/context-return';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import {
   OperationalTable,
@@ -16,7 +17,7 @@ import { SegmentedDistributionBar } from './report-charts';
 import { formatRefreshTime, formatWaitingDuration } from './report-range';
 import { getApprovalReport } from './reports-api';
 import { approvalSearch, readApprovalSearch } from './report-search';
-import type { ApprovalItem, ApprovalReportResponse } from './report-types';
+import type { ApprovalReportResponse } from './report-types';
 import {
   ReportEmptyState,
   ReportErrorState,
@@ -36,7 +37,11 @@ const APPROVAL_COLUMNS: readonly OperationalTableColumn[] = [
   { key: 'waiting', title: 'Bekleme süresi' },
 ];
 
-function approvalQueueRows(items: readonly ApprovalItem[]): OperationalTableRow[] {
+function approvalQueueRows({ items, offset }: ApprovalReportResponse): OperationalTableRow[] {
+  const returnState = buildContextState({
+    pathname: paths.approvalReports,
+    search: '?' + approvalSearch({ offset, canonical: true }).toString(),
+  });
   return items.map((item) => ({
     key: item.id,
     cells: {
@@ -46,6 +51,7 @@ function approvalQueueRows(items: readonly ApprovalItem[]): OperationalTableRow[
       title: (
         <Link
           to={paths.job(item.id)}
+          state={returnState}
           aria-label={`${item.title} işini aç`}
         >
           {item.title}
@@ -91,7 +97,7 @@ export function ApprovalReportView({ report }: { report: ApprovalReportResponse 
           <OperationalTable
             caption={APPROVAL_QUEUE_CAPTION}
             columns={APPROVAL_COLUMNS}
-            rows={approvalQueueRows(report.items)}
+            rows={approvalQueueRows(report)}
             rowHeaderKey="title"
           />
         )}
