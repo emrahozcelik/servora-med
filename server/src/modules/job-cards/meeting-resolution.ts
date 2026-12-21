@@ -13,6 +13,8 @@ export type ResolutionRequest = {
   kind: EngHistoryResolutionKind;
   target?: string;
   decision?: MeetingDecision;
+  expectedVisitCycle?: import('./types.js').VisitCycleRef;
+  v2?: boolean;
   reason?: string | null;
   correctionDueAt?: string | null;
   invalidationCode?: string;
@@ -94,6 +96,7 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
   if (membership === 'ACTIVE_MEMBER' && (['INVALIDATE', 'CANCEL'].includes(kind)
     || (kind === 'APPROVE' && !ledger))) throw conflict();
   if (kind === 'CANCEL' && job.engagementKind === 'FOLLOW_UP' && membership !== 'UNKNOWN_LEGACY') throw conflict();
+  if (request.expectedVisitCycle && (membership !== 'ACTIVE_MEMBER' || !ledger)) throw conflict();
   const firstApproval = kind === 'APPROVE' && membership === 'ROUTINE_ROOT';
   if (firstApproval && !startCycle) throw conflict();
   const open = await readOpenCycle(client, actor.organizationId, job.id);
@@ -123,6 +126,12 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
   };
   const plan = kind === 'APPROVE' && ledger && (firstApproval || membership === 'ACTIVE_MEMBER')
     ? await ledger.plan(client, job, firstApproval) : undefined;
+  if (plan && open.typed) {
+    const expected = request.expectedVisitCycle;
+    if (!request.v2 || (!firstApproval && (expected?.id !== plan.id || expected.version !== plan.from))) {
+      throw conflict();
+    }
+  }
   return { request, open, evidence, plan, startCycle: firstApproval || plan ? startCycle : undefined };
 }
 

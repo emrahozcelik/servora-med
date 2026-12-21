@@ -68,6 +68,9 @@ SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,
       AND r.job_card_id=m.previous_id AND r.follow_up_job_card_id=m.job_card_id
       AND r.resolution_kind='APPROVE' AND r.resolver_role IN ('ADMIN','MANAGER')
       AND r.resolved_by=a.actor_id AND (m.position<>1 OR r.resolution_activity_id=c.founding_activity_id)
+      AND receipt.response_body->'visitCycle'=jsonb_build_object('id',c.id,'version',m.position)
+      AND receipt.response_body->>'followUpJobCardId'=m.job_card_id::text
+      AND receipt.response_body->>'meetingResolutionId'=r.id::text
       AND b.metadata->'engCycle'=jsonb_build_object('id',c.id,'from',m.position-1,'to',m.position)
     END AND CASE WHEN m.position=c.version THEN j.id=c.current_id
       AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
@@ -79,6 +82,7 @@ JOIN job_cards j ON j.id=m.job_card_id AND j.organization_id=m.organization_id
 JOIN job_card_activity_logs a ON a.id=m.creation_activity_id
 LEFT JOIN visit_cycle_members p ON p.organization_id=m.organization_id AND p.job_card_id=m.previous_id
 LEFT JOIN job_card_meeting_submission_resolutions r ON r.id=m.resolution_id
+LEFT JOIN processed_actions receipt ON receipt.id=r.resolution_receipt_id
 LEFT JOIN job_card_activity_logs b ON b.id=r.resolution_activity_id;
 
 CREATE FUNCTION check_visit_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
@@ -121,23 +125,34 @@ END $$;
 CREATE TRIGGER visit_origin_guard BEFORE UPDATE OR DELETE ON job_card_activity_logs
   FOR EACH ROW EXECUTE FUNCTION protect_visit_origin();
 
+-- Include unjoined and malformed markers so restore cannot silently skip them.
+CREATE VIEW visit_origin_evidence WITH (security_invoker=true) AS
+SELECT a.id, (
+  a.event_type='JOB_CREATED' AND a.actor_id=j.created_by AND a.client_action_id IS NOT NULL
+  AND j.type='SALES_MEETING' AND j.customer_id IS NOT NULL AND j.engagement_kind IS NOT NULL
+  AND a.metadata->'engSource'=jsonb_build_object('version',1,'kind',a.metadata#>>'{engSource,kind}',
+    'customerId',j.customer_id,'engagementKind',j.engagement_kind)
+  AND NOT EXISTS (SELECT 1 FROM job_card_activity_logs other
+    WHERE other.organization_id=a.organization_id AND other.job_card_id=a.job_card_id
+      AND other.event_type='JOB_CREATED' AND other.id<>a.id)
+  AND CASE a.metadata#>>'{engSource,kind}'
+    WHEN 'ROUTINE_START' THEN j.source_job_card_id IS NULL AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
+    WHEN 'NON_ROUTINE' THEN true
+    WHEN 'APPROVAL_CHILD' THEN EXISTS (
+      SELECT 1 FROM visit_cycle_evidence WHERE creation_activity_id=a.id AND valid)
+    ELSE false END
+) IS TRUE AS valid
+FROM job_card_activity_logs a
+LEFT JOIN job_cards j ON j.id=a.job_card_id AND j.organization_id=a.organization_id
+WHERE a.metadata ? 'engSource';
+
 CREATE FUNCTION verify_visit_activity() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   IF NEW.metadata ? 'engCycle' AND NOT EXISTS (
     SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=NEW.id AND valid
   ) THEN RAISE EXCEPTION 'Missing cycle transition' USING ERRCODE='23514'; END IF;
   IF NEW.metadata ? 'engSource' AND NOT EXISTS (
-    SELECT 1 FROM job_cards j WHERE j.id=NEW.job_card_id AND j.organization_id=NEW.organization_id
-      AND NEW.event_type='JOB_CREATED' AND NEW.actor_id=j.created_by AND NEW.client_action_id IS NOT NULL
-      AND j.type='SALES_MEETING' AND j.customer_id IS NOT NULL AND j.engagement_kind IS NOT NULL
-      AND NEW.metadata->'engSource'=jsonb_build_object('version',1,'kind',NEW.metadata#>>'{engSource,kind}',
-        'customerId',j.customer_id,'engagementKind',j.engagement_kind)
-      AND CASE NEW.metadata#>>'{engSource,kind}'
-        WHEN 'ROUTINE_START' THEN j.source_job_card_id IS NULL AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
-        WHEN 'NON_ROUTINE' THEN true
-        WHEN 'APPROVAL_CHILD' THEN EXISTS (
-          SELECT 1 FROM visit_cycle_evidence WHERE creation_activity_id=NEW.id AND valid)
-        ELSE false END
+    SELECT 1 FROM visit_origin_evidence WHERE id=NEW.id AND valid
   ) THEN RAISE EXCEPTION 'Invalid visit origin' USING ERRCODE='23514'; END IF;
   RETURN NULL;
 END $$;

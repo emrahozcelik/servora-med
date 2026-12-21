@@ -1467,7 +1467,7 @@ export interface JobCardTransaction
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   pendingMeetingSubmission?: PendingSubmission;
-  readonly resolutionReceipt?: Pick<JobCardMutationReceipt, 'meetingSubmissionId' | 'meetingResolutionId'>;
+  readonly resolutionReceipt?: Pick<JobCardMutationReceipt, 'meetingSubmissionId' | 'meetingResolutionId' | 'visitCycle'>;
   stageMeetingResolution?(request: ResolutionRequest): Promise<void>;
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
   readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
@@ -2177,6 +2177,7 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
     jobCardId: string,
   ): Promise<MeetingDetailsView | null>;
   /** ENG-2a V2: card version, detail and open submission in one statement. */
+  readonly activeVisitCycle?: (job: JobCard) => Promise<JobCardMutationReceipt['visitCycle']>;
   findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
   listMeetingSubmissions(
     organizationId: string,
@@ -3676,7 +3677,9 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
 
   get resolutionReceipt() {
     const evidence = this.pendingResolution?.evidence;
-    return evidence && { meetingSubmissionId: evidence.submissionId, meetingResolutionId: evidence.resolutionId };
+    const plan = this.pendingResolution?.plan;
+    return evidence && { meetingSubmissionId: evidence.submissionId, meetingResolutionId: evidence.resolutionId,
+      ...(plan && { visitCycle: { id: plan.id, version: plan.to } }) };
   }
 
   async stageMeetingResolution(request: ResolutionRequest) {
@@ -6017,12 +6020,14 @@ export function unacceptedPastStartSql(refs: {
 export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly meetingSource?: MeetingLookup;
+  readonly activeVisitCycle?: JobCardRepository['activeVisitCycle'];
   readonly saleReads: SaleReadPort;
   constructor(private readonly pool: Pool, readSource?: MeetingSourceReader | 'ledger', private readonly startCycle?: CycleWriter) {
     this.saleReads = new PostgresSaleReader(pool);
     this.ledger = readSource === 'ledger';
     if (readSource === 'ledger') {
-      this.meetingSource = job => readVisitSource(pool, job, false);
+      this.meetingSource = async job => (await readVisitSource(pool, job, false)).source;
+      this.activeVisitCycle = async job => (await readVisitSource(pool, job, false)).target;
       this.startCycle = visitCycleWriter;
     } else if (readSource) this.meetingSource = meetingSourceFrom(readSource);
   }
@@ -6030,7 +6035,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   private readonly ledger: boolean;
 
   private lockedSource(client: PoolClient): MeetingLookup | undefined {
-    return this.ledger ? job => readVisitSource(client, job, true) : this.meetingSource;
+    return this.ledger ? async job => (await readVisitSource(client, job, true)).source : this.meetingSource;
   }
 
   /**

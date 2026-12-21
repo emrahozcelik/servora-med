@@ -56,8 +56,9 @@ const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', '
   'users', 'job_card_delivery_items', 'in_app_notifications', 'audit_events'];
 // Compare all row values including versions, slot, 027 and receipt payloads.
 // 049 reservations are durable separately, so compare only completed intents.
-async function effects(db: Pool | PoolClient) {
-  return (await db.query('SELECT ' + [...tables, 'job_card_lifecycle_intents'].map(table =>
+async function effects(db: Pool | PoolClient, ledger = false) {
+  const selected = ledger ? ['visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
+  return (await db.query('SELECT ' + [...selected, 'job_card_lifecycle_intents'].map(table =>
     `(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM ${table} t
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
 }
@@ -139,11 +140,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
        started_at,accepted_at,accepted_by,version)
       SELECT organization_id,'SALES_MEETING','Race',id,$1,$1,$2,'IN_PROGRESS',
         now()-interval '2 hours',now()-interval '3 hours',$1,3 FROM customers WHERE name='Customer' RETURNING id,customer_id`, [staff, engagementKind]);
-    if (restoreLedger && marked && !activeId) {
+    if (restoreLedger && !activeId) {
       await db.query(`INSERT INTO job_card_activity_logs
         (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
         VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, job.id, staff,
-        visitOrigin(mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', job.customer_id, engagementKind), randomUUID()]);
+        marked ? visitOrigin(mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', job.customer_id, engagementKind) : {},
+        randomUUID()]);
     }
     if (!restoreLedger) records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
       version: 1, kind: mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', activityId: randomUUID(), id: job.id, organizationId,
@@ -220,6 +222,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     }
     const approved = await ok(first.first);
     const history = await chain();
+    expect(approved.visitCycle).toEqual({ id: history[0].cycle_id, version: 1 });
     expect(history).toMatchObject([
       { valid: true, position: 0, job_card_id: first.id, previous_id: null },
       { valid: true, position: 1, previous_id: first.id, job_card_id: approved.followUpJobCardId,
@@ -241,6 +244,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     second.second.payload = { ...second.first.payload, clientActionId: randomUUID() };
     const results = await Promise.all([send(second.first), send(second.second)]);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    const winner = results.findIndex(r => r.status === 200);
+    const paired = winner === 0 ? second.first : second.second;
+    const pairedResult = results[winner]!.body;
+    expect(pairedResult).toMatchObject({ deliveryJobCardId: expect.any(String), linkedSaleJobCardId: second.sale.id,
+      visitCycle: { id: expect.any(String), version: 1 } });
+    expect(pairedResult.visitCycle.id).not.toBe(approved.visitCycle.id);
     expect((await db.query('SELECT id FROM job_cards WHERE delivery_source_sale_id=$1', [second.sale.id])).rows)
       .toHaveLength(1);
     expect((await chain()).filter(r => r.root_id === first.id)).toEqual(history);
@@ -248,7 +257,31 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     Object.assign(next.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
       scheduledAt: new Date(Date.now() + 14 * 86400000).toISOString(), type: 'SALES_MEETING',
       assignedTo: next.details.actor, followUpInstructions: 'Next visit' } });
+    const shown = (await ok({ ...next.details, actor: manager })).visitCycle;
+    expect(shown).toEqual(approved.visitCycle);
+    const before = await effects(db, true);
+    for (const [target, status] of [[undefined, 409], [pairedResult.visitCycle, 409], [{ ...shown, version: 2 }, 409],
+      [{ id: shown.id }, 400], [{ ...shown, version: 0 }, 400], [{ ...shown, id: 'bad' }, 400]] as const) {
+      const rejected = await send({ ...next.first, payload: { ...next.first.payload, clientActionId: randomUUID(),
+        expectedVisitCycle: target } });
+      expect(rejected.status).toBe(status);
+      if (status === 409) expect(rejected.body.code).toBe('VERSION_CONFLICT');
+      expect(await effects(db, true)).toEqual(before);
+    }
+    next.first.payload!.expectedVisitCycle = { id: shown.id.toUpperCase(), version: shown.version };
     const advanced = await ok(next.first);
+    expect(advanced.visitCycle).toEqual({ id: shown.id, version: 2 });
+    next.first.payload!.expectedVisitCycle = shown;
+    // Fresh job version and submission, correct UUID, stale cycle version only.
+    const latest = await prepare('approve', 'approve', false, 'follow-up-root', advanced.followUpJobCardId);
+    expect((await ok({ ...latest.details, actor: manager })).visitCycle).toEqual(advanced.visitCycle);
+    const beforeStale = await effects(db, true);
+    latest.first.payload!.expectedVisitCycle = shown;
+    expect(await send(latest.first)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    expect(await effects(db, true)).toEqual(beforeStale);
+    await prepare(patch, submit, false, 'prewriter-root');
+    await prepare(patch, submit, false, 'one-off');
+    await prepare(patch, submit, false, 'legacy');
     const both = await chain();
     expect(both).toHaveLength(5);
     expect(new Set(both.map(r => r.cycle_id)).size).toBe(2);
@@ -263,11 +296,24 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       await assertRestoredMeetingHistory(db);
       await assertRestoredVisitCycles(db);
       expect(await chain()).toEqual(both);
-      const legacy = await ok({ ...first.first, version: '' });
-      expect(legacy.followUpJobCardId).toBe(child);
-      expect(legacy).not.toHaveProperty('meetingResolutionId');
-      expect(await ok(first.first)).toMatchObject({
-        meetingResolutionId: approved.meetingResolutionId, followUpJobCardId: child });
+      const baseline = await effects(db, true);
+      for (const [request, original] of [[first.first, approved], [paired, pairedResult], [next.first, advanced]] as const) {
+        expect(await ok(request)).toMatchObject({ visitCycle: original.visitCycle,
+          meetingSubmissionId: original.meetingSubmissionId, meetingResolutionId: original.meetingResolutionId,
+          followUpJobCardId: original.followUpJobCardId,
+          ...(request === paired && { deliveryJobCardId: original.deliveryJobCardId, linkedSaleJobCardId: second.sale.id }) });
+      }
+      for (const version of ['', '?meetingContractVersion=1']) {
+        const legacy = await ok({ ...first.first, version });
+        expect(legacy.followUpJobCardId).toBe(child);
+        expect(legacy).not.toHaveProperty('meetingResolutionId');
+        expect(legacy).not.toHaveProperty('visitCycle');
+      }
+      for (const expectedVisitCycle of [pairedResult.visitCycle, advanced.visitCycle]) {
+        expect(await send({ ...next.first, payload: { ...next.first.payload, expectedVisitCycle } }))
+          .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+      }
+      expect(await effects(db, true)).toEqual(baseline);
       expect(await chain()).toEqual(both);
     }
     return;

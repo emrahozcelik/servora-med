@@ -24,26 +24,27 @@ export async function readVisitSource(db: PoolClient | Pool, job: JobCard, lock:
       WHERE m.organization_id=$1 AND m.job_card_id=$2 FOR UPDATE OF c`, key);
   }
   const { rows } = await db.query(`SELECT a.id AS activity,a.metadata->'engSource' AS marker,
-      a.metadata ? 'engSource' AS marked,a.actor_id=j.created_by AND a.client_action_id IS NOT NULL AS authorized,
+      a.metadata ? 'engSource' AS marked,origin.valid AS authorized,
       m.cycle_id AS membership_id, e.*,
       EXISTS (SELECT 1 FROM job_card_activity_logs b WHERE b.organization_id=j.organization_id
         AND b.job_card_id=j.id AND b.metadata ? 'engCycle') AS has_transition
     FROM job_cards j
     LEFT JOIN job_card_activity_logs a ON a.organization_id=j.organization_id
       AND a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+    LEFT JOIN visit_origin_evidence origin ON origin.id=a.id
     LEFT JOIN visit_cycle_members m ON m.organization_id=j.organization_id AND m.job_card_id=j.id
     LEFT JOIN visit_cycle_evidence e ON e.cycle_id=m.cycle_id
     WHERE j.organization_id=$1 AND j.id=$2 ORDER BY e.position`, key);
   const first = rows[0];
   if (!first || job.type !== 'SALES_MEETING') invalid();
   if (first.membership_id !== first.cycle_id || (first.has_transition && !first.membership_id)) invalid();
-  if (!first.marked && !first.cycle_id && rows.length === 1) return 'UNKNOWN_LEGACY' as const;
+  if (!first.marked && !first.cycle_id && rows.length === 1) return { source: 'UNKNOWN_LEGACY' as const };
   const marker = first.marker;
   if (!first.authorized || !first.marked || !marker || marker.customerId !== job.customerId
     || marker.engagementKind !== job.engagementKind || rows.some(row => row.activity !== first.activity)) invalid();
   const creation = { ...job, version: marker.version, activityId: first.activity, kind: marker.kind };
   if (!first.cycle_id) {
-    return classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: null, cycle: null });
+    return { source: classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: null, cycle: null }) };
   }
   if (rows.length !== first.version + 1 || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
   const members = rows.map(row => ({
@@ -54,11 +55,12 @@ export async function readVisitSource(db: PoolClient | Pool, job: JobCard, lock:
     transition: row.previous_id ? { kind: 'APPROVE' as const, activityId: row.resolution_activity_id,
       from: row.previous_id, to: row.job_card_id } : null,
   }));
-  return classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: first.cycle_id, cycle: {
+  const source = classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: first.cycle_id, cycle: {
     id: first.cycle_id, rootId: first.root_id, organizationId: first.organization_id,
     customerId: first.customer_id, version: first.version, members, state: 'ACTIVE',
     currentId: first.current_id, currentStatus: rows.at(-1)!.status, endActivityId: null,
   } });
+  return { source, target: source === 'ACTIVE_MEMBER' ? { id: first.cycle_id as string, version: Number(first.version) } : undefined };
 }
 
 async function planContinuation(client: PoolClient, job: JobCard, first: boolean) {
@@ -108,15 +110,14 @@ export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle
 
 // pg_restore installs constraint triggers after COPY. Validate the entire
 // graph, including orphan evidence that reading only the active tips misses.
-export async function assertRestoredVisitCycles(db: PoolClient | Pool) {
+export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>) {
   const result = await db.query(`SELECT 1 WHERE
     EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
       GROUP BY c.id HAVING count(m.job_card_id)<>c.version+1)
+    OR EXISTS (SELECT 1 FROM visit_origin_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM job_card_activity_logs a
-      WHERE (a.metadata ? 'engCycle' AND NOT EXISTS (
-        SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=a.id))
-      OR (a.metadata#>>'{engSource,kind}'='APPROVAL_CHILD' AND NOT EXISTS (
-        SELECT 1 FROM visit_cycle_members WHERE creation_activity_id=a.id)))`);
+      WHERE a.metadata ? 'engCycle' AND NOT EXISTS (
+        SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=a.id))`);
   if (result.rowCount !== 0) invalid();
 }

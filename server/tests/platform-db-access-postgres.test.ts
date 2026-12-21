@@ -1781,7 +1781,7 @@ esac
         await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
         await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members TO ${roles.runtime};
           GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
-          GRANT SELECT ON visit_cycle_evidence TO ${roles.runtime}`);
+          GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
       });
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
       await exerciseAcceptance(runtime, async () => {
@@ -1795,6 +1795,23 @@ esac
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {
+        // Corrupt one restored marker per transaction, leaving every other
+        // record intact. Unmarked legacy creation must remain readable.
+        for (const kind of ['ROUTINE_START', 'NON_ROUTINE']) {
+          for (const patch of [{ version: 2 }, { customerId: randomUUID() }, { engagementKind: 'OTHER' }]) {
+            await c.query('BEGIN');
+            try {
+              await c.query('ALTER TABLE job_card_activity_logs DISABLE TRIGGER visit_origin_guard');
+              const changed = await c.query(`UPDATE job_card_activity_logs a
+                SET metadata=jsonb_set(metadata,'{engSource}',(metadata->'engSource') || $2::jsonb)
+                WHERE metadata#>>'{engSource,kind}'=$1 AND NOT EXISTS (
+                  SELECT 1 FROM visit_cycle_members m WHERE m.job_card_id=a.job_card_id)`, [kind, patch]);
+              expect(changed.rowCount).toBe(1);
+              await expect(assertRestoredVisitCycles(c)).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
+        }
+        await assertRestoredVisitCycles(c);
         await c.query('ALTER TABLE visit_cycles DISABLE TRIGGER USER');
         await c.query('UPDATE visit_cycles SET current_id=root_id');
         await c.query('ALTER TABLE visit_cycles ENABLE TRIGGER USER');
