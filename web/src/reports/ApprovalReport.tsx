@@ -4,18 +4,20 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import { jobEngagementLabel, jobTypeLabels } from '../jobs/job-labels';
 import { paths } from '../paths';
+import { buildContextState } from '../shell/context-return';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import {
   OperationalTable,
   type OperationalTableColumn,
   type OperationalTableRow,
 } from '../ui/OperationalTable';
+import { lastListPageOffset } from '../ui/pagination';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
 import { SegmentedDistributionBar } from './report-charts';
 import { formatRefreshTime, formatWaitingDuration } from './report-range';
 import { getApprovalReport } from './reports-api';
 import { approvalSearch, readApprovalSearch } from './report-search';
-import type { ApprovalItem, ApprovalReportResponse } from './report-types';
+import type { ApprovalReportResponse } from './report-types';
 import {
   ReportEmptyState,
   ReportErrorState,
@@ -35,7 +37,11 @@ const APPROVAL_COLUMNS: readonly OperationalTableColumn[] = [
   { key: 'waiting', title: 'Bekleme süresi' },
 ];
 
-function approvalQueueRows(items: readonly ApprovalItem[]): OperationalTableRow[] {
+function approvalQueueRows({ items, offset }: ApprovalReportResponse): OperationalTableRow[] {
+  const returnState = buildContextState({
+    pathname: paths.approvalReports,
+    search: '?' + approvalSearch({ offset, canonical: true }).toString(),
+  });
   return items.map((item) => ({
     key: item.id,
     cells: {
@@ -45,6 +51,7 @@ function approvalQueueRows(items: readonly ApprovalItem[]): OperationalTableRow[
       title: (
         <Link
           to={paths.job(item.id)}
+          state={returnState}
           aria-label={`${item.title} işini aç`}
         >
           {item.title}
@@ -84,13 +91,13 @@ export function ApprovalReportView({ report }: { report: ApprovalReportResponse 
         <h2 id="approval-sla-title">Bekleme dağılımı</h2>
         <SegmentedDistributionBar segments={slaSegments} />
       </section>
-      {report.items.length === 0
+      {report.total === 0
         ? <ReportEmptyState title="Onay bekleyen iş bulunmuyor." description="Onay kuyruğu şu an boş." />
-        : (
+        : report.items.length === 0 ? <ReportEmptyState title="Bu sayfada gösterilecek iş kalmadı." /> : (
           <OperationalTable
             caption={APPROVAL_QUEUE_CAPTION}
             columns={APPROVAL_COLUMNS}
-            rows={approvalQueueRows(report.items)}
+            rows={approvalQueueRows(report)}
             rowHeaderKey="title"
           />
         )}
@@ -121,6 +128,16 @@ export function ApprovalReport({ onRevalidate }: ReportIdentity = {}) {
   useEffect(() => { void load(); }, [load]);
   useRealtimeInvalidation(['approval-queue'], () => { void load(); });
 
+  // Only recover an expired page from the current, successfully applied read.
+  const recoveryOffset = report && report.total > 0 && !report.items.length && state.offset >= report.total
+    ? lastListPageOffset(report.total, report.limit)
+    : null;
+  useEffect(() => {
+    if (recoveryOffset !== null) {
+      setSearch(approvalSearch({ offset: recoveryOffset, canonical: true }), { replace: true });
+    }
+  }, [recoveryOffset, setSearch]);
+
   const refreshLabel = refreshedAt ? formatRefreshTime(refreshedAt) : null;
 
   if (access) return <main className="workspace">
@@ -128,11 +145,11 @@ export function ApprovalReport({ onRevalidate }: ReportIdentity = {}) {
   </main>;
   return (
     <ReportShell title="Onay kuyruğu" current="approvals" refreshLabel={refreshLabel}>
-      {loading && <ReportLoadingState title="Onay raporu yükleniyor" />}
+      {(loading || recoveryOffset !== null) && <ReportLoadingState title="Onay raporu yükleniyor" />}
       {!loading && error && (
         <ReportErrorState title="Onay raporu yüklenemedi" message={error} onRetry={() => void load()} />
       )}
-      {!loading && !error && report && (
+      {!loading && !error && report && recoveryOffset === null && (
         <>
           <ApprovalReportView report={report} />
           <ServoraListPagination
