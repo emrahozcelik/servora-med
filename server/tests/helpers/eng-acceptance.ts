@@ -1,3 +1,6 @@
+import { PostgresWebPushRepository } from '../../src/modules/web-push/repository.js';
+import { PostgresOverdueBreachScannerRepository } from '../../src/modules/job-cards/overdue-breach-scanner.js';
+import { PostgresCalendarReminderWorkerRepository } from '../../src/modules/calendar/reminder-worker.js';
 import { createFollowUpPlanReader } from '../../src/modules/job-cards/follow-up-plans.js';
 import { assertRestoredVisitCycles, visitOrigin } from '../../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './eng-cycle-fixture.js';
@@ -67,7 +70,7 @@ const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', '
 // Compare all row values including versions, slot, 027 and receipt payloads.
 // 049 reservations are durable separately, so compare only completed intents.
 async function effects(db: Pool | PoolClient, ledger = false) {
-  const selected = ledger ? ['visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
+  const selected = ledger ? ['web_push_deliveries', 'calendar_reminders', 'job_card_assignment_offers', 'visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
   return (await db.query('SELECT ' + [...selected, 'job_card_lifecycle_intents'].map(table =>
     `(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM ${table} t
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
@@ -121,7 +124,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
       }(pool, restoreLedger ? 'ledger' : readSource, writer);
-      await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service: new JobCardService(repo),
+      const service = request.path.endsWith('/bring-forward')
+        ? new JobCardService(repo, undefined, undefined, undefined, undefined,
+          { enabled: true, reminderLeadMinutes: 30 }, {}, { enabled: true })
+        : new JobCardService(repo);
+      await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
+        bringForwardEnabled: !!restoreLedger,
         followUpPlans: restoreLedger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
@@ -283,12 +291,76 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect((await send({ ...plans, version: '?assignedTo=' + first.details.actor })).status).toBe(400);
     expect((await send({ ...plans, version: '?limit=0' })).status).toBe(400);
     expect((await send({ ...plans, path: plans.path.replace(customer, 'bad') })).status).toBe(400);
+    // Move an actual approval child before continuing it through a second approval.
+    const plan = originalPlans.items.find((item: { id: string }) => item.id === child);
+    const earlier = new Date(Date.parse(plan.scheduledAt) - 3600000).toISOString();
+    const move = { actor: first.details.actor, path: `job-cards/${child}/bring-forward`, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: plan.version, customerId: customer,
+      type: 'SALES_MEETING', engagementKind: 'FOLLOW_UP', scheduledAt: earlier, expectedVisitCycle: approved.visitCycle,
+    } };
+    const other = await user('STAFF');
+    const reminders = new PostgresCalendarReminderWorkerRepository(db);
+    await db.query(`INSERT INTO calendar_reminders
+      (organization_id,job_card_id,recipient_user_id,remind_at,next_attempt_at,dedupe_key)
+      VALUES ($1,$2,$3,now(),now(),$4)`, [organizationId, child, move.actor, randomUUID()]);
+    const claims = await reminders.claimDue(new Date(Date.now()+1000), randomUUID(), new Date(Date.now()+60000), 10);
+    const claimed = claims.find(entry => entry.jobCardId === child)!;
+    expect(claimed).toBeDefined();
+    const priorMove = await effects(db, true);
+    expect((await send({ ...move, actor: other })).status).toBe(404);
+    for (const [change, status] of [
+      [{ type: 'PRODUCT_DELIVERY' }, 400], [{ type: 'SALE' }, 400], [{ engagementKind: 'TRAINING' }, 400],
+      [{ assignedTo: other }, 400], [{ expectedVisitCycle: null }, 409],
+      [{ expectedVisitCycle: pairedResult.visitCycle }, 409],
+      [{ expectedVisitCycle: { ...approved.visitCycle, version: 2 } }, 409],
+      [{ scheduledAt: plan.scheduledAt }, 409], [{ scheduledAt: new Date(0).toISOString() }, 409],
+      [{ customerId: randomUUID() }, 409],
+    ] as const) {
+      expect((await send({ ...move, payload: { ...move.payload, ...change } })).status, JSON.stringify(change)).toBe(status);
+    }
+    let attemptedReceipt = false;
+    const failedMove = await send(move, async sql => {
+      if (!sql.startsWith('UPDATE processed_actions')) return;
+      attemptedReceipt = true;
+      throw new AppError('VERSION_CONFLICT', 409, 'Injected receipt failure');
+    });
+    expect(attemptedReceipt).toBe(true);
+    expect(failedMove.status, JSON.stringify(failedMove.body)).toBe(409);
+    expect(await effects(db, true)).toEqual(priorMove);
+    const moved = await ok(move);
+    const due = new Date(Date.parse(earlier) - 1800000);
+    expect(await reminders.project(claimed, due, false)).toBeNull();
+    expect((await db.query(`SELECT state,remind_at FROM calendar_reminders
+      WHERE job_card_id=$1 ORDER BY state`, [child])).rows).toMatchObject([
+      { state: 'CANCELLED' }, { state: 'PENDING', remind_at: new Date(Date.parse(earlier)-1800000) },
+    ]);
+    const newClaim = (await reminders.claimDue(due, randomUUID(), new Date(+due + 60000), 100))
+      .find(entry => entry.jobCardId === child)!;
+    expect(newClaim.id).not.toBe(claimed.id);
+    expect(await reminders.project(newClaim, due, false)).not.toBeNull();
+    expect(await reminders.project(newClaim, due, false)).toBeNull();
+    expect((await db.query(`SELECT calendar_reminder_id, created_at FROM realtime_events
+      WHERE calendar_reminder_id IN ($1,$2)`, [claimed.id, newClaim.id])).rows)
+      .toEqual([{ calendar_reminder_id: newClaim.id, created_at: due }]);
+    expect(moved).toEqual({ jobCardId: child, jobCardVersion: plan.version + 1, visitCycle: approved.visitCycle,
+      previousScheduledAt: plan.scheduledAt, previousScheduledEndsAt: plan.scheduledEndsAt,
+      scheduledAt: earlier, scheduledEndsAt: new Date(Date.parse(plan.scheduledEndsAt) - 3600000).toISOString() });
+    expect(await ok({ ...move, path: `job-cards/${child.toUpperCase()}/bring-forward`,
+      payload: { ...move.payload, expectedVisitCycle: { ...approved.visitCycle, id: approved.visitCycle.id.toUpperCase() } } }))
+      .toEqual(moved);
+    expect(await send({ ...move, payload: { ...move.payload, scheduledAt: plan.scheduledAt } }))
+      .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+    expect((await ok(plans)).items).toContainEqual({ ...plan, version: moved.jobCardVersion,
+      scheduledAt: earlier, scheduledEndsAt: moved.scheduledEndsAt });
+    expect((await chain()).filter(r => r.root_id === first.id)).toEqual(history);
     const next = await prepare('approve', 'approve', false, 'follow-up-root', child);
     Object.assign(next.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
       scheduledAt: new Date(Date.now() + 14 * 86400000).toISOString(), type: 'SALES_MEETING',
       assignedTo: next.details.actor, followUpInstructions: 'Next visit' } });
     const shown = (await ok({ ...next.details, actor: manager })).visitCycle;
     expect(shown).toEqual(approved.visitCycle);
+    expect((await send({ ...move, payload: { ...move.payload, expectedVersion: next.first.payload!.expectedVersion,
+      clientActionId: randomUUID() } })).status).toBe(409);
     const before = await effects(db, true);
     for (const [target, status] of [[undefined, 409], [pairedResult.visitCycle, 409], [{ ...shown, version: 2 }, 409],
       [{ id: shown.id }, 400], [{ ...shown, version: 0 }, 400], [{ ...shown, id: 'bad' }, 400]] as const) {
@@ -372,6 +444,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(inFlight).toEqual({ status: 200, body: priorPlans });
     const { result: advanced, after: historical } = approval!;
     expect(advanced.followUpJobCardId).not.toBe(child);
+    const scanner = new PostgresOverdueBreachScannerRepository(new PostgresJobCardRepository(db, 'ledger'));
+    expect(await scanner.scanCandidate({ delayType: 'LATE_START',
+      candidate: { organizationId, jobCardId: child }, scanTime: new Date(Date.parse(plan.scheduledEndsAt) + 60000) }))
+      .toEqual({ kind: 'skipped-state-changed' });
     const refreshed = await ok(plans);
     expect(refreshed.total).toBe(2);
     expect(refreshed.items).toHaveLength(2);
@@ -457,7 +533,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(visible).toMatchObject({ total: 2, items: [
       { id: overdue.id, source: 'UNKNOWN_LEGACY', visitCycle: null, nextStep: 'REVIEW_TIMING' },
       { id: future.id, scheduledAt: future.scheduled_at.toISOString(), source: 'UNKNOWN_LEGACY',
-        visitCycle: null, nextStep: 'CONTACT_MANAGEMENT' },
+        visitCycle: null, nextStep: 'REVIEW_EARLIER_TIME' },
     ] });
     // Reassign between count and page on a second connection. The next
     // snapshot loses visibility; the in-flight read must not mix versions.
@@ -487,6 +563,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       VALUES ($1,$2,$3,now()-interval '2 days','CREATE',$4,now()-interval '1 day','OPEN'),
              ($1,$5,$6,now()-interval '4 days','CREATE',$4,now()-interval '3 days','OPEN')`,
     [organizationId, future.id, legacyStaff, manager, overdue.id, replacement]);
+    expect((await send({ ...move, actor: legacyStaff, path: `job-cards/${future.id}/bring-forward`,
+      payload: { ...move.payload, clientActionId: randomUUID(), expectedVersion: 1, expectedVisitCycle: null } })).status).toBe(409);
     const review = await ok(plans);
     expect(review.items).toContainEqual(expect.objectContaining({ id: future.id, nextStep: 'REVIEW_ASSIGNMENT' }));
     // Both the start and the offer deadline have passed. JOB-010 owns
@@ -502,6 +580,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       await assertRestoredVisitCycles(db);
       expect(await chain()).toEqual(both);
       const baseline = await effects(db, true);
+      expect(await ok(move)).toEqual(moved);
       expect(await ok(plans)).toEqual(review);
       expect(await ok(legacyPlans)).toMatchObject({ total: 1, items: [
         { id: future.id, nextStep: 'REVIEW_ASSIGNMENT' },
@@ -525,6 +604,171 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(await effects(db, true)).toEqual(baseline);
       expect(await chain()).toEqual(both);
     }
+    // Repeatable legacy scheduling checks on the restored runtime.
+    const mover = await user('STAFF');
+    const day = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
+    const { rows: [target, busy] } = await db.query(`INSERT INTO job_cards
+      (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+      SELECT $1,'SALES_MEETING','Legacy move',$2,$3,$4,'FOLLOW_UP',t,t+interval '1 hour'
+      FROM (VALUES ($5::timestamptz),($6::timestamptz)) slots(t) RETURNING id,scheduled_at`,
+    [organizationId, customer, mover, manager, day(20), day(10)]);
+    await db.query(`INSERT INTO job_card_assignment_offers
+      (organization_id,job_card_id,assignee_user_id,opened_at,opened_reason,opened_by,acceptance_due_at,state)
+      VALUES ($1,$2,$3,now(),'CREATE',$4,now()+interval '19 days','OPEN')`,
+    [organizationId, target.id, mover, manager]);
+    const reschedule = { actor: mover, path: `job-cards/${target.id}/bring-forward`, version: '',
+      payload: { ...move.payload, clientActionId: randomUUID(), expectedVersion: 1,
+        expectedVisitCycle: null, scheduledAt: day(15) } };
+    const conflict = { ...reschedule, payload: { ...reschedule.payload, scheduledAt: busy.scheduled_at.toISOString() } };
+    expect(await send(conflict)).toMatchObject({ status: 409, body: { code: 'CUSTOMER_VISIT_DUPLICATE' } });
+    // Keep the slot occupied while separating the customer duplicate guard.
+    await db.query(`WITH other AS (INSERT INTO customers(organization_id,name,customer_type,status)
+      VALUES ($1,'Other clinic','clinic','active') RETURNING id)
+      UPDATE job_cards SET customer_id=other.id FROM other WHERE job_cards.id=$2`, [organizationId, busy.id]);
+    const unchanged = await effects(db, true);
+    expect(await send(conflict))
+      .toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+    expect(await effects(db, true)).toEqual(unchanged);
+    const competing = [reschedule, { ...reschedule, payload: {
+      ...reschedule.payload, scheduledAt: day(14), clientActionId: randomUUID() } }];
+    // Both transactions must reach the same version before either locks the assignee.
+    const contenders = new Set<number>();
+    const answers = await Promise.all(competing.map(input => send(input, async (sql, client) => {
+      if (!sql.startsWith('INSERT INTO processed_actions')) return;
+      contenders.add((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
+      await waitFor(async () => contenders.size === 2, 5000, 'concurrent bring-forward claims');
+    })));
+    expect(contenders.size).toBe(2);
+    expect(answers.map(result => result.status).sort(), JSON.stringify(answers)).toEqual([200, 409]);
+    const winnerIndex = answers.findIndex(result => result.status === 200);
+    expect(answers[1 - winnerIndex]).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    expect((await db.query(`SELECT client_action_id FROM processed_actions
+      WHERE client_action_id IN ($1,$2)`, competing.map(c => c.payload.clientActionId))).rows)
+      .toEqual([{ client_action_id: competing[winnerIndex].payload.clientActionId }]);
+    const receipt = answers[winnerIndex].body;
+    expect(receipt).toMatchObject({ jobCardId: target.id, jobCardVersion: 2, visitCycle: null,
+      previousScheduledAt: target.scheduled_at.toISOString(), scheduledAt: competing[winnerIndex].payload.scheduledAt });
+    expect((await db.query(`SELECT state,close_reason FROM job_card_assignment_offers
+      WHERE job_card_id=$1 ORDER BY opened_at`, [target.id])).rows).toEqual([
+      { state: 'WITHDRAWN', close_reason: 'RESCHEDULED' }, { state: 'OPEN', close_reason: null },
+    ]);
+    expect((await db.query(`SELECT status,version,scheduled_at FROM job_cards WHERE id=$1`, [target.id])).rows)
+      .toEqual([{ status: 'NEW', version: 2, scheduled_at: new Date(receipt.scheduledAt) }]);
+    expect((await db.query('SELECT scheduled_at FROM job_card_schedule_revisions WHERE job_card_id=$1',
+      [target.id])).rows).toEqual([{ scheduled_at: new Date(receipt.scheduledAt) }]);
+    const afterRace = await effects(db, true);
+    expect(await send(competing[1 - winnerIndex])).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    expect(await ok(competing[winnerIndex])).toEqual(receipt);
+    expect(await effects(db, true)).toEqual(afterRace);
+
+    const worker = new PostgresCalendarReminderWorkerRepository(db);
+    let providerPid = 0;
+    const pushes = new PostgresWebPushRepository(instrument(db, 'READ COMMITTED', async (sql, client) => {
+      if (sql === 'BEGIN') providerPid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+    }));
+    async function subscribe() {
+      await db.query(`WITH s AS (
+        INSERT INTO sessions(user_id,token_hash,expires_at)
+        VALUES ($2,md5(random()::text)||md5(random()::text),now()+interval '1 day') RETURNING id)
+        INSERT INTO web_push_subscriptions
+          (organization_id,recipient_user_id,session_id,endpoint,endpoint_hash,p256dh,auth,vapid_public_key_fingerprint)
+        SELECT $1,$2,s.id,'https://example.invalid/push',md5(random()::text)||md5(random()::text),
+          'test-key','test-auth',repeat('a',64) FROM s`, [organizationId, mover]);
+    }
+    async function projectPush() {
+      // Make just this source due without advancing the provider's 24-hour expiry clock.
+      await db.query(`UPDATE calendar_reminders SET remind_at=now(),next_attempt_at=now()
+        WHERE job_card_id=$1 AND state='PENDING'`, [target.id]);
+      const at = new Date(Date.now() + 1000);
+      const claim = (await worker.claimDue(at, randomUUID(), new Date(+at + 60000), 100))
+        .find(item => item.jobCardId === target.id)!;
+      expect(await worker.project(claim, at, true)).not.toBeNull();
+      const [push] = await pushes.claimDueDeliveries({ limit: 1, at });
+      expect(push.notification).toMatchObject({ kind: 'calendar.reminder', entityId: target.id });
+      return { push, at };
+    }
+    // Provider wins. The competing move must wait until delivery is recorded.
+    await subscribe();
+    const firstPush = await projectPush();
+    let pendingMove!: ReturnType<typeof send>;
+    await pushes.withDeliveryLifecycleLock(firstPush.push, firstPush.at, async guard => {
+      expect(guard.eligible).toBe(true);
+      let writerPid = 0;
+      pendingMove = send({ ...reschedule, actor: manager, payload: { ...reschedule.payload, expectedVersion: 2,
+        clientActionId: randomUUID(), scheduledAt: day(12) } }, async (sql, client) => {
+        if (sql.startsWith('INSERT INTO processed_actions')) {
+          writerPid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+        }
+      });
+      await waitFor(async () => writerPid !== 0 && (await db.query(
+        'SELECT $1 = ANY(pg_blocking_pids($2)) AS blocked', [providerPid, writerPid])).rows[0].blocked,
+        5000, 'move blocked by protected delivery');
+      expect(await guard.recordDelivered({ deliveryId: firstPush.push.deliveryId,
+        leaseToken: firstPush.push.leaseToken, subscriptionId: firstPush.push.subscription.id, at: firstPush.at })).toBe(true);
+    });
+    expect(await pendingMove).toMatchObject({ status: 200, body: { jobCardId: target.id, jobCardVersion: 3 } });
+    await subscribe();
+    const secondPush = await projectPush();
+    await db.query(`UPDATE job_cards SET status='ACCEPTED',accepted_by=assigned_to,accepted_at=now(),
+      version=version+1 WHERE id=$1`, [target.id]);
+    await db.query(`UPDATE job_card_assignment_offers SET state='ACCEPTED',closed_at=now(),closed_by=assignee_user_id
+      WHERE job_card_id=$1 AND state='OPEN'`, [target.id]);
+    const finalMove = { ...reschedule, payload: { ...reschedule.payload, expectedVersion: 4,
+      clientActionId: randomUUID(), scheduledAt: day(11) } };
+    const beforeFailure = await effects(db, true);
+    let cancelledInsideTransaction = false;
+    const rolledBack = await send(finalMove, async (sql, client) => {
+      if (!sql.startsWith('UPDATE processed_actions')) return;
+      const rows = await client.query(`SELECT state FROM web_push_deliveries WHERE notification_id=$1`,
+        [secondPush.push.notification.id]);
+      cancelledInsideTransaction = rows.rowCount === 2 && rows.rows.every(row => row.state === 'ABANDONED');
+      throw new AppError('VERSION_CONFLICT', 409, 'Injected failure after push cancellation');
+    });
+    expect(rolledBack.status).toBe(409);
+    expect(cancelledInsideTransaction).toBe(true);
+    expect(await effects(db, true)).toEqual(beforeFailure);
+
+    // Move wins. The final eligibility check must observe the revoked lease,
+    // including when the worker already claimed the push before the move.
+    let delivery!: Promise<boolean>;
+    const result = await send(finalMove, async (sql, client) => {
+      if (!sql.startsWith('UPDATE processed_actions')) return;
+      providerPid = 0;
+      delivery = pushes.withDeliveryLifecycleLock(secondPush.push, secondPush.at, async guard => guard.eligible);
+      await waitFor(async () => providerPid !== 0 && (await client.query(
+        'SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS blocked', [providerPid])).rows[0].blocked,
+        5000, 'delivery blocked by move');
+    });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(await delivery).toBe(false);
+    expect((await db.query(`SELECT state, last_error_code, lease_token FROM web_push_deliveries
+      WHERE notification_id IN ($1,$2) ORDER BY state`,
+    [firstPush.push.notification.id, secondPush.push.notification.id])).rows).toEqual([
+      ...Array(2).fill({ state: 'ABANDONED', last_error_code: 'SCHEDULE_CHANGED', lease_token: null }),
+      { state: 'DELIVERED', last_error_code: null, lease_token: null },
+    ]);
+    const accepted = result.body;
+    expect(accepted).toMatchObject({ jobCardId: target.id, jobCardVersion: 5, visitCycle: null });
+    expect((await db.query('SELECT status,started_at,accepted_by FROM job_cards WHERE id=$1', [target.id])).rows)
+      .toEqual([{ status: 'ACCEPTED', started_at: null, accepted_by: mover }]);
+    const beforeReplay = await effects(db, true);
+    expect(await ok(competing[winnerIndex])).toEqual(receipt);
+    expect(await effects(db, true)).toEqual(beforeReplay);
+    expect((await db.query('SELECT version,scheduled_at FROM job_cards WHERE id=$1', [target.id])).rows)
+      .toEqual([{ version: 5, scheduled_at: new Date(accepted.scheduledAt) }]);
+
+    // An open accepted card is genuinely late by the superseded deadline.
+    // Only the current revision may own the incident, even on repeated scans.
+    const liveScanner = new PostgresOverdueBreachScannerRepository(new PostgresJobCardRepository(db, 'ledger'));
+    const scan = (scanTime: Date) => liveScanner.scanCandidate({ delayType: 'LATE_START',
+      candidate: { organizationId, jobCardId: target.id }, scanTime });
+    expect(await scan(new Date(Date.parse(accepted.scheduledEndsAt) - 1))).toEqual({ kind: 'skipped-not-breached' });
+    expect(await scan(new Date(accepted.previousScheduledEndsAt))).toEqual({ kind: 'inserted' });
+    await scan(new Date(receipt.scheduledEndsAt));
+    expect((await db.query(`SELECT schedule_revision_no, deadline_at FROM job_card_overdue_incidents
+      WHERE job_card_id=$1 AND delay_type='LATE_START'`, [target.id])).rows)
+      .toEqual([{ schedule_revision_no: 3, deadline_at: new Date(accepted.scheduledEndsAt) }]);
+    expect(await chain()).toEqual(both);
     return;
   }
 

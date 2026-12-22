@@ -584,7 +584,9 @@ describe('JobCard routes', () => {
     const result = await app.inject({ method: 'GET', url });
     expect(result.statusCode).toBe(200);
     expect(result.headers['cache-control']).toBe('private, no-store');
-    expect(read).toHaveBeenCalledWith(actor, customer, { limit: 25, offset: 0 });
+    expect(read).toHaveBeenCalledWith(actor, customer, { limit: 25, offset: 0 }, false);
+    expect((await app.inject({ method: 'POST', url: `/api/job-cards/${customer}/bring-forward`,
+      payload: {} })).statusCode).toBe(404);
   });
 
   it('dispatches the static board route with parsed defaults and Staff actor', async () => {

@@ -106,7 +106,9 @@ button is introduced.
     above is unchanged.
   - A "valid reschedule" means a new planned time set by whoever may change it:
     management for jobs in the window (§4); Staff too for jobs outside it,
-    where JOB-006 §5 still applies. The tolerance then follows the new time.
+    where JOB-006 §5 still applies. The dedicated [ENG-B.1 exception](../../DECISIONS.md#controlled-eng-b1-exception-to-staff-scheduling-limits)
+    also allows a controlled Staff move with the same assignee and duration.
+    The tolerance then follows the new time.
 - **Planned values stay as planned.** Early `START` never changes
   `scheduledAt` or `scheduledEndsAt`; the actual start instant is the existing
   `startedAt` (049 reservation time) and the existing START location-evidence

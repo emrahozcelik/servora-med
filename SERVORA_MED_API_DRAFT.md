@@ -580,8 +580,8 @@ a failed read from an empty list.
 | `OPEN_JOB` | Continue through the existing job or review workflow. |
 | `REVIEW_TIMING` | The plan lacks a valid future interval. |
 | `REVIEW_ASSIGNMENT` | Resolve assignment, offer or pending change issues. |
-| `CONTACT_MANAGEMENT` | Staff can ask management about a future plan. |
-| `REVIEW_EARLIER_TIME` | Management can review an earlier time. |
+| `CONTACT_MANAGEMENT` | Staff can ask management about a future plan when only discovery is enabled. |
+| `REVIEW_EARLIER_TIME` | Management, or assigned Staff with the controlled command enabled, can review an earlier time. |
 
 For unstarted `NEW` cards, the shared JOB-010 offer intervention rule takes
 precedence over `REVIEW_TIMING`, including when both the response deadline and
@@ -589,6 +589,47 @@ the scheduled start have passed. Started and historical cards retain `OPEN_JOB`.
 
 Discovery grants no new permissions and reserves no time. The current scheduled
 interval carries no inference about customer confirmation or D03-6 preferences.
+
+### ENG-B.1 controlled bring-forward
+
+`POST /api/job-cards/:id/bring-forward` requires authentication, the discovery
+reader and explicit command registration. Only the isolated ledger composition
+enables it. The standard server leaves both routes unregistered.
+
+| Required field | Contract |
+| --- | --- |
+| `clientActionId` | Nonblank operation ID, up to 255 characters |
+| `expectedVersion` | Positive integer version of the selected card |
+| `customerId` | UUID of its existing customer |
+| `type`, `engagementKind` | Exactly `SALES_MEETING` and `FOLLOW_UP` |
+| `scheduledAt` | ISO instant strictly after the server clock and before the existing start |
+| `expectedVisitCycle` | Current member's cycle UUID and positive version as `{ id, version }`, otherwise explicit null |
+
+No other body fields are accepted. A different purpose, delivery or sale needs
+a separate job. The server returns 400 `INCOMPATIBLE_FOLLOW_UP_TYPE` for an
+unsupported pair. The selected card, duration, assignee, source and membership
+stay fixed. The move does not advance the cycle. Unmarked cards stay unmarked.
+
+Management and the assigned Staff member may move an unstarted future
+`NEW` or `ACCEPTED` follow-up. The transaction rechecks identity, live roles,
+references, lifecycle evidence, cycle tip and versions, open requests, offer
+eligibility, customer duplicates and occupancy. Out-of-scope cards return 404.
+Stale plans and occupied times return 409. The command never starts the job.
+The JOB-010 controlled exception governs renewal and acceptance.
+
+The same transaction abandons pending and claimed Web Push deliveries for
+the card's previous calendar reminders and clears their leases. The final
+provider check requires the claimed lease under lock. A delivery completed
+before the move remains in history, as do the original in-app events.
+
+The 200 receipt contains `jobCardId`, `jobCardVersion`, `visitCycle`,
+`previousScheduledAt`, `previousScheduledEndsAt`, `scheduledAt` and
+`scheduledEndsAt`. Schedule revision, activity, offer and reminder effects and
+the processed action commit together. Retry the original request with the same
+key after response loss. Within organization, actor and `FOLLOW_UP_BRING_FORWARD`,
+the same normalized request returns the original receipt subject to current
+visibility. Reuse for another target or changed valid input returns 409
+`CLIENT_ACTION_REUSED`. This command does not record customer confirmation.
 
 ### CRUD and list
 

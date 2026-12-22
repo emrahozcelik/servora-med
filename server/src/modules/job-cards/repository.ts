@@ -1465,6 +1465,7 @@ type LockedMeetingReferences = {
 export interface JobCardTransaction
   extends SubmissionReader, WeeklyReportSubmissionWriter, WeeklyReportDraftTransaction,
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
+  lockVisitForMove?(job: JobCard): ReturnType<typeof readVisitSource>;
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   pendingMeetingSubmission?: PendingSubmission;
   readonly resolutionReceipt?: Pick<JobCardMutationReceipt, 'meetingSubmissionId' | 'meetingResolutionId' | 'visitCycle'>;
@@ -3729,8 +3730,11 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   private readonly notifications: PostgresNotificationTransaction;
   private readonly webPush: PostgresWebPushTransaction;
 
+  readonly lockVisitForMove?: JobCardTransaction['lockVisitForMove'];
+
   constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false,
-    readonly meetingSource?: MeetingLookup, private readonly startCycle?: CycleWriter) {
+    readonly meetingSource?: MeetingLookup, private readonly startCycle?: CycleWriter, allowMove = false) {
+    if (allowMove) this.lockVisitForMove = job => readVisitSource(client, job, true);
     this.sale = new PostgresSaleTransaction(client);
     this.realtime = new PostgresRealtimeEventTransaction(client);
     this.notifications = new PostgresNotificationTransaction(client);
@@ -5685,6 +5689,21 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
          AND state IN ('PENDING', 'CLAIMED')`,
       [input.organizationId, input.jobCardId, input.now],
     );
+    // Projection may have already committed. Fence its outstanding pushes
+    // in this transaction: the final provider guard locks the delivery and
+    // rechecks CLAIMED + lease_token. A send that won first stays DELIVERED.
+    // Keep the projected reminder and in-app event as historical evidence.
+    await this.client.query(
+      `UPDATE web_push_deliveries d
+          SET state = 'ABANDONED', abandoned_at = $3, updated_at = $3,
+              lease_token = NULL, lease_until = NULL, last_error_code = 'SCHEDULE_CHANGED'
+         FROM in_app_notifications n
+        WHERE n.organization_id = $1 AND n.entity_type = 'job-card'
+          AND n.entity_id = $2 AND n.kind = 'calendar.reminder'
+          AND d.organization_id = n.organization_id AND d.notification_id = n.id
+          AND d.state IN ('PENDING', 'CLAIMED')`,
+      [input.organizationId, input.jobCardId, input.now],
+    );
     if (!input.active || !input.startsAt || Date.parse(input.startsAt) <= input.now.valueOf()) {
       return;
     }
@@ -6268,7 +6287,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   ): Promise<CriticalActionResult<T>> {
     const preventReviewConflict = /^(JOB_ASSIGNMENT_REOFFER|JOB_CHANGE_REQUEST_RESOLVE|JOB_CHANGE_REQUEST_CREATE|DELIVERY_ITEM_CREATE)(:|$)/.test(claim.operationKey);
     return runCriticalAction(this.pool, claim, async (client) => {
-      const tx = new PostgresJobCardTransaction(client, preventReviewConflict, this.lockedSource(client));
+      const move = this.ledger && claim.operationKey === 'FOLLOW_UP_BRING_FORWARD';
+      const tx = new PostgresJobCardTransaction(client, preventReviewConflict || move, this.lockedSource(client), undefined, move);
       const result = await work(tx);
       const pending = tx.pendingResolution;
       return pending ? { ...result, afterReceipt: (id: string) =>

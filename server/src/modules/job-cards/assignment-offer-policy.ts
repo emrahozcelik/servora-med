@@ -41,16 +41,18 @@ export function isAssignmentOfferJobType(type: JobCard['type']): boolean {
 /**
  * A job may be offered only when it is `NEW`, has a planned start, and the
  * actor opening the offer is not the assignee (a self-assignment never needs
- * an acceptance question).
+ * an acceptance question). ENG-B.1 may renew a verified live offer for
+ * the same assignee without creating a new assignment.
  */
 export function isAssignmentOfferEligible(
   job: Pick<JobCard, 'type' | 'status' | 'scheduledAt' | 'assignedTo'>,
   actorId: string,
+  renewOwnOffer = false,
 ): boolean {
   return isAssignmentOfferJobType(job.type)
     && job.status === 'NEW'
     && job.scheduledAt !== null
-    && job.assignedTo !== actorId;
+    && (job.assignedTo !== actorId || renewOwnOffer);
 }
 
 /**

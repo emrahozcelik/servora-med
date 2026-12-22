@@ -205,7 +205,9 @@ invariants above describe runtime behavior.
   and `ACCEPTED`, Staff no longer cancel and no longer change `scheduledAt`,
   `scheduledEndsAt` or `dueDate`. Management keeps reasoned cancellation and
   recovers declined, released or expired offers by reassigning, re-offering,
-  rescheduling or cancelling.
+  rescheduling or cancelling. The [controlled ENG-B.1 exception](DECISIONS.md#controlled-eng-b1-exception-to-staff-scheduling-limits)
+  permits only an earlier time on the assigned Staff member's own unstarted
+  follow-up through its dedicated command.
 - An expired offer never cancels the JobCard and is not recorded as Staff
   fault. A visit or delivery that did not happen never gets a fabricated
   actual time.
