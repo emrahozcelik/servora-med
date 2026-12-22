@@ -5689,6 +5689,21 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
          AND state IN ('PENDING', 'CLAIMED')`,
       [input.organizationId, input.jobCardId, input.now],
     );
+    // Projection may have already committed. Fence its outstanding pushes
+    // in this transaction: the final provider guard locks the delivery and
+    // rechecks CLAIMED + lease_token. A send that won first stays DELIVERED.
+    // Keep the projected reminder and in-app event as historical evidence.
+    await this.client.query(
+      `UPDATE web_push_deliveries d
+          SET state = 'ABANDONED', abandoned_at = $3, updated_at = $3,
+              lease_token = NULL, lease_until = NULL, last_error_code = 'SCHEDULE_CHANGED'
+         FROM in_app_notifications n
+        WHERE n.organization_id = $1 AND n.entity_type = 'job-card'
+          AND n.entity_id = $2 AND n.kind = 'calendar.reminder'
+          AND d.organization_id = n.organization_id AND d.notification_id = n.id
+          AND d.state IN ('PENDING', 'CLAIMED')`,
+      [input.organizationId, input.jobCardId, input.now],
+    );
     if (!input.active || !input.startsAt || Date.parse(input.startsAt) <= input.now.valueOf()) {
       return;
     }

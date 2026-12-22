@@ -617,6 +617,11 @@ eligibility, customer duplicates and occupancy. Out-of-scope cards return 404.
 Stale plans and occupied times return 409. The command never starts the job.
 The JOB-010 controlled exception governs renewal and acceptance.
 
+The same transaction abandons pending and claimed Web Push deliveries for
+the card's previous calendar reminders and clears their leases. The final
+provider check requires the claimed lease under lock. A delivery completed
+before the move remains in history, as do the original in-app events.
+
 The 200 receipt contains `jobCardId`, `jobCardVersion`, `visitCycle`,
 `previousScheduledAt`, `previousScheduledEndsAt`, `scheduledAt` and
 `scheduledEndsAt`. Schedule revision, activity, offer and reminder effects and
