@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { Pool } from 'pg';
@@ -6,11 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
-import { PostgresCalendarReminderWorkerRepository } from '../src/modules/calendar/reminder-worker.js';
-import { PostgresWebPushRepository } from '../src/modules/web-push/repository.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
+import { projectReminderPushes } from './support/calendar-reminder-push.js';
 import {
   MINUTE_MS,
   baselineAlignedToGrid,
@@ -196,27 +195,7 @@ describe.skipIf(!databaseUrl)('JOB-007 real Staff lifecycle', () => {
     const due = new Date(Date.parse(plannedStart) - 30 * MINUTE_MS);
     setClock(due);
     const job = await createMeeting(staff, staff.id, await insertCustomer('Klinik C'), plannedStart);
-    // Two devices receive the same reminder. Only one worker takes a lease.
-    for (const device of ['a', 'b']) {
-      await pool.query(`WITH s AS (
-        INSERT INTO sessions(user_id, token_hash, expires_at)
-        VALUES ($2, $3, now() + interval '1 day') RETURNING id)
-        INSERT INTO web_push_subscriptions
-          (organization_id, recipient_user_id, session_id, endpoint, endpoint_hash,
-           p256dh, auth, vapid_public_key_fingerprint)
-        SELECT $1, $2, s.id, $4, $3, 'test-key', 'test-auth', repeat('c',64) FROM s`,
-      [organizationId, staff.id, randomBytes(32).toString('hex'), 'https://example.invalid/' + staff.id + '/' + device]);
-    }
-    const reminders = new PostgresCalendarReminderWorkerRepository(pool);
-    const claim = (await reminders.claimDue(due, randomUUID(), new Date(+due + MINUTE_MS), 20))
-      .find(row => row.jobCardId === job.id)!;
-    expect(await reminders.project(claim, due, true)).not.toBeNull();
-    const pushes = new PostgresWebPushRepository(pool);
-    const [push] = await pushes.claimDueDeliveries({ limit: 1, at: await readDbBaseline(pool) });
-    expect(push.notification).toMatchObject({ kind: 'calendar.reminder', entityId: job.id });
-    const deliveries = async () => (await pool.query(
-      'SELECT state, last_error_code, lease_token, lease_until FROM web_push_deliveries WHERE notification_id=$1 ORDER BY state',
-      [push.notification.id])).rows;
+    const deliveries = await projectReminderPushes(pool, organizationId, staff.id, job.id, due);
 
     setClock(plannedStart);
     const started = await startVisit(staff, job.id, job.version);

@@ -21,6 +21,7 @@ import type {
 } from '../src/modules/job-cards/types.js';
 import type { RealtimeEventPublisher } from '../src/modules/realtime/event-bus.js';
 import type { RealtimeEventRecord } from '../src/modules/realtime/types.js';
+import { projectReminderPushes } from './support/calendar-reminder-push.js';
 import { MINUTE_MS, readDbBaseline } from './support/db-clock-baseline.js';
 
 /**
@@ -909,6 +910,38 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
       });
       expect((await readOffers(pool, job.id)).map((row) => row.opened_reason))
         .toContain('PROPOSAL_ACCEPTED');
+    });
+  });
+
+  it.each([
+    [30, 'REMINDER_CANCELLED'],
+    [300, 'SCHEDULE_CHANGED'],
+  ] as const)('records the push cancellation reason for a confirmed proposal at +%i minutes', async (minutes, reason) => {
+    await withSchema(async pool => {
+      const baseline = await readDbBaseline(pool);
+      const seed = await seedOrganization(pool, 'Hatırlatma');
+      const { job, offerId } = await seedOfferedJob(pool, seed, baseline, { startOffsetMs: 30 * MINUTE_MS });
+      await new PostgresJobCardRepository(pool).executeTransaction(tx => tx.synchronizeCalendarReminder({
+        organizationId: seed.organizationId, jobCardId: job.id, assignedUserId: seed.staffId,
+        startsAt: job.scheduledAt, endsAt: job.scheduledEndsAt, version: job.version,
+        active: true, now: baseline, reminderLeadMinutes: CALENDAR_ON.reminderLeadMinutes,
+      }));
+      const deliveries = await projectReminderPushes(pool, seed.organizationId, seed.staffId, job.id, baseline);
+      const { service } = buildService(pool, { now: baseline }, WINDOW_ON);
+      const proposal = isoOffset(baseline, minutes * MINUTE_MS);
+      await service.declineAssignment(seed.staff, job.id, proposalDecisionInput({
+        clientActionId: randomUUID(), expectedVersion: job.version, reasonCode: 'SCHEDULE_CONFLICT',
+        reasonText: 'Önerilen saat', proposedScheduledAt: proposal,
+      }));
+      expect((await deliveries()).map(row => row.state)).toEqual(['CLAIMED', 'PENDING']);
+      const input = { clientActionId: randomUUID(), expectedVersion: job.version + 1, offerId };
+      const receipt = await service.acceptAssignmentProposal(seed.manager, job.id, input);
+      expect(receipt).toMatchObject({
+        scheduledAt: proposal, scheduledEndsAt: isoOffset(baseline, (minutes + 120) * MINUTE_MS),
+      });
+      expect(await deliveries()).toEqual(Array(2).fill({
+        state: 'ABANDONED', last_error_code: reason, lease_token: null, lease_until: null,
+      }));
     });
   });
 
