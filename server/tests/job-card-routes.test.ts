@@ -571,6 +571,9 @@ describe('JobCard routes', () => {
     const response = await app.inject({ method: 'GET',
       url: '/api/job-cards/customers/11111111-1111-4111-8111-111111111111/follow-up-plans' });
     expect(response.statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET',
+      url: '/api/job-cards/11111111-1111-4111-8111-111111111111/meeting-details/follow-up-time?expectedVersion=1',
+    })).statusCode).toBe(404);
   });
 
   it('authenticates before plan discovery and prevents caching the scoped page', async () => {

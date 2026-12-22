@@ -12,7 +12,7 @@ import {
   type InterventionQueueEndpoint,
   type InterventionTrackingEndpoint,
 } from './handlers.js';
-import { uuidString } from './validation.js';
+import { uuidString, validation } from './validation.js';
 import type { FollowUpPlanReader } from './follow-up-plans.js';
 import { jobCardActor, securedJobCardRoutes } from './http-access.js';
 import type { OutcomeService } from './outcome-service.js';
@@ -23,6 +23,7 @@ export type JobCardRoutesOptions = {
   outcomes?: OutcomeService;
   followUpPlans?: FollowUpPlanReader;
   bringForwardEnabled?: boolean;
+  draftFollowUpTimeEnabled?: boolean;
   authenticate: preHandlerHookHandler;
   interventionQueue?: InterventionQueueEndpoint;
   interventionHistory?: InterventionHistoryEndpoint;
@@ -47,6 +48,16 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   if (plans && options.bringForwardEnabled) {
     app.post<{ Params: { id: string } }>('/:id/bring-forward', { preHandler: options.authenticate },
       request => options.service.bringForward(jobCardActor(request), request.params.id, request.body));
+  }
+  if (options.draftFollowUpTimeEnabled) {
+    app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
+      '/:id/meeting-details/follow-up-time', { preHandler: options.authenticate }, async (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        const raw = request.query.expectedVersion;
+        if (Object.keys(request.query).length !== 1 || typeof raw !== 'string'
+          || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw validation('expectedVersion');
+        return options.service.previewDraftFollowUpTime(jobCardActor(request), request.params.id, Number(raw));
+      });
   }
   const discover: preHandlerHookHandler = async (_request,reply) => {
     if (outcomes) reply.header('x-job-outcome-review','1');

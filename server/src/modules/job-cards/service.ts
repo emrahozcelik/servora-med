@@ -9678,6 +9678,23 @@ export class JobCardService {
       if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     }
 
+    const slot = await this.automaticFollowUpSlot(tx, actor, job, assignedTo, requestTime, meetingAt,
+      targetContext, preferredAt);
+    return {
+      scheduledAt: slot.startsAt, type, assignedTo, assignee,
+      followUpInstructions: input === undefined
+        ? defaultFollowUpInstructions(job.title)
+        : boundedTrimmedString(input.followUpInstructions, 'followUpProposal.followUpInstructions', 1, 4_000),
+    };
+  }
+
+  private async automaticFollowUpSlot(
+    tx: Pick<JobCardTransaction, 'getOrganizationTimezone' | 'listAssigneeCalendarIntervals'>,
+    actor: JobCardActor, job: JobCard, assignedTo: string, requestTime: Date, meetingAt: string | null,
+    targetContext: { outcome: MeetingOutcome | null; nextFollowUpAt: string | null },
+    preferredAt?: Date,
+  ): Promise<AvailableSlotCandidate> {
+    const type = 'SALES_MEETING';
     const policyEarliestAt = earliestFollowUpAllowedAt({
       meetingAt: meetingAt === null ? null : new Date(meetingAt),
       requestAt: requestTime,
@@ -9752,20 +9769,7 @@ export class JobCardService {
     while (!current.done) {
       const candidate = current.value;
       if (!isFollowUpSlotBlocked(candidate, blockers)) {
-        return {
-          scheduledAt: candidate.startsAt,
-          type,
-          assignedTo,
-          followUpInstructions: input === undefined
-            ? defaultFollowUpInstructions(job.title)
-            : boundedTrimmedString(
-              input.followUpInstructions,
-              'followUpProposal.followUpInstructions',
-              1,
-              4_000,
-            ),
-          assignee,
-        };
+        return candidate;
       }
       current = slotCandidates.next();
     }
@@ -9798,6 +9802,53 @@ export class JobCardService {
           },
       suggestedAlternativeAt: evaluation.suggestedAlternativeAt,
     };
+  }
+
+  // D03-6: a saved flexible declaration can be evaluated before effect
+  // confirmation. This read neither confirms the effect nor reserves a slot.
+  async previewDraftFollowUpTime(actor: JobCardActor, id: string, expectedVersion: number) {
+    const jobCardId = uuidString(id, 'jobCardId');
+    if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel öneri alabilir.');
+    if (!this.repository.draftWritesEnabled || !this.repository.withMeetingSnapshot) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    return this.repository.withMeetingSnapshot(async reader => {
+      const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+      const staff = await reader.getAssignee(actor.organizationId, actor.id);
+      if (!staff) throw new AppError('FORBIDDEN', 403, 'Personel doğrulanamadı.');
+      assertCanCreateForAssignee(actor, staff);
+      if (job.version !== expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+      const unavailable = () => new AppError('FOLLOW_UP_PROPOSAL_INVALID', 409,
+        'Bu taslak için otomatik takip zamanı önerilemiyor.');
+      if (job.status !== 'IN_PROGRESS' || !job.customerId) throw unavailable();
+      const source = await reader.meetingSource?.(job);
+      if (source !== 'ROUTINE_ROOT' && source !== 'ACTIVE_MEMBER') throw unavailable();
+      const customer = await reader.getSubmissionCustomer(actor.organizationId, job.customerId);
+      if (!customer || customer.status === 'inactive') throw unavailable();
+      const details = await reader.getSubmissionMeetingDetails(actor.organizationId, job.id);
+      if (!details?.draft || !details.timezone || details.declarationEngagementKind !== job.engagementKind) {
+        throw unavailable();
+      }
+      const now = this.now();
+      const { preview, projection, policyVersion } = evaluateDraft(job, details, details.draft, details.timezone, now);
+      if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
+      // The persisted legacy outcome is provisional until Staff confirms.
+      // Use the same typed projection that confirmation will persist.
+      const slot = await this.automaticFollowUpSlot(reader, actor, job, actor.id, now, details.meetingAt,
+        { outcome: projection.outcome, nextFollowUpAt: null });
+      const visitCycle = await reader.activeVisitCycle(job) ?? null;
+      const context = {
+        jobCardId: job.id, jobCardVersion: job.version, visitCycle, policyVersion,
+        assignedTo: actor.id, type: preview.plan.type, timezone: preview.plan.timezone,
+        targetDays: preview.plan.flexibleDays, scheduledAt: slot.startsAt.toISOString(),
+        scheduledEndsAt: slot.endsAt.toISOString(),
+      };
+      // Equality marker only. Never accept this as a confirmation or write capability.
+      const contextId = createHash('sha256').update(JSON.stringify([
+        'D03-6/v1', actor.organizationId, source, preview.confirmation.signature, this.calendar.enabled, context,
+      ])).digest('hex');
+      return { ...context, contextId, evaluatedAt: now.toISOString() };
+    });
   }
 
   async getFollowUpSuggestion(

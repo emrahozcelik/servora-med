@@ -2025,7 +2025,7 @@ export interface JobCardTransaction
   bumpVersion(organizationId: string, jobCardId: string, expectedVersion: number): Promise<JobCard | null>;
 }
 
-export interface MeetingSnapshotReader extends SubmissionReader {
+export interface MeetingSnapshotReader extends SubmissionReader, Pick<JobCardTransaction, 'listAssigneeCalendarIntervals'> {
   findJobCardDetail(organizationId: string, jobCardId: string): Promise<PersistedJobCardDetail | null>;
   getFollowUpSource(organizationId: string, sourceJobCardId: string): Promise<FollowUpSourceReference | null>;
   getOrganizationTimezone(organizationId: string): Promise<string>;
