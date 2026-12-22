@@ -127,7 +127,7 @@ type FixtureJob = {
   version: number;
   status: string;
   scheduledAt: string;
-  scheduledEndsAt: string;
+  scheduledEndsAt: string | null;
 };
 
 /**
@@ -143,7 +143,7 @@ async function insertJob(pool: Pool, input: {
   createdBy: string;
   title?: string;
   scheduledAt: string;
-  scheduledEndsAt: string;
+  scheduledEndsAt: string | null;
   acceptedAt?: string;
 }): Promise<FixtureJob> {
   const acceptedAt = input.status === 'ACCEPTED'
@@ -247,7 +247,7 @@ async function insertEarlyStartAuthorization(pool: Pool, input: {
   assigneeUserId: string;
   grantedBy: string;
   scheduledAt: string;
-  scheduledEndsAt: string;
+  scheduledEndsAt: string | null;
   grantedAt: string;
 }): Promise<void> {
   await pool.query(
@@ -594,7 +594,7 @@ async function seedOfferedJob(
     status?: 'NEW' | 'ACCEPTED';
     type?: JobCardType;
     startOffsetMs?: number;
-    durationMs?: number;
+    durationMs?: number | null; // null models a legacy job without an end time.
     acceptedOffsetMs?: number;
     offerOpenedOffsetMs?: number;
     offerDueOffsetMs?: number;
@@ -603,7 +603,7 @@ async function seedOfferedJob(
   const status = overrides.status ?? 'NEW';
   const type = overrides.type ?? 'SALES_MEETING';
   const startOffsetMs = overrides.startOffsetMs ?? 120 * MINUTE_MS;
-  const durationMs = overrides.durationMs ?? 120 * MINUTE_MS;
+  const { durationMs = 120 * MINUTE_MS } = overrides;
   const acceptedOffsetMs = overrides.acceptedOffsetMs ?? -180 * MINUTE_MS;
   const job = await insertJob(pool, {
     organizationId: seed.organizationId,
@@ -612,7 +612,7 @@ async function seedOfferedJob(
     assignedTo: seed.staffId,
     createdBy: seed.managerId,
     scheduledAt: isoOffset(baseline, startOffsetMs),
-    scheduledEndsAt: isoOffset(baseline, startOffsetMs + durationMs),
+    scheduledEndsAt: durationMs === null ? null : isoOffset(baseline, startOffsetMs + durationMs),
     ...(status === 'ACCEPTED'
       ? { acceptedAt: isoOffset(baseline, acceptedOffsetMs) }
       : {}),
@@ -914,13 +914,16 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
   });
 
   it.each([
-    [30, 'REMINDER_CANCELLED'],
-    [300, 'SCHEDULE_CHANGED'],
-  ] as const)('records the push cancellation reason for a confirmed proposal at +%i minutes', async (minutes, reason) => {
+    { scenario: 'same interval', start: 30, duration: 120, reason: 'REMINDER_CANCELLED' },
+    { scenario: 'moved interval', start: 300, duration: 120, reason: 'SCHEDULE_CHANGED' },
+    { scenario: 'same start, missing end filled', start: 30, duration: null, reason: 'SCHEDULE_CHANGED' },
+  ] as const)('records the push cancellation reason for $scenario', async ({ start, duration, reason }) => {
     await withSchema(async pool => {
       const baseline = await readDbBaseline(pool);
       const seed = await seedOrganization(pool, 'Hatırlatma');
-      const { job, offerId } = await seedOfferedJob(pool, seed, baseline, { startOffsetMs: 30 * MINUTE_MS });
+      const { job, offerId } = await seedOfferedJob(pool, seed, baseline, {
+        startOffsetMs: 30 * MINUTE_MS, durationMs: duration === null ? null : duration * MINUTE_MS,
+      });
       await new PostgresJobCardRepository(pool).executeTransaction(tx => tx.synchronizeCalendarReminder({
         organizationId: seed.organizationId, jobCardId: job.id, assignedUserId: seed.staffId,
         startsAt: job.scheduledAt, endsAt: job.scheduledEndsAt, version: job.version,
@@ -928,17 +931,31 @@ describe.skipIf(!databaseUrl)('JOB-012 — assignment time proposal', () => {
       }));
       const deliveries = await projectReminderPushes(pool, seed.organizationId, seed.staffId, job.id, baseline);
       const { service } = buildService(pool, { now: baseline }, WINDOW_ON);
-      const proposal = isoOffset(baseline, minutes * MINUTE_MS);
+      const proposal = isoOffset(baseline, start * MINUTE_MS);
       await service.declineAssignment(seed.staff, job.id, proposalDecisionInput({
         clientActionId: randomUUID(), expectedVersion: job.version, reasonCode: 'SCHEDULE_CONFLICT',
         reasonText: 'Önerilen saat', proposedScheduledAt: proposal,
       }));
       expect((await deliveries()).map(row => row.state)).toEqual(['CLAIMED', 'PENDING']);
+      const before = await readJob(pool, job.id);
+      expect(before.scheduled_at).toEqual(new Date(job.scheduledAt));
+      if (duration === null) {
+        expect(before.scheduled_ends_at).toBeNull();
+        expect(before.scheduled_at).toEqual(new Date(proposal));
+      } else {
+        expect(before.scheduled_ends_at).toEqual(new Date(Date.parse(job.scheduledAt) + duration * MINUTE_MS));
+      }
       const input = { clientActionId: randomUUID(), expectedVersion: job.version + 1, offerId };
       const receipt = await service.acceptAssignmentProposal(seed.manager, job.id, input);
-      expect(receipt).toMatchObject({
-        scheduledAt: proposal, scheduledEndsAt: isoOffset(baseline, (minutes + 120) * MINUTE_MS),
-      });
+      // A legacy SALES_MEETING without a persisted duration defaults to one hour.
+      const end = isoOffset(baseline, (start + (duration ?? 60)) * MINUTE_MS);
+      expect(receipt).toMatchObject({ scheduledAt: proposal, scheduledEndsAt: end });
+      const confirmed = { scheduled_at: new Date(proposal), scheduled_ends_at: new Date(end) };
+      expect(await readJob(pool, job.id)).toMatchObject(confirmed);
+      expect(await readScheduleRevisions(pool, job.id)).toMatchObject([
+        { scheduled_at: before.scheduled_at, scheduled_ends_at: before.scheduled_ends_at },
+        { ...confirmed, source: 'RESCHEDULE' },
+      ]);
       expect(await deliveries()).toEqual(Array(2).fill({
         state: 'ABANDONED', last_error_code: reason, lease_token: null, lease_until: null,
       }));
