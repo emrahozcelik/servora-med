@@ -1151,6 +1151,9 @@ export type JobCalendarSchedule = Readonly<{
   now: Date;
   reminderLeadMinutes: number;
 }>;
+type JobReminderSync = JobCalendarSchedule & Readonly<{
+  pushCancellationReason?: 'JOB_COMPLETED' | 'SCHEDULE_CHANGED';
+}>;
 export type CalendarAvailabilityInput =
   Omit<JobCalendarSchedule, 'version' | 'active' | 'now' | 'reminderLeadMinutes'>
   & Readonly<{ includeCalendarEvents: boolean }>;
@@ -2000,7 +2003,7 @@ export interface JobCardTransaction
   updateMeetingDetails(input: MeetingDetailsRecord): Promise<void>;
   updateFieldsWithVersion(input: UpdateJobCardInput): Promise<JobCard | null>;
   assertCalendarAvailability(input: CalendarAvailabilityInput): Promise<void>;
-  synchronizeCalendarReminder(input: JobCalendarSchedule): Promise<void>;
+  synchronizeCalendarReminder(input: JobReminderSync): Promise<void>;
   getProduct(organizationId: string, productId: string): Promise<ProductReference | null>;
   getDeliveryItemForUpdate(organizationId: string, jobCardId: string, itemId: string): Promise<DeliveryItemRecord | null>;
   /**
@@ -5680,7 +5683,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     );
   }
 
-  async synchronizeCalendarReminder(input: JobCalendarSchedule) {
+  async synchronizeCalendarReminder(input: JobReminderSync) {
     await this.client.query(
       `UPDATE calendar_reminders
        SET state = 'CANCELLED', cancelled_at = $3, lease_token = NULL,
@@ -5696,13 +5699,13 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     await this.client.query(
       `UPDATE web_push_deliveries d
           SET state = 'ABANDONED', abandoned_at = $3, updated_at = $3,
-              lease_token = NULL, lease_until = NULL, last_error_code = 'SCHEDULE_CHANGED'
+              lease_token = NULL, lease_until = NULL, last_error_code = $4
          FROM in_app_notifications n
         WHERE n.organization_id = $1 AND n.entity_type = 'job-card'
           AND n.entity_id = $2 AND n.kind = 'calendar.reminder'
           AND d.organization_id = n.organization_id AND d.notification_id = n.id
           AND d.state IN ('PENDING', 'CLAIMED')`,
-      [input.organizationId, input.jobCardId, input.now],
+      [input.organizationId, input.jobCardId, input.now, input.pushCancellationReason ?? 'REMINDER_CANCELLED'],
     );
     if (!input.active || !input.startsAt || Date.parse(input.startsAt) <= input.now.valueOf()) {
       return;

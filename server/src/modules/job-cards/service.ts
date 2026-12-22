@@ -4629,6 +4629,7 @@ export class JobCardService {
       }
       if ((this.calendar.enabled || moving) && (scheduleChanged || assigneeChanged)) {
         await transaction.synchronizeCalendarReminder({
+          pushCancellationReason: scheduleChanged ? 'SCHEDULE_CHANGED' : undefined,
           organizationId: actor.organizationId,
           jobCardId,
           assignedUserId: updated.assignedTo,
@@ -7773,6 +7774,7 @@ export class JobCardService {
     const calendarTerminal = transition.target === 'COMPLETED';
     if (this.calendar.enabled && calendarTerminal) {
       await tx.synchronizeCalendarReminder({
+        pushCancellationReason: 'JOB_COMPLETED',
         organizationId: actor.organizationId,
         jobCardId,
         assignedUserId: updated.assignedTo,
@@ -8339,6 +8341,7 @@ export class JobCardService {
           || definition.target === 'COMPLETED';
         if (this.calendar.enabled && calendarTerminal) {
           await tx.synchronizeCalendarReminder({
+            pushCancellationReason: definition.target === 'COMPLETED' ? 'JOB_COMPLETED' : undefined,
             organizationId: actor.organizationId,
             jobCardId,
             assignedUserId: updated.assignedTo,
