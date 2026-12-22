@@ -3532,6 +3532,22 @@ still be visited.
   for `PRODUCT_DELIVERY` and `SALES_MEETING`. Earlier records are not
   rewritten.
 
+### Controlled ENG-B.1 exception to Staff scheduling limits
+
+The [bring-forward command](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-bring-forward)
+allows the assigned Staff member to move their own future, unstarted
+`SALES_MEETING / FOLLOW_UP` earlier, keeping the assignee, purpose and duration.
+This exception applies only to the explicitly enabled command. General PATCH,
+cancellation, transfer, due date and START rules remain unchanged.
+
+A Staff move retains an existing acceptance. For a valid open offer, the move
+withdraws the prior offer and records a new `RESCHEDULE` offer to the same
+person with the actual mover as actor and the normal deadline calculation.
+It never accepts on their behalf. A self-move outside the window creates no
+offer. Expired, urgent open, declined, released, withdrawn or mismatched offers
+and open change requests require resolution first. Management moves retain
+the ordinary acceptance reset and offer rules.
+
 ### Context
 
 Staff could not accept an assigned job before its planned start: the

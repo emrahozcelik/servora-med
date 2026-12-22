@@ -22,6 +22,7 @@ export type JobCardRoutesOptions = {
   service: JobCardService;
   outcomes?: OutcomeService;
   followUpPlans?: FollowUpPlanReader;
+  bringForwardEnabled?: boolean;
   authenticate: preHandlerHookHandler;
   interventionQueue?: InterventionQueueEndpoint;
   interventionHistory?: InterventionHistoryEndpoint;
@@ -38,8 +39,14 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     app.get<{ Params: { customerId: string } }>('/customers/:customerId/follow-up-plans',
       { preHandler: options.authenticate }, async (request, reply) => {
         reply.header('cache-control', 'private, no-store');
-        return plans(jobCardActor(request), uuidString(request.params.customerId, 'customerId'), page(request.query, 25));
+        const customerId = uuidString(request.params.customerId, 'customerId');
+        const pagination = page(request.query, 25);
+        return plans(jobCardActor(request), customerId, pagination, options.bringForwardEnabled === true);
       });
+  }
+  if (plans && options.bringForwardEnabled) {
+    app.post<{ Params: { id: string } }>('/:id/bring-forward', { preHandler: options.authenticate },
+      request => options.service.bringForward(jobCardActor(request), request.params.id, request.body));
   }
   const discover: preHandlerHookHandler = async (_request,reply) => {
     if (outcomes) reply.header('x-job-outcome-review','1');

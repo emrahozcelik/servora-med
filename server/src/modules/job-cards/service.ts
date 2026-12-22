@@ -1,3 +1,4 @@
+import { assertVisibleFollowUp, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
 import type { MeetingDecision, MeetingTarget } from './types.js';
 import { meetingProposalInput, submitEvidence, type SubmissionProof } from './meeting-submission.js';
 import { prepareDraft, evaluateDraft } from './meeting-draft.js';
@@ -1474,6 +1475,7 @@ export class JobCardService {
       actor: JobCardActor;
       job: JobCard;
       openedReason: JobAssignmentOfferOpenedReason;
+      renewOwnOffer?: boolean;
       requestTime: Date;
       direct: boolean;
       acknowledgement?: PastStartAcknowledgementInput | null;
@@ -1493,7 +1495,8 @@ export class JobCardService {
     },
   ): Promise<{ offer: AssignmentOfferRecord; realtimeEvents: RealtimeEventRecord[] } | null> {
     if (!this.assignmentWindowEnabled()) return null;
-    if (!isAssignmentOfferEligible(input.job, input.actor.id)) return null;
+    // A Staff move can renew the same live offer, never create a self-assignment.
+    if (!isAssignmentOfferEligible(input.job, input.actor.id, input.renewOwnOffer)) return null;
     const scheduledAt = input.job.scheduledAt;
     if (scheduledAt === null) return null;
     const scheduledEndsAt = input.job.scheduledEndsAt
@@ -3970,6 +3973,50 @@ export class JobCardService {
   }
 
   async patch(actor: JobCardActor, jobCardId: string, input: PatchInput) {
+    try {
+      const committed = await this.repository.executeTransaction(this.preparePatch(actor, jobCardId, input));
+      this.publishRealtime(committed.realtimeEvents);
+      return committed.response;
+    } catch (caught) {
+      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
+      throw caught;
+    }
+  }
+
+  async bringForward(actor: JobCardActor, id: string, body: unknown) {
+    const jobCardId = uuidString(id, 'jobCardId').toLowerCase();
+    const move = parseBringForward(body);
+    // Check current access even on a lost-response retry. Only the original
+    // receipt is returned, never a newly projected card or a second mutation.
+    assertVisibleFollowUp(actor, await this.repository.findJobCard(actor.organizationId, jobCardId));
+    const work = this.preparePatch(actor, jobCardId,
+      { scheduledAt: move.scheduledAt, expectedVersion: move.expectedVersion }, move);
+    try {
+      const result = await this.repository.executeCriticalAction({
+        organizationId: actor.organizationId, userId: actor.id, clientActionId: move.clientActionId,
+        operationKey: 'FOLLOW_UP_BRING_FORWARD',
+        requestHash: createHash('sha256').update(JSON.stringify([jobCardId, move])).digest('hex'),
+      }, async tx => {
+        const { original, updated, realtimeEvents } = await work(tx);
+        return { realtimeEvents, response: {
+          jobCardId, jobCardVersion: updated.version, visitCycle: move.expectedVisitCycle,
+          previousScheduledAt: original.scheduledAt, previousScheduledEndsAt: original.scheduledEndsAt,
+          scheduledAt: updated.scheduledAt, scheduledEndsAt: updated.scheduledEndsAt,
+        } };
+      });
+      if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+      if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+      if (result.kind === 'replay') {
+        assertVisibleFollowUp(actor, await this.repository.findJobCard(actor.organizationId, jobCardId));
+      }
+      return result.response;
+    } catch (caught) {
+      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
+      throw caught;
+    }
+  }
+
+  private preparePatch(actor: JobCardActor, jobCardId: string, input: PatchInput, move?: BringForward) {
     assertKnownFields(input, JOB_CARD_PATCH_FIELDS);
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
       throw new AppError('VALIDATION_ERROR', 400, 'expectedVersion pozitif bir tam sayı olmalıdır.');
@@ -4020,8 +4067,9 @@ export class JobCardService {
       throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
     }
 
-    return this.repository.executeTransaction(async (transaction) => {
+    return async (transaction: JobCardTransaction) => {
       const snapshot = await transaction.getJob(actor.organizationId, jobCardId);
+      if (move) assertVisibleFollowUp(actor, snapshot);
       if (!snapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       if (snapshot.version !== input.expectedVersion) {
         throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
@@ -4064,11 +4112,11 @@ export class JobCardService {
         || snapshotNeedsIntervalRepair;
       const snapshotNeedsAssigneeLock = snapshotAssigneeChanged
         || (snapshotIsCalendarIntervalJob && snapshotEffectiveScheduleMutation);
-      const lockedAssignees = snapshotNeedsAssigneeLock
+      const lockedAssignees = move || snapshotNeedsAssigneeLock
         ? await this.lockUsersInOrder(
           transaction,
           actor.organizationId,
-          [snapshot.assignedTo, fields.assignedTo],
+          [snapshot.assignedTo, fields.assignedTo, move && actor.id],
         )
         : new Map<string, JobCardAssignee>();
       // Either participant can also be edited via the general PATCH endpoint.
@@ -4084,6 +4132,7 @@ export class JobCardService {
         ? await this.lockJobReferences(transaction, actor.organizationId, planned.customerId, planned.contactId)
         : undefined;
       const job = await transaction.getJobForUpdate(actor.organizationId, jobCardId);
+      if (move) assertVisibleFollowUp(actor, job);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       if (job.version !== input.expectedVersion) {
         throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
@@ -4095,6 +4144,16 @@ export class JobCardService {
       // applies, so a deadline that has already passed by then is never
       // treated as future.
       const requestTime = this.now();
+      if (move) {
+        const currentActor = lockedAssignees.get(actor.id);
+        const staff = lockedAssignees.get(job.assignedTo);
+        if (!currentActor?.isActive || currentActor.role !== actor.role || !staff?.isActive || staff.role !== 'STAFF') {
+          throw new AppError('FORBIDDEN', 403, 'Takip planı için yetkiniz yok.');
+        }
+      }
+      const moving = move
+        ? await checkBringForward(transaction, job, move, requestTime, this.assignmentWindowEnabled())
+        : null;
 
       if (job.type === 'PRODUCT_DELIVERY'
         && fields.contactId !== undefined
@@ -4372,7 +4431,7 @@ export class JobCardService {
       // never move a deadline or open, withdraw or reopen an offer. This runs
       // before the interval-shape invariants so a Staff request for a
       // protected field is always the contract's 403, never a generic 400.
-      if (this.assignmentWindowEnabled()
+      if (this.assignmentWindowEnabled() && !moving
         && !management
         && ['NEW', 'ACCEPTED'].includes(job.status)
         && (await transaction.getLatestAssignmentOffer(actor.organizationId, jobCardId)) !== null
@@ -4568,7 +4627,7 @@ export class JobCardService {
           'Gecikmesi açık işin tarihini yalnızca yönetim değiştirebilir. Değişiklik talebi gönderin.',
         );
       }
-      if (this.calendar.enabled && (scheduleChanged || assigneeChanged)) {
+      if ((this.calendar.enabled || moving) && (scheduleChanged || assigneeChanged)) {
         await transaction.synchronizeCalendarReminder({
           organizationId: actor.organizationId,
           jobCardId,
@@ -4576,7 +4635,7 @@ export class JobCardService {
           startsAt: updated.scheduledAt,
           endsAt: updated.scheduledEndsAt,
           version: updated.version,
-          active: (ACTIVE_JOB_CARD_STATUSES as readonly string[]).includes(updated.status),
+          active: this.calendar.enabled && (ACTIVE_JOB_CARD_STATUSES as readonly string[]).includes(updated.status),
           now: requestTime,
           reminderLeadMinutes: this.calendar.reminderLeadMinutes,
         });
@@ -4609,10 +4668,14 @@ export class JobCardService {
         const activity = await transaction.appendActivity({
           organizationId: actor.organizationId, jobCardId, actorId: actor.id,
           event: 'JOB_FIELDS_UPDATED',
+          ...(move && { clientActionId: move.clientActionId }),
           oldValue: Object.fromEntries(nonAssignmentFields.map((key) => [key, job[key as keyof typeof job]])),
           newValue: Object.fromEntries(nonAssignmentFields.map((key) => [key, updated[key as keyof typeof updated]])),
-          metadata: frequencyAdvisory !== null
-            ? { customerFrequencyAdvisory: frequencyAdvisory }
+          metadata: moving || frequencyAdvisory !== null
+            ? {
+                ...(moving && { bringForward: { source: moving.source, visitCycle: move!.expectedVisitCycle } }),
+                ...(frequencyAdvisory !== null && { customerFrequencyAdvisory: frequencyAdvisory }),
+              }
             : undefined,
         });
         realtimeEvents.push(...await this.appendRealtimeForActivity(transaction, {
@@ -4776,6 +4839,7 @@ export class JobCardService {
           actor,
           job: updated,
           openedReason: assigneeChanged ? 'REASSIGN' : 'RESCHEDULE',
+          renewOwnOffer: !management && moving?.renewOffer,
           requestTime,
           direct: true,
           acknowledgement: pastStartAcknowledgement,
@@ -4800,19 +4864,14 @@ export class JobCardService {
       const detail = await transaction.getJobDetail(actor.organizationId, jobCardId);
       if (!detail) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       return {
+        original: job, updated,
         response: {
           ...(await this.presentDetail(transaction, actor, detail, requestTime)),
           assignmentTransitionId,
         },
         realtimeEvents,
       };
-    }).then((committed) => {
-      this.publishRealtime(committed.realtimeEvents);
-      return committed.response;
-    }).catch((caught) => {
-      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
-      throw caught;
-    });
+    };
   }
 
   private async assertFollowUpDepth(

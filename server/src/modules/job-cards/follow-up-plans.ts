@@ -17,22 +17,22 @@ type Plan = Pick<JobCard, 'organizationId' | 'id' | 'type' | 'customerId' | 'sta
 
 // Discovery only. A schedule review is not permission to move, accept or start
 // the job. JOB-010 still owns customer time and assignment interventions.
-function nextStep(plan: Plan, management: boolean, now: Date) {
+function nextStep(plan: Plan, management: boolean, now: Date, moveEnabled: boolean) {
   if (plan.started || (plan.status !== 'NEW' && plan.status !== 'ACCEPTED')) return 'OPEN_JOB';
   // JOB-010 owns these NEW offers even after the planned start has passed.
   if (plan.assignmentIntervention) return 'REVIEW_ASSIGNMENT';
   if (!plan.scheduledAt || !plan.scheduledEndsAt || plan.scheduledAt <= now
     || plan.scheduledEndsAt <= plan.scheduledAt) return 'REVIEW_TIMING';
   if (plan.needsReview) return 'REVIEW_ASSIGNMENT';
-  return management ? 'REVIEW_EARLIER_TIME' : 'CONTACT_MANAGEMENT';
+  return management || moveEnabled ? 'REVIEW_EARLIER_TIME' : 'CONTACT_MANAGEMENT';
 }
 
-export type FollowUpPlanReader = (actor: JobCardActor, customerId: string, page: Page) =>
+export type FollowUpPlanReader = (actor: JobCardActor, customerId: string, page: Page, moveEnabled?: boolean) =>
   ReturnType<typeof readFollowUpPlans>;
 
 // Called inside the ledger reader's REPEATABLE READ READ ONLY transaction.
 // Scope before counting or paging. No calendar join or arbitrary time horizon.
-async function readFollowUpPlans(client: PoolClient, actor: JobCardActor, customerId: string, page: Page) {
+async function readFollowUpPlans(client: PoolClient, actor: JobCardActor, customerId: string, page: Page, moveEnabled: boolean) {
   const management = isManagementRole(actor.role);
   const offer = { job: 'p', latest: 'o', requestTime: 'transaction_timestamp()' };
   const scope = `FROM job_cards j
@@ -68,7 +68,7 @@ async function readFollowUpPlans(client: PoolClient, actor: JobCardActor, custom
       assignedTo: plan.assignedTo, assigneeName: plan.assigneeName,
       scheduledAt: plan.scheduledAt, scheduledEndsAt: plan.scheduledEndsAt,
       source, visitCycle: target ?? null,
-      nextStep: source === 'HISTORICAL_MEMBER' ? 'OPEN_JOB' : nextStep(plan, management, summary.instant),
+      nextStep: source === 'HISTORICAL_MEMBER' ? 'OPEN_JOB' : nextStep(plan, management, summary.instant, moveEnabled),
     };
   });
   return { items, total: summary.total, limit: page.limit, offset: page.offset };
@@ -76,6 +76,6 @@ async function readFollowUpPlans(client: PoolClient, actor: JobCardActor, custom
 
 // Explicit installation only, alongside the controlled ledger schema.
 export function createFollowUpPlanReader(pool: Pool): FollowUpPlanReader {
-  return (actor, customerId, page) => withJobCardReadSnapshot(pool,
-    client => readFollowUpPlans(client, actor, customerId, page));
+  return (actor, customerId, page, moveEnabled = false) => withJobCardReadSnapshot(pool,
+    client => readFollowUpPlans(client, actor, customerId, page, moveEnabled));
 }

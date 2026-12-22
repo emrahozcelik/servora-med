@@ -214,10 +214,14 @@ Bu kapsam ENG-B / AK-03 içinde kalır; ayrı bir genel öneri motoru veya onayl
 aynı müşterinin erişilebilir FOLLOW_UP görüşmelerini ayrı kart ve varsa döngü
 sürümleriyle sunar. İzole kabul, adayların ayrılmasını, atama değişiminde
 görünürlüğü ve geri yükleme sonrasındaki okumayı sınar. Üretim kaydı kapalıdır.
-FP-01, FP-03 ve FP-05'in yalnız keşif kısmı bu kapsamdadır. JOB-010 personel
-yetkisi ve tür eşlemesi kararı, atomik öne alma, hatırlatıcı ve tekrar davranışı,
-D03-6 zaman tercihi ve arayüz kabulü açık kalır.
+**ENG-B.1 uygulama durumu · §3.2–3.3.** İzole sunucuda [öne alma komutu](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-bring-forward)
+aynı kartı, süreyi, atananı, amacı ve döngü sürümünü korur.
+`SALES_MEETING / FOLLOW_UP` desteklenir. Satış, teslimat ve başka amaçlar
+ayrı iş gerektirir. Personel yetkisi yalnız kendi başlamamış takibinde geçerlidir.
+Teklif, hatırlatma, plan geçmişi ve tekrar makbuzu aynı işlemde güncellenir.
+D03-6 zaman tercihi, arayüz, tüm FP senaryolarının ürün kabulü ve üretim açılışı
+ayrıca ele alınacaktır.
 
 **Agent handoff.** Reconcile ENG-B.1, D03-6, JOB-010 and current main before coding. Design the server-side move, reminder invalidation and retry contract together. Check Calendar, Jobs, customer history, notifications, reporting and intervention views against FP-01a–c. Record exact revision, commands, expected and observed effects, unresolved permission or kind mappings and remaining risks. Capture tutorial media only after the real workflow ships to the isolated test environment. This document does not grant implementation or deployment authority.
 
-**Bu doküman değişikliğinin kanıt sınırı:** mevcut belgeler ve ürün talebi üzerinden tasarım/tutarlılık incelemesi yapılmıştır. Yeni sunucu komutu, veritabanı alanı, arayüz veya bildirim uygulanmamıştır. Build, PostgreSQL, Chrome/Chromium/Playwright ve production senaryoları bu ek için çalıştırılmamıştır.
+**13 Aralık tarihli ilk tasarım ekinin kanıt sınırı** — mevcut belgeler ve ürün talebi üzerinden tasarım/tutarlılık incelemesi yapılmıştır. Yeni sunucu komutu, veritabanı alanı, arayüz veya bildirim uygulanmamıştır. Build, PostgreSQL, Chrome/Chromium/Playwright ve production senaryoları bu ek için çalıştırılmamıştır.
