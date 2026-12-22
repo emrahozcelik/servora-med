@@ -101,7 +101,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   let level: Isolation = 'READ COMMITTED';
   // Start with only the reader installed, as in a staged deployment.
   let writer: typeof startFixtureCycle | undefined;
-  const previewNow = new Date();
+  // Freeze only the preview GET. Lifecycle writes still use the real arbitration clock.
+  const previewNow = new Date('2099-01-05T10:07:00.000Z'); // Monday, fixture timezone UTC
   const timingPath = '/meeting-details/follow-up-time';
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
     const pool = instrument(db, level, probe, !!restoreLedger && !request.payload);
@@ -499,8 +500,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       .toMatchObject({ status: 404, body: { code: 'JOB_CARD_NOT_FOUND' } });
     expect((await ok(card.details)).visitCycle).toEqual(pairedResult.visitCycle);
     const visit = await prepare(patch, submit, false, 'prewriter-root');
-    await prepare(patch, submit, false, 'one-off');
-    await prepare(patch, submit, false, 'legacy');
+    const oneOffVisit = await prepare(patch, submit, false, 'one-off');
+    const legacyVisit = await prepare(patch, submit, false, 'legacy');
     const both = await chain();
     expect(both).toHaveLength(5);
     expect(new Set(both.map(r => r.cycle_id)).size).toBe(2);
@@ -783,12 +784,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     const savedVersion = (await ok(visit.details)).jobCardVersion;
     expect(await send({ ...timing, version: '?expectedVersion=' + savedVersion }))
       .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+    const meetingAt = new Date(Date.now() - 60000).toISOString();
     const change = (expectedVersion: number, draft: object) => ok({ ...visit.details, payload: {
-      clientActionId: randomUUID(), expectedVersion, meetingAt: new Date(+previewNow - 60000).toISOString(), draft,
+      clientActionId: randomUUID(), expectedVersion, meetingAt, draft,
     } });
-    const held = await change(savedVersion, {
-      occurrence: 'HELD', typedOutcome: 'INTERESTED', requestedChannel: 'ON_SITE', followUpIntent: 'CONFIRM_ROUTINE_PLAN',
-    });
+    const missed = await ok({ ...visit.details, payload: {
+      clientActionId: randomUUID(), expectedVersion: savedVersion, meetingAt: null,
+      draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' },
+    } });
+    await checkSlots({ ...timing, version: '?expectedVersion=' + missed.jobCardVersion }, 7, '2099-01-12');
+
+    const interested = {
+      occurrence: 'HELD', typedOutcome: 'INTERESTED', notHeldReason: null,
+      requestedChannel: 'ON_SITE', followUpIntent: 'CONFIRM_ROUTINE_PLAN',
+    };
+    const held = await change(missed.jobCardVersion, interested);
     const request = { ...timing, version: '?expectedVersion=' + held.jobCardVersion };
     const unchangedTiming = await effects(db, true);
     expect((await send({ ...request, actor: manager })).status).toBe(403);
@@ -796,28 +806,55 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     for (const version of ['', '?expectedVersion=0', request.version + '&assignedTo=' + mover]) {
       expect((await send({ ...timing, version })).status).toBe(400);
     }
-    const suggested = await ok(request);
-    expect(suggested).toMatchObject({ targetDays: 14, visitCycle: null, contextId: expect.stringMatching(/^[a-f0-9]{64}$/) });
-    const starts = Date.parse(suggested.scheduledAt);
-    expect(starts - +previewNow).toBeGreaterThan(13 * 86400000);
-    expect(Date.parse(suggested.scheduledEndsAt) - starts).toBe(3600000);
     expect(await effects(db, true)).toEqual(unchangedTiming);
-    // Commit a blocker after the snapshot starts. Only the next GET may see it.
-    let blocked = false;
-    const previous = await send(request, async (sql, reader) => {
-      if (blocked || !sql.includes('visit_cycle_evidence')) return;
-      blocked = true;
-      expect((await reader.query('SHOW transaction_read_only')).rows[0].transaction_read_only).toBe('on');
-      await db.query(`INSERT INTO job_cards
-        (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
-        VALUES ($1,'SALES_MEETING','Busy',$2,$3,$4,'FOLLOW_UP',$5,$6)`,
-      [organizationId, customer, timing.actor, manager, suggested.scheduledAt, suggested.scheduledEndsAt]);
-    });
-    expect(blocked).toBe(true);
-    expect(previous).toEqual({ status: 200, body: suggested });
-    const refreshedTime = await ok(request);
-    expect(Date.parse(refreshedTime.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(suggested.scheduledEndsAt));
-    expect(refreshedTime.contextId).not.toBe(suggested.contextId);
+    const refreshedTime = await checkSlots(request, 14, '2099-01-19');
+
+    // No source schedule: 10:07 rounds up to 10:15. Both dates are Mondays.
+    // Expected UTC boundaries are independent of the production scheduler.
+    async function checkSlots(query: Request, targetDays: number, date: string) {
+      const beforePreview = await effects(db, true);
+      const suggested = await ok(query);
+      expect(suggested).toMatchObject({
+        targetDays, timezone: 'UTC', evaluatedAt: previewNow.toISOString(), visitCycle: null,
+        contextId: expect.stringMatching(/^[a-f0-9]{64}$/),
+        scheduledAt: date + 'T10:15:00.000Z', scheduledEndsAt: date + 'T11:15:00.000Z',
+      });
+      expect(await effects(db, true)).toEqual(beforePreview);
+      // Commit a blocker after the snapshot starts. Only the next GET may see it.
+      let blocked = false;
+      const previous = await send(query, async (sql, reader) => {
+        if (blocked || !sql.includes('visit_cycle_evidence')) return;
+        blocked = true;
+        expect((await reader.query('SHOW transaction_read_only')).rows[0].transaction_read_only).toBe('on');
+        await db.query(`INSERT INTO job_cards
+          (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+          VALUES ($1,'SALES_MEETING','Busy',$2,$3,$4,'FOLLOW_UP',$5,$6)`,
+        [organizationId, customer, timing.actor, manager, suggested.scheduledAt, suggested.scheduledEndsAt]);
+      });
+      expect(blocked).toBe(true);
+      expect(previous).toEqual({ status: 200, body: suggested });
+      const refreshedTime = await ok(query);
+      expect(refreshedTime).toMatchObject({
+        jobCardVersion: suggested.jobCardVersion, targetDays,
+        scheduledAt: date + 'T11:15:00.000Z', scheduledEndsAt: date + 'T12:15:00.000Z',
+      });
+      expect(refreshedTime.contextId).not.toBe(suggested.contextId);
+      return refreshedTime;
+    }
+
+    // The same flexible G14 declaration is valid in shape. Neither a marked
+    // one-off nor an unmarked legacy source may obtain a routine slot.
+    for (const excluded of [oneOffVisit, legacyVisit]) {
+      const version = (await ok(excluded.details)).jobCardVersion;
+      const saved = await ok({ ...excluded.details, payload: {
+        clientActionId: randomUUID(), expectedVersion: version, meetingAt, draft: interested,
+      } });
+      expect(saved.draftReadiness).toMatchObject({ cell: 'G14', preview: { plan: { targetForm: 'FLEXIBLE' } } });
+      const denied = await send({ actor: excluded.details.actor, path: 'job-cards/' + excluded.id + timingPath,
+        version: '?expectedVersion=' + saved.jobCardVersion });
+      expect(denied).toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+      for (const key of ['scheduledAt', 'scheduledEndsAt', 'contextId']) expect(denied.body).not.toHaveProperty(key);
+    }
     const fixed = await change(held.jobCardVersion, { customerConfirmedAt: refreshedTime.scheduledAt });
     expect(await send({ ...timing, version: '?expectedVersion=' + fixed.jobCardVersion }))
       .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
