@@ -6267,7 +6267,10 @@ export class JobCardService {
           voidReason: 'RESCHEDULED',
         });
         if (this.calendar.enabled) {
+          const scheduleChanged = updated.scheduledAt !== job.scheduledAt
+            || updated.scheduledEndsAt !== job.scheduledEndsAt;
           await tx.synchronizeCalendarReminder({
+            pushCancellationReason: scheduleChanged ? 'SCHEDULE_CHANGED' : undefined,
             organizationId: actor.organizationId,
             jobCardId,
             assignedUserId: updated.assignedTo,
