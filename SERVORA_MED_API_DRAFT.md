@@ -590,6 +590,33 @@ the scheduled start have passed. Started and historical cards retain `OPEN_JOB`.
 Discovery grants no new permissions and reserves no time. The current scheduled
 interval carries no inference about customer confirmation or D03-6 preferences.
 
+### ENG-B.1 controlled draft follow-up time
+
+`GET /api/job-cards/:id/meeting-details/follow-up-time?expectedVersion=N`
+is a D03-6 preview for the active Staff assignee. Only the isolated ledger
+composition registers it. The sole parameter is the positive saved card
+version. The existing follow-up suggestion endpoint is unchanged.
+
+The server reads the saved typed declaration, validated routine root or active
+member, current Staff and customer, organization timezone and occupancy in
+one read-only repeatable-read snapshot. An IN_PROGRESS visit with a flexible
+G7 or G14 draft can receive a time before effect confirmation. JOB-008 slot
+selection is shared with automatic submission. The provisional legacy outcome
+is not used to infer the interval. A phone request, fixed appointment,
+unsupported draft or exhausted search cannot yield an automatic slot.
+
+The private, non-cacheable response contains `jobCardId`, `jobCardVersion`,
+`visitCycle` (null for a root without membership), `policyVersion`, `assignedTo`,
+`type`, `timezone`, `targetDays`, `scheduledAt`, `scheduledEndsAt`, `evaluatedAt`
+and `contextId`. The last field identifies the evaluated plan and source
+context for equality checks. It confers no authority. Refresh after context
+changes. The read does not reserve a slot, confirm intent, overwrite a
+preference, persist a proposal or create a job.
+
+Invalid query values return 400, non-Staff callers 403 and another assignee's
+card 404. Reload on 409 `VERSION_CONFLICT`. A 409
+`FOLLOW_UP_PROPOSAL_INVALID` supplies no automatic time.
+
 ### ENG-B.1 controlled bring-forward
 
 `POST /api/job-cards/:id/bring-forward` requires authentication, the discovery

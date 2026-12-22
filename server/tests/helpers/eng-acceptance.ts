@@ -101,6 +101,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   let level: Isolation = 'READ COMMITTED';
   // Start with only the reader installed, as in a staged deployment.
   let writer: typeof startFixtureCycle | undefined;
+  const previewNow = new Date();
+  const timingPath = '/meeting-details/follow-up-time';
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
     const pool = instrument(db, level, probe, !!restoreLedger && !request.payload);
     const app = Fastify();
@@ -124,12 +126,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
       }(pool, restoreLedger ? 'ledger' : readSource, writer);
-      const service = request.path.endsWith('/bring-forward')
-        ? new JobCardService(repo, undefined, undefined, undefined, undefined,
+      const timing = request.path.endsWith(timingPath);
+      const service = timing || request.path.endsWith('/bring-forward')
+        ? new JobCardService(repo, timing ? () => previewNow : undefined, undefined, undefined, undefined,
           { enabled: true, reminderLeadMinutes: 30 }, {}, { enabled: true })
         : new JobCardService(repo);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
-        bringForwardEnabled: !!restoreLedger,
+        bringForwardEnabled: !!restoreLedger, draftFollowUpTimeEnabled: !!restoreLedger,
         followUpPlans: restoreLedger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
@@ -183,6 +186,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         meetingSummary: 'Race fixture', meetingAt: null,
         draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
       const read = await ok(details);
+      if (restoreLedger) {
+        const suggested = await ok({ actor: staff, path: 'job-cards/' + job.id + timingPath,
+          version: '?expectedVersion=' + saved.jobCardVersion });
+        expect(suggested).toMatchObject({ jobCardId: job.id, jobCardVersion: saved.jobCardVersion,
+          visitCycle: read.visitCycle ?? null, assignedTo: staff, targetDays: 7 });
+      }
       return ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
         clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
     }
@@ -489,7 +498,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(await send({ ...detail, actor: latest.details.actor }))
       .toMatchObject({ status: 404, body: { code: 'JOB_CARD_NOT_FOUND' } });
     expect((await ok(card.details)).visitCycle).toEqual(pairedResult.visitCycle);
-    await prepare(patch, submit, false, 'prewriter-root');
+    const visit = await prepare(patch, submit, false, 'prewriter-root');
     await prepare(patch, submit, false, 'one-off');
     await prepare(patch, submit, false, 'legacy');
     const both = await chain();
@@ -769,6 +778,53 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       WHERE job_card_id=$1 AND delay_type='LATE_START'`, [target.id])).rows)
       .toEqual([{ schedule_revision_no: 3, deadline_at: new Date(accepted.scheduledEndsAt) }]);
     expect(await chain()).toEqual(both);
+    // D03-6: the saved draft drives the preview, before effect confirmation.
+    const timing = { actor: visit.details.actor, path: 'job-cards/' + visit.id + timingPath };
+    const savedVersion = (await ok(visit.details)).jobCardVersion;
+    expect(await send({ ...timing, version: '?expectedVersion=' + savedVersion }))
+      .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+    const change = (expectedVersion: number, draft: object) => ok({ ...visit.details, payload: {
+      clientActionId: randomUUID(), expectedVersion, meetingAt: new Date(+previewNow - 60000).toISOString(), draft,
+    } });
+    const held = await change(savedVersion, {
+      occurrence: 'HELD', typedOutcome: 'INTERESTED', requestedChannel: 'ON_SITE', followUpIntent: 'CONFIRM_ROUTINE_PLAN',
+    });
+    const request = { ...timing, version: '?expectedVersion=' + held.jobCardVersion };
+    const unchangedTiming = await effects(db, true);
+    expect((await send({ ...request, actor: manager })).status).toBe(403);
+    expect((await send({ ...request, actor: mover })).status).toBe(404);
+    for (const version of ['', '?expectedVersion=0', request.version + '&assignedTo=' + mover]) {
+      expect((await send({ ...timing, version })).status).toBe(400);
+    }
+    const suggested = await ok(request);
+    expect(suggested).toMatchObject({ targetDays: 14, visitCycle: null, contextId: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    const starts = Date.parse(suggested.scheduledAt);
+    expect(starts - +previewNow).toBeGreaterThan(13 * 86400000);
+    expect(Date.parse(suggested.scheduledEndsAt) - starts).toBe(3600000);
+    expect(await effects(db, true)).toEqual(unchangedTiming);
+    // Commit a blocker after the snapshot starts. Only the next GET may see it.
+    let blocked = false;
+    const previous = await send(request, async (sql, reader) => {
+      if (blocked || !sql.includes('visit_cycle_evidence')) return;
+      blocked = true;
+      expect((await reader.query('SHOW transaction_read_only')).rows[0].transaction_read_only).toBe('on');
+      await db.query(`INSERT INTO job_cards
+        (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+        VALUES ($1,'SALES_MEETING','Busy',$2,$3,$4,'FOLLOW_UP',$5,$6)`,
+      [organizationId, customer, timing.actor, manager, suggested.scheduledAt, suggested.scheduledEndsAt]);
+    });
+    expect(blocked).toBe(true);
+    expect(previous).toEqual({ status: 200, body: suggested });
+    const refreshedTime = await ok(request);
+    expect(Date.parse(refreshedTime.scheduledAt)).toBeGreaterThanOrEqual(Date.parse(suggested.scheduledEndsAt));
+    expect(refreshedTime.contextId).not.toBe(suggested.contextId);
+    const fixed = await change(held.jobCardVersion, { customerConfirmedAt: refreshedTime.scheduledAt });
+    expect(await send({ ...timing, version: '?expectedVersion=' + fixed.jobCardVersion }))
+      .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+    const phone = await change(fixed.jobCardVersion, { requestedChannel: 'PHONE', customerConfirmedAt: null });
+    expect(await send(request)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    expect(await send({ ...timing, version: '?expectedVersion=' + phone.jobCardVersion }))
+      .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
     return;
   }
 
