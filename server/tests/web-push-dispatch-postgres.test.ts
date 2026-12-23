@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
-import { PostgresWebPushRepository } from '../src/modules/web-push/repository.js';
+import { withPmSchema } from './support/pm-harness.js';
+import { PostgresNotificationTransaction } from '../src/modules/notifications/repository.js';
+import { PostgresWebPushRepository, PostgresWebPushTransaction } from '../src/modules/web-push/repository.js';
 import { createDispatcher } from '../src/modules/web-push/dispatcher.js';
 import { buildPushPayload } from '../src/modules/web-push/payload.js';
 import { presentNotification } from '../src/modules/notifications/presenter.js';
@@ -886,6 +888,236 @@ describe('Web Push cleanupDueDeliveries — PostgreSQL', () => {
       expect(revokedRow.state).toBe('ABANDONED');
       expect(revokedRow.last_error_code).toBe('SESSION_INACTIVE');
       expect((await readDelivery(pool, fixture.deliveryId)).state).toBe('PENDING');
+    });
+  });
+
+  it('abandons a claimed delivery before changing the endpoint behind its subscription ID', async () => {
+    await runWithFixture(async ({ pool, at, deliveryId, organizationId, userId, subscriptionId }) => {
+      const repo = new PostgresWebPushRepository(pool);
+      const [claimed] = await repo.claimDueDeliveries({ limit: 1, at });
+      const sessionId = (await pool.query('SELECT session_id FROM web_push_subscriptions WHERE id = $1',
+        [subscriptionId])).rows[0].session_id;
+      const prior = (await repo.findCurrentSession({ organizationId, userId, sessionId }))!;
+      const rotated = await repo.upsert({
+        organizationId: prior.organizationId, userId: prior.recipientUserId, sessionId: prior.sessionId,
+        endpoint: 'https://push.invalid/rotated', p256dh: 'new', auth: 'new',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now: at,
+        expectedSubscription: { id: prior.id, fingerprint: prior.subscriptionFingerprint },
+      });
+      expect(rotated.id).toBe(prior.id);
+      expect((await readDelivery(pool, deliveryId)).state).toBe('ABANDONED');
+      expect(await repo.withDeliveryLifecycleLock(claimed!, at, async guard => guard.eligible)).toBe(false);
+    });
+  });
+});
+
+describe.skipIf(!databaseUrl)('Web Push across login sessions', () => {
+  it.each(['endpoint', 'keys'])('ignores stale missing-browser cleanup after %s rotation and preserves new deliveries', async change => {
+    await withPmSchema('push_cleanup_rotation', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const now = new Date();
+      const device = {
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: 'https://push.invalid/a', p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now,
+      };
+      const a = await repo.upsert(device);
+      const b = await repo.upsert({
+        ...device, ...(change === 'endpoint' ? { endpoint: 'https://push.invalid/b' } : { auth: 'new' }),
+        expectedSubscription: { id: a.id, fingerprint: a.subscriptionFingerprint },
+      });
+      expect(b.id).toBe(a.id);
+      expect(b.subscriptionFingerprint).not.toBe(a.subscriptionFingerprint);
+      const { eventId, jobCardId } = await createRealtimeEvent(pool, organizationId, userId);
+      const notificationId = await createNotification(pool, organizationId, userId, eventId, jobCardId, now);
+      const deliveryId = await createDelivery(pool, organizationId, notificationId, b.id, now);
+      const deliveryState = async () => (await pool.query(
+        'SELECT state FROM web_push_deliveries WHERE id = $1', [deliveryId],
+      )).rows[0].state;
+      await repo.disable(device, a.id, 'REPLACED', now, a.subscriptionFingerprint);
+      expect(await deliveryState()).toBe('PENDING');
+      expect(await repo.findCurrentSession(device)).toMatchObject({
+        disabledAt: null, subscriptionFingerprint: b.subscriptionFingerprint,
+      });
+      await repo.disable(device, a.id, 'USER_DISABLED', now);
+      expect(await deliveryState()).toBe('ABANDONED');
+      expect((await repo.findCurrentSession(device))?.disabledReason).toBe('USER_DISABLED');
+    });
+  });
+
+  it.each([true, false])('keeps explicit opt-out durable with cleanup first = %s', async cleanupFirst => {
+    await withPmSchema('push_cleanup_order', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const device = {
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: 'https://push.invalid/a', p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now: new Date(),
+      };
+      const a = await repo.upsert(device);
+      const cleanup = () => repo.disable(device, a.id, 'REPLACED', new Date(), a.subscriptionFingerprint);
+      const revoke = () => repo.disable(device, a.id, 'USER_DISABLED', new Date());
+      if (cleanupFirst) {
+        await cleanup();
+        expect((await repo.findCurrentSession(device))?.disabledReason).toBe('REPLACED');
+        await revoke();
+      } else {
+        await revoke();
+        await cleanup();
+      }
+      expect((await repo.findCurrentSession(device))?.disabledReason).toBe('USER_DISABLED');
+      expect(await repo.rebindExisting(device)).toBeNull();
+      expect(await repo.rebindExisting({ ...device, sessionId: await createSession(pool, userId) })).toBeNull();
+    });
+  });
+
+  it('honors one session opt-out when rotation wins first, without touching another session or a later opt-in', async () => {
+    await withPmSchema('push_reverse', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const device = {
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: 'https://push.invalid/a', p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now: new Date(),
+      };
+      const other = { ...device, sessionId: await createSession(pool, userId), endpoint: 'https://push.invalid/c' };
+      await repo.upsert(other);
+      const original = await repo.upsert(device);
+      const next = { ...device, endpoint: 'https://push.invalid/b' };
+      const rotated = await repo.upsert({ ...next, expectedSubscription: {
+        id: original.id, fingerprint: original.subscriptionFingerprint,
+      } });
+      expect(rotated.id).toBe(original.id);
+      expect(rotated.endpoint).toBe(next.endpoint);
+      const archived = await pool.query(
+        'SELECT disabled_reason FROM web_push_subscriptions WHERE endpoint = $1', [device.endpoint],
+      );
+      expect(archived.rows).toEqual([{ disabled_reason: 'REPLACED' }]);
+      expect(await repo.disable(other, original.id, 'USER_DISABLED', new Date())).toBeNull();
+      expect((await repo.findCurrentSession(device))?.disabledAt).toBeNull();
+      // DELETE began earlier, but obtained the row lock after rotation.
+      await repo.disable(device, original.id, 'USER_DISABLED', new Date(device.now.getTime() - 1000));
+      expect(await repo.rebindExisting(next)).toBeNull();
+      expect(await repo.rebindExisting({ ...device, sessionId: await createSession(pool, userId) })).toBeNull();
+      expect(await repo.rebindExisting(device)).toBeNull();
+      expect((await repo.findCurrentSession(other))?.disabledAt).toBeNull();
+      const explicit = { ...device, endpoint: 'https://push.invalid/explicit' };
+      const newer = await repo.upsert(explicit);
+      await repo.disable(device, original.id, 'USER_DISABLED', new Date());
+      expect((await repo.findCurrentSession(device))?.disabledAt).toBeNull();
+      const later = new Date(Date.now() + 1000);
+      await repo.disable(device, newer.id, 'REPLACED', later, newer.subscriptionFingerprint);
+      expect((await repo.rebindExisting({ ...explicit, now: later }))?.id).toBe(newer.id);
+    });
+  });
+
+  it('rejects stale rotations after disable or replacement and preserves explicit opt-in', async () => {
+    await withPmSchema('push_rotation', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const device = {
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: 'https://push.invalid/original', p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now: new Date(),
+      };
+      const original = await repo.upsert(device);
+      const rotation = {
+        ...device, endpoint: 'https://push.invalid/rotated',
+        expectedSubscription: { id: original.id, fingerprint: original.subscriptionFingerprint },
+      };
+      const stale = { code: 'WEB_PUSH_SUBSCRIPTION_CHANGED', statusCode: 409 };
+      await repo.disable(device, original.id, 'USER_DISABLED', new Date());
+      await expect(repo.upsert(rotation)).rejects.toMatchObject(stale);
+      await expect(repo.upsert({ ...rotation, endpoint: device.endpoint, auth: 'new' }))
+        .rejects.toMatchObject(stale);
+      expect(await repo.rebindExisting(rotation)).toBeNull();
+      expect((await repo.findCurrentSession(device))?.disabledReason).toBe('USER_DISABLED');
+
+      const changed = await repo.upsert({ ...device, auth: 'explicit' });
+      await expect(repo.upsert(rotation)).rejects.toMatchObject(stale);
+      const fresh = { ...rotation, expectedSubscription: {
+        id: changed.id, fingerprint: changed.subscriptionFingerprint,
+      } };
+      const [first, second] = await Promise.allSettled([
+        repo.upsert(fresh), repo.upsert({ ...fresh, endpoint: 'https://push.invalid/other' }),
+      ]);
+      expect([first.status, second.status].sort()).toEqual(['fulfilled', 'rejected']);
+      const loser = first.status === 'rejected' ? first : second;
+      expect(loser).toMatchObject({ reason: stale });
+      const current = (await repo.findCurrentSession(device))!;
+      expect(current.disabledAt).toBeNull();
+      await repo.disable(device, current.id, 'USER_DISABLED', new Date());
+      expect(await repo.rebindExisting(device)).toBeNull();
+      expect((await repo.upsert(device)).disabledAt).toBeNull();
+    });
+  });
+
+  it('delivers only new assignments and reminders once per rebound device', async () => {
+    await withPmSchema('push_login', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const at = new Date();
+      const devices = await Promise.all(['a', 'b'].map(async name => ({
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: `https://push.invalid/device-${name}`, p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now: at,
+      })));
+      const subscriptions = await Promise.all(devices.map(device => repo.upsert(device)));
+      const kinds = ['job.assigned', 'job.acceptance_reminder'] as const;
+      const push = new PostgresWebPushTransaction(pool);
+      async function enqueue(kind: typeof kinds[number], now: Date) {
+        const { eventId, jobCardId } = await createRealtimeEvent(pool, organizationId, userId);
+        const rows = await new PostgresNotificationTransaction(pool).append({
+          organizationId, sourceRealtimeEventId: BigInt(eventId), createdAt: now,
+          drafts: [{ recipientUserId: userId, kind, entityType: 'job-card', entityId: jobCardId }],
+        });
+        expect(rows).toHaveLength(1);
+        const input = { organizationId, notificationIds: rows.map(row => row.id), at: now };
+        const ids = await push.appendDeliveries(input);
+        expect(await push.appendDeliveries(input)).toEqual([]);
+        return ids;
+      }
+
+      const old = await enqueue('job.assigned', at);
+      expect(old).toHaveLength(2);
+      const [claimed] = await repo.claimDueDeliveries({ limit: 1, at });
+      await pool.query('UPDATE sessions SET revoked_at = $2 WHERE id = ANY($1::uuid[])',
+        [devices.map(device => device.sessionId), at]);
+      for (const kind of kinds) expect(await enqueue(kind, at)).toHaveLength(0);
+      expect(await repo.withDeliveryLifecycleLock(claimed!, at, async guard => guard.eligible)).toBe(false);
+      expect(await repo.claimDueDeliveries({ limit: 10, at })).toHaveLength(0);
+
+      const now = new Date(at.getTime() + 1000);
+      for (const [index, device] of devices.entries()) {
+        const rebound = await repo.rebindExisting({ ...device, sessionId: await createSession(pool, userId), now });
+        expect(rebound?.id).toBe(subscriptions[index]!.id);
+      }
+      expect((await pool.query(
+        'SELECT state FROM web_push_deliveries WHERE id = ANY($1::uuid[])', [old],
+      )).rows).toEqual([{ state: 'ABANDONED' }, { state: 'ABANDONED' }]);
+      for (const kind of kinds) expect(await enqueue(kind, now)).toHaveLength(2);
+      const deliveries = await repo.claimDueDeliveries({ limit: 10, at: now });
+      expect(deliveries).toHaveLength(4);
+      for (const subscription of subscriptions) {
+        expect(deliveries.filter(d => d.subscription.id === subscription.id)
+          .map(d => d.notification.kind).sort()).toEqual([...kinds].sort());
+      }
+      for (const delivery of deliveries) {
+        await repo.withDeliveryLifecycleLock(delivery, now, async guard => {
+          expect(guard.eligible).toBe(true);
+          expect(await guard.recordDelivered({
+            deliveryId: delivery.deliveryId, leaseToken: delivery.leaseToken,
+            subscriptionId: delivery.subscription.id, at: now,
+          })).toBe(true);
+        });
+      }
+      expect(await repo.claimDueDeliveries({ limit: 10, at: new Date(now.getTime() + 60000) })).toHaveLength(0);
     });
   });
 });

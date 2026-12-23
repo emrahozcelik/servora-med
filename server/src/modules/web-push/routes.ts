@@ -43,7 +43,7 @@ export const webPushRoutes: FastifyPluginAsync<WebPushRoutesOptions> = async (
     config: { rateLimit: mutationRateLimit },
   }, handlers.recover);
   app.post(
-    '/subscriptions/:subscriptionId/reconcile-missing',
+    '/subscriptions/reconcile-missing',
     {
       preHandler: options.authenticate,
       config: { rateLimit: mutationRateLimit },

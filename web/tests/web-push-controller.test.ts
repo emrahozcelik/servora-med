@@ -20,7 +20,7 @@ function browser(overrides: Record<string, unknown> = {}) {
     currentSubscription: vi.fn().mockResolvedValue(null),
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
-    fingerprint: vi.fn(),
+    fingerprint: vi.fn().mockResolvedValue('a'.repeat(64)),
     ...overrides,
   };
 }
@@ -116,6 +116,7 @@ describe('WebPushController', () => {
 
     await controller.start('org-1:user-1');
     expect(adapter.currentSubscription).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().canRetrySetup).toBe(true);
     await controller.enable();
 
     expect(adapter.currentSubscription).toHaveBeenCalledTimes(2);
@@ -209,7 +210,9 @@ describe('WebPushController', () => {
     await controller.start('org-1:user-1');
     await controller.recover();
 
-    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith('subscription-1');
+    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith({
+      id: 'subscription-1', fingerprint: 'a'.repeat(64),
+    });
     expect(service.disableSubscription).not.toHaveBeenCalled();
     expect(adapter.subscribe).not.toHaveBeenCalled();
   });
@@ -501,6 +504,44 @@ describe('WebPushController', () => {
     expect(service.disableSubscription).not.toHaveBeenCalled();
   });
 
+  it('keeps the original cleanup precondition while a second tab rotates the same ID', async () => {
+    const original = { id: 'subscription-1', fingerprint: 'a'.repeat(64), createdAt: '2026-07-22T10:00:00.000Z' };
+    const rotated = { ...original, fingerprint: 'b'.repeat(64) };
+    let current = original;
+    let release!: () => void;
+    const delayed = new Promise<void>(resolve => { release = resolve; });
+    const service = api({
+      getStatus: vi.fn(async () => ({ ...status, subscription: current })),
+      reconcileMissingSubscription: vi.fn(async () => delayed),
+      createSubscription: vi.fn(async () => { current = rotated; }),
+    });
+    const first = createWebPushController({ api: service, browser: browser({
+      permission: () => 'granted' as const,
+    }), target: new EventTarget() });
+    const second = createWebPushController({ api: service, browser: browser({
+      permission: () => 'granted' as const,
+      currentSubscription: vi.fn().mockResolvedValue({
+        endpoint: 'https://fcm.googleapis.com/push/b', expirationTime: null, keys: { p256dh: 'AQID', auth: 'AQID' },
+      }),
+      fingerprint: vi.fn().mockResolvedValue(rotated.fingerprint),
+    }), target: new EventTarget() });
+    const cleaning = first.start('one');
+    await vi.waitFor(() => expect(service.reconcileMissingSubscription).toHaveBeenCalledOnce());
+    await second.start('one');
+    expect(second.getSnapshot().status?.subscription).toEqual(rotated);
+    release();
+    await cleaning;
+    expect(service.reconcileMissingSubscription).toHaveBeenCalledExactlyOnceWith({
+      id: original.id, fingerprint: original.fingerprint,
+    });
+    expect(first.getSnapshot().status?.subscription).toEqual(rotated);
+    expect(first.getSnapshot().verifiedForRevocation).toBe(true);
+    expect(service.disableSubscription).not.toHaveBeenCalled();
+    expect(service.createSubscription).toHaveBeenCalledOnce();
+    first.stop();
+    second.stop();
+  });
+
   it('clears an active server record when the browser subscription is missing', async () => {
     const active = { ...status, subscription: {
       id: 'subscription-1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64),
@@ -512,7 +553,9 @@ describe('WebPushController', () => {
     await controller.start('org-1:user-1');
     await controller.recover();
 
-    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith('subscription-1');
+    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith({
+      id: 'subscription-1', fingerprint: 'a'.repeat(64),
+    });
     expect(service.disableSubscription).not.toHaveBeenCalled();
   });
 
@@ -660,7 +703,7 @@ describe('WebPushController', () => {
 
     expect(service.createSubscription).toHaveBeenCalledWith({
       endpoint: subscription.endpoint, expirationTime: null, keys: subscription.keys,
-    });
+    }, { id: active.subscription.id, fingerprint: active.subscription.fingerprint });
   });
 
   it('does not let a stale status response overwrite a new identity', async () => {
@@ -742,7 +785,6 @@ describe('WebPushController', () => {
     let resolveStatus: ((value: typeof status) => void) | undefined;
     const service = api({
       getStatus: vi.fn()
-        .mockResolvedValueOnce(status) // setIdentity
         .mockResolvedValueOnce(status) // start → recover
         .mockImplementation(() => new Promise((resolve) => { resolveStatus = resolve; })),
     });
@@ -922,34 +964,21 @@ describe('WebPushController', () => {
 
     const startA = controller.start('org-1:user-A');
     await vi.waitFor(() => expect(statusGates.length).toBe(1));
-    // setIdentity A
-    statusGates[0]!(statusA);
-    // recover A hangs on second getStatus
-    await vi.waitFor(() => expect(statusGates.length).toBe(2));
-    const resolveStaleA = statusGates[1]!;
-
-    // Switch to B while A recovery is still unresolved.
+    const resolveStaleA = statusGates[0]!;
+    // B must reconcile independently while A is still awaiting its first read.
     const setB = controller.setIdentity('org-2:user-B');
+    await vi.waitFor(() => expect(statusGates.length).toBe(2));
+    statusGates[1]!(statusB);
     await vi.waitFor(() => expect(statusGates.length).toBe(3));
-    statusGates[2]!(statusB);
+    statusGates[2]!(statusBAfter);
     await setB;
-    expect(controller.getSnapshot().status?.subscription?.id).toBe('sub-b');
-
-    // B recovery must start independently (not blocked by A).
-    const recoverB = controller.recover();
-    await vi.waitFor(() => expect(statusGates.length).toBe(4));
-    statusGates[3]!(statusB);
-    // post-create refreshStatus
-    await vi.waitFor(() => expect(statusGates.length).toBe(5));
-    statusGates[4]!(statusBAfter);
-    await recoverB;
 
     expect(service.createSubscription).toHaveBeenCalledTimes(1);
     expect(service.createSubscription).toHaveBeenCalledWith({
       endpoint: 'https://fcm.googleapis.com/push/b',
       expirationTime: null,
       keys: { p256dh: 'bp', auth: 'ba' },
-    });
+    }, { id: statusB.subscription.id, fingerprint: statusB.subscription.fingerprint });
     expect(controller.getSnapshot().status?.subscription?.id).toBe('sub-b');
 
     // Resolve stale A recovery — must not mutate B or create/disable for A.
@@ -1021,5 +1050,134 @@ describe('WebPushController', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(service.getStatus).toHaveBeenCalledTimes(calls);
     expect(controller.getSnapshot().status).toBeNull();
+  });
+});
+
+describe('device verification across sessions', () => {
+  const local = {
+    endpoint: 'https://example.test/push', expirationTime: null,
+    keys: { p256dh: 'example', auth: 'example' }, unsubscribe: vi.fn(),
+  };
+  const active = { ...status, subscription: {
+    id: 'bound', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64),
+  } };
+  function granted() {
+    return browser({
+      permission: () => 'granted',
+      currentSubscription: vi.fn().mockResolvedValue(local),
+      fingerprint: vi.fn().mockResolvedValue(active.subscription.fingerprint),
+    });
+  }
+
+  it('coalesces startup and online signals and never publishes an intermediate off state', async () => {
+    const service = api();
+    const adapter = granted();
+    const target = new EventTarget();
+    const controller = createWebPushController({ api: service, browser: adapter, target });
+    await controller.start('one');
+    controller.stop();
+    service.getStatus.mockClear().mockResolvedValueOnce(status).mockResolvedValue(active);
+    service.recoverSubscription.mockClear().mockResolvedValue({ rebound: true });
+    const states: boolean[] = [];
+    controller.subscribe(() => {
+      const current = controller.getSnapshot();
+      if (!current.checking && current.enabled) states.push(!!current.status?.subscription);
+    });
+    const start = controller.start('one');
+    target.dispatchEvent(new Event('online'));
+    target.dispatchEvent(new Event('focus'));
+    await start;
+    expect(states).toEqual([true]);
+    expect(service.getStatus).toHaveBeenCalledTimes(2);
+    expect(service.recoverSubscription).toHaveBeenCalledTimes(1);
+    expect(service.createSubscription).not.toHaveBeenCalled();
+    expect(adapter.requestPermission).not.toHaveBeenCalled();
+    expect(adapter.subscribe).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 404, 409, 0])('does not expose transport details or assume absence on recovery error %i', async code => {
+    const service = api({ recoverSubscription: vi.fn().mockRejectedValue(new ApiError(code, 'TEST', 'private-detail')) });
+    const controller = createWebPushController({ api: service, browser: granted() });
+    await controller.start('one');
+    expect(controller.getSnapshot().error).toBeTruthy();
+    expect(controller.getSnapshot().error).not.toContain('private-detail');
+    expect(service.createSubscription).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('never publishes the wrong device after a successful rebind', async () => {
+    const service = api({
+      getStatus: vi.fn().mockResolvedValueOnce(status).mockResolvedValue(active),
+      recoverSubscription: vi.fn().mockResolvedValue({ rebound: true }),
+    });
+    const adapter = granted();
+    adapter.fingerprint.mockResolvedValue('b'.repeat(64));
+    const controller = createWebPushController({ api: service, browser: adapter });
+    await controller.start('one');
+    expect(controller.getSnapshot().error).toBeTruthy();
+    expect(controller.getSnapshot().status).toBeNull();
+    expect(service.createSubscription).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('does not trust a successful rebind without a matching final read', async () => {
+    const service = api({ recoverSubscription: vi.fn().mockResolvedValue({ rebound: true }) });
+    const controller = createWebPushController({ api: service, browser: granted() });
+    await controller.start('one');
+    expect(controller.getSnapshot().error).toBeTruthy();
+    expect(controller.getSnapshot().status?.subscription).toBeFalsy();
+    controller.stop();
+  });
+
+  it('keeps the new account intact when a permission prompt from the last account resolves', async () => {
+    let answer!: (value: NotificationPermission) => void;
+    const adapter = browser({ requestPermission: () => new Promise(resolve => { answer = resolve; }) });
+    const service = api();
+    const controller = createWebPushController({ api: service, browser: adapter });
+    await controller.start('one');
+    const old = controller.enable();
+    service.getStatus.mockResolvedValue({ ...status, enabled: false, vapidPublicKey: null });
+    await controller.setIdentity('two');
+    answer('granted');
+    await old;
+    expect(controller.getSnapshot().enabled).toBe(false);
+    expect(service.createSubscription).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it('keeps an uncertain disable separate from a read failure and does not replay it', async () => {
+    const service = api({
+      getStatus: vi.fn().mockResolvedValue(active),
+      disableSubscription: vi.fn().mockRejectedValue(new ApiError(500, 'TEST', 'private-detail')),
+    });
+    const controller = createWebPushController({ api: service, browser: granted() });
+    await controller.start('one');
+    await controller.disable();
+    expect(controller.getSnapshot().error).toContain('kapatıldığı doğrulanamadı');
+    await controller.recover();
+    expect(controller.getSnapshot().error).toBe('');
+    expect(service.disableSubscription).toHaveBeenCalledTimes(1);
+    controller.stop();
+  });
+
+  it('does not run silent recovery or enable while disable is in flight', async () => {
+    const service = api({ getStatus: vi.fn().mockResolvedValue(active) });
+    let release!: () => void;
+    service.disableSubscription.mockImplementation(() => new Promise<void>(resolve => { release = resolve; }));
+    const target = new EventTarget();
+    const controller = createWebPushController({ api: service, browser: granted(), target });
+    await controller.start('one');
+    service.getStatus.mockClear().mockResolvedValue(status);
+    const disabling = controller.disable();
+    const enabling = controller.enable();
+    target.dispatchEvent(new Event('focus'));
+    expect(service.getStatus).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().pending).toBe('disable');
+    release();
+    await Promise.all([disabling, enabling]);
+    expect(service.disableSubscription).toHaveBeenCalledTimes(1);
+    expect(service.createSubscription).not.toHaveBeenCalled();
+    expect(service.getStatus).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().error).toBe('');
   });
 });

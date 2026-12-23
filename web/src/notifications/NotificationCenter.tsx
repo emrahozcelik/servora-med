@@ -25,6 +25,7 @@ import { CompactConfirmationAction } from '../ui/antd/CompactConfirmationAction'
 import { ResultState } from '../ui/antd/ResultState';
 import { focusMovedToUpperModal, restoreFocus, trapTabKey } from '../ui/antd/overlay-focus';
 import { useWebPush } from '../web-push/WebPushProvider';
+import { DeviceNotifications } from '../web-push/DeviceNotifications';
 
 type NotificationCenterProps = Readonly<{
   identityKey: string;
@@ -630,7 +631,7 @@ function NotificationSession({ visibilityKey, mobile, onRevalidate }: Notificati
             <section
               aria-labelledby={`${titleId}-push`}
               className="notification-device-push"
-              aria-busy={webPush.pending !== null || webPush.enabled === null}
+              aria-busy={webPush.pending !== null || (webPush.enabled === null && !webPush.error) || webPush.checking === true}
             >
               <h3 id={`${titleId}-push`}>Cihaz bildirimleri</h3>
               <p className="notification-device-push-copy">
@@ -638,68 +639,7 @@ function NotificationSession({ visibilityKey, mobile, onRevalidate }: Notificati
                 kapalıyken de genel bir bildirim gösterilebilir. Bildirimlerde müşteri, not, teslimat veya
                 konum bilgisi yer almaz.
               </p>
-              {webPush.enabled === null && !webPush.error ? (
-                <p role="status" aria-live="polite" className="notification-device-push-loading">
-                  Cihaz bildirimi durumu yükleniyor…
-                </p>
-              ) : null}
-              {webPush.guidance === 'disabled' ? (
-                <p className="notification-device-push-disabled">Cihaz bildirimleri şu anda kullanıma kapalıdır.</p>
-              ) : null}
-              {webPush.guidance === 'unsupported' ? (
-                <p className="notification-device-push-unsupported">Bu tarayıcı cihaz bildirimlerini desteklemiyor.</p>
-              ) : null}
-              {webPush.guidance === 'install-required' ? (
-                <p className="notification-device-push-unsupported">
-                  Bu cihazda bildirimler için uygulamayı Ana Ekrana ekleyip yüklü uygulama olarak açın.
-                </p>
-              ) : null}
-              {webPush.guidance === 'denied' ? (
-                <p className="notification-device-push-denied">
-                  Bildirim izni kapalı. Tarayıcı veya işletim sistemi ayarlarından izin verebilirsiniz.
-                </p>
-              ) : null}
-              {webPush.guidance === 'renewal-required' ? (
-                <p className="notification-device-push-renewal">
-                  Cihaz bildirimi aboneliği yenilenmeli. Yenileme yalnız aşağıdaki açık komutla yapılır.
-                </p>
-              ) : null}
-              {webPush.error ? (
-                <p className="form-error notification-device-push-error" role="alert">{webPush.error}</p>
-              ) : null}
-              {webPush.enabled === true && webPush.guidance === 'none' ? (
-                webPush.status?.subscription ? (
-                  <button
-                    type="button"
-                    className="secondary-button notification-device-push-action"
-                    disabled={webPush.pending !== null}
-                    aria-busy={webPush.pending === 'disable'}
-                    onClick={() => void webPush.disable()}
-                  >
-                    {webPush.pending === 'disable' ? 'Kapatılıyor…' : 'Cihaz bildirimlerini kapat'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="primary-button notification-device-push-action"
-                    disabled={webPush.pending !== null}
-                    aria-busy={webPush.pending === 'enable'}
-                    onClick={() => void webPush.enable()}
-                  >
-                    {webPush.pending === 'enable' ? 'Açılıyor…' : 'Cihaz bildirimlerini aç'}
-                  </button>
-                )
-              ) : webPush.enabled === true && webPush.guidance === 'renewal-required' ? (
-                <button
-                  type="button"
-                  className="primary-button notification-device-push-action"
-                  disabled={webPush.pending !== null}
-                  aria-busy={webPush.pending === 'enable'}
-                  onClick={() => void webPush.enable()}
-                >
-                  {webPush.pending === 'enable' ? 'Yenileniyor…' : 'Cihaz bildirimlerini yenile'}
-                </button>
-              ) : null}
+              <DeviceNotifications webPush={webPush} />
             </section>
           </div>
         ) : (

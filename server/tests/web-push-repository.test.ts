@@ -213,7 +213,7 @@ describe('Postgres Web Push repository', () => {
       expect.stringMatching(/FROM users.*is_active FOR SHARE/i),
       expect.stringMatching(/pg_advisory_xact_lock/i),
       expect.stringMatching(/endpoint_hash = \$1[\s\S]*FOR UPDATE/i),
-      expect.stringMatching(/session_id = \$3[\s\S]*disabled_at IS NULL[\s\S]*FOR UPDATE/i),
+      expect.stringMatching(/session_id = \$3[\s\S]*ORDER BY \(disabled_at IS NULL\) DESC, updated_at DESC[\s\S]*FOR UPDATE/i),
       expect.stringMatching(/UPDATE web_push_deliveries[\s\S]*ABANDONED/i),
       expect.stringMatching(/UPDATE web_push_subscriptions[\s\S]*session_id = \$2/i),
       'COMMIT',
@@ -290,7 +290,7 @@ describe('Postgres Web Push repository', () => {
       expect.stringMatching(/FROM users.*is_active FOR SHARE/i),
       expect.stringMatching(/pg_advisory_xact_lock/i),
       expect.stringMatching(/endpoint_hash = \$1[\s\S]*FOR UPDATE/i),
-      expect.stringMatching(/session_id = \$3[\s\S]*disabled_at IS NULL[\s\S]*FOR UPDATE/i),
+      expect.stringMatching(/session_id = \$3[\s\S]*ORDER BY \(disabled_at IS NULL\) DESC, updated_at DESC[\s\S]*FOR UPDATE/i),
       'COMMIT',
     ]);
   });

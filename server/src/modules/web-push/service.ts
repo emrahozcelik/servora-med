@@ -3,6 +3,7 @@ import { AppError } from '../../errors/index.js';
 import {
   fingerprintVapidPublicKey,
   WebPushOwnershipConflictError,
+  type RefreshPrecondition,
   type WebPushIdentity,
   type WebPushRepository,
 } from './repository.js';
@@ -61,7 +62,11 @@ export class WebPushService {
     };
   }
 
-  async create(identity: WebPushIdentity, input: CreateWebPushSubscription) {
+  async create(
+    identity: WebPushIdentity,
+    input: CreateWebPushSubscription,
+    expectedSubscription?: RefreshPrecondition,
+  ) {
     if (!this.config.enabled) {
       throw new AppError(
         'WEB_PUSH_DISABLED',
@@ -73,6 +78,7 @@ export class WebPushService {
     let subscription;
     try {
       subscription = await this.repository.upsert({
+        expectedSubscription,
         ...identity,
         endpoint: input.endpoint,
         p256dh: input.keys.p256dh,
@@ -141,13 +147,14 @@ export class WebPushService {
 
   async reconcileMissing(
     identity: WebPushIdentity,
-    subscriptionId: string,
+    expected: RefreshPrecondition,
   ): Promise<void> {
     await this.repository.disable(
       identity,
-      subscriptionId,
+      expected.id,
       'REPLACED',
       new Date(),
+      expected.fingerprint,
     );
   }
 }

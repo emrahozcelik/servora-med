@@ -213,8 +213,6 @@ describe('App logout and Web Push lifecycle', () => {
   it('uses the real App/provider/controller for logout, same-user login, and silent rebind', async () => {
     mocks.statusQueue.push(
       activeStatus(sessionOneSubscription),
-      activeStatus(sessionOneSubscription),
-      activeStatus(null),
       activeStatus(null),
       activeStatus(sessionTwoSubscription),
     );
@@ -265,7 +263,7 @@ describe('App logout and Web Push lifecycle', () => {
     await openNotificationSettings(container);
     await vi.waitFor(() => expect(findButton(container, 'Cihaz bildirimlerini kapat')).toBeTruthy());
     expect(findButton(container, 'Cihaz bildirimlerini aç')).toBeUndefined();
-    expect(mocks.getStatus).toHaveBeenCalledTimes(5);
+    expect(mocks.getStatus).toHaveBeenCalledTimes(3);
   });
 
   it('preserves the local email on normal logout without automatically signing back in', async () => {

@@ -2083,6 +2083,7 @@ label.field-group > input, label.field-group > select, label.field-group > texta
 .notification-device-push-copy,
 .notification-device-push-loading { min-width: 0; overflow-wrap: anywhere; }
 .notification-device-push-action { width: 100%; max-width: 100%; }
+.notification-device-push-action + .notification-device-push-action { margin-top: 0.9rem; }
 .workspace-empty { width: min(100% - 2rem, 52rem); margin: clamp(3rem, 12vh, 7rem) auto; }
 .workspace-empty > p:not(.eyebrow) { max-width: 55ch; color: var(--muted); line-height: 1.6; }
 

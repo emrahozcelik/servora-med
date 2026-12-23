@@ -102,3 +102,26 @@ export function parseCreateWebPushSubscription(body: unknown): CreateWebPushSubs
     },
   };
 }
+
+// Keep the recovery endpoint and explicit enrollment payload strict. Older
+// servers reject this extra field instead of performing an unconditional write.
+export function parseWebPushEnrollment(body: unknown) {
+  if (!isRecord(body) || !('expectedSubscription' in body)) {
+    return { subscription: parseCreateWebPushSubscription(body), expectedSubscription: undefined };
+  }
+  const { expectedSubscription: expected, ...material } = body;
+  return {
+    subscription: parseCreateWebPushSubscription(material),
+    expectedSubscription: parseSubscriptionPrecondition(expected),
+  };
+}
+
+export function parseSubscriptionPrecondition(expected: unknown) {
+  if (!isRecord(expected) || !hasExactKeys(expected, ['id', 'fingerprint'])
+    || typeof expected.id !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(expected.id)
+    || typeof expected.fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(expected.fingerprint)) {
+    invalid('Invalid Web Push subscription precondition');
+  }
+  return { id: expected.id, fingerprint: expected.fingerprint };
+}
