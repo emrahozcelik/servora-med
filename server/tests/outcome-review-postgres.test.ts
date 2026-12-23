@@ -56,23 +56,44 @@ async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED'|'EARLY',timezone
 }
 
 describe.skipIf(!databaseUrl)('Outcome review / real PostgreSQL',()=>{
-  it('returning an early delivery report leaves no active review or staff acceptance', async () => {
+  it('uses the current window after return and accepts a fresh offer', async () => {
     await withPmSchema('or_return_delivery', async pool => {
-      const { id, staff, manager, active, service } = await delivery(pool, 'EARLY');
+      const { id, staff, manager, admin, active, service } = await delivery(pool, 'EARLY');
       expect((await service.detail(staff, id)).workflowContext.allowedCommands).toContain('ACCEPT_ASSIGNMENT');
       await active.execute(staff, id, command(await active.read(staff, id), 'RESULT_REPORTED'));
       const pending = await active.read(manager, id);
       expect(pending.phase).toBe('AWAITING_MANAGER');
       await active.execute(manager, id, command(pending, 'RETURN'));
-      for (const actor of [staff, manager]) {
+      const rollback = buildPmService(pool, { now: new Date() }, { assignmentWindowEnabled: false });
+      for (const actor of [staff, manager, admin]) {
         expect((await active.read(actor, id)).reviewId).toBeNull();
-        const card = await service.detail(actor, id);
-        expect(card).toMatchObject({
-          status: 'NEW',
-          assignmentOffer: { state: 'WITHDRAWN', closeReason: null, assignee: { id: staff.id } },
-        });
-        expect(card.workflowContext.allowedCommands).not.toContain('ACCEPT_ASSIGNMENT');
+        for (const [reader, hint] of [[service, '1'], [rollback.service, '0']] as const) {
+          const response = await callJobRoute(actor, {
+            method: 'GET', url: `/api/job-cards/${id}?includeSaleCapability=true`,
+          }, reader);
+          expect(response.statusCode).toBe(200);
+          expect(response.headers['x-job-assignment-window']).toBe(hint);
+          const card = response.json();
+          expect(card).toMatchObject({
+            status: 'NEW',
+            assignmentOffer: { state: 'WITHDRAWN', closeReason: null, assignee: { id: staff.id } },
+          });
+          expect(card.workflowContext.allowedCommands.includes('ACCEPT_ASSIGNMENT'))
+            .toBe(actor === staff && hint === '0');
+        }
       }
+      const returned = await service.detail(manager, id);
+      const receipt = await service.reofferAssignment(manager, id, {
+        clientActionId: randomUUID(), expectedVersion: returned.version,
+      });
+      const renewed = await service.detail(staff, id);
+      expect(renewed.assignmentOffer).toMatchObject({ id: receipt.offerId, state: 'OPEN' });
+      expect(receipt.offerId).not.toBe(returned.assignmentOffer?.id);
+      expect(renewed.workflowContext.allowedCommands).toContain('ACCEPT_ASSIGNMENT');
+      const accepted = await service.acceptAssignment(staff, id, {
+        clientActionId: randomUUID(), expectedVersion: renewed.version,
+      });
+      expect(accepted.status).toBe('ACCEPTED');
     });
   });
 

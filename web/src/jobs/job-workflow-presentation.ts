@@ -510,7 +510,16 @@ function responsibilityFor(
   switch (status) {
     case 'NEW': {
       const withdrawnDelivery = hasWithdrawnDeliveryOffer(job);
-      if (withdrawnDelivery && viewerIsManagement) {
+      if (withdrawnDelivery && viewerIsManagement && job.assignmentWindowApplies === undefined) {
+        return {
+          role: null,
+          title: 'Teklif geri çekildi',
+          description: 'Güncel kabul durumu doğrulanamadı.',
+          consequence: null,
+          submission: null,
+        };
+      }
+      if (withdrawnDelivery && viewerIsManagement && job.assignmentWindowApplies) {
         return {
           role: 'MANAGEMENT',
           title: 'Karar sizde',

@@ -129,7 +129,15 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   app.get<{ Params: { id: string } }>('/:id', secured, async (request,reply) => {
     // Discovery is separate from authorization. Disabled writers still serve history.
     if (outcomes) reply.header('x-job-outcome-review','1');
-    return h.detail(request);
+    const card = await h.detail(request);
+    // A manager's own commands cannot distinguish a historical offer after
+    // rollback from one that still governs the assignee's acceptance.
+    if (card.type === 'PRODUCT_DELIVERY' && card.status === 'NEW'
+      && card.assignmentOffer?.state === 'WITHDRAWN' && card.assignmentOffer.closeReason === null) {
+      reply.header('x-job-assignment-window',
+        options.service.assignmentWindowApplies(card) ? '1' : '0');
+    }
+    return card;
   });
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);
   app.get<{ Params: { id: string } }>('/:id/sales', secured, h.relatedSales);

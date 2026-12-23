@@ -3626,6 +3626,11 @@ export class JobCardService {
     return { review: await this.repository.executeTransaction(async tx => await tx.readFieldVerification?.(actor, id) ?? null) };
   }
 
+  assignmentWindowApplies(card: JobCardDetail): boolean {
+    return this.assignmentWindowEnabled() && card.scheduledAt != null
+      && card.assignmentOffer != null && isAssignmentOfferJobType(card.type);
+  }
+
   async detail(actor: JobCardActor, jobCardId: string, options?: { includeSubmitLocationCapability?: boolean }) {
     return this.detailAt(actor, jobCardId, this.now(), options);
   }

@@ -1181,15 +1181,15 @@ export function JobDetailPanel({
   const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
   // A returned report can close without changing the card version. Wait for
   // the corresponding review read before naming the next decision maker.
-  const awaitingDeliveryReview = hasWithdrawnDeliveryOffer(job)
-    && (review.refreshing || review.failed);
+  const withheldOffer = hasWithdrawnDeliveryOffer(job)
+    && (review.refreshing || review.failed || !!review.view?.reviewId);
   const hasResponsibility = presentation.terminalState === null
-    && !review.view?.reviewId && !awaitingDeliveryReview;
+    && !review.view?.reviewId && !withheldOffer;
   const detailPilot = job.type === 'SALES_MEETING' || job.type === 'SALE';
   const readinessCurrent = !suggestionStale && !committedStale && !realtimeStale
     && !meetingAttemptNotice && !meetingWriteLocked;
   const staffChangeRequest = detailPilot && !isManagementUser(user) ? changeRequest : null;
-  const recoveryContent = <>{!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}{assignmentOffer}</>;
+  const recoveryContent = <>{!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}{!withheldOffer && assignmentOffer}</>;
   const canEditDelivery = job.type === 'PRODUCT_DELIVERY'
     && job.workflowContext.allowedActions.includes('EDIT_DELIVERY_ACTUAL_TIME')
     && onSaveDeliveredAt !== undefined;

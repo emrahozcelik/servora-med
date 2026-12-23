@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { hasWithdrawnDeliveryOffer } from './job-workflow-presentation';
 import { keepOutcomeFocusVisible } from './outcome-focus';
 import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
 import { ApiError, items, json, nullableString, number, object, request, string } from '../services/api';
@@ -90,6 +91,7 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
   const [revision, reload] = useState(0);
   const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
   const relevant = enabled && canReadOutcome(job);
+  const requireReviewRead = hasWithdrawnDeliveryOffer(job);
   useEffect(() => {
     // A reservation belongs only to a successful read of the current snapshot.
     // Do not reset it on every realtime refresh; the read below sets the held
@@ -126,13 +128,13 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
           setView(error.status === 404 ? read : undefined);
           setSelection(undefined);
         }
-        if (!(error instanceof ApiError) || error.status !== 404) setFailed(true);
+        if (requireReviewRead || !(error instanceof ApiError) || error.status !== 404) setFailed(true);
         onHold?.(null);
       });
     return () => {
       current = false;
     };
-  }, [path, job.version, relevant, revision, onHold]);
+  }, [path, job.version, relevant, revision, onHold, requireReviewRead]);
   // V3-FIX-01: an already-open job detail must pick up a new request/answer
   // without a manual reload. The refresh is a canonical read; an open form
   // keeps its own draft because its key is the review proof and version.

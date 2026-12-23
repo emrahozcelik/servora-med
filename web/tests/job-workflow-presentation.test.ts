@@ -1414,6 +1414,7 @@ describe('JOB-010 release 2b assignment answers', () => {
       assignedTo: 's1',
       assignee: { id: 's1', name: 'Ayşe Personel' },
       assignmentOffer: withdrawnOffer,
+      assignmentWindowApplies: true,
       workflowContext: contextWith({ allowedCommands }),
       ...overrides,
     });
@@ -1450,6 +1451,15 @@ describe('JOB-010 release 2b assignment answers', () => {
       };
       expect(derive(job, manager).responsibility).toEqual(expected);
       expect(derive(job, admin).responsibility).toEqual(expected);
+    });
+
+    it('defers to Staff when the offer is historical and stays neutral without a hint', () => {
+      const rollback = deliveryJob({ assignmentWindowApplies: false }, ['CANCEL']);
+      for (const viewer of [manager, admin]) {
+        expect(derive(rollback, viewer).responsibility.title).toBe('Personel kabulü bekleniyor');
+        expect(derive(deliveryJob({ assignmentWindowApplies: undefined }), viewer).responsibility.title)
+          .toBe('Teklif geri çekildi');
+      }
     });
 
     it('preserves actual acceptance commands, including the window-off case', () => {

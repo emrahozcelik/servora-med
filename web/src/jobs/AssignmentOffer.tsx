@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 
+import { hasWithdrawnDeliveryOffer } from './job-workflow-presentation';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { ApiError, type CurrentUser } from '../services/api';
 import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
@@ -320,7 +321,9 @@ export function AssignmentOfferSection({
   if (!management && user.id !== job.assignedTo) return null;
 
   const urgentReasonLabel = assignmentOfferUrgentReasonLabel(offer.urgentReason);
+  if (hasWithdrawnDeliveryOffer(job) && job.assignmentWindowApplies === false) return null;
   const canReoffer = management
+    && (!hasWithdrawnDeliveryOffer(job) || job.assignmentWindowApplies === true)
     && job.status === 'NEW'
     && REOFFERABLE_OFFER_STATES.includes(offer.state);
   // A declined/released/expired offer with a NEW job leaves recovery to

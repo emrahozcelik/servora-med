@@ -223,6 +223,14 @@ describe('assignment offer detail surface', () => {
     ));
   }
 
+  it('only offers a new delivery assignment when the window is confirmed active', async () => {
+    const assignmentOffer = closedOffer({ state: 'WITHDRAWN', closeReason: null, closeText: null });
+    for (const assignmentWindowApplies of [true, false, undefined]) {
+      await renderSection(jobCard({ assignmentOffer, assignmentWindowApplies }), manager);
+      expect(Boolean(buttonByText(host, 'Aynı zamanla yeniden teklif et'))).toBe(assignmentWindowApplies === true);
+    }
+  });
+
   it('shows the server deadline and the urgent badge to the assignee', async () => {
     await renderSection(jobCard());
     const section = host.querySelector('[data-assignment-offer="OPEN"]');
@@ -261,7 +269,7 @@ describe('assignment offer detail surface', () => {
     ['OPEN', false],
   ] as const)('offers management re-offer for a %s offer only when recovery is expected', async (state, visible) => {
     await renderSection(
-      jobCard({ assignmentOffer: { ...offer, state } }),
+      jobCard({ assignmentWindowApplies: true, assignmentOffer: { ...offer, state } }),
       manager,
     );
     expect(buttonByText(host, 'Aynı zamanla yeniden teklif et') !== null).toBe(visible);
@@ -741,7 +749,7 @@ describe('assignment offer command buttons', () => {
     ));
   }
 
-  it.each(['open', 'returned', 'failed'] as const)(
+  it.each(['open', 'returned', 'failed', 'missing'] as const)(
     'waits for the outcome reader before directing a withdrawn delivery (%s)', async state => {
       const card = jobCard({
         assignmentOffer: closedOffer({ state: 'WITHDRAWN', closeReason: null, closeText: null }),
@@ -753,6 +761,7 @@ describe('assignment offer command buttons', () => {
       vi.stubGlobal('fetch', vi.fn(() => read));
       await act(async () => root.render(
         <JobDetailPanel job={card} items={[]} user={staff} pending={false} message=""
+          assignmentOffer={<span data-test-offer />}
           onCommand={() => {}} outcomeReview={{
             disabled: false, setBusy: () => {}, onUnknown: () => {}, onCommitted: async () => {},
           }}
@@ -760,19 +769,22 @@ describe('assignment offer command buttons', () => {
       ));
       const responsibility = () => host.querySelector('[data-job-detail-section="responsibility"]');
       expect(responsibility()).toBeNull();
+      expect(host.querySelector('[data-test-offer]')).toBeNull();
       await act(async () => {
-        resolve(state === 'failed' ? Response.json({}, { status: 500 }) : Response.json({
+        resolve(state === 'failed' || state === 'missing' ? Response.json({}, { status: state === 'missing' ? 404 : 500 }) : Response.json({
           jobVersion: card.version, reviewId: state === 'open' ? 'review-1' : null,
           reviewVersion: state === 'open' ? 1 : 0, actions: [], reason: null, proof: 'proof',
           kind: 'DELIVERY', phase: state === 'open' ? 'AWAITING_MANAGER' : null, items: [],
         }));
       });
       expect(buttonByText(host, 'İşi kabul et')).toBeNull();
+      expect(Boolean(host.querySelector('[data-test-offer]'))).toBe(state === 'returned');
       if (state === 'returned') {
         expect(responsibility()?.textContent).toContain('Yönetici kararı bekleniyor');
       } else {
         expect(responsibility()).toBeNull();
         if (state === 'open') expect(host.querySelector('[data-outcome-review]')).not.toBeNull();
+        else expect(buttonByText(host, 'Sonuç seçeneklerini yeniden yükle')).not.toBeNull();
       }
     },
   );

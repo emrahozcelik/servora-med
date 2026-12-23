@@ -90,6 +90,17 @@ function bodyOf(call: unknown[]) {
 }
 
 describe('job detail assignment offer DTO', () => {
+  it.each([['1', true], ['0', false], ['invalid', undefined]] as const)(
+    'reads the assignment window hint %s independently of the review reader', async (hint, expected) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(jobCard(), {
+        headers: { 'x-job-assignment-window': hint, 'x-job-outcome-review': '1' },
+      })));
+      const job = await getJobCard('job-1');
+      expect(job.assignmentWindowApplies).toBe(expected);
+      expect(job.outcomeReader).toBe(true);
+    },
+  );
+
   it('parses the offer and its null/absent form', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(jobCard())));
     await expect(getJobCard('job-1')).resolves.toMatchObject({ assignmentOffer });
