@@ -45,3 +45,19 @@ no unexpected mock requests, no job mutations and no page errors.
 The PostgreSQL test covers the actual early report, return,
 both modes for all three roles, same-time reoffer and acceptance separately.
 Physical devices, native browser zoom and assistive technology were not tested.
+
+## Dynamic checks after the 94ce722 review
+
+A temporary Playwright driver exercised the real AppShell at 1440 × 900
+with the same synthetic API and manager identity. The driver dispatched a
+window focus event and delayed outcome reads. This exercises the application
+listener without depending on operating-system tab switching.
+
+| Scenario | Chromium | WebKit |
+| --- | --- | --- |
+| Return 409 PAST_START_ACKNOWLEDGEMENT_REQUIRED on the first reoffer. Fill the reason and explanation, refresh, edit while waiting, and call requestSubmit. Only one POST was recorded. Both values survived and the submit button unlocked after a verified empty read. | pass | pass |
+| Start with an OPEN offer and empty review. On focus return WITHDRAWN for the same offer and job version. No reoffer appeared while the read was held or after it returned an active review. A later empty read restored the action. | pass | pass |
+| Start with a withdrawn offer, open change request, RESOLVE_CHANGE_REQUEST and active review. The external reoffer remained absent with the recovery drawer closed and appeared after a verified empty read. | pass | pass |
+
+These six checks are separate from the 84 layout checks above. Vitest also
+changes just the offer ID without a state or version change.

@@ -11,12 +11,28 @@ import { isoInstantToLocalDateTime, localDateTimeToIso } from '../src/jobs/sched
 import type {
   AssignmentOffer,
   JobCard,
+  JobChangeRequest,
   JobLifecycleFacts,
   LifecycleCommand,
   MeetingDetails,
 } from '../src/jobs/jobs-api';
 import type { CurrentUser } from '../src/services/api';
 import { withoutSaleCapability, workflowContext } from './fixtures/job-workflow';
+
+const outcomeRealtime = vi.hoisted(() => ({
+  invalidateOutcomeReviews: () => {},
+}));
+
+vi.mock('../src/realtime/RealtimeProvider', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/realtime/RealtimeProvider')>();
+  return {
+    ...actual,
+    useRealtimeInvalidation(keys: readonly string[], onInvalidate: () => void) {
+      actual.useRealtimeInvalidation(keys, onInvalidate);
+      if (keys.includes('outcome-reviews')) outcomeRealtime.invalidateOutcomeReviews = onInvalidate;
+    },
+  };
+});
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -761,7 +777,7 @@ describe('assignment offer command buttons', () => {
       vi.stubGlobal('fetch', vi.fn(() => read));
       await act(async () => root.render(
         <JobDetailPanel job={card} items={[]} user={staff} pending={false} message=""
-          assignmentOffer={<span data-test-offer />}
+          assignmentOffer={() => <span data-test-offer />}
           onCommand={() => {}} outcomeReview={{
             disabled: false, setBusy: () => {}, onUnknown: () => {}, onCommitted: async () => {},
           }}
@@ -811,6 +827,228 @@ describe('assignment offer command buttons', () => {
 
     await renderPanel(jobCard(), { ...staff, id: 'staff-2' }, ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT']);
     expect(buttonByText(host, 'Görevi reddet')).toBeNull();
+  });
+});
+
+describe('withdrawn delivery outcome review gating', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    outcomeRealtime.invalidateOutcomeReviews = () => {};
+    vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('min-width'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+    })));
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const outcomeReviewControls = {
+    disabled: false, setBusy: () => {}, onUnknown: () => {}, onCommitted: async () => {},
+  };
+
+  function managerCard(overrides: Partial<JobCard> = {}) {
+    return jobCard({
+      assignmentOffer: closedOffer({ state: 'WITHDRAWN', closeReason: null, closeText: null }),
+      outcomeReader: true,
+      assignmentWindowApplies: true,
+      ...overrides,
+    });
+  }
+
+  function outcomeReviewBody(card: JobCard, active: boolean, proof = 'outcome-proof') {
+    return {
+      jobVersion: card.version,
+      reviewId: active ? 'review-1' : null,
+      reviewVersion: active ? 1 : 0,
+      actions: [],
+      reason: null,
+      proof,
+      kind: 'DELIVERY',
+      phase: active ? 'AWAITING_MANAGER' : null,
+      items: [],
+    };
+  }
+
+  function reofferEnabled() {
+    const button = host.querySelector<HTMLButtonElement>('[data-assignment-offer-action="reoffer"]');
+    return button !== null && !button.disabled;
+  }
+
+  async function renderPanel(card: JobCard, withOutcomeReview = true) {
+    await act(async () => root.render(
+      <JobDetailPanel
+        job={card}
+        items={[]}
+        user={manager}
+        pending={false}
+        message=""
+        onCommand={() => {}}
+        outcomeReview={withOutcomeReview ? outcomeReviewControls : undefined}
+        assignmentOffer={(submitLocked) => (
+          <AssignmentOfferSection job={card} user={manager} disabled={submitLocked} />
+        )}
+      />,
+    ));
+  }
+
+  it('keeps the acknowledgement draft and blocks replay while the withdrawn review refreshes', async () => {
+    const card = managerCard();
+    let releaseRefresh!: (response: Response) => void;
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(outcomeReviewBody(card, false)))
+      .mockResolvedValueOnce(json({
+        error: 'Başlangıç saati geçti.', code: 'PAST_START_ACKNOWLEDGEMENT_REQUIRED',
+      }, 409))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { releaseRefresh = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await renderPanel(card);
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const reoffer = host.querySelector<HTMLButtonElement>('[data-assignment-offer-action="reoffer"]');
+    expect(reoffer).not.toBeNull();
+    expect(reoffer!.disabled).toBe(false);
+    await act(async () => reoffer!.click());
+    await settle();
+    expect(host.querySelector('form.past-start-acknowledgement-form')).not.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => selectValue(
+      host.querySelector('#past-start-ack-code') as HTMLSelectElement,
+      'CUSTOMER_WAITING',
+    ));
+    await act(async () => setNativeValue(
+      host.querySelector('#past-start-ack-text') as HTMLTextAreaElement,
+      'Klinik resepsiyonu müşteriyi bekliyor.',
+    ));
+
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const lockedForm = host.querySelector('form.past-start-acknowledgement-form') as HTMLFormElement | null;
+    expect(lockedForm).not.toBeNull();
+    expect(host.querySelector<HTMLSelectElement>('#past-start-ack-code')?.value)
+      .toBe('CUSTOMER_WAITING');
+    expect(host.querySelector<HTMLTextAreaElement>('#past-start-ack-text')?.value)
+      .toBe('Klinik resepsiyonu müşteriyi bekliyor.');
+    expect(lockedForm!.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+
+    const text = host.querySelector<HTMLTextAreaElement>('#past-start-ack-text')!;
+    expect(text.disabled).toBe(false);
+    await act(async () => setNativeValue(text, 'Yeni gerekçe'));
+    await act(async () => lockedForm!.requestSubmit());
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      releaseRefresh(json(outcomeReviewBody(card, false, 'outcome-proof-refreshed')));
+    });
+    await settle();
+
+    const settledForm = host.querySelector('form.past-start-acknowledgement-form') as HTMLFormElement | null;
+    expect(settledForm).not.toBeNull();
+    expect(host.querySelector<HTMLSelectElement>('#past-start-ack-code')?.value)
+      .toBe('CUSTOMER_WAITING');
+    expect(host.querySelector<HTMLTextAreaElement>('#past-start-ack-text')?.value)
+      .toBe('Yeni gerekçe');
+    expect(settledForm!.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it.each(['state', 'id'] as const)('requires a fresh read when only the offer %s changes', async field => {
+    const open = field === 'state' ? managerCard({ assignmentOffer: offer }) : managerCard();
+    const withdrawn = managerCard({
+      assignmentOffer: closedOffer({
+        id: field === 'state' ? offer.id : 'offer-2',
+        state: 'WITHDRAWN', closeReason: null, closeText: null,
+      }),
+    });
+    let outcomeReads = 0;
+    let releaseRefresh!: (response: Response) => void;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = withoutSaleCapability(String(input));
+      const path = url.split('?')[0] ?? url;
+      if (path !== `/api/job-cards/${open.id}/outcome-review`) {
+        throw new Error(`Unexpected request: ${url}`);
+      }
+      outcomeReads += 1;
+      if (outcomeReads === 1) return json(outcomeReviewBody(open, false, 'empty-before-reoffer'));
+      return new Promise<Response>((resolve) => { releaseRefresh = resolve; });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await renderPanel(open);
+    await settle();
+    expect(outcomeReads).toBe(1);
+    expect(reofferEnabled()).toBe(field === 'id');
+
+    await renderPanel(withdrawn);
+    expect(outcomeReads).toBe(2);
+    expect(reofferEnabled()).toBe(false);
+    await settle();
+    expect(reofferEnabled()).toBe(false);
+
+    await act(async () => {
+      releaseRefresh(json(outcomeReviewBody(withdrawn, false, 'empty-after-reoffer')));
+    });
+    await settle();
+
+    expect(reofferEnabled()).toBe(true);
+  });
+
+  it('gates a manager external reoffer when the drawer owns an open change request outcome action', async () => {
+    const request: JobChangeRequest = {
+      id: 'request-1',
+      reasonCode: 'CUSTOMER_POSTPONED',
+      reasonText: 'Müşteri kliniği bugün kapalı, teslim yapılamadı.',
+      requestedAt: '2026-11-21T11:15:00.000Z',
+      requestedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+    };
+    const card = managerCard({
+      changeRequest: request,
+      workflowContext: {
+        ...jobCard().workflowContext,
+        allowedCommands: [],
+        allowedActions: ['RESOLVE_CHANGE_REQUEST', 'VIEW_NOTES'],
+      },
+    });
+    let outcomeReads = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = withoutSaleCapability(String(input));
+      const path = url.split('?')[0] ?? url;
+      if (path !== `/api/job-cards/${card.id}/outcome-review`) {
+        throw new Error(`Unexpected request: ${url}`);
+      }
+      outcomeReads += 1;
+      const active = outcomeReads === 1;
+      return json(outcomeReviewBody(card, active, active ? 'active-proof' : 'empty-proof'));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await renderPanel(card, false);
+    await settle();
+
+    expect(outcomeReads).toBe(1);
+    expect(reofferEnabled()).toBe(false);
+
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    await settle();
+
+    expect(outcomeReads).toBe(2);
+    expect(reofferEnabled()).toBe(true);
   });
 });
 

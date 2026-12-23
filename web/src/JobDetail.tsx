@@ -1140,7 +1140,7 @@ export function JobDetailPanel({
   outcomeReview?: Omit<OutcomeReviewProps,'job'>;
   changeRequest?: ReactNode;
   /** JOB-010 release 2b server-owned assignment offer and management recovery. */
-  assignmentOffer?: ReactNode;
+  assignmentOffer?: (submitLocked: boolean) => ReactNode;
   /** Manager-only lateness history: above the workflow on desktop, a collapsed
    *  disclosure below the record details on mobile (DECISIONS.md UI-005). */
   overdueHistory?: ReactNode;
@@ -1178,18 +1178,26 @@ export function JobDetailPanel({
   /** UI-FEEDBACK/A: the committed notice is the single visible/announced result. */
   const committedStale = committedStaleNotice !== undefined && committedStaleNotice !== null;
   const managementReview = job.status === 'WAITING_APPROVAL' && isManagementUser(user);
-  const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
-  // A returned report can close without changing the card version. Wait for
-  // the corresponding review read before naming the next decision maker.
-  const withheldOffer = hasWithdrawnDeliveryOffer(job)
-    && (review.refreshing || review.failed || !!review.view?.reviewId);
+  const withdrawnDelivery = hasWithdrawnDeliveryOffer(job);
+  // The recovery drawer owns decisions for an open change request. Its
+  // separate reoffer entry still needs a current read while the drawer is closed.
+  const review = useOutcomeReview(job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold);
+  const verifyingOffer = withdrawnDelivery && (review.refreshing || review.failed);
   const hasResponsibility = presentation.terminalState === null
-    && !review.view?.reviewId && !withheldOffer;
+    && !review.view?.reviewId && !verifyingOffer;
+  // Keep the same verified form mounted through a background refresh.
+  // A new offer has no matching view until its first read settles.
+  const hideOffer = withdrawnDelivery && (!!review.view?.reviewId || (verifyingOffer && !review.view));
   const detailPilot = job.type === 'SALES_MEETING' || job.type === 'SALE';
   const readinessCurrent = !suggestionStale && !committedStale && !realtimeStale
     && !meetingAttemptNotice && !meetingWriteLocked;
   const staffChangeRequest = detailPilot && !isManagementUser(user) ? changeRequest : null;
-  const recoveryContent = <>{!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}{!withheldOffer && assignmentOffer}</>;
+  const recoveryContent = (
+    <>
+      {!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}
+      {!hideOffer && assignmentOffer?.(verifyingOffer)}
+    </>
+  );
   const canEditDelivery = job.type === 'PRODUCT_DELIVERY'
     && job.workflowContext.allowedActions.includes('EDIT_DELIVERY_ACTUAL_TIME')
     && onSaveDeliveredAt !== undefined;
@@ -1583,6 +1591,11 @@ export function JobDetailPanel({
       {managerRecovery}
       {outcomeReview && <OutcomeReview {...outcomeReview} key={job.id} job={job} review={review}
         directTrigger={directTrigger}/>}
+      {!outcomeReview && withdrawnDelivery && review.failed && (
+        <button type="button" className="secondary-button" onClick={review.refresh}>
+          Sonuç seçeneklerini yeniden yükle
+        </button>
+      )}
       {recoveryContent}
       {!narrow && overdueHistory}
       {job.followUpProposal?.origin === 'SYSTEM' && job.status === 'WAITING_APPROVAL' && (
@@ -5327,12 +5340,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         />
       ) : undefined
     }</>}
-    assignmentOffer={
+    assignmentOffer={(submitLocked) =>
       !(isManagementUser(user) && hasRecoveryOffer) ? (
         <AssignmentOfferSection
           job={detail.job}
           user={user}
-          disabled={invalidationLocked}
+          disabled={invalidationLocked || submitLocked}
           onCommitted={settleChildCommit}
           onActionStart={clearChildReceipt}
           onRefresh={() => reloadCommittedTruth()}

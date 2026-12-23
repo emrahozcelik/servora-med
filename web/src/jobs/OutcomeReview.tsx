@@ -90,6 +90,8 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
   const [failed, setFailed] = useState(false);
   const [revision, reload] = useState(0);
   const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
+  // Early reporting can withdraw an offer without incrementing the job version.
+  const readKey = JSON.stringify([path, job.assignmentOffer?.id, job.assignmentOffer?.state]);
   const relevant = enabled && canReadOutcome(job);
   const requireReviewRead = hasWithdrawnDeliveryOffer(job);
   useEffect(() => {
@@ -104,7 +106,7 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
       return;
     }
     let current = true;
-    const read = { key: path, version: job.version, revision };
+    const read = { key: readKey, version: job.version, revision };
     // Keep the last canonical view while a refresh is in flight. Clearing it
     // here would unmount an open form and silently discard the user's draft on
     // an SSE reconnect. A changed job version is already fenced below and by
@@ -134,13 +136,13 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
     return () => {
       current = false;
     };
-  }, [path, job.version, relevant, revision, onHold, requireReviewRead]);
+  }, [path, readKey, job.version, relevant, revision, onHold, requireReviewRead]);
   // V3-FIX-01: an already-open job detail must pick up a new request/answer
   // without a manual reload. The refresh is a canonical read; an open form
   // keeps its own draft because its key is the review proof and version.
   const refresh = () => reload((i) => i + 1);
   useRealtimeInvalidation(['outcome-reviews'], refresh);
-  const snapshot = relevant && loaded?.key === path && loaded.version === job.version ? loaded : undefined;
+  const snapshot = relevant && loaded?.key === readKey && loaded.version === job.version ? loaded : undefined;
   const view = snapshot?.view;
   const refreshing = relevant && !failed && snapshot?.revision !== revision;
   // A canonical refresh returns a new parsed object even when the review did

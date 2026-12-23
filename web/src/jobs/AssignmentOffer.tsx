@@ -423,6 +423,7 @@ export function AssignmentOfferSection({
   }
 
   async function sendReoffer(acknowledgement?: PastStartAcknowledgement): Promise<boolean> {
+    if (disabled || pending) return false;
     onActionStart?.();
     setPending(true);
     setError('');
@@ -689,6 +690,7 @@ export function AssignmentOfferSection({
         open={ackOpen}
         description="Planlanan başlangıç saati geçti. Yeni teklifi açmadan önce müşterinin güncel durumunu onaylayın."
         pending={ackPending}
+        submitDisabled={disabled}
         error={ackError}
         returnFocusRef={reofferTriggerRef}
         onDismiss={() => {
