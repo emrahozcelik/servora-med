@@ -372,23 +372,48 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     type Fixture = typeof cases[number];
     const cards = async () => (await db.query<{ id: string; status: string; version: number }>(
       'SELECT id,status,version FROM job_cards ORDER BY id')).rows;
-    async function verifySubmission(f: Fixture, prior: Awaited<ReturnType<typeof cards>>, submissionId: string) {
+    // Read the complete rows in one observer statement, including timestamps
+    // and the persisted receipt body, independently of the HTTP projection.
+    async function submissionState(f: Fixture) {
       const ids = f.sale ? [f.id, f.sale.id] : [f.id];
+      return (await db.query(`SELECT
+        (SELECT jsonb_agg(c ORDER BY c.id) FROM job_cards c WHERE c.id=ANY($1::uuid[])) AS cards,
+        (SELECT jsonb_agg(s ORDER BY s.id) FROM job_card_meeting_submissions s WHERE s.job_card_id=$2) AS snapshots,
+        (SELECT jsonb_agg(p ORDER BY p.id) FROM processed_actions p WHERE p.client_action_id=$3) AS receipts,
+        (SELECT jsonb_agg(i ORDER BY i.id) FROM job_card_lifecycle_intents i WHERE i.client_action_id=$3) AS intents`,
+      [ids, f.id, f.submission.payload.clientActionId])).rows[0];
+    }
+    async function verifySubmission(f: Fixture, prior: Awaited<ReturnType<typeof cards>>, submissionId: string) {
+      const state = await submissionState(f);
+      const ids = f.sale ? [f.id, f.sale.id] : [f.id];
+      const intent = (id: string) => retained.find(r => r.job_card_id === id)!;
+      expect(state.cards).toHaveLength(ids.length);
+      expect(state.intents).toHaveLength(ids.length);
       for (const id of ids) {
-        expect(prior.find(c => c.id === id)).toMatchObject({ status: 'IN_PROGRESS',
-          version: id === f.id ? f.submission.payload.expectedVersion : f.sale.version });
+        const version = id === f.id ? f.submission.payload.expectedVersion : f.sale.version;
+        expect(prior.find(c => c.id === id)).toMatchObject({ status: 'IN_PROGRESS', version });
+        expect(state.cards).toContainEqual(expect.objectContaining({ id, status: 'WAITING_APPROVAL', version: version + 1 }));
+        expect(state.intents).toContainEqual(expect.objectContaining({
+          id: intent(id).id, job_card_id: id, state: 'COMPLETED', request_hash: intent(id).request_hash,
+        }));
       }
+      const visitVersion = f.submission.payload.expectedVersion;
+      expect(state.receipts).toMatchObject([{
+        user_id: f.submission.actor, status: 'completed', status_code: 200, request_hash: intent(f.id).request_hash,
+        response_body: { jobCardId: f.id, meetingSubmissionId: submissionId,
+          ...(f.sale ? { meetingSaleId: f.sale.id, linkedSaleJobCardId: f.sale.id } : {}) },
+      }]);
+      expect(state.snapshots).toMatchObject([{
+        id: submissionId, job_card_id: f.id, submitted_by: f.submission.actor,
+        previous_version: visitVersion, submitted_version: visitVersion + 1,
+        submit_receipt_id: state.receipts[0].id, submit_intent_id: intent(f.id).id,
+        sale_job_card_id: f.sale?.id ?? null, sale_submit_intent_id: f.sale ? intent(f.sale.id).id : null,
+        sale_previous_version: f.sale?.version ?? null, sale_submitted_version: f.sale ? f.sale.version + 1 : null,
+      }]);
       // Compare every card so an unrelated increment cannot mask a missed participant.
       expect(await cards()).toEqual(prior.map(c => ids.includes(c.id)
         ? { ...c, status: 'WAITING_APPROVAL', version: c.version + 1 } : c));
-      const linked = await db.query(`SELECT s.job_card_id, s.sale_job_card_id, s.submit_intent_id,
-        s.sale_submit_intent_id FROM job_card_meeting_submissions s
-        JOIN processed_actions p ON p.id=s.submit_receipt_id
-        WHERE s.id=$1 AND p.client_action_id=$2 AND p.status='completed'`,
-      [submissionId, f.submission.payload.clientActionId]);
-      const intentId = (id: string) => retained.find(r => r.job_card_id === id)!.id;
-      expect(linked.rows).toEqual([{ job_card_id: f.id, sale_job_card_id: f.sale?.id ?? null,
-        submit_intent_id: intentId(f.id), sale_submit_intent_id: f.sale ? intentId(f.sale.id) : null }]);
+      return state;
     }
     const waiting = retained.filter(row => expiring.some(f => f.id === row.job_card_id));
     const waitingPermits = waiting.map(row => ({ intent_id: row.id }));
@@ -416,21 +441,28 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         if (!sql.startsWith('SELECT 1 FROM submission_schema_retries')) return;
         readers++;
         await waitFor(async () => readers === 2, 5000, 'two readers of the same committed permit');
-      });
+      }).then(async result => ({
+        ...result,
+        // Observe each 200 as it arrives, before waiting for the other caller.
+        state: result.status === 200
+          ? await verifySubmission(fixture, priorCards, result.body.meetingSubmissionId) : undefined,
+      }));
       const results = await Promise.all([compete(), compete()]);
       expect(readers).toBe(2);
       const winner = results.find(r => r.status === 200);
       expect(winner, JSON.stringify(results)).toBeDefined();
       const receipt = winner!.body;
       const other = results.find(r => r !== winner)!;
-      if (other.status === 200) expect(other.body).toEqual(receipt);
-      else expect(other).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
+      if (other.status === 200) {
+        expect(other.body).toEqual(receipt);
+        expect(other.state).toStrictEqual(winner!.state);
+      } else expect(other).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
       expect(cost()).toEqual([2, 2]);
       expect(await ok(retry)).toEqual(receipt);
       expect(cost()).toEqual([2, 2]);
       expect((await db.query('SELECT geocoding_status FROM job_action_locations WHERE job_card_id=$1',
         [fixture.id])).rows).toEqual([{ geocoding_status: 'RESOLVED' }]);
-      await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId);
+      expect(await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId)).toStrictEqual(winner!.state);
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
@@ -456,10 +488,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const prior = await counts();
       const priorCards = await cards();
       const receipt = await ok(retry);
-      expect(await ok(retry)).toEqual(receipt);
+      const committed = await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId);
       const anchor = retained.find(r => r.job_card_id === fixture.id)!;
       expect(lifecycleTrace).toEqual({ finalizers: [anchor.id], work: [anchor.id] });
-      await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId);
+      expect(await ok(retry)).toEqual(receipt);
+      expect(await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId)).toStrictEqual(committed);
+      expect(lifecycleTrace).toEqual({ finalizers: [anchor.id], work: [anchor.id] });
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
