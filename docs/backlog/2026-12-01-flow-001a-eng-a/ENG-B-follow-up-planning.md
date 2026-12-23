@@ -224,7 +224,9 @@ Teklif, hatırlatma, plan geçmişi ve tekrar makbuzu aynı işlemde güncelleni
 [taslak zaman önerisi](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-draft-follow-up-time)
 atanan personelin kayıtlı G7/G14 taslağını tek tutarlı okumada değerlendirir.
 Teyit öncesinde gösterilebilir. İş, rezervasyon veya müşteri sözü oluşturmaz.
-Personel seçiminin ve nedeninin kalıcı kaydı, gönderim ve karar kanıtları,
+İzole POST, personelin seçimini ve farklı saat gerekçesini gösterilen önerinin
+sürümü ve bağlamıyla saklar. GET son tercihi yeni hesaptan ayrı gösterir.
+Müşteri talebi randevu teyidi sayılmaz. Gönderim ve karar kanıtları,
 arayüz, tam FP kabulü ve üretim açılışı sonraki adımlardır.
 
 **Agent handoff.** Reconcile ENG-B.1, D03-6, JOB-010 and current main before coding. Design the server-side move, reminder invalidation and retry contract together. Check Calendar, Jobs, customer history, notifications, reporting and intervention views against FP-01a–c. Record exact revision, commands, expected and observed effects, unresolved permission or kind mappings and remaining risks. Capture tutorial media only after the real workflow ships to the isolated test environment. This document does not grant implementation or deployment authority.

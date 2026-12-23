@@ -1775,7 +1775,7 @@ esac
       await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
         profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
       await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
-      await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members TO ${roles.runtime};
+      await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences TO ${roles.runtime};
         GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });

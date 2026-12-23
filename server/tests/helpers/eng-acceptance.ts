@@ -70,7 +70,7 @@ const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', '
 // Compare all row values including versions, slot, 027 and receipt payloads.
 // 049 reservations are durable separately, so compare only completed intents.
 async function effects(db: Pool | PoolClient, ledger = false) {
-  const selected = ledger ? ['web_push_deliveries', 'calendar_reminders', 'job_card_assignment_offers', 'visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
+  const selected = ledger ? ['draft_time_preferences', 'web_push_deliveries', 'calendar_reminders', 'job_card_assignment_offers', 'visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
   return (await db.query('SELECT ' + [...selected, 'job_card_lifecycle_intents'].map(table =>
     `(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM ${table} t
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
@@ -101,7 +101,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   let level: Isolation = 'READ COMMITTED';
   // Start with only the reader installed, as in a staged deployment.
   let writer: typeof startFixtureCycle | undefined;
-  // Freeze only the preview GET. Lifecycle writes still use the real arbitration clock.
+  // Freeze only D03-6 GET and POST. Lifecycle writes still use the real arbitration clock.
   const previewNow = new Date('2099-01-05T10:07:00.000Z'); // Monday, fixture timezone UTC
   const timingPath = '/meeting-details/follow-up-time';
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
@@ -134,6 +134,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         : new JobCardService(repo);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
         bringForwardEnabled: !!restoreLedger, draftFollowUpTimeEnabled: !!restoreLedger,
+        draftTimePreferenceEnabled: !!restoreLedger,
         followUpPlans: restoreLedger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
@@ -584,12 +585,37 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         id: overdue.id, status: 'NEW', nextStep: 'REVIEW_ASSIGNMENT',
       }));
     }
+    // D03-6: the saved draft drives the preview, before effect confirmation.
+    const timing = { actor: visit.details.actor, path: 'job-cards/' + visit.id + timingPath };
+    const savedVersion = (await ok(visit.details)).jobCardVersion;
+    expect(await send({ ...timing, version: '?expectedVersion=' + savedVersion }))
+      .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+    const meetingAt = new Date(Date.now() - 60000).toISOString();
+    const change = (expectedVersion: number, draft: object) => ok({ ...visit.details, payload: {
+      clientActionId: randomUUID(), expectedVersion, meetingAt, draft,
+    } });
+    const missed = await ok({ ...visit.details, payload: {
+      clientActionId: randomUUID(), expectedVersion: savedVersion, meetingAt: null,
+      draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' },
+    } });
+    const original = await ok({ ...timing, version: '?expectedVersion=' + missed.jobCardVersion });
+    const requested = { ...timing, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: missed.jobCardVersion, contextId: original.contextId,
+      selectedAt: '2099-01-13T10:15:00Z', reason: 'CUSTOMER_REQUEST',
+    } };
+    const priorChoice = await ok(requested);
+    expect(priorChoice.preference).toMatchObject({ reason: 'CUSTOMER_REQUEST', explanation: null,
+      suggestion: { scheduledAt: '2099-01-12T10:15:00.000Z', targetDays: 7 } });
+    await expect(db.query('DELETE FROM draft_time_preferences')).rejects.toMatchObject({ code: '42501' });
     for (const restored of [false, true]) {
       if (restored) db = await restoreLedger();
       await assertRestoredMeetingHistory(db);
       await assertRestoredVisitCycles(db);
       expect(await chain()).toEqual(both);
       const baseline = await effects(db, true);
+      expect(await ok(requested)).toEqual(priorChoice);
+      expect((await ok({ ...timing, version: '?expectedVersion=' + priorChoice.jobCardVersion })).lastPreference)
+        .toEqual(priorChoice.preference);
       expect(await ok(move)).toEqual(moved);
       expect(await ok(plans)).toEqual(review);
       expect(await ok(legacyPlans)).toMatchObject({ total: 1, items: [
@@ -779,26 +805,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       WHERE job_card_id=$1 AND delay_type='LATE_START'`, [target.id])).rows)
       .toEqual([{ schedule_revision_no: 3, deadline_at: new Date(accepted.scheduledEndsAt) }]);
     expect(await chain()).toEqual(both);
-    // D03-6: the saved draft drives the preview, before effect confirmation.
-    const timing = { actor: visit.details.actor, path: 'job-cards/' + visit.id + timingPath };
-    const savedVersion = (await ok(visit.details)).jobCardVersion;
-    expect(await send({ ...timing, version: '?expectedVersion=' + savedVersion }))
-      .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
-    const meetingAt = new Date(Date.now() - 60000).toISOString();
-    const change = (expectedVersion: number, draft: object) => ok({ ...visit.details, payload: {
-      clientActionId: randomUUID(), expectedVersion, meetingAt, draft,
-    } });
-    const missed = await ok({ ...visit.details, payload: {
-      clientActionId: randomUUID(), expectedVersion: savedVersion, meetingAt: null,
-      draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' },
-    } });
-    await checkSlots({ ...timing, version: '?expectedVersion=' + missed.jobCardVersion }, 7, '2099-01-12');
+    await checkSlots({ ...timing, version: '?expectedVersion=' + priorChoice.jobCardVersion }, 7, '2099-01-12');
 
     const interested = {
       occurrence: 'HELD', typedOutcome: 'INTERESTED', notHeldReason: null,
       requestedChannel: 'ON_SITE', followUpIntent: 'CONFIRM_ROUTINE_PLAN',
     };
-    const held = await change(missed.jobCardVersion, interested);
+    const held = await change(priorChoice.jobCardVersion, interested);
     const request = { ...timing, version: '?expectedVersion=' + held.jobCardVersion };
     const unchangedTiming = await effects(db, true);
     expect((await send({ ...request, actor: manager })).status).toBe(403);
@@ -839,6 +852,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         scheduledAt: date + 'T11:15:00.000Z', scheduledEndsAt: date + 'T12:15:00.000Z',
       });
       expect(refreshedTime.contextId).not.toBe(suggested.contextId);
+      expect(refreshedTime.lastPreference).toEqual(priorChoice.preference);
+      expect(await send({ ...timing, version: '', payload: {
+        clientActionId: randomUUID(), expectedVersion: suggested.jobCardVersion,
+        contextId: suggested.contextId, selectedAt: suggested.scheduledAt,
+      } })).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
       return refreshedTime;
     }
 
@@ -855,7 +873,52 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(denied).toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
       for (const key of ['scheduledAt', 'scheduledEndsAt', 'contextId']) expect(denied.body).not.toHaveProperty(key);
     }
-    const fixed = await change(held.jobCardVersion, { customerConfirmedAt: refreshedTime.scheduledAt });
+    const choice = { ...timing, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: held.jobCardVersion, contextId: refreshedTime.contextId,
+      selectedAt: '2099-01-20T13:15:00+03:00', reason: 'OTHER', explanation: '  Klinik kapalı  ',
+    } };
+    const baseline = await effects(db, true);
+    for (const [patch, status] of [
+      [{ reason: null, explanation: null }, 400], [{ reason: 'OTHER', explanation: '  ' }, 400],
+      [{ explanation: 'x'.repeat(241) }, 400], [{ reason: 'INVALID', explanation: null }, 400],
+      [{ selectedAt: refreshedTime.scheduledAt }, 400], [{ selectedAt: previewNow.toISOString() }, 400],
+      [{ customerConfirmedAt: refreshedTime.scheduledAt }, 400], [{ contextId: '0'.repeat(64) }, 409],
+      [{ selectedAt: '2099-01-19T10:15:00Z' }, 409],
+    ] as const) {
+      expect((await send({ ...choice, payload: { ...choice.payload, ...patch } })).status, JSON.stringify(patch)).toBe(status);
+    }
+    expect((await send({ ...choice, actor: manager })).status).toBe(403);
+    expect((await send({ ...choice, actor: mover })).status).toBe(404);
+    expect((await send(choice, async sql => {
+      if (sql.includes('INSERT INTO draft_time_preferences')) throw new Error('rollback');
+    })).status).toBe(500);
+    expect(await effects(db, true)).toEqual(baseline);
+    const saved = await ok(choice);
+    expect(saved.preference).toMatchObject({
+      savedVersion: held.jobCardVersion + 1, suggestion: { contextId: refreshedTime.contextId,
+        jobCardVersion: held.jobCardVersion, scheduledAt: refreshedTime.scheduledAt, targetDays: 14 },
+      selectedAt: '2099-01-20T10:15:00.000Z', reason: 'OTHER', explanation: 'Klinik kapalı',
+    });
+    const reread = (version: number) => ok({ ...timing, version: '?expectedVersion=' + version });
+    const nextTime = await reread(saved.jobCardVersion);
+    expect(nextTime.lastPreference).toEqual(saved.preference);
+    expect(nextTime.contextId).not.toBe(refreshedTime.contextId);
+    const reset = { ...timing, version: '', payload: { expectedVersion: saved.jobCardVersion,
+      contextId: nextTime.contextId, selectedAt: nextTime.scheduledAt } };
+    const preferenceRace = await Promise.all([1, 2].map(() => send({ ...reset, payload: {
+      ...reset.payload, clientActionId: randomUUID(),
+    } })));
+    expect(preferenceRace.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(preferenceRace.find(r => r.status === 409)?.body.code).toBe('VERSION_CONFLICT');
+    const reverted = preferenceRace.find(r => r.status === 200)!.body;
+    expect(reverted.preference).toMatchObject({ reason: null, explanation: null, selectedAt: nextTime.scheduledAt });
+    expect(await ok(choice)).toEqual(saved);
+    expect(await send({ ...choice, payload: { ...choice.payload, explanation: 'Different reason' } }))
+      .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+    expect((await reread(reverted.jobCardVersion)).lastPreference).toEqual(reverted.preference);
+    expect((await db.query('SELECT reason FROM draft_time_preferences WHERE job_card_id=$1 ORDER BY saved_version',
+      [visit.id])).rows).toEqual([{ reason: 'CUSTOMER_REQUEST' }, { reason: 'OTHER' }, { reason: null }]);
+    const fixed = await change(reverted.jobCardVersion, { customerConfirmedAt: refreshedTime.scheduledAt });
     expect(await send({ ...timing, version: '?expectedVersion=' + fixed.jobCardVersion }))
       .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
     const phone = await change(fixed.jobCardVersion, { requestedChannel: 'PHONE', customerConfirmedAt: null });
