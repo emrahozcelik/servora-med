@@ -343,7 +343,8 @@ export function JobWorkflowDialog(props: {
       required={dialog.kind !== 'approve' || hold?.release===true}
       pending={pending}
       pendingLabel={pendingLabel}
-      confirmDisabled={loadingFollowUp || declineBlocked || confirmBlocked || (!uncertain && hold?.expired === true && !hold.release)}
+      confirmSuspended={declineBlocked}
+      confirmDisabled={loadingFollowUp || confirmBlocked || (!uncertain && hold?.expired === true && !hold.release)}
       inputsDisabled={uncertain}
       destructive={dialog.kind === 'cancel' || dialog.kind === 'decline' || dialog.kind === 'release'}
       prelude={prelude}

@@ -1244,6 +1244,22 @@ describe('decline and release dialogs', () => {
     expect(attempts()[1][1]?.body).toEqual(attempts()[0][1]?.body);
   });
 
+  it('keeps Escape available on the decline confirmation during a review refresh', async () => {
+    const { refresh, writes } = await reviewedMeeting();
+    await act(async () => buttonByText(host, 'Görevi reddet')!.click());
+    const confirm = buttonByText(dialog()!, 'Görevi reddet')!;
+    confirm.focus();
+    await refresh();
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
+    expect(confirm.disabled).toBe(false);
+    expect(document.activeElement).toBe(confirm);
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(dialog()).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
   it.each([true, false])('retains a decline draft through refresh and read retry, active = %s', async active => {
     const { refresh, finish, response, writes } = await reviewedMeeting();
     await act(async () => buttonByText(host, 'Görevi reddet')!.click());
@@ -1252,16 +1268,22 @@ describe('decline and release dialogs', () => {
     const draft = dialog()!.querySelector('textarea')!;
     await act(async () => setNativeValue(draft, 'Aynı saatte başka görüşme var.'));
     const confirm = () => buttonByText(dialog()!, 'Görevi reddet')!;
-    expect(confirm().disabled).toBe(false);
+    const blocked = () => confirm().disabled || confirm().getAttribute('aria-disabled') === 'true';
+    expect(blocked()).toBe(false);
+    confirm().focus();
     await refresh();
-    expect(confirm().disabled).toBe(true);
-    await finish(Response.json({}, { status: 503 }));
-    expect(confirm().disabled).toBe(true);
-    await act(async () => buttonByText(dialog()!, 'Tekrar dene')!.click());
+    expect(document.activeElement).toBe(confirm());
     expect(confirm().disabled).toBe(false);
+    expect(blocked()).toBe(true);
+    await act(async () => confirm().click());
+    await finish(Response.json({}, { status: 503 }));
+    expect(blocked()).toBe(true);
+    await act(async () => confirm().click());
+    await act(async () => buttonByText(dialog()!, 'Tekrar dene')!.click());
+    expect(blocked()).toBe(false);
     await refresh();
     await finish(response(active));
-    expect(confirm().disabled).toBe(active);
+    expect(blocked()).toBe(active);
     expect(dialog()!.querySelector('textarea')).toBe(draft);
     expect(draft.value).toBe('Aynı saatte başka görüşme var.');
     expect(dialog()!.querySelector('select')!.value).toBe('OTHER');
