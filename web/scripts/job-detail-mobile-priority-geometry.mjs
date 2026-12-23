@@ -73,6 +73,15 @@ const FIRST_SCREEN_LIMIT = MOBILE.height - BOTTOM_NAV_HEIGHT - TOP_BAR_HEIGHT;
 // so the case cannot get worse; baseline jobs keep the strict limit above.
 const OPEN_LATENESS_CASE = 'staff-late';
 const OPEN_LATENESS_PRIMARY_BOTTOM_BUDGET = 817;
+const NEW_ASSIGNED_OFFER_CASES = ['staff-new-meeting-offer', 'staff-new-delivery-offer'];
+const MOBILE_STRICT_CASES = [
+  'staff-in-progress',
+  ...NEW_ASSIGNED_OFFER_CASES,
+  'manager-waiting',
+  'revision',
+  'manager-late-history',
+  OPEN_LATENESS_CASE,
+];
 const captureDir = process.env.JOB_DETAIL_PRIORITY_CAPTURE_DIR;
 
 const failures = [];
@@ -128,6 +137,8 @@ async function measure(page) {
     const historyDisclosure = document.querySelector('[data-overdue-history-disclosure="true"]');
     const historyRegion = document.querySelector('[data-overdue-history="ready"]');
     const primary = document.querySelector('[data-job-decision-panel="true"] .primary-button');
+    const assignmentOffer = document.querySelector('[data-assignment-offer]');
+    const assignmentOfferDueAt = assignmentOffer?.querySelector('time[datetime]')?.getAttribute('datetime') ?? null;
     const responsibility = document.querySelector('[data-job-detail-section="responsibility"]');
     const lifecycle = document.querySelector('[data-job-detail-section="lifecycle"]');
     const heading = document.querySelector('[data-job-detail-section="heading"]');
@@ -171,6 +182,15 @@ async function measure(page) {
         top: round(primary.getBoundingClientRect().top),
         bottom: round(primary.getBoundingClientRect().bottom),
         height: round(primary.getBoundingClientRect().height),
+      } : null,
+      primaryCount: document.querySelectorAll('.primary-button').length,
+      decisionPrimaryCount: document.querySelectorAll('[data-job-decision-panel="true"] .primary-button').length,
+      assignmentOffer: assignmentOffer ? {
+        state: assignmentOffer.getAttribute('data-assignment-offer'),
+        dueAt: assignmentOfferDueAt,
+        top: round(assignmentOffer.getBoundingClientRect().top),
+        bottom: round(assignmentOffer.getBoundingClientRect().bottom),
+        height: round(assignmentOffer.getBoundingClientRect().height),
       } : null,
       responsibilityTop: round(responsibility?.getBoundingClientRect().top ?? null),
       lifecycleTop: round(lifecycle?.getBoundingClientRect().top ?? null),
@@ -269,7 +289,7 @@ if (process.env.SERVORA_CHROME_PATH) launchOptions.executablePath = process.env.
 const browser = await chromium.launch(launchOptions);
 const rows = [];
 try {
-  for (const fixtureCase of ['staff-in-progress', 'manager-waiting', 'revision', 'manager-late-history', 'staff-late']) {
+  for (const fixtureCase of MOBILE_STRICT_CASES) {
     const { page, errors } = await openCase(browser, url, fixtureCase, MOBILE);
     const m = await measure(page);
     const firstScreen = {
@@ -360,6 +380,23 @@ try {
     }
     invariant(m.horizontalSteps === false, `${fixtureCase}@390: horizontal stepper rendered on mobile`);
     invariant(m.errorStep === false, `${fixtureCase}@390: Ant error step status rendered`);
+    if (fixtureCase === 'staff-in-progress' || NEW_ASSIGNED_OFFER_CASES.includes(fixtureCase)) {
+      invariant(m.decisionPrimaryCount === 1,
+        `${fixtureCase}@390: expected 1 primary button in decision panel, got ${m.decisionPrimaryCount}`);
+      invariant(m.primaryCount === 1,
+        `${fixtureCase}@390: expected 1 primary button on page, got ${m.primaryCount}`);
+    }
+    if (NEW_ASSIGNED_OFFER_CASES.includes(fixtureCase)) {
+      invariant(m.assignmentOffer !== null, `${fixtureCase}@390: open assignment offer section missing`);
+      if (m.assignmentOffer) {
+        invariant(m.assignmentOffer.state === 'OPEN',
+          `${fixtureCase}@390: expected OPEN assignment offer, got ${m.assignmentOffer.state}`);
+        invariant(m.assignmentOffer.dueAt !== null,
+          `${fixtureCase}@390: assignment offer deadline missing`);
+      }
+      invariant((m.primary?.text ?? '').includes('İşi kabul et'),
+        `${fixtureCase}@390: expected ACCEPT_ASSIGNMENT primary button, got "${m.primary?.text ?? ''}"`);
+    }
     if (fixtureCase === 'revision') {
       invariant(m.attentionInSummary, 'revision@390: compact summary lacks the attention state');
       invariant(m.attentionSummaryColor === m.warningColor,

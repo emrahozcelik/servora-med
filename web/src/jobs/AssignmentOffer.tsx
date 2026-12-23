@@ -243,6 +243,28 @@ export function AssignmentReasonSection({
   );
 }
 
+export function OpenAssignmentDeadline({ job, offer }: { job: JobCard; offer: AssignmentOffer }) {
+  const duration = describeOfferDeadlineDurationFact(resolveJobRecoveryTiming(job));
+  const urgent = assignmentOfferUrgentReasonLabel(offer.urgentReason);
+  return (
+    <div className="workflow-responsibility-focus" data-assignment-offer={offer.state}>
+      <strong>
+        Kabul için son: <time dateTime={offer.acceptanceDueAt}>{formatInstant(offer.acceptanceDueAt)}</time>
+      </strong>
+      {duration && (
+        <span data-assignment-offer-deadline-delta={duration.sign}>
+          {duration.sign === 'boundary' ? duration.label : `Yanıt süresi: ${duration.label}`}
+        </span>
+      )}
+      {urgent && (
+        <span className="assignment-offer-urgent" data-assignment-offer-urgent={offer.urgentReason}>
+          <SignalGlyph name="timeline-warning" size={16} /> <strong>{urgent}</strong> — müşteri zamanı risk altında.
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
  * JOB-010 release 2b assignment offer on the job detail: the server deadline,
  * the urgency badge and the management re-offer path. JOB-012 extends the

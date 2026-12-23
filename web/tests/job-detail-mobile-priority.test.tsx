@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { StaffChangeRequestAction } from '../src/jobs/ChangeRequests';
+import { AssignmentOfferSection } from '../src/jobs/AssignmentOffer';
 import { JobDetailPanel } from '../src/JobDetail';
 import { JobWorkflowDialog } from '../src/jobs/JobWorkflowDialog';
 import { deriveJobWorkflowPresentation } from '../src/jobs/job-workflow-presentation';
@@ -70,6 +72,22 @@ function jobCard(
   };
 }
 
+function openJob(type: 'PRODUCT_DELIVERY' | 'SALES_MEETING'): JobCard {
+  const base = jobCard('NEW', ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT'], {
+    acceptedAt: null, acceptedBy: null, startedAt: null,
+  });
+  return {
+    ...base, type, engagementKind: type === 'SALES_MEETING' ? 'CUSTOMER_VISIT' : null,
+    assignmentWindowApplies: true,
+    assignmentOffer: {
+      id: 'offer', state: 'OPEN', assignee: base.assignee, urgentReason: 'SHORT_NOTICE',
+      openedAt: '2026-07-17T08:00:00.000Z', acceptanceDueAt: '2026-07-17T09:00:00.000Z',
+      closedAt: null, closeReason: null, closeText: null, suggestedSolution: null,
+      proposedScheduledAt: null, proposedScheduledEndsAt: null, proposalAcceptedAt: null,
+    },
+  };
+}
+
 const staffInProgress = jobCard('IN_PROGRESS', ['SUBMIT_FOR_APPROVAL', 'CANCEL']);
 const managerWaiting = jobCard(
   'WAITING_APPROVAL',
@@ -118,6 +136,7 @@ describe('mobile job work priority (DECISIONS.md UI-005)', () => {
   });
 
   async function render(job: JobCard, user: CurrentUser, extra: {
+    review?: boolean;
     message?: string;
     overdueHistory?: ReactNode;
     invalidationAction?: ReactNode;
@@ -134,6 +153,10 @@ describe('mobile job work priority (DECISIONS.md UI-005)', () => {
           pending={false}
           message={extra.message ?? ''}
           onCommand={() => {}}
+          assignmentOffer={() => <AssignmentOfferSection job={job} user={user} />}
+          outcomeReview={extra.review ? {
+            disabled: false, setBusy: vi.fn(), onCommitted: vi.fn(), onUnknown: vi.fn(),
+          } : undefined}
           overdueHistory={extra.overdueHistory}
           invalidationAction={extra.invalidationAction}
           notes={extra.notes}
@@ -161,6 +184,52 @@ describe('mobile job work priority (DECISIONS.md UI-005)', () => {
   function precedes(earlier: Element, later: Element) {
     return Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
   }
+
+  it.each(['PRODUCT_DELIVERY', 'SALES_MEETING'] as const)('keeps one %s acceptance after the deadline and before alternatives', async type => {
+    setViewport(true);
+    const job = openJob(type);
+    await render(job, staff);
+    const offer = section('responsibility')!.querySelector('[data-assignment-offer="OPEN"]')!;
+    expect(offer.querySelector('time')!.dateTime).toBe(job.assignmentOffer!.acceptanceDueAt);
+    expect(offer.textContent).toContain('Kısa süre');
+    expect(offer.querySelector('[data-assignment-offer-deadline-delta]')).toBeNull();
+    expect(section('responsibility')!.textContent).toContain('ABC Klinik');
+    expect(section('responsibility')!.textContent).toContain('Planlanan');
+    expect(precedes(section('lifecycle')!, offer)).toBe(true);
+    expect(precedes(offer, section('actions')!)).toBe(true);
+    expect(host.querySelectorAll('[data-assignment-offer]')).toHaveLength(1);
+    const commands = section('actions')!.querySelectorAll('button');
+    expect(commands[0].textContent).toContain('İşi kabul et');
+    expect(commands[1].textContent).toContain('Görevi reddet');
+    expect(section('facts')!.textContent).toContain(staff.name);
+  });
+
+  it('keeps the full offer and existing decision rail at desktop width', async () => {
+    setViewport(false);
+    await render(openJob('PRODUCT_DELIVERY'), staff);
+    expect(host.querySelector('[data-assignment-offer]')!.textContent).toContain('Görev kabul durumu');
+    expect(host.querySelector('.job-detail-work-rail')!.textContent).toContain('İşi kabul et');
+  });
+
+  it.each([false, true])('keeps early reporting separate and respects active review = %s', async active => {
+    setViewport(true);
+    const job = { ...openJob('PRODUCT_DELIVERY'), outcomeReader: true };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      jobVersion: job.version, reviewId: active ? 'review' : null, reviewVersion: 1,
+      actions: active ? [] : ['RESULT_REPORTED'], reason: null, proof: 'test',
+      phase: active ? 'AWAITING_MANAGER' : null, kind: 'DELIVERY', items: [],
+    }), { headers: { 'Content-Type': 'application/json' } })));
+    await render(job, staff, { review: true });
+    const outcome = host.querySelector('[data-outcome-review]')!;
+    expect(outcome).not.toBeNull();
+    if (active) {
+      expect(host.textContent).not.toContain('İşi kabul et');
+      expect(outcome.textContent).toContain('Yönetici kararı bekleniyor');
+    } else {
+      expect(precedes(section('actions')!, outcome)).toBe(true);
+      expect(outcome.textContent).toContain('İş daha önce mi yapıldı?');
+    }
+  });
 
   it('keeps the lifecycle strip as the immediate section after the heading, before feedback', async () => {
     function expectStripImmediatelyAfterHeading() {
@@ -613,6 +682,28 @@ describe('viewport changes while a workflow dialog is open', () => {
       },
     };
   }
+
+  it('preserves the staff suggestion draft when an open meeting moves across 64rem', async () => {
+    const viewport = setControllableViewport(true);
+    const job = openJob('SALES_MEETING');
+    job.workflowContext.allowedActions = ['REQUEST_CHANGE'];
+    await act(async () => {
+      root.render(<ServoraAntProvider>
+        <JobDetailPanel job={job} items={[]} user={staff} pending={false} message="" onCommand={() => {}}
+          changeRequest={<StaffChangeRequestAction job={job} />} />
+      </ServoraAntProvider>);
+    });
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-change-request="staff"] button')!.click());
+    const draft = document.querySelector<HTMLTextAreaElement>('#change-request-text')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(draft, 'Saati değiştir');
+      draft.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    for (const desktop of [true, false]) {
+      await act(async () => viewport.setDesktop(desktop));
+      expect(document.querySelector<HTMLTextAreaElement>('#change-request-text')?.value).toBe('Saati değiştir');
+    }
+  });
 
   it('keeps an open JobWorkflowDialog and its typed reason across the 64rem breakpoint', async () => {
     const viewport = setControllableViewport(true);
