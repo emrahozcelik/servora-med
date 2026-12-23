@@ -19,6 +19,7 @@ import {
   PASSWORD_POLICY_HINT_TR,
 } from '../ui/password-policy';
 import { useWebPush } from '../web-push/WebPushProvider';
+import { DeviceNotifications } from '../web-push/DeviceNotifications';
 import { useInstallOpportunity } from '../install/InstallOpportunity';
 import { AppleInstallSteps } from '../install/AppleInstallSteps';
 
@@ -234,41 +235,20 @@ export function SecuritySettingsPage({ onSessionEnded }: { onSessionEnded: () =>
   </main>;
 }
 
-const capabilityLabels = {
-  supported: 'Destekleniyor',
-  unsupported: 'Desteklenmiyor',
-} as const;
-
-const permissionLabels = {
-  granted: 'İzin verildi',
-  denied: 'İzin reddedildi',
-  default: 'Henüz sorulmadı',
-  unsupported: 'Desteklenmiyor',
-} as const;
-
 export function NotificationSettingsPage() {
   const webPush = useWebPush();
-  const canEnable = webPush.enabled === true
-    && webPush.capability === 'supported'
-    && webPush.permission !== 'denied';
   return <main className="workspace settings-workspace">
     <PageHeader fallbackTitle="Bildirimler" />
     <SettingsTabs items={SETTINGS_TABS} activeKey="notifications" ariaLabel="Ayar bölümleri" />
     <OperationalCard title="Cihaz bildirimleri">
       <h2 id="device-notifications-title" className="sr-only">Bu cihaz</h2>
-      <dl className="profile-details">
-        <div><dt>Tarayıcı desteği</dt><dd>{capabilityLabels[webPush.capability]}</dd></div>
-        <div><dt>Tarayıcı izni</dt><dd>{permissionLabels[webPush.permission]}</dd></div>
-        <div><dt>Bildirim durumu</dt><dd>{webPush.status?.subscription ? 'Açık' : 'Kapalı'}</dd></div>
-      </dl>
-      {webPush.error && <div className="form-error" role="alert">{webPush.error}</div>}
-      {webPush.permission === 'denied' && <p className="field-hint">İzin tarayıcı ayarlarında reddedilmiş. Açmak için bu siteye ait bildirim iznini tarayıcınızdan değiştirin.</p>}
-      {webPush.capability === 'unsupported' && <p className="field-hint">Bu tarayıcı veya çalışma biçimi web bildirimlerini desteklemiyor.</p>}
-      {webPush.status?.subscription
-        ? <button className="secondary-button" type="button" disabled={webPush.pending !== null} onClick={() => void webPush.disable()}>
-          {webPush.pending === 'disable' ? 'Kapatılıyor…' : 'Bu cihazda kapat'}</button>
-        : <button className="primary-button" type="button" disabled={!canEnable || webPush.pending !== null} onClick={() => void webPush.enable()}>
-          {webPush.pending === 'enable' ? 'Açılıyor…' : 'Bu cihazda aç'}</button>}
+      <section
+        className="notification-device-push"
+        aria-labelledby="device-notifications-title"
+        aria-busy={webPush.pending !== null || (webPush.enabled === null && !webPush.error) || webPush.checking === true}
+      >
+        <DeviceNotifications webPush={webPush} />
+      </section>
     </OperationalCard>
   </main>;
 }

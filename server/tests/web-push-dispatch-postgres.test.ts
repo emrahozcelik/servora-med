@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
-import { PostgresWebPushRepository } from '../src/modules/web-push/repository.js';
+import { withPmSchema } from './support/pm-harness.js';
+import { PostgresNotificationTransaction } from '../src/modules/notifications/repository.js';
+import { PostgresWebPushRepository, PostgresWebPushTransaction } from '../src/modules/web-push/repository.js';
 import { createDispatcher } from '../src/modules/web-push/dispatcher.js';
 import { buildPushPayload } from '../src/modules/web-push/payload.js';
 import { presentNotification } from '../src/modules/notifications/presenter.js';
@@ -886,6 +888,72 @@ describe('Web Push cleanupDueDeliveries — PostgreSQL', () => {
       expect(revokedRow.state).toBe('ABANDONED');
       expect(revokedRow.last_error_code).toBe('SESSION_INACTIVE');
       expect((await readDelivery(pool, fixture.deliveryId)).state).toBe('PENDING');
+    });
+  });
+});
+
+describe.skipIf(!databaseUrl)('Web Push across login sessions', () => {
+  it('delivers only new assignments and reminders once per rebound device', async () => {
+    await withPmSchema('push_login', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const at = new Date();
+      const devices = await Promise.all(['a', 'b'].map(async name => ({
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: `https://push.invalid/device-${name}`, p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now: at,
+      })));
+      const subscriptions = await Promise.all(devices.map(device => repo.upsert(device)));
+      const kinds = ['job.assigned', 'job.acceptance_reminder'] as const;
+      const push = new PostgresWebPushTransaction(pool);
+      async function enqueue(kind: typeof kinds[number], now: Date) {
+        const { eventId, jobCardId } = await createRealtimeEvent(pool, organizationId, userId);
+        const rows = await new PostgresNotificationTransaction(pool).append({
+          organizationId, sourceRealtimeEventId: BigInt(eventId), createdAt: now,
+          drafts: [{ recipientUserId: userId, kind, entityType: 'job-card', entityId: jobCardId }],
+        });
+        expect(rows).toHaveLength(1);
+        const input = { organizationId, notificationIds: rows.map(row => row.id), at: now };
+        const ids = await push.appendDeliveries(input);
+        expect(await push.appendDeliveries(input)).toEqual([]);
+        return ids;
+      }
+
+      const old = await enqueue('job.assigned', at);
+      expect(old).toHaveLength(2);
+      const [claimed] = await repo.claimDueDeliveries({ limit: 1, at });
+      await pool.query('UPDATE sessions SET revoked_at = $2 WHERE id = ANY($1::uuid[])',
+        [devices.map(device => device.sessionId), at]);
+      for (const kind of kinds) expect(await enqueue(kind, at)).toHaveLength(0);
+      expect(await repo.withDeliveryLifecycleLock(claimed!, at, async guard => guard.eligible)).toBe(false);
+      expect(await repo.claimDueDeliveries({ limit: 10, at })).toHaveLength(0);
+
+      const now = new Date(at.getTime() + 1000);
+      for (const [index, device] of devices.entries()) {
+        const rebound = await repo.rebindExisting({ ...device, sessionId: await createSession(pool, userId), now });
+        expect(rebound?.id).toBe(subscriptions[index]!.id);
+      }
+      expect((await pool.query(
+        'SELECT state FROM web_push_deliveries WHERE id = ANY($1::uuid[])', [old],
+      )).rows).toEqual([{ state: 'ABANDONED' }, { state: 'ABANDONED' }]);
+      for (const kind of kinds) expect(await enqueue(kind, now)).toHaveLength(2);
+      const deliveries = await repo.claimDueDeliveries({ limit: 10, at: now });
+      expect(deliveries).toHaveLength(4);
+      for (const subscription of subscriptions) {
+        expect(deliveries.filter(d => d.subscription.id === subscription.id)
+          .map(d => d.notification.kind).sort()).toEqual([...kinds].sort());
+      }
+      for (const delivery of deliveries) {
+        await repo.withDeliveryLifecycleLock(delivery, now, async guard => {
+          expect(guard.eligible).toBe(true);
+          expect(await guard.recordDelivered({
+            deliveryId: delivery.deliveryId, leaseToken: delivery.leaseToken,
+            subscriptionId: delivery.subscription.id, at: now,
+          })).toBe(true);
+        });
+      }
+      expect(await repo.claimDueDeliveries({ limit: 10, at: new Date(now.getTime() + 60000) })).toHaveLength(0);
     });
   });
 });

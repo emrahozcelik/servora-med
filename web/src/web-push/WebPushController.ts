@@ -19,6 +19,9 @@ import {
 
 export type WebPushGuidance = 'none' | 'disabled' | 'unsupported' | 'denied' | 'install-required' | 'renewal-required';
 export type WebPushSnapshot = Readonly<{
+  checking?: boolean;
+  /** No server record and a browser read failure eligible for explicit setup only. */
+  canRetrySetup?: boolean;
   enabled: boolean | null;
   status: WebPushStatus | null;
   capability: BrowserWebPushCapability;
@@ -85,8 +88,20 @@ const emptySnapshot: WebPushSnapshot = {
   error: '',
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
+function verificationError(error: unknown, action?: 'enable' | 'disable') {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) return 'Oturum doğrulanamadı. Yeniden giriş yapın.';
+    if (error.status === 404) return 'Bildirim kaydına ulaşılamadı. Cihazın durumunu tekrar kontrol edin.';
+    if (error.status === 409) return 'Çakışma nedeniyle bildirim durumu doğrulanamadı. Tekrar kontrol edin.';
+    if (action && (error.status === 0 || error.status >= 500)) {
+      return action === 'enable'
+        ? 'Bildirimlerin açıldığı doğrulanamadı. Cihazın durumunu tekrar kontrol edin.'
+        : 'Bildirimlerin kapatıldığı doğrulanamadı. Cihazın durumunu tekrar kontrol edin.';
+    }
+    if (error.code === 'NETWORK_ERROR') return 'Bildirim durumu doğrulanamadı. İnternet bağlantınızı kontrol edin.';
+  }
+  if (action) return action === 'enable' ? 'Cihaz bildirimleri açılamadı.' : 'Cihaz bildirimleri kapatılamadı.';
+  return 'Bu cihazın bildirim durumu doğrulanamadı.';
 }
 
 function guidanceFor(
@@ -96,9 +111,9 @@ function guidanceFor(
   standalone: boolean,
 ): WebPushGuidance {
   if (status?.enabled === false) return 'disabled';
-  if (status?.renewalRequired) return 'renewal-required';
   if (capability === 'unsupported') return standalone ? 'unsupported' : 'install-required';
   if (permission === 'denied') return 'denied';
+  if (status?.renewalRequired) return 'renewal-required';
   return 'none';
 }
 
@@ -127,25 +142,19 @@ export function createWebPushController({
   target?: RecoveryTarget;
   serviceWorkerTarget?: ServiceWorkerMessageTarget;
 }>): WebPushController {
-  type RecoveryState = Readonly<{
-    generation: number;
-    promise: Promise<void>;
-  }>;
-
   const listeners = new Set<() => void>();
   let snapshot = emptySnapshot;
   let identityKey: string | null = null;
   let generation = 0;
   let started = false;
   let operation: Promise<void> | null = null;
-  let recovery: RecoveryState | null = null;
 
   const publish = (next: WebPushSnapshot) => {
     snapshot = next;
     listeners.forEach((listener) => listener());
   };
   const browserState = () => currentBrowserState(browser);
-  const settle = (status: WebPushStatus | null, error = '', pending: WebPushSnapshot['pending'] = null) => {
+  const settle = (status: WebPushStatus | null, error = '', pending: WebPushSnapshot['pending'] = null, canRetrySetup = false) => {
     const state = browserState();
     publish({
       enabled: status?.enabled ?? null,
@@ -154,65 +163,76 @@ export function createWebPushController({
       permission: state.permission,
       guidance: guidanceFor(status, state.capability, state.permission, state.standalone),
       pending,
+      canRetrySetup,
       error,
     });
   };
 
-  const refreshStatus = async (expectedGeneration = generation): Promise<WebPushStatus | null> => {
-    if (!identityKey) return null;
-    try {
-      const status = await api.getStatus();
-      if (expectedGeneration !== generation || !identityKey) return null;
-      settle(status);
-      return status;
-    } catch (error) {
-      if (expectedGeneration === generation) settle(snapshot.status, errorMessage(error, 'Cihaz bildirimi durumu yüklenemedi.'));
-      return null;
-    }
-  };
-
-  const recover = async () => {
-    const expectedGeneration = generation;
-    if (recovery?.generation === expectedGeneration) {
-      return recovery.promise;
-    }
-
-    const promise = (async () => {
-      const status = await refreshStatus(expectedGeneration);
-      if (!status || expectedGeneration !== generation || !status.enabled || status.renewalRequired) return;
-      const state = browserState();
-      if (state.capability !== 'supported' || state.permission !== 'granted') return;
-      const subscription = await browser.currentSubscription();
-      if (expectedGeneration !== generation) return;
-      if (!status.subscription) {
-        if (!subscription) return;
-        await api.recoverSubscription(asCreateWebPushSubscription(subscription));
-        await refreshStatus(expectedGeneration);
-        return;
-      }
-      if (!subscription) {
-        await api.reconcileMissingSubscription(status.subscription.id);
-        await refreshStatus(expectedGeneration);
-        return;
-      }
-      const fingerprint = await browser.fingerprint(subscription);
-      if (expectedGeneration !== generation || fingerprint === status.subscription.fingerprint) return;
-      await api.createSubscription(asCreateWebPushSubscription(subscription));
-      await refreshStatus(expectedGeneration);
-    })().catch((error) => {
-      if (expectedGeneration === generation) {
-        settle(snapshot.status, errorMessage(error, 'Cihaz bildirimi mutabakatı tamamlanamadı.'));
-      }
+  // One in-flight check or command per signed-in identity. In particular a
+  // focus event from the permission dialog must not race an explicit write.
+  const run = (work: (epoch: number) => Promise<void>, action?: 'enable' | 'disable') => {
+    if (!identityKey) return Promise.resolve();
+    if (operation) return operation;
+    const epoch = generation;
+    const task = work(epoch).catch(error => {
+      if (epoch !== generation) return;
+      settle(null, verificationError(error, action));
     }).finally(() => {
-      // Only clear if this promise is still the active generation-scoped recovery.
-      if (recovery?.promise === promise) {
-        recovery = null;
-      }
+      if (epoch === generation) operation = null;
     });
-
-    recovery = { generation: expectedGeneration, promise };
-    return promise;
+    operation = task;
+    return task;
   };
+
+  const confirm = async (epoch: number, expected: string | null) => {
+    if (epoch !== generation) return;
+    const current = await api.getStatus();
+    if (epoch !== generation) return;
+    if (current.enabled && !current.renewalRequired
+      && (current.subscription?.fingerprint ?? null) !== expected) {
+      settle(null, 'Son işlemden sonra cihazın bildirim durumu doğrulanamadı.');
+      return;
+    }
+    settle(current);
+  };
+
+  const recover = () => run(async epoch => {
+    publish({ ...emptySnapshot, checking: true });
+    const status = await api.getStatus();
+    if (epoch !== generation) return;
+    const state = browserState();
+    if (!status.enabled || status.renewalRequired || state.capability !== 'supported'
+      || state.permission !== 'granted') return settle(status);
+
+    let subscription: BrowserPushSubscription | null;
+    try {
+      subscription = await browser.currentSubscription();
+    } catch (error) {
+      if (epoch !== generation) return;
+      // Preserve the explicit browser setup fallback without assuming absence.
+      if (!status.subscription && isRecoverableSubscriptionReadError(error)) {
+        return settle(status, 'Tarayıcıdaki abonelik doğrulanamadı. Bildirimleri yeniden açmayı deneyin.', null, true);
+      }
+      throw error;
+    }
+    if (epoch !== generation) return;
+    if (!subscription) {
+      if (!status.subscription) return settle(status);
+      await api.reconcileMissingSubscription(status.subscription.id);
+      return confirm(epoch, null);
+    }
+
+    const fingerprint = await browser.fingerprint(subscription);
+    if (epoch !== generation) return;
+    if (!status.subscription) {
+      const result = await api.recoverSubscription(asCreateWebPushSubscription(subscription));
+      return confirm(epoch, result.rebound ? fingerprint : null);
+    }
+    if (fingerprint === status.subscription.fingerprint) return settle(status);
+    // Existing opt-in: only a current-session record may refresh changed keys.
+    await api.createSubscription(asCreateWebPushSubscription(subscription));
+    return confirm(epoch, fingerprint);
+  });
 
   const onRecoverySignal = () => { void recover(); };
   const onVisibility = () => {
@@ -224,81 +244,69 @@ export function createWebPushController({
     void recover();
   };
 
-  const enable = async () => {
-    if (operation) return operation;
-    const expectedGeneration = generation;
-    operation = (async () => {
-      const status = snapshot.status ?? await refreshStatus(expectedGeneration);
-      if (!status || expectedGeneration !== generation || !status.enabled) return;
-      const state = browserState();
-      if (state.capability !== 'supported') {
-        settle(status);
-        return;
-      }
-      let permission = state.permission;
-      if (permission === 'default') permission = await browser.requestPermission();
-      if (expectedGeneration !== generation || permission !== 'granted') {
-        settle(status);
-        return;
-      }
-      settle(status, '', 'enable');
-      // Explicit enable only: recoverable getSubscription failures may fall
-      // through to one subscribe(). Recovery paths must not use this fallback.
-      let subscription: BrowserPushSubscription | null;
-      try {
-        subscription = await browser.currentSubscription();
-      } catch (error) {
-        if (!isRecoverableSubscriptionReadError(error)) throw error;
-        subscription = null;
-      }
+  const enable = () => run(async expectedGeneration => {
+    const status = snapshot.status ?? await api.getStatus();
+    if (!status || expectedGeneration !== generation || !status.enabled) return;
+    const state = browserState();
+    if (state.capability !== 'supported') {
+      settle(status);
+      return;
+    }
+    settle(status, '', 'enable');
+    let permission = state.permission;
+    if (permission === 'default') permission = await browser.requestPermission();
+    if (expectedGeneration !== generation) return;
+    if (permission !== 'granted') {
+      settle(status);
+      return;
+    }
+    // Explicit enable only: recoverable getSubscription failures may fall
+    // through to one subscribe(). Recovery paths must not use this fallback.
+    let subscription: BrowserPushSubscription | null;
+    try {
+      subscription = await browser.currentSubscription();
+    } catch (error) {
+      if (!isRecoverableSubscriptionReadError(error)) throw error;
+      subscription = null;
+    }
+    if (expectedGeneration !== generation) return;
+    if (status.renewalRequired && subscription) {
+      await browser.unsubscribe(subscription);
       if (expectedGeneration !== generation) return;
-      if (status.renewalRequired && subscription) {
-        await browser.unsubscribe(subscription);
-        if (expectedGeneration !== generation) return;
-        subscription = null;
-      }
-      if (!subscription) subscription = await browser.subscribe(status.vapidPublicKey!);
+      subscription = null;
+    }
+    if (!subscription) subscription = await browser.subscribe(status.vapidPublicKey!);
+    if (expectedGeneration !== generation) return;
+    try {
+      await api.createSubscription(asCreateWebPushSubscription(subscription));
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 409 || error.code !== 'PUSH_SUBSCRIPTION_CONFLICT') throw error;
       if (expectedGeneration !== generation) return;
-      try {
-        await api.createSubscription(asCreateWebPushSubscription(subscription));
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.status !== 409 || error.code !== 'PUSH_SUBSCRIPTION_CONFLICT') throw error;
-        if (expectedGeneration !== generation) return;
-        await browser.unsubscribe(subscription);
-        if (expectedGeneration !== generation) return;
-        const rotated = await browser.subscribe(status.vapidPublicKey!);
-        if (expectedGeneration !== generation) return;
-        await api.createSubscription(asCreateWebPushSubscription(rotated));
-      }
-      await refreshStatus(expectedGeneration);
-    })().catch((error) => {
-      if (expectedGeneration === generation) settle(snapshot.status, errorMessage(error, 'Cihaz bildirimleri açılamadı.'));
-    }).finally(() => { operation = null; });
-    return operation;
-  };
+      await browser.unsubscribe(subscription);
+      if (expectedGeneration !== generation) return;
+      subscription = await browser.subscribe(status.vapidPublicKey!);
+      if (expectedGeneration !== generation) return;
+      await api.createSubscription(asCreateWebPushSubscription(subscription));
+    }
+    if (expectedGeneration !== generation) return;
+    await confirm(expectedGeneration, await browser.fingerprint(subscription));
+  }, 'enable');
 
-  const disable = async () => {
-    if (operation) return operation;
-    const expectedGeneration = generation;
-    operation = (async () => {
-      const status = snapshot.status ?? await refreshStatus(expectedGeneration);
-      if (!status?.subscription || expectedGeneration !== generation) return;
-      settle(status, '', 'disable');
-      await api.disableSubscription(status.subscription.id);
+  const disable = () => run(async expectedGeneration => {
+    const status = snapshot.status ?? await api.getStatus();
+    if (!status?.subscription || expectedGeneration !== generation) return;
+    settle(status, '', 'disable');
+    await api.disableSubscription(status.subscription.id);
+    if (expectedGeneration !== generation) return;
+    try {
+      const subscription = await browser.currentSubscription();
       if (expectedGeneration !== generation) return;
-      try {
-        const subscription = await browser.currentSubscription();
-        if (expectedGeneration !== generation) return;
-        if (subscription) await browser.unsubscribe(subscription);
-      } catch {
-        // Server disablement is authoritative; browser cleanup is best effort.
-      }
-      await refreshStatus(expectedGeneration);
-    })().catch((error) => {
-      if (expectedGeneration === generation) settle(snapshot.status, errorMessage(error, 'Cihaz bildirimleri kapatılamadı.'));
-    }).finally(() => { operation = null; });
-    return operation;
-  };
+      if (subscription) await browser.unsubscribe(subscription);
+    } catch {
+      // Server disablement is authoritative; browser cleanup is best effort.
+    }
+    await confirm(expectedGeneration, null);
+  }, 'disable');
 
   return {
     async start(nextIdentityKey) {
@@ -311,7 +319,6 @@ export function createWebPushController({
         serviceWorkerTarget?.addEventListener('message', onServiceWorkerMessage);
       }
       await this.setIdentity(nextIdentityKey);
-      await recover();
     },
     stop() {
       if (!started) return;
@@ -323,16 +330,15 @@ export function createWebPushController({
       identityKey = null;
       generation += 1;
       operation = null;
-      recovery = null;
       publish(emptySnapshot);
     },
     async setIdentity(nextIdentityKey) {
       if (identityKey === nextIdentityKey) return;
       identityKey = nextIdentityKey;
       generation += 1;
-      settle(null);
-      if (!nextIdentityKey) return;
-      await refreshStatus(generation);
+      operation = null;
+      if (!nextIdentityKey) return publish(emptySnapshot);
+      await recover();
     },
     subscribe(listener) {
       listeners.add(listener);

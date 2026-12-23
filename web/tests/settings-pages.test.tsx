@@ -10,6 +10,7 @@ import {
   SettingsLandingPage,
   SecuritySettingsPage,
 } from '../src/settings/SettingsPages';
+import type { WebPushSnapshot } from '../src/web-push/WebPushController';
 import type { CurrentUser } from '../src/services/api';
 import {
   InstallOpportunityProvider,
@@ -334,6 +335,182 @@ describe('settings pages', () => {
     expect(html).toContain('/settings/notifications');
     expect(html).toContain('/settings/application');
   });
+  async function renderNotificationSettings(
+    snapshot: WebPushSnapshot,
+    handlers: {
+      enable?: () => Promise<void>;
+      disable?: () => Promise<void>;
+      recover?: () => Promise<void>;
+    } = {},
+  ) {
+    const { NotificationSettingsPage } = await import('../src/settings/SettingsPages');
+    const { WebPushProvider } = await import('../src/web-push/WebPushProvider');
+    const controller = {
+      start: async () => {},
+      stop: () => {},
+      setIdentity: async () => {},
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      enable: handlers.enable ?? (async () => {}),
+      disable: handlers.disable ?? (async () => {}),
+      recover: handlers.recover ?? (async () => {}),
+    };
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(
+      <MemoryRouter>
+        <WebPushProvider identityKey="org-1:staff-1" controller={controller}>
+          <NotificationSettingsPage />
+        </WebPushProvider>
+      </MemoryRouter>,
+    ));
+    return { container, root };
+  }
+
+  async function cleanupNotificationSettings(container: HTMLDivElement, root: ReturnType<typeof createRoot>) {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+
+  const subscribedStatus = {
+    enabled: true, vapidPublicKey: 'AQID', renewalRequired: false,
+    subscription: { id: 's1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64) },
+  };
+
+  it('shows notification settings loading with no false status or actions', async () => {
+    for (const snapshot of [
+      {
+        enabled: null, status: null, capability: 'supported', permission: 'default',
+        guidance: 'none', pending: null, error: '',
+      },
+      {
+        enabled: true, checking: true, status: subscribedStatus,
+        capability: 'supported', permission: 'granted', guidance: 'none', pending: null, error: '',
+      },
+    ] as const) {
+      const { container, root } = await renderNotificationSettings(snapshot);
+      expect(container.textContent).toContain('Cihaz bildirimleri');
+      expect(container.textContent).toContain('Bu cihaz');
+      expect(container.querySelector('.notification-device-push [role="status"]')?.textContent)
+        .toContain('Cihaz bildirimi durumu yükleniyor…');
+      expect(container.textContent).not.toContain('Açık');
+      expect(container.textContent).not.toContain('Kapalı');
+      expect(container.querySelectorAll('.notification-device-push-action')).toHaveLength(0);
+      await cleanupNotificationSettings(container, root);
+    }
+  });
+
+  it('lets a notification settings error override a stale subscription and only recover', async () => {
+    const recover = vi.fn().mockResolvedValue(undefined);
+    const enable = vi.fn().mockResolvedValue(undefined);
+    const disable = vi.fn().mockResolvedValue(undefined);
+    const { container, root } = await renderNotificationSettings({
+      enabled: true, status: subscribedStatus, capability: 'supported', permission: 'granted',
+      guidance: 'none', pending: null,
+      error: 'Cihaz bildirimi durumu şu anda doğrulanamadı.',
+    }, { enable, disable, recover });
+    expect(container.querySelector('.notification-device-push-error[role="alert"]')?.textContent)
+      .toContain('Cihaz bildirimi durumu şu anda doğrulanamadı.');
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .filter((button) => button.classList.contains('notification-device-push-action'));
+    expect(buttons.map((button) => button.textContent)).toEqual(['Tekrar dene']);
+    expect(container.textContent).not.toContain('Açık');
+    expect(container.textContent).not.toContain('Kapalı');
+    await act(async () => buttons[0]!.click());
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(enable).not.toHaveBeenCalled();
+    expect(disable).not.toHaveBeenCalled();
+    await cleanupNotificationSettings(container, root);
+  });
+
+  it('takes notification guidance precedence over stale subscription for permission and installation', async () => {
+    const cases = [
+      {
+        snapshot: {
+          enabled: true, status: subscribedStatus, capability: 'supported', permission: 'denied',
+          guidance: 'denied', pending: null, error: '',
+        },
+        text: 'Bildirim izni kapalı',
+      },
+      {
+        snapshot: {
+          enabled: true, status: subscribedStatus, capability: 'unsupported', permission: 'unsupported',
+          guidance: 'install-required', pending: null, error: '',
+        },
+        text: 'Ana Ekrana ekleyip',
+      },
+      {
+        snapshot: {
+          enabled: true, status: subscribedStatus, capability: 'unsupported', permission: 'unsupported',
+          guidance: 'unsupported', pending: null, error: '',
+        },
+        text: 'Bu tarayıcı cihaz bildirimlerini desteklemiyor.',
+      },
+      {
+        snapshot: {
+          enabled: false, status: subscribedStatus, capability: 'supported', permission: 'granted',
+          guidance: 'disabled', pending: null, error: '',
+        },
+        text: 'Cihaz bildirimleri şu anda kullanıma kapalıdır.',
+      },
+    ] as const;
+    for (const entry of cases) {
+      const disable = vi.fn().mockResolvedValue(undefined);
+      const { container, root } = await renderNotificationSettings(entry.snapshot, { disable });
+      expect(container.textContent).toContain(entry.text);
+      expect(container.textContent).not.toContain('Açık');
+      const actions = container.querySelectorAll<HTMLButtonElement>('.notification-device-push-action');
+      expect(actions).toHaveLength(entry.snapshot.enabled ? 1 : 0);
+      if (entry.snapshot.enabled) {
+        expect(actions[0]!.textContent).toBe('Bu oturumdaki aboneliği kapat');
+        await act(async () => actions[0]!.click());
+        expect(disable).toHaveBeenCalledTimes(1);
+      }
+      await cleanupNotificationSettings(container, root);
+    }
+  });
+
+  it('verifies only granted supported subscriptions and renews only through explicit enable', async () => {
+    const enable = vi.fn().mockResolvedValue(undefined);
+    const disable = vi.fn().mockResolvedValue(undefined);
+    const stale = await renderNotificationSettings({
+      enabled: true, status: subscribedStatus, capability: 'supported', permission: 'default',
+      guidance: 'none', pending: null, error: '',
+    }, { enable, disable });
+    expect(stale.container.textContent).toContain('Kapalı');
+    expect(stale.container.textContent).not.toContain('Açık');
+    expect(stale.container.textContent).not.toContain('Cihaz bildirimlerini kapat');
+    expect(Array.from(stale.container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Cihaz bildirimlerini aç')).not.toBeUndefined();
+    await cleanupNotificationSettings(stale.container, stale.root);
+
+    const verified = await renderNotificationSettings({
+      enabled: true, status: subscribedStatus, capability: 'supported', permission: 'granted',
+      guidance: 'none', pending: 'disable', error: '',
+    }, { enable, disable });
+    expect(verified.container.textContent).toContain('Bildirim durumu');
+    expect(verified.container.textContent).toContain('Açık');
+    const pendingDisable = Array.from(verified.container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Kapatılıyor…')!;
+    expect(pendingDisable.disabled).toBe(true);
+    expect(pendingDisable.getAttribute('aria-busy')).toBe('true');
+    await cleanupNotificationSettings(verified.container, verified.root);
+
+    const renewal = await renderNotificationSettings({
+      enabled: true,
+      status: { ...subscribedStatus, renewalRequired: true },
+      capability: 'supported', permission: 'granted', guidance: 'renewal-required', pending: null, error: '',
+    }, { enable, disable });
+    expect(renewal.container.textContent).toContain('aboneliği yenilenmeli');
+    expect(renewal.container.textContent).not.toContain('Cihaz bildirimlerini kapat');
+    const renewButton = Array.from(renewal.container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Cihaz bildirimlerini yenile')!;
+    await act(async () => renewButton.click());
+    expect(enable).toHaveBeenCalledTimes(1);
+    expect(disable).not.toHaveBeenCalled();
+    await cleanupNotificationSettings(renewal.container, renewal.root);
+  });
+
 });
 
 it('only revokes other sessions after confirmation, then hides the action', async () => {

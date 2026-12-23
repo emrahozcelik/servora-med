@@ -270,7 +270,11 @@ describe('NotificationCenter', () => {
 
   function fakeWebPush(
     snapshot: ReturnType<WebPushController['getSnapshot']>,
-    handlers: { enable?: () => Promise<void>; disable?: () => Promise<void> } = {},
+    handlers: {
+      enable?: () => Promise<void>;
+      disable?: () => Promise<void>;
+      recover?: () => Promise<void>;
+    } = {},
   ): WebPushController {
     return {
       start: async () => {},
@@ -280,7 +284,7 @@ describe('NotificationCenter', () => {
       getSnapshot: () => snapshot,
       enable: handlers.enable ?? (async () => {}),
       disable: handlers.disable ?? (async () => {}),
-      recover: async () => {},
+      recover: handlers.recover ?? (async () => {}),
     };
   }
 
@@ -328,6 +332,132 @@ describe('NotificationCenter', () => {
         || button.textContent === 'Cihaz bildirimlerini kapat',
       );
     expect(actionButton).toBeUndefined();
+  });
+
+  it('shows loading while checking with a stale verified subscription and hides actions', async () => {
+    await openSettingsWithWebPush(fakeWebPush({
+      enabled: true, checking: true,
+      status: {
+        enabled: true, vapidPublicKey: 'AQID', renewalRequired: false,
+        subscription: { id: 's1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64) },
+      },
+      capability: 'supported', permission: 'granted', guidance: 'none', pending: null, error: '',
+    }));
+    expect(container.querySelector('.notification-device-push [role="status"]')?.textContent)
+      .toContain('Cihaz bildirimi durumu yükleniyor…');
+    expect(container.textContent).not.toContain('Açık');
+    expect(container.textContent).not.toContain('Kapalı');
+    expect(container.querySelectorAll('.notification-device-push-action')).toHaveLength(0);
+  });
+
+  it('shows only recover retry when error overrides a stale subscription', async () => {
+    const recover = vi.fn().mockResolvedValue(undefined);
+    const enable = vi.fn().mockResolvedValue(undefined);
+    const disable = vi.fn().mockResolvedValue(undefined);
+    await openSettingsWithWebPush(fakeWebPush({
+      enabled: true,
+      status: {
+        enabled: true, vapidPublicKey: 'AQID', renewalRequired: false,
+        subscription: { id: 's1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64) },
+      },
+      capability: 'supported', permission: 'granted', guidance: 'none', pending: null,
+      error: 'Cihaz bildirimi durumu şu anda doğrulanamadı.',
+    }, { enable, disable, recover }));
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .filter((button) => button.classList.contains('notification-device-push-action'));
+    expect(buttons.map((button) => button.textContent)).toEqual(['Tekrar dene']);
+    expect(container.textContent).not.toContain('Açık');
+    expect(container.textContent).not.toContain('Kapalı');
+    expect(container.querySelector('.notification-device-push-error[role="alert"]')?.textContent)
+      .toContain('Cihaz bildirimi durumu şu anda doğrulanamadı.');
+    await act(async () => buttons[0]!.click());
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(enable).not.toHaveBeenCalled();
+    expect(disable).not.toHaveBeenCalled();
+  });
+
+  it('returns keyboard focus to the verified action after retry without taking focus back from navigation', async () => {
+    let snapshot: ReturnType<WebPushController['getSnapshot']> = {
+      enabled: null, status: null, capability: 'supported', permission: 'granted',
+      guidance: 'none', pending: null, error: 'Durum doğrulanamadı.',
+    };
+    const listeners = new Set<() => void>();
+    function update(next: Partial<typeof snapshot>) {
+      snapshot = { ...snapshot, ...next };
+      listeners.forEach(listener => listener());
+    }
+    await openSettingsWithWebPush({
+      ...fakeWebPush(snapshot),
+      getSnapshot: () => snapshot,
+      subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); },
+      recover: async () => update({ checking: true, error: '' }),
+    });
+    const action = () => container.querySelector<HTMLButtonElement>('.notification-device-push-action')!;
+    for (const navigate of [false, true]) {
+      await act(async () => update({ error: 'Durum doğrulanamadı.' }));
+      action().focus();
+      await act(async () => action().click());
+      const back = container.querySelector<HTMLButtonElement>('.notification-settings-back')!;
+      if (navigate) back.focus();
+      await act(async () => update({
+        checking: false, enabled: true,
+        status: { enabled: true, vapidPublicKey: 'AQID', renewalRequired: false, subscription: null },
+      }));
+      expect(document.activeElement).toBe(navigate ? back : action());
+    }
+  });
+
+  it('requires permission granted and supported before showing a verified subscription', async () => {
+    const disable = vi.fn().mockResolvedValue(undefined);
+    await openSettingsWithWebPush(fakeWebPush({
+      enabled: true,
+      status: {
+        enabled: true, vapidPublicKey: 'AQID', renewalRequired: false,
+        subscription: { id: 's1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64) },
+      },
+      capability: 'supported', permission: 'default', guidance: 'none', pending: null, error: '',
+    }, { disable }));
+    expect(container.textContent).toContain('Kapalı');
+    expect(container.textContent).not.toContain('Açık');
+    expect(container.textContent).not.toContain('Cihaz bildirimlerini kapat');
+    expect(Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Cihaz bildirimlerini aç')).not.toBeUndefined();
+    expect(disable).not.toHaveBeenCalled();
+  });
+
+  it('shows status, reason and a single pending disable action for a verified subscription', async () => {
+    await openSettingsWithWebPush(fakeWebPush({
+      enabled: true,
+      status: {
+        enabled: true, vapidPublicKey: 'AQID', renewalRequired: false,
+        subscription: { id: 's1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64) },
+      },
+      capability: 'supported', permission: 'granted', guidance: 'none', pending: 'disable', error: '',
+    }));
+    expect(container.textContent).toContain('Bildirim durumu');
+    expect(container.textContent).toContain('Açık');
+    const action = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Kapatılıyor…')!;
+    expect(action.disabled).toBe(true);
+    expect(action.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('renews only through the explicit enable action', async () => {
+    const enable = vi.fn().mockResolvedValue(undefined);
+    await openSettingsWithWebPush(fakeWebPush({
+      enabled: true,
+      status: {
+        enabled: true, vapidPublicKey: 'AQID', renewalRequired: true,
+        subscription: { id: 's1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64) },
+      },
+      capability: 'supported', permission: 'granted', guidance: 'renewal-required', pending: null, error: '',
+    }, { enable }));
+    expect(container.textContent).toContain('aboneliği yenilenmeli');
+    expect(container.textContent).not.toContain('Cihaz bildirimlerini kapat');
+    const action = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Cihaz bildirimlerini yenile')!;
+    await act(async () => action.click());
+    expect(enable).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -388,7 +518,7 @@ describe('NotificationCenter', () => {
         error: 'Cihaz bildirimi durumu şu anda doğrulanamadı. İnternet bağlantınızı kontrol edip bu ekranı kapatmadan yeniden deneyin.',
       },
       text: 'Cihaz bildirimi durumu şu anda doğrulanamadı',
-      action: 'Cihaz bildirimlerini aç',
+      action: 'Tekrar dene',
     },
   ])('renders device notification $name guidance without inventing push SSE events', async ({ snapshot, text, action }) => {
     await openSettingsWithWebPush(fakeWebPush(snapshot));
@@ -400,7 +530,8 @@ describe('NotificationCenter', () => {
         || button.textContent === 'Cihaz bildirimlerini yenile'
         || button.textContent === 'Açılıyor…'
         || button.textContent === 'Kapatılıyor…'
-        || button.textContent === 'Yenileniyor…',
+        || button.textContent === 'Yenileniyor…'
+        || button.textContent === 'Tekrar dene',
       );
     if (action) {
       expect(actionButton?.textContent).toBe(action);
