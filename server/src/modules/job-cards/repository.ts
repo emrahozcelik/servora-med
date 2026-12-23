@@ -1,4 +1,4 @@
-import { assertPreferenceSchema, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
+import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import type { JobCardMutationReceipt } from './types.js';
@@ -233,6 +233,7 @@ export type LifecycleIntentClaim = {
 };
 
 export type LifecycleIntentReservationInput = {
+  replayOnly?: boolean;
   jobCardId: string;
   ttlMs: number;
   /**
@@ -288,6 +289,7 @@ export type LifecyclePairSide = {
 };
 
 export type LifecycleActionIdentity = {
+  schemaRetry?: boolean;
   operationKey: string;
   requestHash: string | null;
   receipt: unknown;
@@ -6276,6 +6278,17 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       [identity.organizationId, identity.userId, identity.clientActionId, operationKey,
         pairOperationKey, lifecycleParticipantIntentKey(pairOperationKey, 0)],
     );
+    // Discovery only. The actual claim is serialized by the original card
+    // and intent locks in reserveLifecycleIntent.
+    const pending = result.rows[0];
+    if (this.ledger && pending && pending.receipt === null && await hasRetryTable(this.pool)) {
+      const permit = await this.pool.query(`SELECT 1 FROM submission_schema_retries r
+        JOIN job_card_lifecycle_intents i ON i.id=r.intent_id
+        WHERE i.organization_id=$1 AND i.user_id=$2 AND i.client_action_id=$3 AND i.operation_key=$4
+          AND i.command='SUBMIT_FOR_APPROVAL' AND i.state='PENDING' AND i.expires_at>clock_timestamp()`,
+      [identity.organizationId, identity.userId, identity.clientActionId, pending.operationKey]);
+      pending.schemaRetry = permit.rowCount === 1;
+    }
     return result.rows;
   }
 
@@ -6440,7 +6453,14 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
           await client.query('COMMIT'); active = false;
           throw lifecycleIntentError('LIFECYCLE_INTENT_EXPIRED');
         }
-        throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+        const permit = this.ledger && !input.replayOnly && claim.command === 'SUBMIT_FOR_APPROVAL'
+          && await hasRetryTable(client)
+          && await client.query('DELETE FROM submission_schema_retries WHERE intent_id=$1', [row.id]);
+        if (!permit || permit.rowCount !== 1) {
+          throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+        }
+        // The delete rolls back if eligibility or schema validation fails.
+        // The participant set is rechecked by the normal pair finalizer.
       }
       if (job.version !== claim.expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
       if (job.status === 'NEW' && (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')) {
@@ -6459,12 +6479,15 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
       }
-      const sampled = await client.query<{ reserved_at: Date }>(
+      const reservedAt = row?.reserved_at ?? (await client.query<{ reserved_at: Date }>(
         "SELECT date_trunc('milliseconds', clock_timestamp()) AS reserved_at",
-      );
-      const reservedAt = sampled.rows[0]!.reserved_at;
+      )).rows[0]!.reserved_at;
       this.bindSubmissionPreference(client, tx, claim);
       if (input.preflight) await input.preflight(tx, locked, reservedAt);
+      if (row) {
+        await client.query('COMMIT'); active = false;
+        return { kind: 'reserved', reservation: { intentId: row.id, reservedAt } };
+      }
       const expiresAt = new Date(reservedAt.valueOf() + input.ttlMs);
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO job_card_lifecycle_intents
@@ -6732,6 +6755,17 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       if (active) {
         try { await client.query('ROLLBACK'); active=false; }
         catch { client.release(true); released=true; throw error; }
+        if (this.ledger && claim.command === 'SUBMIT_FOR_APPROVAL'
+          && error instanceof AppError && error.code === 'TIME_PREFERENCE_SCHEMA_REQUIRED') {
+          // Only the confirmed ROLLBACK path can authorize another finalization.
+          // The uncertain COMMIT branch above must never issue this permit.
+          try {
+            await client.query(`INSERT INTO submission_schema_retries(intent_id)
+              SELECT id FROM job_card_lifecycle_intents WHERE id=$1 AND state='PENDING'
+                AND reserved_at=$2 AND expires_at>clock_timestamp() ON CONFLICT DO NOTHING`,
+            [reservation.intentId, reservation.reservedAt]);
+          } catch { /* Fail closed and preserve the original 503. */ }
+        }
       }
       // Unlike reservation, finalization already has durable 049 rows.
       // A definite transaction abort must close every participant before

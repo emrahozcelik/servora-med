@@ -215,3 +215,9 @@ CREATE TABLE submission_preference_manifest (
   FOREIGN KEY (organization_id,job_card_id,saved_version)
     REFERENCES draft_time_preferences(organization_id,job_card_id,saved_version)
 );
+
+-- One permit per 049 anchor, including a paired submission. Never renew
+-- reserved_at or expires_at. This table is independent of preference payloads.
+CREATE TABLE submission_schema_retries (
+  intent_id uuid PRIMARY KEY REFERENCES job_card_lifecycle_intents(id) ON DELETE CASCADE
+);

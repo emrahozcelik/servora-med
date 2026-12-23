@@ -77,7 +77,10 @@ async function effects(db: Pool | PoolClient, ledger = false) {
 }
 
 export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise<Pool>,
-  olderSchema?: 'preview' | 'draft-v1') {
+  olderSchema?: 'preview' | 'draft-v1', transition?: {
+    promote(): Promise<void>;
+    damage(check: () => Promise<void>): Promise<void>;
+  }) {
   const ledger = !!restoreLedger || !!olderSchema;
   const schema = olderSchema ?? 'snapshot-v1';
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
@@ -288,6 +291,97 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       });
       expect(await counts()).toEqual(before);
     }
+    if (!transition) throw new Error('Missing catalog transition fixture');
+    const cases = [await prepare(submit, patch), await prepare(submit, patch, true)];
+    const before = await counts();
+    const keys = cases.map(f => f.submission.payload!.clientActionId);
+    const intents = async () => (await db.query(`SELECT id,job_card_id,client_action_id,reserved_at,expires_at,
+      request_hash FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`, [keys])).rows;
+    const permits = async () => (await db.query('SELECT intent_id FROM submission_schema_retries ORDER BY intent_id')).rows;
+    let arrivals = 0;
+    let promotion: Promise<void> | undefined;
+    const attempts = cases.map(async fixture => {
+      let reserved = false;
+      return send(fixture.submission, async sql => {
+        if (sql.startsWith('INSERT INTO job_card_lifecycle_intents')) reserved = true;
+        if (!reserved || sql !== 'COMMIT') return;
+        reserved = false;
+        arrivals++;
+        await waitFor(async () => arrivals === 2, 5000, 'both catalog transition reservations');
+        promotion ??= transition.promote();
+        await promotion;
+      });
+    });
+    for (const result of await Promise.all(attempts)) {
+      expect(result).toMatchObject({ status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' } });
+    }
+    expect(arrivals).toBe(2);
+    expect(await counts()).toEqual({ ...before, intents: before.intents + 3 });
+    const retained = await intents();
+    expect(retained).toHaveLength(3);
+    expect(await permits()).toHaveLength(2);
+    for (const fixture of cases) {
+      const retry = { ...fixture.submission, requireSnapshot: true };
+      const changed = { ...retry, payload: { ...retry.payload, note: 'Different payload' } };
+      expect(await send(changed)).toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+      const prior = await counts();
+      const available = await permits();
+      expect(await send(fixture.submission)).toMatchObject({
+        status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' },
+      });
+      expect(await permits()).toEqual(available);
+      expect(await counts()).toEqual(prior);
+      const receipt = await ok(retry);
+      expect(await ok(retry)).toEqual(receipt);
+      expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
+        submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
+    }
+    expect(await intents()).toEqual(retained);
+    expect(await permits()).toEqual([]);
+    expect((await db.query(`SELECT state FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1)`,
+      [keys])).rows).toEqual(Array(3).fill({ state: 'COMPLETED' }));
+
+    // New requests use the promoted composition. Missing required columns
+    // fail before reservation, so even the same action id remains usable.
+    const fresh = await prepare(submit, patch);
+    const request = { ...fresh.submission, requireSnapshot: true };
+    const clean = await counts();
+    await transition.damage(async () => {
+      expect(await send(request)).toMatchObject({ status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' } });
+      expect(await counts()).toEqual(clean);
+    });
+    let finalized = false;
+    let lostAck = false;
+    const uncertain = await send(request, async sql => {
+      if (sql.startsWith('INSERT INTO job_card_meeting_submissions')) finalized = true;
+      if (finalized && !lostAck && sql === 'COMMIT') {
+        lostAck = true;
+        throw new AppError('TIME_PREFERENCE_SCHEMA_REQUIRED', 503, 'Lost COMMIT acknowledgement');
+      }
+    });
+    expect(lostAck).toBe(true);
+    expect(uncertain.status).toBe(200);
+    expect(await ok(request)).toEqual(uncertain.body);
+    expect(await counts()).toMatchObject({ receipts: clean.receipts + 1, submissions: clean.submissions + 1 });
+    expect(await permits()).toEqual([]);
+
+    // A connection loss at COMMIT can also leave no visible receipt. Even
+    // a schema-shaped error here must not authorize another execution.
+    const pair = await prepare(submit, patch, true);
+    const pendingRequest = { ...pair.submission, requireSnapshot: true };
+    const baseline = await counts();
+    let committing = false;
+    const lost = await send(pendingRequest, async sql => {
+      if (sql.startsWith('INSERT INTO job_card_meeting_submissions')) committing = true;
+      if (committing && sql === 'before commit') {
+        throw new AppError('TIME_PREFERENCE_SCHEMA_REQUIRED', 503, 'Connection lost at COMMIT');
+      }
+    });
+    expect(committing).toBe(true);
+    expect(lost.status).toBe(503);
+    expect(await permits()).toEqual([]);
+    expect(await send(pendingRequest)).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
+    expect(await counts()).toEqual({ ...baseline, intents: baseline.intents + 2 });
     return;
   }
 

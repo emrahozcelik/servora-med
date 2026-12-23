@@ -677,6 +677,15 @@ configured stage. For snapshot v1, a missing extension or manifest entry,
 a version mismatch, or a changed digest fails validation. A submission
 without a choice has neither an extension nor a manifest entry.
 
+The controlled snapshot catalog includes `submission_schema_retries`.
+A schema error during finalization allows another attempt only after the
+server confirms ROLLBACK and records a permit on the original 049 anchor.
+The same actor and unchanged request can then retry against the matching
+profile. The single or paired reservation retains its original 60-second
+deadline. A failed preflight leaves the permit intact. An uncertain COMMIT
+never grants a permit. The server replays a completed receipt when available
+and otherwise keeps a live reservation in progress.
+
 Withdrawal starts a new choice window. A resubmission without a new
 choice omits the extension. A successor who can read the card cannot
 read a predecessor's frozen preference or explanation.

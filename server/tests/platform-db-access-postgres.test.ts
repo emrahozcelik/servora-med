@@ -1776,6 +1776,7 @@ esac
         profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
       await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
       await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
+        GRANT SELECT, INSERT, DELETE ON submission_schema_retries TO ${roles.runtime};
         GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });
@@ -1839,15 +1840,48 @@ esac
     try {
       await installVisitLedger(database);
       await onDatabase(database, undefined, async owner => {
-        await owner.query(`DROP TABLE submission_preference_manifest;
+        await owner.query(`DROP TABLE submission_preference_manifest, submission_schema_retries;
           ALTER TABLE job_card_meeting_submissions DROP COLUMN preference_saved_version, DROP COLUMN time_preference`);
         if (schema === 'preview') await owner.query('DROP TABLE draft_time_preferences');
       });
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
-      await exerciseAcceptance(runtime, undefined, schema);
-      await assertRestoredVisitCycles(runtime, schema);
-      await expect(assertRestoredVisitCycles(runtime, 'snapshot-v1'))
-        .rejects.toMatchObject({ code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' });
+      await exerciseAcceptance(runtime, undefined, schema, {
+        promote: async () => {
+          await assertRestoredVisitCycles(runtime, schema);
+          await expect(assertRestoredVisitCycles(runtime, 'snapshot-v1'))
+            .rejects.toMatchObject({ code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' });
+          // Apply only the missing stages on an independent connection after
+          // both 049 reservations commit, before either finalizer starts.
+          const sql = await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8');
+          const offset = sql.indexOf(schema === 'preview' ? 'CREATE TABLE draft_time_preferences'
+            : 'ALTER TABLE job_card_meeting_submissions');
+          expect(offset).toBeGreaterThan(0);
+          await onDatabase(database, undefined, async owner => {
+            await owner.query(sql.slice(offset) + `
+              GRANT SELECT,INSERT ON draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
+              GRANT SELECT,INSERT,DELETE ON submission_schema_retries TO ${roles.runtime}`);
+          });
+        },
+        damage: async check => {
+          await onDatabase(database, undefined, async owner => {
+            for (const [table, column] of [
+              ['draft_time_preferences', 'explanation'],
+              ['submission_preference_manifest', 'snapshot_digest'],
+              ['job_card_meeting_submissions', 'preference_saved_version'],
+            ]) {
+              await owner.query(`ALTER TABLE ${table} RENAME COLUMN ${column} TO missing_field`);
+              try {
+                await check();
+                await expect(assertRestoredVisitCycles(runtime, 'snapshot-v1'))
+                  .rejects.toMatchObject({ code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' });
+              } finally {
+                await owner.query(`ALTER TABLE ${table} RENAME COLUMN missing_field TO ${column}`);
+              }
+            }
+          });
+        },
+      });
+      await assertRestoredVisitCycles(runtime, 'snapshot-v1');
     } finally {
       await runtime.end();
       await cluster.query(`DROP DATABASE ${database}`);

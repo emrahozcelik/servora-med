@@ -7207,6 +7207,10 @@ export class JobCardService {
       claim = this.pairIntentClaim(actor, jobCardId, identity.participantId, expectedSaleVersion, input, definition, capture);
     }
     assertCriticalActionRequestHash(claim.requestHash, identity.requestHash);
+    if (identity.receipt === null && identity.schemaRetry && definition.command === 'SUBMIT_FOR_APPROVAL') {
+      // Re-enter normal routing and preflight with the verified identity.
+      return null;
+    }
     let response = identity.receipt;
     if (response === null) {
       // 049 arbitrates a known pending/failed identity under its original
@@ -7218,6 +7222,7 @@ export class JobCardService {
           additionalJobCardIds: [identity.participantId],
           expectedVersions: { [identity.participantId]: expectedSaleVersion },
         } : {}),
+        replayOnly: true,
         preflight: async () => invariantViolation(), // A recorded attempt cannot become a new one.
       });
       if (reserved.kind !== 'replay') invariantViolation();
