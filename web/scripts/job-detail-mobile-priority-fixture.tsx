@@ -1,9 +1,11 @@
 import { createRoot } from 'react-dom/client';
 
 import { JobDetailPanel } from '../src/JobDetail';
+import { AssignmentOfferSection } from '../src/jobs/AssignmentOffer';
 import { EarlyStartAuthorizationSection } from '../src/jobs/EarlyStartAuthorization';
 import type {
-  DeliveryItem, JobCard, JobLifecycleFacts, JobWorkflowContext, LifecycleCommand,
+  AssignmentOffer, DeliveryItem, JobCard, JobLifecycleFacts, JobRecoveryTiming,
+  JobWorkflowContext, LifecycleCommand,
 } from '../src/jobs/jobs-api';
 import { OverdueIncidentHistorySection, SubmissionLatenessSection } from '../src/jobs/SubmissionLateness';
 import type { CurrentUser } from '../src/services/api';
@@ -15,7 +17,8 @@ import { ServoraAntProvider } from '../src/ui/antd';
  * two lateness endpoints only. Everything else is component props.
  *
  * Cases (query param `case`):
- *  - staff-in-progress, manager-waiting, revision, staff-late, manager-late-history,
+ *  - staff-in-progress, staff-new-meeting-offer, staff-new-delivery-offer,
+ *    manager-waiting, revision, staff-late, manager-late-history,
  *    manager-early-start
  */
 
@@ -136,9 +139,70 @@ const deliveryItems: DeliveryItem[] = [
   },
 ];
 
+const openAssignmentOffer: AssignmentOffer = {
+  id: 'offer-fixture',
+  state: 'OPEN',
+  openedAt: '2026-11-20T07:00:00.000Z',
+  acceptanceDueAt: '2026-11-20T08:00:00.000Z',
+  urgentReason: null,
+  assignee: { id: staff.id, name: staff.name },
+  closedAt: null,
+  closeReason: null,
+  closeText: null,
+  suggestedSolution: null,
+  proposedScheduledAt: null,
+  proposedScheduledEndsAt: null,
+  proposalAcceptedAt: null,
+};
+
+const openOfferTiming: JobRecoveryTiming = {
+  evaluatedAt: '2026-11-20T07:00:00.000Z',
+  proposalStatus: 'NONE',
+  scheduledStartPassed: false,
+  scheduledEndPassed: false,
+  durations: {
+    assignmentResponseDeadlineDeltaMs: 3_600_000,
+    scheduledStartDeltaMs: 7_200_000,
+    scheduledEndDeltaMs: 9_000_000,
+  },
+};
+
+function newAssignedOfferJob(
+  type: 'SALES_MEETING' | 'PRODUCT_DELIVERY',
+  title: string,
+  description: string,
+): JobCard {
+  const job = jobCard('NEW', ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT'], {
+    acceptedAt: null, acceptedBy: null, startedAt: null,
+  });
+  return {
+    ...job, type, title, description,
+    engagementKind: type === 'SALES_MEETING' ? 'SALES_MEETING' : null,
+    assignmentOffer: openAssignmentOffer,
+    recoveryTiming: openOfferTiming,
+    workflowContext: { ...job.workflowContext, submissionReadiness: null },
+  };
+}
+
 const cases: Record<string, { job: JobCard; user: CurrentUser }> = {
   'staff-in-progress': {
     job: jobCard('IN_PROGRESS', ['SUBMIT_FOR_APPROVAL', 'CANCEL'], {}),
+    user: staff,
+  },
+  'staff-new-meeting-offer': {
+    job: newAssignedOfferJob(
+      'SALES_MEETING',
+      'DentArt Ağız ve Diş Sağlığı — Ürün tanıtım görüşmesi',
+      'Klinik satın alma sorumlusu ile yeni implant serisi görüşülecek.',
+    ),
+    user: staff,
+  },
+  'staff-new-delivery-offer': {
+    job: newAssignedOfferJob(
+      'PRODUCT_DELIVERY',
+      'DentArt Ağız ve Diş Sağlığı — Xenofill implant seti teslimi',
+      'Klinik stok kontrolü sonrası teslim edilecek; seri numaraları kayda geçirilecek.',
+    ),
     user: staff,
   },
   'manager-waiting': {
@@ -269,11 +333,23 @@ createRoot(root).render(
   <ServoraAntProvider>
     <JobDetailPanel
       job={current.job}
-      items={deliveryItems}
+      items={current.job.type === 'PRODUCT_DELIVERY' ? deliveryItems : []}
       user={current.user}
       pending={false}
       message=""
       onCommand={() => undefined}
+      assignmentOffer={(submitLocked, retryReview) => (
+        <AssignmentOfferSection
+          job={current.job}
+          user={current.user}
+          disabled={submitLocked}
+          retryReview={retryReview}
+          onCommitted={async () => undefined}
+          onActionStart={() => undefined}
+          onRefresh={async () => undefined}
+          canSetNewTime={false}
+        />
+      )}
       submissionLateness={<SubmissionLatenessSection
         jobId={current.job.id}
         jobVersion={current.job.version}

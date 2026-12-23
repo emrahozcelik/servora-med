@@ -114,6 +114,7 @@ import {
   TerminalJobBanner,
 } from './jobs/JobWorkflowPanels';
 import {
+  DeclineReviewContext,
   JobWorkflowDialog,
   type JobWorkflowDialogKind,
 } from './jobs/JobWorkflowDialog';
@@ -146,6 +147,7 @@ import { EarlyStartAuthorizationSection } from './jobs/EarlyStartAuthorization';
 import { ChangeRequestSection } from './jobs/ChangeRequests';
 import { AssignmentTransferAction, type RenderAssignmentTransfer } from './jobs/AssignmentTransferForm';
 import { ManagerRecoverySection } from './jobs/ManagerRecoverySection';
+import { formatRecoveryInstant } from './jobs/assignment-transfer-helpers';
 import { isOlderRecoverySnapshot } from './jobs/manager-recovery-policy';
 import {
   useRecoveryRiskBoundaryRefresh,
@@ -153,6 +155,7 @@ import {
 } from './jobs/recovery-risk-refresh';
 import {
   AssignmentOfferSection,
+  OpenAssignmentDeadline,
   EMPTY_ASSIGNMENT_REASON,
   SCHEDULE_EDITOR_OPEN_EVENT,
   hasManagementRecoveryOffer,
@@ -1178,16 +1181,34 @@ export function JobDetailPanel({
   /** UI-FEEDBACK/A: the committed notice is the single visible/announced result. */
   const committedStale = committedStaleNotice !== undefined && committedStaleNotice !== null;
   const managementReview = job.status === 'WAITING_APPROVAL' && isManagementUser(user);
+  const accepting = presentation.primaryTransition?.command === 'ACCEPT_ASSIGNMENT';
+  const staffAcceptance = accepting && user.role === 'STAFF' && user.id === job.assignedTo
+    && job.status === 'NEW' && (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY');
   const withdrawnDelivery = hasWithdrawnDeliveryOffer(job);
   // The recovery drawer owns decisions for an open change request. Its
   // separate reoffer entry still needs a current read while the drawer is closed.
-  const review = useOutcomeReview(job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold);
+  const review = useOutcomeReview(
+    job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold, staffAcceptance,
+  );
   const verifyingOffer = withdrawnDelivery && (review.refreshing || review.failed);
   const hasResponsibility = presentation.terminalState === null
     && !review.view?.reviewId && !verifyingOffer;
-  // Keep the same verified form mounted through a background refresh.
-  // A new offer has no matching view until its first read settles.
-  const hideOffer = withdrawnDelivery && (!!review.view?.reviewId || (verifyingOffer && !review.view));
+  const narrow = useNarrowDetail();
+  const checkingAcceptance = staffAcceptance && !!outcomeReview && canReadOutcome(job)
+    && (review.refreshing || review.failed || !review.view);
+  // A recorded OPEN offer can outlive JOB-010. Neither the compact deadline
+  // nor the full fallback card should present it as binding in classic mode.
+  const openOffer = staffAcceptance && job.assignmentOffer?.state === 'OPEN'
+    && job.assignmentOffer.assignee.id === user.id ? job.assignmentOffer : null;
+  // OPEN detail responses omit the window header. Only an in-window
+  // acceptance is paired with DECLINE_ASSIGNMENT by the server policy.
+  const windowApplies = job.assignmentWindowApplies
+    ?? job.workflowContext.allowedCommands.includes('DECLINE_ASSIGNMENT');
+  const priorityOffer = narrow && hasResponsibility && !suggestionStale && windowApplies
+    ? openOffer : null;
+  // Keep the same verified reoffer form mounted through a background refresh.
+  const hideOffer = (openOffer && !windowApplies)
+    || (withdrawnDelivery && (!!review.view?.reviewId || (verifyingOffer && !review.view)));
   const detailPilot = job.type === 'SALES_MEETING' || job.type === 'SALE';
   const readinessCurrent = !suggestionStale && !committedStale && !realtimeStale
     && !meetingAttemptNotice && !meetingWriteLocked;
@@ -1195,7 +1216,7 @@ export function JobDetailPanel({
   const recoveryContent = (
     <>
       {!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}
-      {!hideOffer && assignmentOffer?.(verifyingOffer, withdrawnDelivery && review.failed ? review.refresh : undefined)}
+      {!priorityOffer && !hideOffer && assignmentOffer?.(verifyingOffer, withdrawnDelivery && review.failed ? review.refresh : undefined)}
     </>
   );
   const canEditDelivery = job.type === 'PRODUCT_DELIVERY'
@@ -1227,6 +1248,12 @@ export function JobDetailPanel({
           : 'Belirtilmedi';
   const descriptionItems: RecordDescriptionItem[] = [
     { key: 'status', label: 'Durum', content: <StatusChip status={job.status} /> },
+    ...(priorityOffer && job.recoveryTiming?.evaluatedAt ? [{
+      key: 'offer-evaluation', label: 'Son değerlendirme',
+      content: <time data-assignment-offer-evaluated-at="true" dateTime={job.recoveryTiming.evaluatedAt}>
+        {formatRecoveryInstant(job.recoveryTiming.evaluatedAt)}
+      </time>,
+    }] : []),
     { key: 'assignee', label: 'Sorumlu personel', content: <><InlineAvatar {...job.assignee} />{job.assignee.name}</> },
     { key: 'priority', label: 'Öncelik', content: <PriorityChip priority={job.priority} /> },
     ...(job.type === 'SALE' ? [] : [{
@@ -1291,7 +1318,6 @@ export function JobDetailPanel({
     && onCreateFollowUp !== undefined
     && !showFollowUpRecommendation;
   const localMutationPending = pending || mutationLocked || meetingWriteLocked;
-  const narrow = useNarrowDetail();
   const showRequirements = !managementReview && (!detailPilot || readinessCurrent)
     && presentation.terminalState === null
     && presentation.requirements.length > 0;
@@ -1337,7 +1363,11 @@ export function JobDetailPanel({
         submitted={job.status === 'WAITING_APPROVAL'}
       />
     : null;
-  const decision = hasDecision && !suggestionStale ? (
+  // Keep the previous decision controls focusable only during a background
+  // read of the same snapshot. A first read or a failure has no usable result.
+  const rechecking = checkingAcceptance && review.refreshing && !!review.view;
+  const decision = hasDecision && !suggestionStale && (!checkingAcceptance || rechecking)
+    && !(accepting && review.view?.reviewId) ? (
     <JobDecisionPanel
       primary={presentation.primaryTransition}
       secondary={presentation.secondaryTransitions}
@@ -1345,6 +1375,7 @@ export function JobDetailPanel({
       pastMeetingRecord={pastMeetingPanelAction}
       pending={pending || mutationLocked}
       blocked={meetingWriteLocked}
+      rechecking={rechecking}
       pendingLabel={pendingLabel}
       pendingCommand={pendingCommand}
       startLocationCaptureEnabled={job.workflowContext.startLocationCaptureEnabled}
@@ -1475,16 +1506,17 @@ export function JobDetailPanel({
       ) : (
         <span className="workflow-responsibility-plan"><span>Planlanan · {scheduleFactContent}</span></span>
       )}
-      <span className="workflow-responsibility-people">
+      {priorityOffer && <OpenAssignmentDeadline job={job} offer={priorityOffer} />}
+      {(!priorityOffer || job.contact?.name) && <span className="workflow-responsibility-people">
         {job.type !== 'SALE' && job.contact?.name && (
           <span className="workflow-responsibility-contact">
             {contextContactLabel}: {job.contact.name}
           </span>
         )}
-        <span className="workflow-responsibility-assignee">
+        {!priorityOffer && <span className="workflow-responsibility-assignee">
           Sorumlu personel: <InlineAvatar {...job.assignee} /><strong>{job.assignee.name}</strong>
-        </span>
-      </span>
+        </span>}
+      </span>}
       {(saleInspectLink || saleDeliveryStatus) && (
         <span className="workflow-responsibility-sale-line">
           {saleInspectLink}
@@ -1498,12 +1530,17 @@ export function JobDetailPanel({
 
   // The active review already owns the next step and its explanation.
   const responsibilitySection = hasResponsibility ? (
-    <div data-job-detail-section="responsibility">
+    <div key="responsibility" data-job-detail-section="responsibility">
       <CurrentResponsibilityPanel
         presentation={suggestionStale ? { ...presentation, responsibility: {
           ...presentation.responsibility,
           title: 'Son doğrulanan görev bilgisi',
           description: 'Güncel adımı görmek için iş bilgilerini yenileyin.',
+          consequence: null,
+        }} : checkingAcceptance ? { ...presentation, responsibility: {
+          ...presentation.responsibility,
+          title: review.failed ? 'İnceleme durumu doğrulanamadı' : 'İnceleme durumu kontrol ediliyor',
+          description: 'Kabul ve ret seçenekleri için inceleme durumu doğrulanmalı.',
           consequence: null,
         }} : pastMeetingPanelAction ? {...presentation, responsibility:{
           ...presentation.responsibility,
@@ -1518,7 +1555,7 @@ export function JobDetailPanel({
         }} : presentation}
         assigneeName={job.assignee.name}
         hideSubmission={managementReview || suggestionStale}
-        context={detailPilot ? responsibilityContext : undefined}
+        context={detailPilot || priorityOffer ? responsibilityContext : undefined}
         readyToSubmit={readyToSubmit}
         readySummary={detailPilot && allRequirementsMet && readinessCurrent
           ? <RequirementsReadySummary requirements={presentation.requirements} />
@@ -1589,6 +1626,10 @@ export function JobDetailPanel({
       {continuity}
       {submissionLateness}
       {managerRecovery}
+      {/* The same decision panel precedes optional early reporting on an open
+          mobile offer. Keep OutcomeReview mounted when the shell changes. */}
+      {priorityOffer && responsibilitySection}
+      {priorityOffer && narrowDecisionSection}
       {outcomeReview && <OutcomeReview {...outcomeReview} key={job.id} job={job} review={review}
         directTrigger={directTrigger}/>}
       {!outcomeReview && withdrawnDelivery && review.failed && (
@@ -1608,18 +1649,12 @@ export function JobDetailPanel({
           narrow then leads with the responsibility panel and its primary
           commands, desktop keeps the revision/terminal context above the work
           rail (DECISIONS.md UI-005, owner decision 2026-11-25). */}
-      {narrow ? (
-        <>
-          {responsibilitySection}
-          {narrowDecisionSection}
-          {workflowContextSections}
-        </>
-      ) : (
-        <>
-          {workflowContextSections}
-          {responsibilitySection}
-        </>
-      )}
+      {/* Keep the keyed panel under main at every width so the staff
+          suggestion form retains its draft and pending attempt. */}
+      {narrow && !priorityOffer && responsibilitySection}
+      {!priorityOffer && narrowDecisionSection}
+      {workflowContextSections}
+      {!narrow && responsibilitySection}
       <div className={hasRail ? 'job-detail-content job-detail-content--rail' : 'job-detail-content'}>
         <div className="job-detail-main">
           <section
@@ -1777,7 +1812,14 @@ export function JobDetailPanel({
         </div>
       )}
 
-      {children}
+      <DeclineReviewContext.Provider value={outcomeReview && canReadOutcome(job) ? {
+        failed: review.failed,
+        checking: review.refreshing || !review.view,
+        active: !!review.view?.reviewId,
+        retry: review.refresh,
+      } : null}>
+        {children}
+      </DeclineReviewContext.Provider>
     </main>
   );
 }

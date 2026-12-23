@@ -40,6 +40,8 @@ export type ReasonDialogProps = {
   prelude?: ReactNode;
   validatePrelude?: () => string | null;
   confirmDisabled?: boolean;
+  /** A background check blocks submission without dropping keyboard focus. */
+  confirmSuspended?: boolean;
   /** Optional focus target for content that is loaded after the dialog opens. */
   initialFocusRef?: RefObject<HTMLElement | null>;
   initialFocusReady?: boolean;
@@ -79,6 +81,7 @@ export function ReasonDialog({
   prelude,
   validatePrelude,
   confirmDisabled = false,
+  confirmSuspended = false,
   initialFocusRef,
   initialFocusReady = false,
   externalError = null,
@@ -169,7 +172,7 @@ export function ReasonDialog({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || confirmDisabled) return;
+    if (pending || confirmDisabled || confirmSuspended) return;
     const preludeError = validatePrelude?.();
     if (preludeError) {
       setError('');
@@ -289,6 +292,7 @@ export function ReasonDialog({
               className={destructive ? 'destructive-button compact-button' : 'primary-button compact-button'}
               type="submit"
               disabled={pending || Boolean(confirmDisabled)}
+              aria-disabled={confirmSuspended || undefined}
             >
               {pending ? pendingLabel : confirmLabel}
             </button>

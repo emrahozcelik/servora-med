@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react';
 
 import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
 import { ReasonDialog } from '../ui/antd/ReasonDialog';
@@ -82,6 +82,14 @@ export type JobWorkflowDialogKind =
   | { kind: 'decline'; presentation: TransitionPresentation }
   | { kind: 'release'; presentation: TransitionPresentation };
 
+// The open dialog shares the panel's canonical read, including realtime refreshes.
+export const DeclineReviewContext = createContext<{
+  failed: boolean;
+  checking: boolean;
+  active: boolean;
+  retry: () => void;
+} | null>(null);
+
 /**
  * Job workflow overlay router: confirmation vs reason capture.
  * Domain command selection stays in JobDetail; adapters own focus/draft.
@@ -148,6 +156,11 @@ export function JobWorkflowDialog(props: {
     pairNote, pairDetails = [], saleDelivery, submitDraftWarning,
     loadingFollowUp = false, followUpLoadError = null, confirmBlocked = false, validatePrelude,
   } = props;
+  const review = useContext(DeclineReviewContext);
+  // An uncertain attempt locks dismissal and only permits replay of the
+  // original payload. The review gate applies to new declines.
+  const declineReview = dialog.kind === 'decline' && !uncertain ? review : null;
+  const declineBlocked = declineReview?.failed || declineReview?.checking || declineReview?.active;
   const continuity = dialog.kind === 'cancel' ? cancelContinuity : undefined;
   const followUpInitialFocusRef = useRef<HTMLElement>(null);
 
@@ -243,16 +256,27 @@ export function JobWorkflowDialog(props: {
     : continuity
       ? <fieldset disabled={pending || uncertain}><FollowUpCancelContinuitySection {...continuity} initialFocusRef={followUpInitialFocusRef} /></fieldset>
       : (dialog.kind === 'decline' || dialog.kind === 'release') && assignmentReason
-        ? <fieldset disabled={pending || uncertain}>
-            <AssignmentReasonSection
-              draft={assignmentReason.draft}
-              inlineError={assignmentReason.inlineError}
-              suggestionError={assignmentReason.suggestionError}
-              scheduleError={assignmentReason.scheduleError}
-              onChange={assignmentReason.onChange}
-              initialFocusRef={followUpInitialFocusRef}
-            />
-          </fieldset>
+        ? <>
+            {declineBlocked && declineReview && (
+              <div role="status">
+                {declineReview.failed ? <>
+                  İnceleme durumu doğrulanamadı.{' '}
+                  <button type="button" className="secondary-button" onClick={declineReview.retry}>Tekrar dene</button>
+                </> : declineReview.checking ? 'İnceleme durumu kontrol ediliyor…'
+                  : 'Sonuç incelemesi açıkken görevi reddedemezsiniz.'}
+              </div>
+            )}
+            <fieldset disabled={pending || uncertain}>
+              <AssignmentReasonSection
+                draft={assignmentReason.draft}
+                inlineError={assignmentReason.inlineError}
+                suggestionError={assignmentReason.suggestionError}
+                scheduleError={assignmentReason.scheduleError}
+                onChange={assignmentReason.onChange}
+                initialFocusRef={followUpInitialFocusRef}
+              />
+            </fieldset>
+          </>
         : dialog.kind === 'revision' && revisionCorrection
           ? <fieldset disabled={pending || uncertain}>
               <RevisionCorrectionDueField
@@ -319,6 +343,7 @@ export function JobWorkflowDialog(props: {
       required={dialog.kind !== 'approve' || hold?.release===true}
       pending={pending}
       pendingLabel={pendingLabel}
+      confirmSuspended={declineBlocked}
       confirmDisabled={loadingFollowUp || confirmBlocked || (!uncertain && hold?.expired === true && !hold.release)}
       inputsDisabled={uncertain}
       destructive={dialog.kind === 'cancel' || dialog.kind === 'decline' || dialog.kind === 'release'}
