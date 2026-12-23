@@ -144,6 +144,10 @@ export type ProtectedWebPushDeliveryGuard = Readonly<{
   recordProviderStale(input: RecordProviderStaleInput): Promise<boolean>;
 }>;
 
+type DisableCommand =
+  | [reason: 'USER_DISABLED', at: Date]
+  | [reason: 'REPLACED', at: Date, expectedFingerprint: string];
+
 export interface WebPushRepository {
   findCurrentSession(identity: WebPushIdentity): Promise<WebPushSubscriptionRecord | null>;
   upsert(input: UpsertWebPushSubscriptionInput): Promise<WebPushSubscriptionRecord>;
@@ -151,8 +155,7 @@ export interface WebPushRepository {
   disable(
     identity: WebPushIdentity,
     subscriptionId: string,
-    reason: WebPushDisabledReason,
-    at: Date,
+    ...command: DisableCommand
   ): Promise<WebPushSubscriptionRecord | null>;
   cleanupDueDeliveries(at: Date): Promise<number>;
   abandonModuleDisabledDeliveries(input: AbandonModuleDisabledDeliveriesInput): Promise<number>;
@@ -279,7 +282,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
         WHERE organization_id = $1
           AND recipient_user_id = $2
           AND session_id = $3
-        ORDER BY (disabled_at IS NULL) DESC, updated_at DESC
+        ORDER BY (disabled_at IS NULL) DESC, updated_at DESC, (disabled_reason = 'USER_DISABLED') DESC
         LIMIT 1`,
       [identity.organizationId, identity.userId, identity.sessionId],
     );
@@ -290,18 +293,36 @@ export class PostgresWebPushRepository implements WebPushRepository {
   async disable(
     identity: WebPushIdentity,
     subscriptionId: string,
-    reason: WebPushDisabledReason,
-    at: Date,
+    ...command: DisableCommand
   ): Promise<WebPushSubscriptionRecord | null> {
+    const [reason, at, expectedFingerprint] = command;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      if (reason === 'REPLACED') {
+        // Hold the lock through the update and delivery abandonment. A rotation
+        // can change the keys or endpoint while retaining the same opt-in ID.
+        const observed = await client.query<PushSubscriptionMaterial>(
+          `SELECT endpoint, p256dh, auth FROM web_push_subscriptions
+            WHERE organization_id = $1 AND recipient_user_id = $2 AND session_id = $3
+              AND id = $4 AND disabled_at IS NULL
+            FOR UPDATE`,
+          [identity.organizationId, identity.userId, identity.sessionId, subscriptionId],
+        );
+        const active = observed.rows[0];
+        if (!active || fingerprintPushSubscription(active) !== expectedFingerprint) {
+          await client.query('COMMIT');
+          return null;
+        }
+      }
       const result = await client.query<WebPushSubscriptionRow>(
         `UPDATE web_push_subscriptions
             SET disabled_at = COALESCE(disabled_at, $5),
-                disabled_reason = COALESCE(disabled_reason, $6),
-                -- A waiting DELETE can carry a timestamp from before rotation.
-                updated_at = CASE WHEN disabled_at IS NULL THEN GREATEST(updated_at, $5) ELSE updated_at END
+                -- Explicit opt-out supersedes a recoverable missing-browser cleanup.
+                disabled_reason = CASE WHEN disabled_reason = 'REPLACED' THEN $6
+                                       ELSE COALESCE(disabled_reason, $6) END,
+                updated_at = CASE WHEN disabled_at IS NULL OR disabled_reason = 'REPLACED'
+                                  THEN GREATEST(updated_at, $5) ELSE updated_at END
           WHERE organization_id = $1
             AND recipient_user_id = $2
             AND session_id = $3

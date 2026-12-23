@@ -40,7 +40,7 @@ export type WebPushApi = Readonly<{
     expectedSubscription?: Pick<NonNullable<WebPushStatus['subscription']>, 'id' | 'fingerprint'>,
   ) => Promise<unknown>;
   recoverSubscription: (input: CreateWebPushSubscriptionRequest) => Promise<{ rebound: boolean }>;
-  reconcileMissingSubscription: (subscriptionId: string) => Promise<void>;
+  reconcileMissingSubscription: typeof reconcileMissingWebPushSubscription;
   disableSubscription: (subscriptionId: string) => Promise<void>;
 }>;
 
@@ -256,8 +256,12 @@ export function createWebPushController({
     }
     if (!subscription) {
       if (!status.subscription) return settle(status);
-      await api.reconcileMissingSubscription(status.subscription.id);
-      return confirm(epoch, null);
+      const { id, fingerprint } = status.subscription;
+      await api.reconcileMissingSubscription({ id, fingerprint });
+      if (epoch !== generation) return;
+      const current = await api.getStatus();
+      if (epoch === generation) verifyRefresh(current, null);
+      return;
     }
 
     const fingerprint = await browser.fingerprint(subscription);

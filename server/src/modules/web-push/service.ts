@@ -147,13 +147,14 @@ export class WebPushService {
 
   async reconcileMissing(
     identity: WebPushIdentity,
-    subscriptionId: string,
+    expected: RefreshPrecondition,
   ): Promise<void> {
     await this.repository.disable(
       identity,
-      subscriptionId,
+      expected.id,
       'REPLACED',
       new Date(),
+      expected.fingerprint,
     );
   }
 }

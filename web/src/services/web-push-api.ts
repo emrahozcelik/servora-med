@@ -128,12 +128,10 @@ export async function recoverWebPushSubscription(
 }
 
 export async function reconcileMissingWebPushSubscription(
-  subscriptionId: string,
+  { id, fingerprint }: Pick<WebPushPublicSubscription, 'id' | 'fingerprint'>,
 ): Promise<void> {
-  await request(
-    `/api/web-push/subscriptions/${encodeURIComponent(subscriptionId)}/reconcile-missing`,
-    { method: 'POST' },
-  );
+  // Distinct path so a legacy server cannot ignore the fingerprint.
+  await request('/api/web-push/subscriptions/reconcile-missing', json('POST', { id, fingerprint }));
 }
 
 export async function disableWebPushSubscription(subscriptionId: string): Promise<void> {

@@ -125,11 +125,14 @@ describe('Web Push API adapter', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(reconcileMissingWebPushSubscription(publicSubscription.id))
+    await expect(reconcileMissingWebPushSubscription(publicSubscription))
       .resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith(
-      `/api/web-push/subscriptions/${publicSubscription.id}/reconcile-missing`,
-      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+      '/api/web-push/subscriptions/reconcile-missing',
+      expect.objectContaining({
+        method: 'POST', credentials: 'include',
+        body: JSON.stringify({ id: publicSubscription.id, fingerprint: publicSubscription.fingerprint }),
+      }),
     );
   });
 });

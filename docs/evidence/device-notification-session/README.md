@@ -75,6 +75,23 @@ returns to explicit enable. All eight Chromium and WebKit cases passed.
 The two contexts shared synthetic API state, not a native PushManager. The
 browser checks and PostgreSQL tests ran separately.
 
+## Delayed missing-browser cleanup
+
+Two controllers share simulated status in web-push-controller.test.ts.
+One holds a missing-browser request while the other rotates the subscription.
+The first sends the original ID and fingerprint and then reads the new record.
+
+Separate PostgreSQL 17 tests preserve a pending delivery after stale cleanup
+for both an endpoint change and a keys-only change. Explicit DELETE with the
+same ID still abandons the delivery. Both orders of matching cleanup and
+explicit DELETE leave USER_DISABLED in storage and prevent rebind on the
+same session and on a fresh login. Before the fix both stale cleanup tests
+abandoned the new delivery and cleanup-first remained recoverable.
+
+The route test verifies that the old ID-only request returns 404 without
+calling storage. Full compatibility with already-open browser tabs remains
+a separate pre-release check.
+
 ## Session and delivery boundaries
 
 - The App logout/login regression observes one initial status read, no

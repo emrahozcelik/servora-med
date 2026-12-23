@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import type { WebPushService } from './service.js';
-import { parseCreateWebPushSubscription, parseWebPushEnrollment } from './validation.js';
+import { parseCreateWebPushSubscription, parseSubscriptionPrecondition, parseWebPushEnrollment } from './validation.js';
 import { AppError } from '../../errors/index.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,7 +38,7 @@ export function createWebPushHandlers(service: WebPushService) {
       parseCreateWebPushSubscription(request.body),
     ),
     reconcileMissing: async (request: FastifyRequest, reply: FastifyReply) => {
-      await service.reconcileMissing(identity(request), subscriptionId(request));
+      await service.reconcileMissing(identity(request), parseSubscriptionPrecondition(request.body));
       return reply.code(204).send();
     },
     disable: async (request: FastifyRequest, reply: FastifyReply) => {

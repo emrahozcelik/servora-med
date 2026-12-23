@@ -228,7 +228,7 @@ Routes use the existing session authentication and password-change gate:
 GET    /api/web-push/status
 POST   /api/web-push/subscriptions
 POST   /api/web-push/subscriptions/recover
-POST   /api/web-push/subscriptions/:subscriptionId/reconcile-missing
+POST   /api/web-push/subscriptions/reconcile-missing
 DELETE /api/web-push/subscriptions/:subscriptionId
 ```
 
@@ -285,8 +285,13 @@ durably blocked endpoint all produce the same `false` result so the endpoint
 cannot be used as an ownership oracle. Recovery never creates a new endpoint
 record and never clears `USER_DISABLED`, `PROVIDER_STALE`, or `VAPID_ROTATED`.
 When the browser returns a definitive null subscription for an active
-current-session record, `reconcile-missing` disables that record as the
-machine-managed `REPLACED` state. Only the explicit settings action writes
+current-session record, `reconcile-missing` takes exactly `{ id, fingerprint }`
+from the observed status. The server locks the active scoped row and checks
+its fingerprint before marking it `REPLACED` and abandoning pending deliveries.
+Stale or absent records return the same 204 without mutation. The new path
+prevents an old server from ignoring the precondition. The old ID-only POST
+returns 404 on the new server. Explicit DELETE remains ID-scoped and upgrades
+a prior automatic cleanup to a durable opt-out. Only the explicit action writes
 `USER_DISABLED`, so failed browser cleanup cannot erase user intent and
 automatic reconciliation cannot fabricate it.
 

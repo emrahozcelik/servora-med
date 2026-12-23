@@ -210,7 +210,9 @@ describe('WebPushController', () => {
     await controller.start('org-1:user-1');
     await controller.recover();
 
-    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith('subscription-1');
+    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith({
+      id: 'subscription-1', fingerprint: 'a'.repeat(64),
+    });
     expect(service.disableSubscription).not.toHaveBeenCalled();
     expect(adapter.subscribe).not.toHaveBeenCalled();
   });
@@ -502,6 +504,44 @@ describe('WebPushController', () => {
     expect(service.disableSubscription).not.toHaveBeenCalled();
   });
 
+  it('keeps the original cleanup precondition while a second tab rotates the same ID', async () => {
+    const original = { id: 'subscription-1', fingerprint: 'a'.repeat(64), createdAt: '2026-07-22T10:00:00.000Z' };
+    const rotated = { ...original, fingerprint: 'b'.repeat(64) };
+    let current = original;
+    let release!: () => void;
+    const delayed = new Promise<void>(resolve => { release = resolve; });
+    const service = api({
+      getStatus: vi.fn(async () => ({ ...status, subscription: current })),
+      reconcileMissingSubscription: vi.fn(async () => delayed),
+      createSubscription: vi.fn(async () => { current = rotated; }),
+    });
+    const first = createWebPushController({ api: service, browser: browser({
+      permission: () => 'granted' as const,
+    }), target: new EventTarget() });
+    const second = createWebPushController({ api: service, browser: browser({
+      permission: () => 'granted' as const,
+      currentSubscription: vi.fn().mockResolvedValue({
+        endpoint: 'https://fcm.googleapis.com/push/b', expirationTime: null, keys: { p256dh: 'AQID', auth: 'AQID' },
+      }),
+      fingerprint: vi.fn().mockResolvedValue(rotated.fingerprint),
+    }), target: new EventTarget() });
+    const cleaning = first.start('one');
+    await vi.waitFor(() => expect(service.reconcileMissingSubscription).toHaveBeenCalledOnce());
+    await second.start('one');
+    expect(second.getSnapshot().status?.subscription).toEqual(rotated);
+    release();
+    await cleaning;
+    expect(service.reconcileMissingSubscription).toHaveBeenCalledExactlyOnceWith({
+      id: original.id, fingerprint: original.fingerprint,
+    });
+    expect(first.getSnapshot().status?.subscription).toEqual(rotated);
+    expect(first.getSnapshot().verifiedForRevocation).toBe(true);
+    expect(service.disableSubscription).not.toHaveBeenCalled();
+    expect(service.createSubscription).toHaveBeenCalledOnce();
+    first.stop();
+    second.stop();
+  });
+
   it('clears an active server record when the browser subscription is missing', async () => {
     const active = { ...status, subscription: {
       id: 'subscription-1', createdAt: '2026-07-22T10:00:00.000Z', fingerprint: 'a'.repeat(64),
@@ -513,7 +553,9 @@ describe('WebPushController', () => {
     await controller.start('org-1:user-1');
     await controller.recover();
 
-    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith('subscription-1');
+    expect(service.reconcileMissingSubscription).toHaveBeenCalledWith({
+      id: 'subscription-1', fingerprint: 'a'.repeat(64),
+    });
     expect(service.disableSubscription).not.toHaveBeenCalled();
   });
 

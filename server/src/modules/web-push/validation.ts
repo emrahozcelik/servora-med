@@ -110,14 +110,18 @@ export function parseWebPushEnrollment(body: unknown) {
     return { subscription: parseCreateWebPushSubscription(body), expectedSubscription: undefined };
   }
   const { expectedSubscription: expected, ...material } = body;
+  return {
+    subscription: parseCreateWebPushSubscription(material),
+    expectedSubscription: parseSubscriptionPrecondition(expected),
+  };
+}
+
+export function parseSubscriptionPrecondition(expected: unknown) {
   if (!isRecord(expected) || !hasExactKeys(expected, ['id', 'fingerprint'])
     || typeof expected.id !== 'string'
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(expected.id)
     || typeof expected.fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(expected.fingerprint)) {
-    invalid('Invalid Web Push refresh precondition');
+    invalid('Invalid Web Push subscription precondition');
   }
-  return {
-    subscription: parseCreateWebPushSubscription(material),
-    expectedSubscription: { id: expected.id, fingerprint: expected.fingerprint },
-  };
+  return { id: expected.id, fingerprint: expected.fingerprint };
 }

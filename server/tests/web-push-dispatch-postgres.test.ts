@@ -912,6 +912,68 @@ describe('Web Push cleanupDueDeliveries — PostgreSQL', () => {
 });
 
 describe.skipIf(!databaseUrl)('Web Push across login sessions', () => {
+  it.each(['endpoint', 'keys'])('ignores stale missing-browser cleanup after %s rotation and preserves new deliveries', async change => {
+    await withPmSchema('push_cleanup_rotation', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const now = new Date();
+      const device = {
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: 'https://push.invalid/a', p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now,
+      };
+      const a = await repo.upsert(device);
+      const b = await repo.upsert({
+        ...device, ...(change === 'endpoint' ? { endpoint: 'https://push.invalid/b' } : { auth: 'new' }),
+        expectedSubscription: { id: a.id, fingerprint: a.subscriptionFingerprint },
+      });
+      expect(b.id).toBe(a.id);
+      expect(b.subscriptionFingerprint).not.toBe(a.subscriptionFingerprint);
+      const { eventId, jobCardId } = await createRealtimeEvent(pool, organizationId, userId);
+      const notificationId = await createNotification(pool, organizationId, userId, eventId, jobCardId, now);
+      const deliveryId = await createDelivery(pool, organizationId, notificationId, b.id, now);
+      const deliveryState = async () => (await pool.query(
+        'SELECT state FROM web_push_deliveries WHERE id = $1', [deliveryId],
+      )).rows[0].state;
+      await repo.disable(device, a.id, 'REPLACED', now, a.subscriptionFingerprint);
+      expect(await deliveryState()).toBe('PENDING');
+      expect(await repo.findCurrentSession(device)).toMatchObject({
+        disabledAt: null, subscriptionFingerprint: b.subscriptionFingerprint,
+      });
+      await repo.disable(device, a.id, 'USER_DISABLED', now);
+      expect(await deliveryState()).toBe('ABANDONED');
+      expect((await repo.findCurrentSession(device))?.disabledReason).toBe('USER_DISABLED');
+    });
+  });
+
+  it.each([true, false])('keeps explicit opt-out durable with cleanup first = %s', async cleanupFirst => {
+    await withPmSchema('push_cleanup_order', async pool => {
+      const organizationId = await createOrg(pool);
+      const userId = await createUser(pool, organizationId);
+      const repo = new PostgresWebPushRepository(pool);
+      const device = {
+        organizationId, userId, sessionId: await createSession(pool, userId),
+        endpoint: 'https://push.invalid/a', p256dh: 'test', auth: 'test',
+        expirationTime: null, vapidPublicKeyFingerprint: TEST_VAPID_FINGERPRINT, now: new Date(),
+      };
+      const a = await repo.upsert(device);
+      const cleanup = () => repo.disable(device, a.id, 'REPLACED', new Date(), a.subscriptionFingerprint);
+      const revoke = () => repo.disable(device, a.id, 'USER_DISABLED', new Date());
+      if (cleanupFirst) {
+        await cleanup();
+        expect((await repo.findCurrentSession(device))?.disabledReason).toBe('REPLACED');
+        await revoke();
+      } else {
+        await revoke();
+        await cleanup();
+      }
+      expect((await repo.findCurrentSession(device))?.disabledReason).toBe('USER_DISABLED');
+      expect(await repo.rebindExisting(device)).toBeNull();
+      expect(await repo.rebindExisting({ ...device, sessionId: await createSession(pool, userId) })).toBeNull();
+    });
+  });
+
   it('honors one session opt-out when rotation wins first, without touching another session or a later opt-in', async () => {
     await withPmSchema('push_reverse', async pool => {
       const organizationId = await createOrg(pool);
@@ -948,7 +1010,7 @@ describe.skipIf(!databaseUrl)('Web Push across login sessions', () => {
       await repo.disable(device, original.id, 'USER_DISABLED', new Date());
       expect((await repo.findCurrentSession(device))?.disabledAt).toBeNull();
       const later = new Date(Date.now() + 1000);
-      await repo.disable(device, newer.id, 'REPLACED', later);
+      await repo.disable(device, newer.id, 'REPLACED', later, newer.subscriptionFingerprint);
       expect((await repo.rebindExisting({ ...explicit, now: later }))?.id).toBe(newer.id);
     });
   });

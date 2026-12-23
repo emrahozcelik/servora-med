@@ -313,7 +313,8 @@ describe('Web Push HTTP routes', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: `/api/web-push/subscriptions/${subscriptionId}/reconcile-missing`,
+      url: '/api/web-push/subscriptions/reconcile-missing',
+      payload: { id: subscriptionId, fingerprint: 'a'.repeat(64) },
       headers: { cookie },
     });
 
@@ -325,7 +326,24 @@ describe('Web Push HTTP routes', () => {
       subscriptionId,
       'REPLACED',
       expect.any(Date),
+      'a'.repeat(64),
     );
+  });
+
+  it('rejects unguarded, malformed and legacy missing-browser requests without writing', async () => {
+    const { app, cookie, webPushRepository } = await createApp(false, enabledWebPush);
+    const id = '11111111-1111-4111-8111-111111111111';
+    const fingerprint = 'a'.repeat(64);
+    const request = {
+      method: 'POST' as const, headers: { cookie }, url: '/api/web-push/subscriptions/reconcile-missing',
+    };
+    for (const payload of [{ id }, { id, fingerprint: 'bad' }, { id: 'bad', fingerprint }, { id, fingerprint, sessionId: 'other' }]) {
+      expect((await app.inject({ ...request, payload })).statusCode).toBe(400);
+    }
+    expect((await app.inject({
+      ...request, url: `/api/web-push/subscriptions/${id}/reconcile-missing`,
+    })).statusCode).toBe(404);
+    expect(webPushRepository.disable).not.toHaveBeenCalled();
   });
 
   it('rate-limits mutations per session without charging status reads', async () => {
