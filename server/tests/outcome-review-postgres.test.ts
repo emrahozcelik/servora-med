@@ -20,7 +20,7 @@ const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) =
   reviewVersion:v.reviewVersion,proof:v.proof,reason:'Verify physical delivery independently',
 });
 
-async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED',timezone?:string) {
+async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED'|'EARLY',timezone?:string) {
   const org=await seedPmOrg(pool,undefined,timezone);
   const {staff,manager,customerId,organizationId,products}=org;
   const repo=new PostgresJobCardRepository(pool);
@@ -34,7 +34,7 @@ async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED',timezone?:string
   await pool.query(`INSERT INTO job_card_sale_items(organization_id,job_card_id,product_id,quantity,product_name_snapshot,sort_order)
     VALUES($1,$2,$3,1,'Product',1)`,[organizationId,sale,products[0]]);
   const {id}=await seedVisitJob(pool,{organizationId,assignedTo:staff.id,createdBy:manager.id,customerId,
-    type:'PRODUCT_DELIVERY',status:'NEW',scheduledAt:ago(120),scheduledEndsAt:ago(90),revisionCreatedAt:ago(750)});
+    type:'PRODUCT_DELIVERY',status:'NEW',scheduledAt:ago(scenario==='EARLY'?-120:120),scheduledEndsAt:ago(scenario==='EARLY'?-150:90),revisionCreatedAt:ago(750)});
   await pool.query('UPDATE job_cards SET delivery_source_sale_id=$1,created_at=$2 WHERE id=$3',[sale,ago(750),id]);
   const item=(await pool.query(`INSERT INTO job_card_delivery_items(organization_id,job_card_id,product_id,
     delivery_purpose,quantity,unit,product_name_snapshot) VALUES($1,$2,$3,'SALE',1,'pcs','Product') RETURNING id`,
@@ -45,17 +45,58 @@ async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED',timezone?:string
     requestedAt:ago(410),jobStatusAtRequest:'NEW',state:'CLOSED',resolution:'CORRECTED',resolvedBy:manager.id,resolvedAt:ago(390)});
   const count=scenario==='T1'?3:scenario==='T2'?2:1;
   for(let i=0;i<count;i++) {
-    const open=scenario==='EXPIRED';
+    const open=scenario==='EXPIRED'||scenario==='EARLY';
     await pool.query(`INSERT INTO job_card_assignment_offers(organization_id,job_card_id,assignee_user_id,opened_at,
       opened_reason,opened_by,acceptance_due_at,state,closed_at,closed_by,close_reason,close_text)
       VALUES($1,$2,$3,$4,'CREATE',$5,$6,$7,$8,$9,$10,$11)`,
-      [organizationId,id,staff.id,ago(340-i*30),manager.id,ago(180),open?'OPEN':'DECLINED',open?null:ago(330-i*30),
+      [organizationId,id,staff.id,ago(340-i*30),manager.id,scenario==='EARLY'?ago(-60):ago(180),open?'OPEN':'DECLINED',open?null:ago(330-i*30),
         open?null:staff.id,open?null:'OTHER',open?null:scenario==='T2'?'Sale paid':'Delivered']);
   }
   return {...org,id,item,sale,active,disabled,service};
 }
 
 describe.skipIf(!databaseUrl)('Outcome review / real PostgreSQL',()=>{
+  it('uses the current window after return and accepts a fresh offer', async () => {
+    await withPmSchema('or_return_delivery', async pool => {
+      const { id, staff, manager, admin, active, service } = await delivery(pool, 'EARLY');
+      expect((await service.detail(staff, id)).workflowContext.allowedCommands).toContain('ACCEPT_ASSIGNMENT');
+      await active.execute(staff, id, command(await active.read(staff, id), 'RESULT_REPORTED'));
+      const pending = await active.read(manager, id);
+      expect(pending.phase).toBe('AWAITING_MANAGER');
+      await active.execute(manager, id, command(pending, 'RETURN'));
+      const rollback = buildPmService(pool, { now: new Date() }, { assignmentWindowEnabled: false });
+      for (const actor of [staff, manager, admin]) {
+        expect((await active.read(actor, id)).reviewId).toBeNull();
+        for (const [reader, hint] of [[service, '1'], [rollback.service, '0']] as const) {
+          const response = await callJobRoute(actor, {
+            method: 'GET', url: `/api/job-cards/${id}?includeSaleCapability=true`,
+          }, reader);
+          expect(response.statusCode).toBe(200);
+          expect(response.headers['x-job-assignment-window']).toBe(hint);
+          const card = response.json();
+          expect(card).toMatchObject({
+            status: 'NEW',
+            assignmentOffer: { state: 'WITHDRAWN', closeReason: null, assignee: { id: staff.id } },
+          });
+          expect(card.workflowContext.allowedCommands.includes('ACCEPT_ASSIGNMENT'))
+            .toBe(actor === staff && hint === '0');
+        }
+      }
+      const returned = await service.detail(manager, id);
+      const receipt = await service.reofferAssignment(manager, id, {
+        clientActionId: randomUUID(), expectedVersion: returned.version,
+      });
+      const renewed = await service.detail(staff, id);
+      expect(renewed.assignmentOffer).toMatchObject({ id: receipt.offerId, state: 'OPEN' });
+      expect(receipt.offerId).not.toBe(returned.assignmentOffer?.id);
+      expect(renewed.workflowContext.allowedCommands).toContain('ACCEPT_ASSIGNMENT');
+      const accepted = await service.acceptAssignment(staff, id, {
+        clientActionId: randomUUID(), expectedVersion: renewed.version,
+      });
+      expect(accepted.status).toBe('ACCEPTED');
+    });
+  });
+
   it.each(['T1','T2','EXPIRED'] as const)('%s requires an explicit operator result and ordinary approval',async scenario=>{
     await withPmSchema('or_positive',async pool=>{
       const {id,staff,manager,otherStaff,active,disabled,service,item}=await delivery(pool,scenario);

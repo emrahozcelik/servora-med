@@ -472,6 +472,15 @@ function closedOfferRecoveryDescription(offer: AssignmentOffer): string | null {
   }
 }
 
+// The detail DTO hides internal close reasons. Describe the current offer,
+// without inferring who withdrew it or whether a review is still active.
+export function hasWithdrawnDeliveryOffer(job: JobCard): boolean {
+  const offer = job.assignmentOffer;
+  return job.status === 'NEW' && job.type === 'PRODUCT_DELIVERY'
+    && offer?.state === 'WITHDRAWN' && offer.closeReason === null
+    && offer.assignee.id === job.assignedTo;
+}
+
 function responsibilityFor(
   status: JobCardStatus,
   role: ExpectedRole,
@@ -500,6 +509,36 @@ function responsibilityFor(
 
   switch (status) {
     case 'NEW': {
+      const withdrawnDelivery = hasWithdrawnDeliveryOffer(job);
+      if (withdrawnDelivery && viewerIsManagement && job.assignmentWindowApplies === undefined) {
+        return {
+          role: null,
+          title: 'Teklif geri çekildi',
+          description: 'Güncel kabul durumu doğrulanamadı.',
+          consequence: null,
+          submission: null,
+        };
+      }
+      if (withdrawnDelivery && viewerIsManagement && job.assignmentWindowApplies) {
+        return {
+          role: 'MANAGEMENT',
+          title: 'Karar sizde',
+          description: 'Teklif geri çekildi. Teslimat planını gözden geçirin.',
+          consequence: null,
+          submission: null,
+        };
+      }
+      if (withdrawnDelivery && viewerIsAssignee
+        && job.assignmentOffer?.assignee.id === user.id
+        && !allowedCommands.includes('ACCEPT_ASSIGNMENT')) {
+        return {
+          role: 'STAFF',
+          title: 'Yönetici kararı bekleniyor',
+          description: 'Teklif geri çekildi. Yeni teklif gelene kadar bu işi kabul edemezsiniz.',
+          consequence: null,
+          submission: null,
+        };
+      }
       // A closed offer leaves the next move with management: the plain
       // "waiting for Staff acceptance" line would be wrong.
       if (viewerIsManagement && job.assignmentOffer != null) {

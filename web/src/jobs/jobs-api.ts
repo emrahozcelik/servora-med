@@ -309,6 +309,7 @@ export type MeetingHeldDeclaration = {
   note: string | null;
 };
 export type JobCard = {
+  assignmentWindowApplies?: boolean;
   outcomeReader?: true;
   id: string; organizationId: string; organizationTimezone?: string;
   type: JobCardType; status: JobCardStatus;
@@ -2105,11 +2106,18 @@ export const listJobCardBoard = getJobCardBoard;
  * in on the detail screens that can submit.
  */
 export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}): Promise<JobCard> => {
+  let assignmentWindowApplies: boolean | undefined;
   let outcomeReader = false;
   const job = parseJobCard(await request(`${jobPath(id)}${query({
     includeSubmitLocationCapability: options.includeSubmitLocationCapability === true ? 'true' : undefined,
-  })}`, undefined, headers => { outcomeReader = headers.get('x-job-outcome-review') === '1'; }));
-  return outcomeReader ? {...job,outcomeReader:true} : job;
+  })}`, undefined, headers => {
+    outcomeReader = headers.get('x-job-outcome-review') === '1';
+    const windowHint = headers.get('x-job-assignment-window');
+    if (windowHint === '1' || windowHint === '0') assignmentWindowApplies = windowHint === '1';
+  }));
+  if (assignmentWindowApplies !== undefined) job.assignmentWindowApplies = assignmentWindowApplies;
+  if (outcomeReader) job.outcomeReader = true;
+  return job;
 };
 export const createJobCard = async (input: JobCardCreateInput) =>
   parseJobCard(await request('/api/job-cards', json('POST', input)));

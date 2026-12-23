@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 
+import { hasWithdrawnDeliveryOffer } from './job-workflow-presentation';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { ApiError, type CurrentUser } from '../services/api';
 import { ConfirmationAction } from '../ui/antd/ConfirmationAction';
@@ -252,9 +253,10 @@ export function AssignmentReasonSection({
  */
 export function AssignmentOfferSection({
   job, user, disabled = false, onChanged, onCommitted, onActionStart, onRefresh, onReassign, canSetNewTime = true,
-  renderTransferAction,
+  renderTransferAction, retryReview,
 }: {
   job: JobCard;
+  retryReview?: () => void;
   user: CurrentUser;
   disabled?: boolean;
   onChanged?: () => void;
@@ -320,7 +322,9 @@ export function AssignmentOfferSection({
   if (!management && user.id !== job.assignedTo) return null;
 
   const urgentReasonLabel = assignmentOfferUrgentReasonLabel(offer.urgentReason);
+  if (hasWithdrawnDeliveryOffer(job) && job.assignmentWindowApplies === false) return null;
   const canReoffer = management
+    && (!hasWithdrawnDeliveryOffer(job) || job.assignmentWindowApplies === true)
     && job.status === 'NEW'
     && REOFFERABLE_OFFER_STATES.includes(offer.state);
   // A declined/released/expired offer with a NEW job leaves recovery to
@@ -420,6 +424,7 @@ export function AssignmentOfferSection({
   }
 
   async function sendReoffer(acknowledgement?: PastStartAcknowledgement): Promise<boolean> {
+    if (disabled || pending) return false;
     onActionStart?.();
     setPending(true);
     setError('');
@@ -684,8 +689,32 @@ export function AssignmentOfferSection({
       )}
       <PastStartAcknowledgementDrawer
         open={ackOpen}
-        description="Planlanan başlangıç saati geçti. Yeni teklifi açmadan önce müşterinin güncel durumunu onaylayın."
+        description={
+          <>
+            Planlanan başlangıç saati geçti. Yeni teklifi açmadan önce müşterinin güncel durumunu onaylayın.
+            {retryReview && (
+              <>
+                <br />
+                <span className="field-error" role="alert">
+                  Sonuç bilgisi doğrulanamadı. Taslağınız korunuyor.
+                </span>{' '}
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={(event) => {
+                    // Keep focus inside the drawer when the retry control disappears.
+                    event.currentTarget.form?.querySelector('textarea')?.focus();
+                    retryReview();
+                  }}
+                >
+                  Tekrar dene
+                </button>
+              </>
+            )}
+          </>
+        }
         pending={ackPending}
+        submitDisabled={disabled}
         error={ackError}
         returnFocusRef={reofferTriggerRef}
         onDismiss={() => {

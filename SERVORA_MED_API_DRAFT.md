@@ -682,6 +682,15 @@ the same normalized request returns the original receipt subject to current
 visibility. Reuse for another target or changed valid input returns 409
 `CLIENT_ACTION_REUSED`. This command does not record customer confirmation.
 
+### Returned delivery guidance
+
+On a successful `GET /api/job-cards/:id` for a NEW product delivery with a
+WITHDRAWN offer and no public close reason, `x-job-assignment-window` indicates
+whether the window applies to this scheduled offer (1) or the offer is
+historical (0). An absent header conveys no decision. This is a display hint
+only. The authenticated actor's allowed commands still govern acceptance.
+The JSON contract and internal close reason remain unchanged.
+
 ### CRUD and list
 
 | Method | Path | Roles | Behavior |

@@ -28,6 +28,7 @@ export function PastStartAcknowledgementDrawer({
   title = 'Başlangıç saati geçti',
   description,
   pending = false,
+  submitDisabled = false,
   guardedByParent = false,
   error = '',
   onShiftToFuture,
@@ -40,6 +41,7 @@ export function PastStartAcknowledgementDrawer({
   title?: string;
   description: ReactNode;
   pending?: boolean;
+  submitDisabled?: boolean;
   /** The create screen owns the entire attempt and releases it before redirecting. */
   guardedByParent?: boolean;
   error?: string;
@@ -78,7 +80,7 @@ export function PastStartAcknowledgementDrawer({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || submitDisabled) return;
     const selected = PAST_START_ACKNOWLEDGEMENT_CODES.find((entry) => entry === code);
     if (selected === undefined) {
       setFormError('Başlangıcın neden geçtiğini açıklayan bir neden seçin.');
@@ -181,7 +183,7 @@ export function PastStartAcknowledgementDrawer({
           <button
             className="primary-button compact-button"
             type="submit"
-            disabled={pending}
+            disabled={pending || submitDisabled}
           >
             {pending ? 'Kaydediliyor…' : 'Onayla ve devam et'}
           </button>
