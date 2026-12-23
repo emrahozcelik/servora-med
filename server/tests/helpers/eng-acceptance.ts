@@ -110,8 +110,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   // Freeze D03-6 service time. Lifecycle arbitration still uses the database clock.
   const previewNow = new Date('2099-01-05T10:07:00.000Z'); // Monday, fixture timezone UTC
   const timingPath = '/meeting-details/follow-up-time';
+  const debits: string[] = [];
+  const lookups: string[] = [];
+  const geolocation: ConstructorParameters<typeof JobCardService>[3] = {
+    enabled: true,
+    quotaGuard: { async reserve(scope) {
+      debits.push(scope.actorUserId);
+      return { allowed: true, userUsed: 1, organizationUsed: 1, globalUsed: 1 };
+    } },
+    reverseGeocoder: { async reverse(input) {
+      lookups.push(input.correlationId);
+      return { neighborhood: null, district: null, city: 'Ankara', approximateLabel: 'Ankara' };
+    } },
+  };
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
-    const pool = instrument(db, level, probe, ledger && !request.payload);
+    const pool = instrument(db, level, probe, ledger && (!request.payload || !!request.payload.locationCapture));
     const app = Fastify();
     const authenticate = async (req: import('fastify').FastifyRequest) => {
       req.currentUser = { id: request.actor, organizationId, name: 'Acceptance', email: 'test@eng.invalid',
@@ -137,7 +150,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const service = timing || request.path.endsWith('/bring-forward')
         ? new JobCardService(repo, timing ? () => previewNow : undefined, undefined, undefined, undefined,
           { enabled: request.calendarEnabled ?? true, reminderLeadMinutes: 30 }, {}, { enabled: true })
-        : new JobCardService(repo);
+        : new JobCardService(repo, undefined, undefined, request.payload?.locationCapture ? geolocation : undefined);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
         bringForwardEnabled: ledger, draftFollowUpTimeEnabled: ledger,
         draftTimePreferenceEnabled: ledger && schema !== 'preview',
@@ -293,21 +306,33 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     }
     if (!transition) throw new Error('Missing catalog transition fixture');
     const cases = [await prepare(submit, patch), await prepare(submit, patch, true)];
+    for (const fixture of cases) {
+      Object.assign(fixture.submission.payload, { locationCapture: {
+        outcome: 'captured', latitude: 39.92, longitude: 32.85, accuracyMeters: 18,
+        capturedAt: new Date().toISOString(),
+      } });
+    }
+    // Share one real 60-second window across the two expiry paths.
+    const expiring = schema === 'preview' ? [await prepare(submit, patch), await prepare(submit, patch, true)] : [];
+    // Keep coverage of the original path without location capture, too.
+    const plain = [await prepare(submit, patch), await prepare(submit, patch, true)];
+    const all = [...cases, ...plain, ...expiring];
+    const expectedIntents = all.reduce((n, f) => n + (f.sale ? 2 : 1), 0);
     const before = await counts();
-    const keys = cases.map(f => f.submission.payload!.clientActionId);
+    const keys = all.map(f => f.submission.payload!.clientActionId);
     const intents = async () => (await db.query(`SELECT id,job_card_id,client_action_id,reserved_at,expires_at,
       request_hash FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`, [keys])).rows;
     const permits = async () => (await db.query('SELECT intent_id FROM submission_schema_retries ORDER BY intent_id')).rows;
     let arrivals = 0;
     let promotion: Promise<void> | undefined;
-    const attempts = cases.map(async fixture => {
+    const attempts = all.map(async fixture => {
       let reserved = false;
       return send(fixture.submission, async sql => {
         if (sql.startsWith('INSERT INTO job_card_lifecycle_intents')) reserved = true;
         if (!reserved || sql !== 'COMMIT') return;
         reserved = false;
         arrivals++;
-        await waitFor(async () => arrivals === 2, 5000, 'both catalog transition reservations');
+        await waitFor(async () => arrivals === all.length, 10000, 'all catalog transition reservations');
         promotion ??= transition.promote();
         await promotion;
       });
@@ -315,11 +340,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     for (const result of await Promise.all(attempts)) {
       expect(result).toMatchObject({ status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' } });
     }
-    expect(arrivals).toBe(2);
-    expect(await counts()).toEqual({ ...before, intents: before.intents + 3 });
+    expect(arrivals).toBe(all.length);
+    expect(await counts()).toEqual({ ...before, intents: before.intents + expectedIntents });
     const retained = await intents();
-    expect(retained).toHaveLength(3);
-    expect(await permits()).toHaveLength(2);
+    expect(retained).toHaveLength(expectedIntents);
+    for (const row of retained) expect(row.expires_at.valueOf() - row.reserved_at.valueOf()).toBe(60_000);
+    const waiting = retained.filter(row => expiring.some(f => f.id === row.job_card_id));
+    const waitingPermits = waiting.map(row => ({ intent_id: row.id }));
+    expect(await permits()).toHaveLength(all.length);
     for (const fixture of cases) {
       const retry = { ...fixture.submission, requireSnapshot: true };
       const changed = { ...retry, payload: { ...retry.payload, note: 'Different payload' } };
@@ -331,15 +359,57 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       });
       expect(await permits()).toEqual(available);
       expect(await counts()).toEqual(prior);
+      const { actor, payload } = fixture.submission;
+      const cost = () => [debits.filter(id => id === actor).length,
+        lookups.filter(id => id === payload.clientActionId).length];
+      // Initial attempt enriched before the schema abort. Changed payload
+      // and failed preflight did not reserve quota again.
+      expect(cost()).toEqual([1, 1]);
+      let readers = 0;
+      const compete = () => send(retry, async sql => {
+        if (!sql.startsWith('SELECT 1 FROM submission_schema_retries')) return;
+        readers++;
+        await waitFor(async () => readers === 2, 5000, 'two readers of the same committed permit');
+      });
+      const results = await Promise.all([compete(), compete()]);
+      expect(readers).toBe(2);
+      const winner = results.find(r => r.status === 200);
+      expect(winner, JSON.stringify(results)).toBeDefined();
+      const receipt = winner!.body;
+      const other = results.find(r => r !== winner)!;
+      if (other.status === 200) expect(other.body).toEqual(receipt);
+      else expect(other).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
+      expect(cost()).toEqual([2, 2]);
+      expect(await ok(retry)).toEqual(receipt);
+      expect(cost()).toEqual([2, 2]);
+      expect((await db.query('SELECT geocoding_status FROM job_action_locations WHERE job_card_id=$1',
+        [fixture.id])).rows).toEqual([{ geocoding_status: 'RESOLVED' }]);
+      expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
+        submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
+    }
+    async function waitUntilDatabaseTime(target: number) {
+      const now = (await db.query('SELECT clock_timestamp() AS now')).rows[0].now;
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, target - now.valueOf())));
+      await waitFor(async () => (await db.query('SELECT clock_timestamp() >= $1 AS reached',
+        [new Date(target)])).rows[0].reached, 5000, 'database clock');
+    }
+    if (expiring.length) {
+      // Exercise the last ten seconds without relying on sub-second scheduling.
+      await waitUntilDatabaseTime(Math.max(...retained.map(r => r.expires_at.valueOf())) - 10_000);
+    }
+    for (const fixture of plain) {
+      const retry = { ...fixture.submission, requireSnapshot: true };
+      const prior = await counts();
       const receipt = await ok(retry);
       expect(await ok(retry)).toEqual(receipt);
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
+    expect([debits.length, lookups.length]).toEqual([4, 4]);
     expect(await intents()).toEqual(retained);
-    expect(await permits()).toEqual([]);
+    expect(await permits()).toEqual(waitingPermits);
     expect((await db.query(`SELECT state FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1)`,
-      [keys])).rows).toEqual(Array(3).fill({ state: 'COMPLETED' }));
+      [[...cases, ...plain].map(f => f.submission.payload.clientActionId)])).rows).toEqual(Array(6).fill({ state: 'COMPLETED' }));
 
     // New requests use the promoted composition. Missing required columns
     // fail before reservation, so even the same action id remains usable.
@@ -363,7 +433,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(uncertain.status).toBe(200);
     expect(await ok(request)).toEqual(uncertain.body);
     expect(await counts()).toMatchObject({ receipts: clean.receipts + 1, submissions: clean.submissions + 1 });
-    expect(await permits()).toEqual([]);
+    expect(await permits()).toEqual(waitingPermits);
 
     // A connection loss at COMMIT can also leave no visible receipt. Even
     // a schema-shaped error here must not authorize another execution.
@@ -379,9 +449,35 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     });
     expect(committing).toBe(true);
     expect(lost.status).toBe(503);
-    expect(await permits()).toEqual([]);
+    expect(await permits()).toEqual(waitingPermits);
     expect(await send(pendingRequest)).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
     expect(await counts()).toEqual({ ...baseline, intents: baseline.intents + 2 });
+    if (expiring.length) {
+      const expiredKeys = expiring.map(f => f.submission.payload.clientActionId);
+      const states = async () => (await db.query(`SELECT state,failure_code,failed_at,
+        expires_at <= clock_timestamp() AS expired FROM job_card_lifecycle_intents
+        WHERE client_action_id=ANY($1) ORDER BY client_action_id,job_card_id`, [expiredKeys])).rows;
+      const live = await states();
+      expect(live).toHaveLength(3);
+      for (const row of live) expect(row).toMatchObject({ state: 'PENDING', expired: false });
+      const deadline = Math.max(...waiting.map(r => r.expires_at.valueOf()));
+      await waitUntilDatabaseTime(deadline);
+      for (const row of await states()) expect(row).toMatchObject({ state: 'PENDING', expired: true });
+      const unchanged = await counts();
+      for (const fixture of expiring) {
+        const expired = { ...fixture.submission, requireSnapshot: true };
+        for (let attempt = 0; attempt < 2; attempt++) {
+          expect(await send(expired)).toMatchObject({ status: 409, body: { code: 'LIFECYCLE_INTENT_EXPIRED' } });
+        }
+        const failed = (await db.query(`SELECT state,failure_code,failed_at FROM job_card_lifecycle_intents
+          WHERE client_action_id=$1`, [expired.payload.clientActionId])).rows;
+        expect(failed).toHaveLength(fixture.sale ? 2 : 1);
+        for (const row of failed) expect(row).toEqual({ state: 'FAILED',
+          failure_code: 'LIFECYCLE_INTENT_EXPIRED', failed_at: failed[0].failed_at });
+      }
+      expect(await intents()).toEqual(retained);
+      expect(await counts()).toEqual(unchanged);
+    }
     return;
   }
 

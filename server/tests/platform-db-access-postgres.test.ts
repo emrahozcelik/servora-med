@@ -1851,7 +1851,7 @@ esac
           await expect(assertRestoredVisitCycles(runtime, 'snapshot-v1'))
             .rejects.toMatchObject({ code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' });
           // Apply only the missing stages on an independent connection after
-          // both 049 reservations commit, before either finalizer starts.
+          // all 049 reservations commit, before the finalizers start.
           const sql = await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8');
           const offset = sql.indexOf(schema === 'preview' ? 'CREATE TABLE draft_time_preferences'
             : 'ALTER TABLE job_card_meeting_submissions');
@@ -1886,7 +1886,7 @@ esac
       await runtime.end();
       await cluster.query(`DROP DATABASE ${database}`);
     }
-  }, 60_000);
+  }, 120_000); // Includes a real 60-second 049 expiry.
 
   it('ENG-B.1 commits durable membership and replays after pg_restore', async () => {
     const database = engUpgrade + '_cycles';
