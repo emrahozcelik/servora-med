@@ -23,7 +23,7 @@ import { PostgresReportsRepository } from '../../src/modules/reports/repository.
 import { waitFor } from '../support/lifecycle-intent-harness.js';
 
 type Isolation = 'READ COMMITTED' | 'REPEATABLE READ';
-type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string; previewOnly?: boolean; calendarEnabled?: boolean };
+type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string; requireSnapshot?: boolean; calendarEnabled?: boolean };
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
@@ -70,14 +70,16 @@ const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', '
 // Compare all row values including versions, slot, 027 and receipt payloads.
 // 049 reservations are durable separately, so compare only completed intents.
 async function effects(db: Pool | PoolClient, ledger = false) {
-  const selected = ledger ? ['job_card_early_start_authorizations', 'draft_time_preferences', 'web_push_deliveries', 'calendar_reminders', 'job_card_assignment_offers', 'visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
+  const selected = ledger ? ['submission_preference_manifest', 'job_card_early_start_authorizations', 'draft_time_preferences', 'web_push_deliveries', 'calendar_reminders', 'job_card_assignment_offers', 'visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
   return (await db.query('SELECT ' + [...selected, 'job_card_lifecycle_intents'].map(table =>
     `(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM ${table} t
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
 }
 
 export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise<Pool>,
-  withoutPreferences?: (check: () => Promise<void>) => Promise<void>) {
+  olderSchema?: 'preview' | 'draft-v1') {
+  const ledger = !!restoreLedger || !!olderSchema;
+  const schema = olderSchema ?? 'snapshot-v1';
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
   async function user(role: string): Promise<string> {
     return (await db.query(`INSERT INTO users(organization_id,name,email,password_hash,role)
@@ -106,7 +108,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   const previewNow = new Date('2099-01-05T10:07:00.000Z'); // Monday, fixture timezone UTC
   const timingPath = '/meeting-details/follow-up-time';
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
-    const pool = instrument(db, level, probe, !!restoreLedger && !request.payload);
+    const pool = instrument(db, level, probe, ledger && !request.payload);
     const app = Fastify();
     const authenticate = async (req: import('fastify').FastifyRequest) => {
       req.currentUser = { id: request.actor, organizationId, name: 'Acceptance', email: 'test@eng.invalid',
@@ -127,16 +129,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     } else {
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
-      }(pool, restoreLedger ? 'ledger' : readSource, writer);
+      }(pool, ledger ? 'ledger' : readSource, writer, request.requireSnapshot ? 'snapshot-v1' : schema);
       const timing = request.path.endsWith(timingPath) || request.calendarEnabled !== undefined;
       const service = timing || request.path.endsWith('/bring-forward')
         ? new JobCardService(repo, timing ? () => previewNow : undefined, undefined, undefined, undefined,
           { enabled: request.calendarEnabled ?? true, reminderLeadMinutes: 30 }, {}, { enabled: true })
         : new JobCardService(repo);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
-        bringForwardEnabled: !!restoreLedger, draftFollowUpTimeEnabled: !!restoreLedger,
-        draftTimePreferenceEnabled: !!restoreLedger && !request.previewOnly,
-        followUpPlans: restoreLedger ? createFollowUpPlanReader(pool) : undefined });
+        bringForwardEnabled: ledger, draftFollowUpTimeEnabled: ledger,
+        draftTimePreferenceEnabled: ledger && schema !== 'preview',
+        followUpPlans: ledger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
       const method = !request.payload ? 'GET' : request.path.endsWith(patch) ? 'PATCH' : 'POST';
@@ -148,11 +150,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   }
   async function ok(request: Request) {
     const result = await send(request);
-    expect(result.status, request.path + ' ' + result.body.code).toBe(200);
+    expect(result.status, request.path + ' ' + result.body.code + ' ' + result.body.error).toBe(200);
     return result.body;
   }
   async function prepare(first: string, second: string, paired = false,
-    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed', activeId?: string, selection?: 'suggested' | 'adjusted') {
+    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed', activeId?: string, selection?: 'suggested' | 'adjusted', days: 7 | 14 = 7) {
     const legacySource = mode !== 'typed' && mode !== 'follow-up-root';
     const marked = mode !== 'legacy' && mode !== 'legacy-follow-up';
     const engagementKind = ['one-off', 'legacy-follow-up', 'follow-up-root'].includes(mode) ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
@@ -165,14 +167,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
        started_at,accepted_at,accepted_by,version)
       SELECT organization_id,'SALES_MEETING','Race',id,$1,$1,$2,'IN_PROGRESS',
         now()-interval '2 hours',now()-interval '3 hours',$1,3 FROM customers WHERE name='Customer' RETURNING id,customer_id`, [staff, engagementKind]);
-    if (restoreLedger && !activeId) {
+    if (ledger && !activeId) {
       await db.query(`INSERT INTO job_card_activity_logs
         (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
         VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, job.id, staff,
         marked ? visitOrigin(mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', job.customer_id, engagementKind) : {},
         randomUUID()]);
     }
-    if (!restoreLedger) records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
+    if (!ledger) records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
       version: 1, kind: mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', activityId: randomUUID(), id: job.id, organizationId,
       customerId: job.customer_id, type: 'SALES_MEETING', engagementKind, sourceJobCardId: null,
     } } : { origin: 'UNMARKED', creation: null, cycleId: null, cycle: null });
@@ -187,14 +189,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     } }) : await confirmRoutine();
     async function confirmRoutine() {
       const saved = await ok({ ...details, payload: { expectedVersion: 3, clientActionId: randomUUID(),
-        meetingSummary: 'Race fixture', meetingAt: null,
-        draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
+        meetingSummary: 'Race fixture', meetingAt: days === 7 ? null : new Date(Date.now() - 60000).toISOString(),
+        draft: days === 7
+          ? { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' }
+          : { occurrence: 'HELD', typedOutcome: 'INTERESTED', requestedChannel: 'ON_SITE',
+            followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
       let read = await ok(details);
-      if (restoreLedger) {
+      if (ledger) {
         const suggested = await ok({ actor: staff, path: 'job-cards/' + job.id + timingPath,
           version: '?expectedVersion=' + saved.jobCardVersion });
         expect(suggested).toMatchObject({ jobCardId: job.id, jobCardVersion: saved.jobCardVersion,
-          visitCycle: read.visitCycle ?? null, assignedTo: staff, targetDays: 7 });
+          visitCycle: read.visitCycle ?? null, assignedTo: staff, targetDays: days });
+        if (schema === 'preview') {
+          expect(suggested).not.toHaveProperty('lastPreference');
+          expect((await send({ actor: staff, path: 'job-cards/' + job.id + timingPath, version: '', payload: {} })).status).toBe(404);
+        }
         if (selection) {
           const chosen = await ok({ actor: staff, path: 'job-cards/' + job.id + timingPath, version: '', payload: {
             expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(), contextId: suggested.contextId,
@@ -242,6 +251,44 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     request.payload!.delivery = { assignedTo, scheduledAt: new Date(Date.now() + 864000000).toISOString(),
       items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
         [sale.id])).rows };
+  }
+
+  if (olderSchema) {
+    const counts = async () => (await db.query(`SELECT
+      (SELECT count(*)::int FROM job_card_meeting_submissions) AS submissions,
+      (SELECT count(*)::int FROM processed_actions) AS receipts,
+      (SELECT count(*)::int FROM job_card_lifecycle_intents) AS intents,
+      (SELECT count(*)::int FROM job_card_activity_logs) AS activities,
+      (SELECT sum(version)::int FROM job_cards) AS versions`)).rows[0];
+    for (const paired of [false, true]) {
+      for (const days of [7, 14] as const) {
+        const fixture = await prepare(submit, patch, paired, 'typed', undefined, undefined, days);
+        const before = await counts();
+        expect(await send({ ...fixture.submission, requireSnapshot: true }))
+          .toMatchObject({ status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' } });
+        expect(await counts()).toEqual(before);
+        const result = await ok(fixture.submission);
+        expect(result).toMatchObject({ status: 'WAITING_APPROVAL', meetingSubmissionId: expect.any(String) });
+        const saved = await counts();
+        expect(saved.submissions).toBe(before.submissions + 1);
+        expect(saved.versions).toBe(before.versions + (paired ? 2 : 1));
+        expect(await ok(fixture.submission)).toEqual(result);
+        const snapshot = await ok({ actor: manager, version: '?includeSaleCapability=true',
+          path: `job-cards/${fixture.id}/meeting-submissions/${result.meetingSubmissionId}` });
+        expect(snapshot).not.toHaveProperty('timePreference');
+        if (paired) expect(snapshot.saleJobCardId).toBe(fixture.sale.id);
+        expect(await counts()).toEqual(saved);
+      }
+    }
+    if (schema === 'draft-v1') {
+      const pending = await prepare(submit, patch, false, 'typed', undefined, 'adjusted');
+      const before = await counts();
+      expect(await send(pending.submission)).toMatchObject({
+        status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' },
+      });
+      expect(await counts()).toEqual(before);
+    }
+    return;
   }
 
   if (restoreLedger) {
@@ -621,14 +668,6 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' },
     } });
     const previewQuery = { ...timing, version: '?expectedVersion=' + missed.jobCardVersion };
-    if (!withoutPreferences) throw new Error('Missing preview-only ledger fixture');
-    await withoutPreferences(async () => {
-      expect((await db.query("SELECT to_regclass('public.draft_time_preferences') AS name")).rows[0].name).toBeNull();
-      const legacy = await ok({ ...previewQuery, previewOnly: true });
-      expect(legacy).toMatchObject({ jobCardVersion: missed.jobCardVersion, targetDays: 7 });
-      expect(legacy).not.toHaveProperty('lastPreference');
-      expect((await send({ ...timing, previewOnly: true, version: '', payload: {} })).status).toBe(404);
-    });
     const original = await ok(previewQuery);
     const requested = { ...timing, version: '', payload: {
       clientActionId: randomUUID(), expectedVersion: missed.jobCardVersion, contextId: original.contextId,
@@ -638,6 +677,72 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(priorChoice.preference).toMatchObject({ reason: 'CUSTOMER_REQUEST', explanation: null,
       suggestion: { scheduledAt: '2099-01-12T10:15:00.000Z', targetDays: 7 } });
     await expect(db.query('DELETE FROM draft_time_preferences')).rejects.toMatchObject({ code: '42501' });
+    const verifyTransfer = await prepareTransferredHistory();
+    async function prepareTransferredHistory() {
+      const original = await prepare(withdraw, withdraw, false, 'typed', undefined, 'adjusted');
+      const { id, details } = original;
+      const actor = details.actor;
+      const path = 'job-cards/' + id;
+      const history = (submission: string, reader: string) => ({
+        actor: reader, version: '', path: path + '/meeting-submissions/' + submission,
+      });
+      const firstId = original.sent.meetingSubmissionId;
+      const firstChoice = { version: 1, ...original.preference };
+      expect((await ok(history(firstId, actor))).timePreference).toEqual(firstChoice);
+      await ok(original.first);
+
+      async function resubmit() {
+        const read = await ok(details);
+        const ready = read.draftReadiness.confirmed ? read : await ok({ ...details, payload: {
+          clientActionId: randomUUID(), expectedVersion: read.jobCardVersion,
+          draft: { confirmEffect: read.draftReadiness.preview.confirmation },
+        } });
+        const request = { actor, path: path + '/' + submit, payload: {
+          expectedVersion: ready.jobCardVersion, clientActionId: randomUUID(), note: 'New submission',
+        } };
+        const receipt = await ok(request);
+        expect(await ok(request)).toEqual(receipt);
+        await ok({ actor, path: path + '/' + withdraw, payload: {
+          clientActionId: randomUUID(), expectedVersion: ready.jobCardVersion + 1,
+          meetingSubmissionId: receipt.meetingSubmissionId,
+        } });
+        return receipt.meetingSubmissionId;
+      }
+      const withoutChoice = await resubmit();
+      expect(await ok(history(withoutChoice, manager))).not.toHaveProperty('timePreference');
+      async function choose(selectedAt: string, reason: string) {
+        const version = (await ok(details)).jobCardVersion;
+        const route = { actor, path: path + timingPath };
+        const preview = await ok({ ...route, version: '?expectedVersion=' + version });
+        return (await ok({ ...route, version: '', payload: {
+          clientActionId: randomUUID(), expectedVersion: version, contextId: preview.contextId, selectedAt, reason,
+        } })).preference;
+      }
+      await choose('2099-01-19T12:00:00Z', 'ROUTE_PLAN');
+      const last = await choose('2099-01-20T12:00:00Z', 'STAFF_AVAILABILITY');
+      const thirdId = await resubmit();
+      expect(new Set([firstId, withoutChoice, thirdId]).size).toBe(3);
+      expect((await ok(history(thirdId, actor))).timePreference).toEqual({ version: 1, ...last });
+      const plan = await ok({ actor: admin, path: `users/${actor}/offboarding/preview`, payload: {} });
+      const successor = await user('STAFF');
+      await ok({ actor: admin, path: `users/${actor}/${transfer}`, payload: {
+        clientActionId: randomUUID(), reasonCode: 'ACCESS_ENDED', planHash: plan.planHash,
+        jobDecisions: plan.jobs.map(({ id }: { id: string }) => ({ jobCardId: id, replacementUserId: successor })),
+        followUpDecisions: plan.followUps.map(({ jobCardId }: { jobCardId: string }) =>
+          ({ jobCardId, replacementUserId: successor })),
+        customerDecisions: [], calendarDecisions: [], reminderDecisions: [],
+      } });
+      return async () => {
+        const inherited = await ok(history(firstId, successor));
+        expect(inherited.id).toBe(firstId);
+        expect(inherited).not.toHaveProperty('timePreference');
+        expect(JSON.stringify(inherited)).not.toContain('Clinic hours');
+        expect((await send(history(firstId, actor))).status).toBe(404);
+        expect((await ok(history(firstId, manager))).timePreference).toEqual(firstChoice);
+        expect(await ok(history(withoutChoice, manager))).not.toHaveProperty('timePreference');
+        expect((await ok(history(thirdId, manager))).timePreference).toEqual({ version: 1, ...last });
+      };
+    }
     for (const restored of [false, true]) {
       if (restored) {
         const copy = await restoreLedger();
@@ -646,9 +751,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         db = copy;
       }
       await assertRestoredMeetingHistory(db);
-      await assertRestoredVisitCycles(db);
+      await assertRestoredVisitCycles(db, 'snapshot-v1');
       expect(await chain()).toEqual(both);
       const baseline = await effects(db, true);
+      await verifyTransfer();
       expect(await ok({ actor: manager, version: '',
         path: `job-cards/${first.id}/meeting-submissions/${first.sent.meetingSubmissionId}` }))
         .not.toHaveProperty('timePreference');

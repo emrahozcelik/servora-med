@@ -660,6 +660,27 @@ and `aOrigin` fields (`SYSTEM` for the suggested time, `STAFF_ADJUSTED` for
 a different choice). Neither sets `customerConfirmedAt`. Existing snapshots,
 fixed appointments and submissions without a choice omit this extension.
 
+The server configures the ledger schema independently of the HTTP route
+flags. Clients cannot select it. The preview-only profile is the default
+for a ledger repository. Production remains outside the ledger.
+
+| Schema | Flexible submission behavior |
+| --- | --- |
+| `preview` (#809) | No preference table. Submit and replay using the original snapshot. |
+| `draft-v1` (#810–812) | Submit without an extension when there is no applicable choice. A pending choice requires upgrade before submission. |
+| `snapshot-v1` | Freeze the latest applicable choice and record its saved version and digest in a separate manifest in the same transaction. |
+
+A profile/catalog mismatch or a draft-only profile with a pending choice
+returns 503 `TIME_PREFERENCE_SCHEMA_REQUIRED`. The server checks before
+reserving a new action and again at finalization. Restore validates the
+configured stage. For snapshot v1, a missing extension or manifest entry,
+a version mismatch, or a changed digest fails validation. A submission
+without a choice has neither an extension nor a manifest entry.
+
+Withdrawal starts a new choice window. A resubmission without a new
+choice omits the extension. A successor who can read the card cannot
+read a predecessor's frozen preference or explanation.
+
 ### ENG-B.1 controlled bring-forward
 
 `POST /api/job-cards/:id/bring-forward` requires authentication, the discovery

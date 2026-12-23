@@ -201,3 +201,17 @@ ALTER TABLE job_card_meeting_submissions
     AND a_proposed_assignee_id = assigned_to_at_submit
     AND a_origin = CASE WHEN time_preference->>'reason' IS NULL THEN 'SYSTEM' ELSE 'STAFF_ADJUSTED' END
   ) IS TRUE);
+
+-- Independent presence and content evidence survives a missing nullable
+-- extension in a restored row. No reason text in this append-only index.
+CREATE TABLE submission_preference_manifest (
+  organization_id uuid NOT NULL,
+  job_card_id uuid NOT NULL,
+  submission_id uuid PRIMARY KEY,
+  saved_version integer NOT NULL,
+  snapshot_digest bytea NOT NULL CHECK (octet_length(snapshot_digest)=32),
+  FOREIGN KEY (organization_id,job_card_id,submission_id)
+    REFERENCES job_card_meeting_submissions(organization_id,job_card_id,id),
+  FOREIGN KEY (organization_id,job_card_id,saved_version)
+    REFERENCES draft_time_preferences(organization_id,job_card_id,saved_version)
+);

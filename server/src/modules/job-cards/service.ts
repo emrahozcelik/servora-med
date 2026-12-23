@@ -6943,6 +6943,13 @@ export class JobCardService {
     return { clientActionId, expectedVersion: input.expectedVersion };
   }
 
+  private async readSubmissionPreference(tx: JobCardTransaction, job: JobCard,
+    submission: Awaited<ReturnType<typeof validateSubmission>>) {
+    const signature = submission.meetingDetails?.confirmation?.signature;
+    return signature && submission.meetingProof?.canonicalInput && !submission.meetingProof.fixedAt
+      ? await tx.submissionPreference?.(job, signature) ?? null : null;
+  }
+
   private async submissionProposal(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
     requestTime: Date, lockedAssignees: ReadonlyMap<string, JobCardAssignee>,
     submission: Awaited<ReturnType<typeof validateSubmission>>, definition: LifecycleDefinition) {
@@ -6950,9 +6957,7 @@ export class JobCardService {
     const supplied = definition.followUpProposal;
     const submissionMeetingDetails = submission.meetingDetails;
     let proposalInput = meetingProposalInput(job, submissionMeetingDetails, supplied, submission.meetingProof);
-    const signature = submissionMeetingDetails?.confirmation?.signature;
-    const timePreference = signature && submission.meetingProof?.canonicalInput && !submission.meetingProof.fixedAt
-      ? await tx.submissionPreference?.(job, signature) ?? null : null;
+    const timePreference = await this.readSubmissionPreference(tx, job, submission);
     if (timePreference) {
       proposalInput = {
         scheduledAt: timePreference.selectedAt, type: 'SALES_MEETING', assignedTo: job.assignedTo,
@@ -7052,6 +7057,7 @@ export class JobCardService {
       const result = await validateSubmission(tx, actor, job, instant);
       this.assertMeetingContract(result, definition);
       meetingProposalInput(job, result.meetingDetails, definition.followUpProposal, result.meetingProof);
+      await this.readSubmissionPreference(tx, job, result);
     }
   }
 

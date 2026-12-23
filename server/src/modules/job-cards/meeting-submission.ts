@@ -108,4 +108,12 @@ export async function insertMeetingSubmission(client: PoolClient, pending: Pendi
   if (result.rowCount !== 1) {
     throw new AppError('VERSION_CONFLICT', 409, 'Görüşme ve takip bilgilerini yenileyin.');
   }
+  if (choice) {
+    const manifest = await client.query(`INSERT INTO submission_preference_manifest
+      (organization_id,job_card_id,submission_id,saved_version,snapshot_digest)
+      SELECT organization_id,job_card_id,id,preference_saved_version,
+        sha256(convert_to(time_preference::text,'UTF8'))
+      FROM job_card_meeting_submissions WHERE id=$1`, [evidence.submissionId]);
+    if (manifest.rowCount !== 1) throw new Error('ENG_SUBMISSION_PREFERENCE_MANIFEST');
+  }
 }

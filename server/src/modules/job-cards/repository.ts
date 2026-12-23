@@ -1,3 +1,4 @@
+import { assertPreferenceSchema, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import type { JobCardMutationReceipt } from './types.js';
@@ -6076,7 +6077,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly meetingSource?: MeetingLookup;
   readonly withMeetingSnapshot?: JobCardRepository['withMeetingSnapshot'];
   readonly saleReads: SaleReadPort;
-  constructor(private readonly pool: Pool, readSource?: MeetingSourceReader | 'ledger', private readonly startCycle?: CycleWriter) {
+  constructor(private readonly pool: Pool, readSource?: MeetingSourceReader | 'ledger', private readonly startCycle?: CycleWriter,
+    private readonly preferenceSchema: PreferenceSchema = 'preview') {
     this.saleReads = new PostgresSaleReader(pool);
     this.ledger = readSource === 'ledger';
     if (readSource === 'ledger') {
@@ -6343,6 +6345,21 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return { kind: 'replay' as const, response: row.response_body, reservedAt: row.reserved_at };
   }
 
+  // Install the same schema fence on both sides of the 049 reservation.
+  // A bad deployment must not consume the client's retry key.
+  private bindSubmissionPreference(client: PoolClient, tx: PostgresJobCardTransaction, claim: LifecycleIntentClaim) {
+    if (!this.ledger || claim.command !== 'SUBMIT_FOR_APPROVAL') return;
+    tx.submissionPreference = async (job, signature) => {
+      await assertPreferenceSchema(client, this.preferenceSchema);
+      if (this.preferenceSchema === 'snapshot-v1') return submissionPreference(client, job, signature);
+      if (this.preferenceSchema === 'draft-v1'
+        && await lastPreference(client, job.organizationId, job.id, job.assignedTo, true)) {
+        throw preferenceSchemaRequired();
+      }
+      return null;
+    };
+  }
+
   /** Short transaction: sorted JobCard lock set -> receipt recheck -> intent -> preflight -> reservation. */
   async reserveLifecycleIntent<T>(
     claim: LifecycleIntentClaim,
@@ -6446,6 +6463,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         "SELECT date_trunc('milliseconds', clock_timestamp()) AS reserved_at",
       );
       const reservedAt = sampled.rows[0]!.reserved_at;
+      this.bindSubmissionPreference(client, tx, claim);
       if (input.preflight) await input.preflight(tx, locked, reservedAt);
       const expiresAt = new Date(reservedAt.valueOf() + input.ttlMs);
       const inserted = await client.query<{ id: string }>(
@@ -6532,7 +6550,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         return { kind:'replay', response:replay.response, realtimeEvents:[] };
       }
       const tx = new PostgresJobCardTransaction(client, false, this.lockedSource(client), this.startCycle);
-      if (this.ledger) tx.submissionPreference = submissionPreference.bind(null, client);
+      this.bindSubmissionPreference(client, tx, claim);
       if (options.lockUsers) await options.lockUsers(tx);
       if (options.lockReferences) await options.lockReferences(tx);
       if (this.meetingSource && claim.command === 'SUBMIT_FOR_APPROVAL') {

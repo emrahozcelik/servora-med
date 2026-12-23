@@ -1,3 +1,4 @@
+import { assertPreferenceSchema, type PreferenceSchema } from './preference-schema.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { AppError } from '../../errors/index.js';
@@ -129,18 +130,27 @@ export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle
 
 // pg_restore installs constraint triggers after COPY. Validate the entire
 // graph, including orphan evidence that reading only the active tips misses.
-export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>) {
-  const result = await db.query(`SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM job_card_meeting_submissions s
+export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, schema: PreferenceSchema) {
+  await assertPreferenceSchema(db, schema);
+  if (schema === 'snapshot-v1') {
+    const mismatch = await db.query(`SELECT 1 FROM job_card_meeting_submissions s
+      FULL JOIN submission_preference_manifest m ON m.submission_id=s.id
+        AND m.organization_id=s.organization_id AND m.job_card_id=s.job_card_id
       LEFT JOIN draft_time_preferences p ON p.organization_id=s.organization_id
         AND p.job_card_id=s.job_card_id AND p.saved_version=s.preference_saved_version
-      WHERE s.time_preference IS NOT NULL AND (
-        p.staff_id IS DISTINCT FROM s.assigned_to_at_submit
-        OR p.suggestion IS DISTINCT FROM s.time_preference->'suggestion'
-        OR p.selected_at IS DISTINCT FROM s.a_proposed_at
-        OR p.reason IS DISTINCT FROM s.time_preference->>'reason'
-        OR p.explanation IS DISTINCT FROM s.time_preference->>'explanation'))
-    OR EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
+      WHERE m.saved_version IS DISTINCT FROM s.preference_saved_version
+        OR m.snapshot_digest IS DISTINCT FROM sha256(convert_to(s.time_preference::text,'UTF8'))
+        OR (s.time_preference IS NOT NULL AND (
+          p.staff_id IS DISTINCT FROM s.assigned_to_at_submit
+          OR p.suggestion IS DISTINCT FROM s.time_preference->'suggestion'
+          OR p.selected_at IS DISTINCT FROM s.a_proposed_at
+          OR p.reason IS DISTINCT FROM s.time_preference->>'reason'
+          OR p.explanation IS DISTINCT FROM s.time_preference->>'explanation'))
+      LIMIT 1`);
+    if (mismatch.rowCount !== 0) invalid();
+  }
+  const result = await db.query(`SELECT 1 WHERE
+    EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
       GROUP BY c.id HAVING count(m.job_card_id)<>c.version+1)
     OR EXISTS (SELECT 1 FROM visit_origin_evidence WHERE NOT valid)
