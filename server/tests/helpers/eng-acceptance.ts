@@ -308,10 +308,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expect(await counts()).toEqual(before);
         const result = await ok(fixture.submission);
         expect(result).toMatchObject({ status: 'WAITING_APPROVAL', meetingSubmissionId: expect.any(String) });
+        const committed = await submissionState(fixture);
+        verifyLinks(fixture, committed, result);
         const saved = await counts();
         expect(saved.submissions).toBe(before.submissions + 1);
         expect(saved.versions).toBe(before.versions + (paired ? 2 : 1));
-        expect(await ok(fixture.submission)).toEqual(result);
+        const replay = await ok(fixture.submission);
+        expect(replay).toEqual(result);
+        const replayed = await submissionState(fixture);
+        verifyLinks(fixture, replayed, replay);
+        expect(replayed).toStrictEqual(committed);
         const snapshot = await ok({ actor: manager, version: '?includeSaleCapability=true',
           path: `job-cards/${fixture.id}/meeting-submissions/${result.meetingSubmissionId}` });
         expect(snapshot).not.toHaveProperty('timePreference');
@@ -377,14 +383,34 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     async function submissionState(f: Fixture) {
       const ids = f.sale ? [f.id, f.sale.id] : [f.id];
       return (await db.query(`SELECT
+        d.open_submission_id, d.current_proposal_activity_id,
         (SELECT jsonb_agg(c ORDER BY c.id) FROM job_cards c WHERE c.id=ANY($1::uuid[])) AS cards,
         (SELECT jsonb_agg(s ORDER BY s.id) FROM job_card_meeting_submissions s WHERE s.job_card_id=$2) AS snapshots,
         (SELECT jsonb_agg(p ORDER BY p.id) FROM processed_actions p WHERE p.client_action_id=$3) AS receipts,
-        (SELECT jsonb_agg(i ORDER BY i.id) FROM job_card_lifecycle_intents i WHERE i.client_action_id=$3) AS intents`,
-      [ids, f.id, f.submission.payload.clientActionId])).rows[0];
+        (SELECT jsonb_agg(i ORDER BY i.id) FROM job_card_lifecycle_intents i WHERE i.client_action_id=$3) AS intents
+        FROM job_card_meeting_details d WHERE d.job_card_id=$2 AND d.organization_id=$4`,
+      [ids, f.id, f.submission.payload.clientActionId, organizationId])).rows[0];
     }
-    async function verifySubmission(f: Fixture, prior: Awaited<ReturnType<typeof cards>>, submissionId: string) {
+    type SubmitResponse = { meetingSubmissionId: string };
+    function verifyLinks(f: Fixture, state: Awaited<ReturnType<typeof submissionState>>, response: SubmitResponse) {
+      expect(state.snapshots).toMatchObject([{ id: response.meetingSubmissionId, submit_activity_id: expect.any(String) }]);
+      expect(state.open_submission_id).toBe(state.snapshots[0].id);
+      expect(state.current_proposal_activity_id).toBe(state.snapshots[0].submit_activity_id);
+      expect(state.receipts).toHaveLength(1);
+      // The HTTP projection applies current visibility. Compare only the links.
+      for (const body of [state.receipts[0].response_body, response]) {
+        if (f.sale) {
+          expect(body).toMatchObject({ meetingSaleId: f.sale.id, linkedSaleJobCardId: f.sale.id });
+        } else {
+          expect(body).not.toHaveProperty('meetingSaleId');
+          expect(body).not.toHaveProperty('linkedSaleJobCardId');
+        }
+      }
+    }
+    async function verifySubmission(f: Fixture, prior: Awaited<ReturnType<typeof cards>>, response: SubmitResponse) {
       const state = await submissionState(f);
+      verifyLinks(f, state, response);
+      const submissionId = response.meetingSubmissionId;
       const ids = f.sale ? [f.id, f.sale.id] : [f.id];
       const intent = (id: string) => retained.find(r => r.job_card_id === id)!;
       expect(state.cards).toHaveLength(ids.length);
@@ -400,8 +426,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const visitVersion = f.submission.payload.expectedVersion;
       expect(state.receipts).toMatchObject([{
         user_id: f.submission.actor, status: 'completed', status_code: 200, request_hash: intent(f.id).request_hash,
-        response_body: { jobCardId: f.id, meetingSubmissionId: submissionId,
-          ...(f.sale ? { meetingSaleId: f.sale.id, linkedSaleJobCardId: f.sale.id } : {}) },
+        response_body: { jobCardId: f.id, meetingSubmissionId: submissionId },
       }]);
       expect(state.snapshots).toMatchObject([{
         id: submissionId, job_card_id: f.id, submitted_by: f.submission.actor,
@@ -445,7 +470,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         ...result,
         // Observe each 200 as it arrives, before waiting for the other caller.
         state: result.status === 200
-          ? await verifySubmission(fixture, priorCards, result.body.meetingSubmissionId) : undefined,
+          ? await verifySubmission(fixture, priorCards, result.body) : undefined,
       }));
       const results = await Promise.all([compete(), compete()]);
       expect(readers).toBe(2);
@@ -458,11 +483,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expect(other.state).toStrictEqual(winner!.state);
       } else expect(other).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
       expect(cost()).toEqual([2, 2]);
-      expect(await ok(retry)).toEqual(receipt);
+      const replay = await ok(retry);
+      expect(replay).toEqual(receipt);
       expect(cost()).toEqual([2, 2]);
       expect((await db.query('SELECT geocoding_status FROM job_action_locations WHERE job_card_id=$1',
         [fixture.id])).rows).toEqual([{ geocoding_status: 'RESOLVED' }]);
-      expect(await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId)).toStrictEqual(winner!.state);
+      expect(await verifySubmission(fixture, priorCards, replay)).toStrictEqual(winner!.state);
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
@@ -488,11 +514,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const prior = await counts();
       const priorCards = await cards();
       const receipt = await ok(retry);
-      const committed = await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId);
+      const committed = await verifySubmission(fixture, priorCards, receipt);
       const anchor = retained.find(r => r.job_card_id === fixture.id)!;
       expect(lifecycleTrace).toEqual({ finalizers: [anchor.id], work: [anchor.id] });
-      expect(await ok(retry)).toEqual(receipt);
-      expect(await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId)).toStrictEqual(committed);
+      const replay = await ok(retry);
+      expect(replay).toEqual(receipt);
+      expect(await verifySubmission(fixture, priorCards, replay)).toStrictEqual(committed);
       expect(lifecycleTrace).toEqual({ finalizers: [anchor.id], work: [anchor.id] });
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
