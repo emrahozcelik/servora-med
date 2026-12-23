@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { AppError } from '../../errors/index.js';
+import type { JobCard, VisitCycleRef } from './types.js';
+import { readVisitSource } from './visit-cycle.js';
 import type { PoolClient } from 'pg';
 import { boundedTrimmedString, isoInstant, requireActionId, validation } from './validation.js';
 
@@ -22,9 +26,28 @@ export function parseTimePreference(body: unknown) {
     selectedAt: isoInstant(selectedAt, 'selectedAt'), reason: reason ?? null, explanation: note };
 }
 
+type TimeContext = {
+  jobCardId: string; jobCardVersion: number; visitCycle: VisitCycleRef | null;
+  policyVersion: number; assignedTo: string; type: string; timezone: string;
+  targetDays: number | null; scheduledAt: string; scheduledEndsAt: string;
+};
+
+// Rebuild the v1 key order explicitly: jsonb does not preserve object order.
+export function timeContextId(org: string, source: string, signature: string, calendar: boolean, c: TimeContext) {
+  const context = {
+    jobCardId: c.jobCardId, jobCardVersion: c.jobCardVersion,
+    visitCycle: c.visitCycle && { id: c.visitCycle.id, version: c.visitCycle.version },
+    policyVersion: c.policyVersion, assignedTo: c.assignedTo, type: c.type, timezone: c.timezone,
+    targetDays: c.targetDays, scheduledAt: c.scheduledAt, scheduledEndsAt: c.scheduledEndsAt,
+  };
+  return createHash('sha256').update(JSON.stringify([
+    'D03-6/v1', org, source, signature, calendar, context,
+  ])).digest('hex');
+}
+
 export type DraftTimePreference = {
   savedVersion: number;
-  suggestion: { jobCardId: string; assignedTo: string; scheduledAt: string; contextId: string };
+  suggestion: TimeContext & { contextId: string; verifiedAt: string };
   selectedAt: string;
   reason: string | null;
   explanation: string | null;
@@ -38,11 +61,33 @@ export async function recordPreference(client: PoolClient, org: string, activity
     p.selectedAt, p.reason, p.explanation]);
 }
 
-export async function lastPreference(client: PoolClient, org: string, id: string, staff: string) {
+export async function lastPreference(client: PoolClient, org: string, id: string, staff: string,
+  forSubmission = false): Promise<DraftTimePreference | null> {
   const { rows } = await client.query(`SELECT saved_version, suggestion, selected_at, reason, explanation
     FROM draft_time_preferences WHERE organization_id=$1 AND job_card_id=$2 AND staff_id=$3
+    ${forSubmission ? `AND saved_version > COALESCE((SELECT max(submitted_version)
+      FROM job_card_meeting_submissions WHERE organization_id=$1 AND job_card_id=$2),0)` : ''}
     ORDER BY saved_version DESC LIMIT 1`, [org, id, staff]);
   const row = rows[0];
   return row ? { savedVersion: row.saved_version, suggestion: row.suggestion,
     selectedAt: row.selected_at.toISOString(), reason: row.reason, explanation: row.explanation } : null;
+}
+
+// The card is locked. Confirmation may have advanced its version since the
+// selection. Validate the original context against the confirmed effect,
+// without replacing the displayed slot with a newly computed one.
+export async function submissionPreference(client: PoolClient, job: JobCard, signature: string) {
+  const choice = await lastPreference(client, job.organizationId, job.id, job.assignedTo, true);
+  if (!choice) return null;
+  const { source, target } = await readVisitSource(client, job, true);
+  const shown = choice.suggestion;
+  // v1 hashes the Calendar flag but does not store it separately. Verify the
+  // historical binding in either mode. Availability uses today's actual mode.
+  if (choice.savedVersion > job.version || shown.visitCycle?.id !== target?.id
+    || shown.visitCycle?.version !== target?.version
+    || ![false, true].some(calendar =>
+      timeContextId(job.organizationId, source, signature, calendar, shown) === shown.contextId)) {
+    throw new AppError('VERSION_CONFLICT', 409, 'Takip zamanı tercihini yenileyin.');
+  }
+  return choice;
 }

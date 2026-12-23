@@ -183,3 +183,41 @@ CREATE TABLE draft_time_preferences (
     AND (selected_at <> (suggestion->>'scheduledAt')::timestamptz) = (reason IS NOT NULL)) IS TRUE),
   CHECK ((reason IS NOT DISTINCT FROM 'OTHER') = (explanation IS NOT NULL))
 );
+
+-- D03-6 extension of the immutable 087 snapshot. Never backfill old submissions.
+ALTER TABLE job_card_meeting_submissions
+  ADD COLUMN time_preference jsonb,
+  ADD COLUMN preference_saved_version integer GENERATED ALWAYS AS
+    ((time_preference->>'savedVersion')::integer) STORED,
+  ADD FOREIGN KEY (organization_id,job_card_id,preference_saved_version)
+    REFERENCES draft_time_preferences(organization_id,job_card_id,saved_version),
+  ADD CHECK (time_preference IS NULL OR (
+    time_preference->>'version' = '1' AND source='TYPED' AND customer_confirmed_at IS NULL
+    AND confirmed_effect_signature IS NOT NULL AND preference_saved_version <= previous_version
+    AND time_preference#>>'{suggestion,jobCardId}' = job_card_id::text
+    AND time_preference#>>'{suggestion,assignedTo}' = assigned_to_at_submit::text
+    AND (time_preference#>>'{suggestion,jobCardVersion}')::integer = preference_saved_version - 1
+    AND (time_preference->>'selectedAt')::timestamptz = a_proposed_at
+    AND a_proposed_assignee_id = assigned_to_at_submit
+    AND a_origin = CASE WHEN time_preference->>'reason' IS NULL THEN 'SYSTEM' ELSE 'STAFF_ADJUSTED' END
+  ) IS TRUE);
+
+-- Independent presence and content evidence survives a missing nullable
+-- extension in a restored row. No reason text in this append-only index.
+CREATE TABLE submission_preference_manifest (
+  organization_id uuid NOT NULL,
+  job_card_id uuid NOT NULL,
+  submission_id uuid PRIMARY KEY,
+  saved_version integer NOT NULL,
+  snapshot_digest bytea NOT NULL CHECK (octet_length(snapshot_digest)=32),
+  FOREIGN KEY (organization_id,job_card_id,submission_id)
+    REFERENCES job_card_meeting_submissions(organization_id,job_card_id,id),
+  FOREIGN KEY (organization_id,job_card_id,saved_version)
+    REFERENCES draft_time_preferences(organization_id,job_card_id,saved_version)
+);
+
+-- One permit per 049 anchor, including a paired submission. Never renew
+-- reserved_at or expires_at. This table is independent of preference payloads.
+CREATE TABLE submission_schema_retries (
+  intent_id uuid PRIMARY KEY REFERENCES job_card_lifecycle_intents(id) ON DELETE CASCADE
+);

@@ -1775,7 +1775,8 @@ esac
       await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
         profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
       await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
-      await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences TO ${roles.runtime};
+      await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
+        GRANT SELECT, INSERT, DELETE ON submission_schema_retries TO ${roles.runtime};
         GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });
@@ -1832,6 +1833,61 @@ esac
     }
   }, 60_000);
 
+  it.each(['preview', 'draft-v1'] as const)('ENG-B.1 submits on the %s ledger before snapshot v1', async schema => {
+    const database = engUpgrade + (schema === 'preview' ? '_preview' : '_draft');
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    const runtime = new Pool({ connectionString: url(database, roles.runtime) });
+    try {
+      await installVisitLedger(database);
+      await onDatabase(database, undefined, async owner => {
+        await owner.query(`DROP TABLE submission_preference_manifest, submission_schema_retries;
+          ALTER TABLE job_card_meeting_submissions DROP COLUMN preference_saved_version, DROP COLUMN time_preference`);
+        if (schema === 'preview') await owner.query('DROP TABLE draft_time_preferences');
+      });
+      await onDatabase(database, roles.runtime, seedLegacyMeeting);
+      await exerciseAcceptance(runtime, undefined, schema, {
+        promote: async () => {
+          await assertRestoredVisitCycles(runtime, schema);
+          await expect(assertRestoredVisitCycles(runtime, 'snapshot-v1'))
+            .rejects.toMatchObject({ code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' });
+          // Apply only the missing stages on an independent connection after
+          // both 049 reservations commit, before either finalizer starts.
+          const sql = await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8');
+          const offset = sql.indexOf(schema === 'preview' ? 'CREATE TABLE draft_time_preferences'
+            : 'ALTER TABLE job_card_meeting_submissions');
+          expect(offset).toBeGreaterThan(0);
+          await onDatabase(database, undefined, async owner => {
+            await owner.query(sql.slice(offset) + `
+              GRANT SELECT,INSERT ON draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
+              GRANT SELECT,INSERT,DELETE ON submission_schema_retries TO ${roles.runtime}`);
+          });
+        },
+        damage: async check => {
+          await onDatabase(database, undefined, async owner => {
+            for (const [table, column] of [
+              ['draft_time_preferences', 'explanation'],
+              ['submission_preference_manifest', 'snapshot_digest'],
+              ['job_card_meeting_submissions', 'preference_saved_version'],
+            ]) {
+              await owner.query(`ALTER TABLE ${table} RENAME COLUMN ${column} TO missing_field`);
+              try {
+                await check();
+                await expect(assertRestoredVisitCycles(runtime, 'snapshot-v1'))
+                  .rejects.toMatchObject({ code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' });
+              } finally {
+                await owner.query(`ALTER TABLE ${table} RENAME COLUMN missing_field TO ${column}`);
+              }
+            }
+          });
+        },
+      });
+      await assertRestoredVisitCycles(runtime, 'snapshot-v1');
+    } finally {
+      await runtime.end();
+      await cluster.query(`DROP DATABASE ${database}`);
+    }
+  }, 60_000);
+
   it('ENG-B.1 commits durable membership and replays after pg_restore', async () => {
     const database = engUpgrade + '_cycles';
     const restored = database + '_copy';
@@ -1849,16 +1905,34 @@ esac
         await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',restored,dump],
           { env: postgresConnectionEnv(url(restored)) });
         return copy;
-      }, async checkPreview => {
-        // Reproduce the preview-only ledger from #809 with no preference relation.
-        await onDatabase(database, undefined, async owner => {
-          await owner.query('ALTER TABLE draft_time_preferences RENAME TO staged_preferences');
-          try { await checkPreview(); }
-          finally { await owner.query('ALTER TABLE staged_preferences RENAME TO draft_time_preferences'); }
-        });
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {
+        // Loss of the entire extension also nulls the generated FK. The
+        // independently restored manifest still identifies the submission.
+        for (const damage of [
+          'UPDATE job_card_meeting_submissions SET time_preference=NULL WHERE time_preference IS NOT NULL',
+          'DELETE FROM submission_preference_manifest',
+          "UPDATE submission_preference_manifest SET snapshot_digest=sha256('bad'::bytea)",
+        ]) {
+          await c.query('BEGIN');
+          try {
+            expect((await c.query(damage)).rowCount).toBeGreaterThan(0);
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1'))
+              .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+          } finally { await c.query('ROLLBACK'); }
+        }
+        // A valid FK alone cannot prove the restored reason and explanation.
+        await c.query('BEGIN');
+        try {
+          const changed = await c.query(`UPDATE draft_time_preferences p SET explanation='Changed'
+            FROM job_card_meeting_submissions s WHERE s.organization_id=p.organization_id
+              AND s.job_card_id=p.job_card_id AND s.preference_saved_version=p.saved_version AND p.reason='OTHER'
+              AND p.activity_id=(SELECT activity_id FROM draft_time_preferences WHERE reason='OTHER'
+                AND explanation='Clinic hours' ORDER BY activity_id LIMIT 1)`);
+          expect(changed.rowCount).toBe(1);
+          await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+        } finally { await c.query('ROLLBACK'); }
         // Corrupt one restored marker per transaction, leaving every other
         // record intact. Unmarked legacy creation must remain readable.
         for (const kind of ['ROUTINE_START', 'NON_ROUTINE']) {
@@ -1868,19 +1942,21 @@ esac
               await c.query('ALTER TABLE job_card_activity_logs DISABLE TRIGGER visit_origin_guard');
               const changed = await c.query(`UPDATE job_card_activity_logs a
                 SET metadata=jsonb_set(metadata,'{engSource}',(metadata->'engSource') || $2::jsonb)
-                WHERE metadata#>>'{engSource,kind}'=$1 AND NOT EXISTS (
-                  SELECT 1 FROM visit_cycle_members m WHERE m.job_card_id=a.job_card_id)`, [kind, patch]);
+                WHERE a.id=(SELECT x.id FROM job_card_activity_logs x
+                  WHERE x.metadata#>>'{engSource,kind}'=$1 AND NOT EXISTS (
+                    SELECT 1 FROM visit_cycle_members m WHERE m.job_card_id=x.job_card_id)
+                  ORDER BY x.id LIMIT 1)`, [kind, patch]);
               expect(changed.rowCount).toBe(1);
-              await expect(assertRestoredVisitCycles(c)).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
             } finally { await c.query('ROLLBACK'); }
           }
         }
-        await assertRestoredVisitCycles(c);
+        await assertRestoredVisitCycles(c, 'snapshot-v1');
         await c.query('ALTER TABLE visit_cycles DISABLE TRIGGER USER');
         await c.query('UPDATE visit_cycles SET current_id=root_id');
         await c.query('ALTER TABLE visit_cycles ENABLE TRIGGER USER');
       });
-      await expect(assertRestoredVisitCycles(copy)).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+      await expect(assertRestoredVisitCycles(copy, 'snapshot-v1')).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
       const { rows: [scope] } = await copy.query('SELECT organization_id, customer_id FROM visit_cycles LIMIT 1');
       await expect(createFollowUpPlanReader(copy)(
         { id: randomUUID(), organizationId: scope.organization_id, role: 'ADMIN' },

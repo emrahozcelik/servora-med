@@ -323,6 +323,7 @@ export function verifySubmissionEvidence(raw: MeetingSubmissionRaw): K2Class {
 }
 
 export type MeetingHistoryAccess = {
+  canReadPreference?: boolean;
   /** Sale participant fields are shown only for a sale-capable reader that may read that card. */
   canReadSale: (saleJobCardId: string) => boolean;
   canReadDelivery: (deliveryJobCardId: string) => boolean;
@@ -365,6 +366,7 @@ export function projectSubmissionDetail(raw: MeetingSubmissionRaw, access: Meeti
     submitActorRole: s.submit_actor_role,
     submitActivityId: s.submit_activity_id,
     snapshotVersion: s.snapshot_version,
+    ...(access.canReadPreference && s.time_preference ? { timePreference: s.time_preference } : {}),
     source: s.source,
     validationPolicyVersion: s.validation_policy_version,
     validationBranch: s.validation_branch,

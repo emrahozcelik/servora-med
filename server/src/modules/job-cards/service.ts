@@ -1,5 +1,5 @@
 import type { MeetingSource } from './meeting-submission.js';
-import { parseTimePreference } from './draft-time-preference.js';
+import { parseTimePreference, timeContextId, type DraftTimePreference } from './draft-time-preference.js';
 import { assertVisibleFollowUp, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
 import type { MeetingDecision, MeetingTarget } from './types.js';
 import { meetingProposalInput, submitEvidence, type SubmissionProof } from './meeting-submission.js';
@@ -3748,7 +3748,8 @@ export class JobCardService {
       readable.set(id, !!card && (actor.role !== 'STAFF' || card.assignedTo === actor.id));
     }
     const canRead = (id: string) => readable.get(id) === true;
-    return projectSubmissionDetail(raw, { canReadSale: canRead, canReadDelivery: canRead });
+    return projectSubmissionDetail(raw, { canReadSale: canRead, canReadDelivery: canRead,
+      canReadPreference: actor.role !== 'STAFF' || raw.submission.assigned_to_at_submit === actor.id });
   }
 
   private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string,
@@ -6947,13 +6948,27 @@ export class JobCardService {
     return { clientActionId, expectedVersion: input.expectedVersion };
   }
 
+  private async readSubmissionPreference(tx: JobCardTransaction, job: JobCard,
+    submission: Awaited<ReturnType<typeof validateSubmission>>) {
+    const signature = submission.meetingDetails?.confirmation?.signature;
+    return signature && submission.meetingProof?.canonicalInput && !submission.meetingProof.fixedAt
+      ? await tx.submissionPreference?.(job, signature) ?? null : null;
+  }
+
   private async submissionProposal(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
     requestTime: Date, lockedAssignees: ReadonlyMap<string, JobCardAssignee>,
     submission: Awaited<ReturnType<typeof validateSubmission>>, definition: LifecycleDefinition) {
     this.assertMeetingContract(submission, definition);
     const supplied = definition.followUpProposal;
     const submissionMeetingDetails = submission.meetingDetails;
-    const proposalInput = meetingProposalInput(job, submissionMeetingDetails, supplied, submission.meetingProof);
+    let proposalInput = meetingProposalInput(job, submissionMeetingDetails, supplied, submission.meetingProof);
+    const timePreference = await this.readSubmissionPreference(tx, job, submission);
+    if (timePreference) {
+      proposalInput = {
+        scheduledAt: timePreference.selectedAt, type: 'SALES_MEETING', assignedTo: job.assignedTo,
+        followUpInstructions: supplied?.followUpInstructions ?? defaultFollowUpInstructions(job.title),
+      };
+    }
     const followUpRequired = requiresMandatoryFollowUpProposal({
       ...job,
       ...submissionMeetingDetails,
@@ -7002,7 +7017,9 @@ export class JobCardService {
             meetingAt: submissionMeetingDetails?.meetingAt ?? null,
           },
         );
-      if (submission.meetingProof?.fixedAt) {
+      if (timePreference) {
+        await this.assertPreferenceAvailable(tx, actor, proposal.assignedTo, timePreference.selectedAt);
+      } else if (submission.meetingProof?.fixedAt) {
         const startsAt = proposal.scheduledAt.toISOString();
         await tx.assertCalendarAvailability({
           organizationId: actor.organizationId, jobCardId: job.id, assignedUserId: proposal.assignedTo,
@@ -7015,11 +7032,11 @@ export class JobCardService {
         type: proposal.type,
         assignedTo: proposal.assignedTo,
         instructions: proposal.followUpInstructions,
-        origin: autoScheduled ? 'SYSTEM' : 'STAFF_ADJUSTED',
+        origin: autoScheduled || timePreference?.reason === null ? 'SYSTEM' : 'STAFF_ADJUSTED',
         proposedBy: actor.id,
       };
     }
-    return persistedProposal;
+    return { persistedProposal, timePreference };
   }
 
   private assertMeetingContract(result: Awaited<ReturnType<typeof validateSubmission>>,
@@ -7045,6 +7062,7 @@ export class JobCardService {
       const result = await validateSubmission(tx, actor, job, instant);
       this.assertMeetingContract(result, definition);
       meetingProposalInput(job, result.meetingDetails, definition.followUpProposal, result.meetingProof);
+      await this.readSubmissionPreference(tx, job, result);
     }
   }
 
@@ -7194,6 +7212,10 @@ export class JobCardService {
       claim = this.pairIntentClaim(actor, jobCardId, identity.participantId, expectedSaleVersion, input, definition, capture);
     }
     assertCriticalActionRequestHash(claim.requestHash, identity.requestHash);
+    if (identity.receipt === null && identity.schemaRetry && definition.command === 'SUBMIT_FOR_APPROVAL') {
+      // Re-enter normal routing and preflight with the verified identity.
+      return null;
+    }
     let response = identity.receipt;
     if (response === null) {
       // 049 arbitrates a known pending/failed identity under its original
@@ -7205,6 +7227,7 @@ export class JobCardService {
           additionalJobCardIds: [identity.participantId],
           expectedVersions: { [identity.participantId]: expectedSaleVersion },
         } : {}),
+        replayOnly: true,
         preflight: async () => invariantViolation(), // A recorded attempt cannot become a new one.
       });
       if (reserved.kind !== 'replay') invariantViolation();
@@ -7843,7 +7866,7 @@ export class JobCardService {
     if (!saleMoves && input.sale.status !== 'WAITING_APPROVAL') {
       throw new AppError('INVALID_TRANSITION', 409, 'JobCard bu geçiş için uygun durumda değil.');
     }
-    const persistedProposal = await this.submissionProposal(tx, actor, input.visit, requestTime,
+    const { persistedProposal, timePreference } = await this.submissionProposal(tx, actor, input.visit, requestTime,
       input.lockedAssignees, submission, definition);
     const evidence = submission.meetingProof && submitEvidence(input.visit, submission.meetingProof);
     // Step 5: both transitions use the same reservation instant.
@@ -7863,7 +7886,7 @@ export class JobCardService {
       : null;
     if (evidence) {
       tx.pendingMeetingSubmission = {
-        actor, evidence, activityId: visitEffects.activityId, canonicalInput: submission.meetingProof!.canonicalInput,
+        actor, evidence, timePreference, activityId: visitEffects.activityId, canonicalInput: submission.meetingProof!.canonicalInput,
         sale: { id: input.sale.id, previousVersion: input.sale.version,
           submittedVersion: saleEffects?.updated.version ?? input.sale.version },
       };
@@ -8198,6 +8221,7 @@ export class JobCardService {
           proposedBy: string | null;
         } | null = null;
         let meetingProof: SubmissionProof | undefined;
+        let timePreference: DraftTimePreference | null = null;
         let approval: {
           proposal: ValidatedFollowUpProposal;
           priority: JobCardPriority;
@@ -8206,8 +8230,8 @@ export class JobCardService {
         if (definition.command === 'SUBMIT_FOR_APPROVAL') {
           const submission = await validateSubmission(tx, actor, job, requestTime);
           meetingProof = submission.meetingProof;
-          persistedProposal = await this.submissionProposal(tx, actor, job, requestTime,
-            lockedAssignees, submission, definition);
+          ({ persistedProposal, timePreference } = await this.submissionProposal(tx, actor, job, requestTime,
+            lockedAssignees, submission, definition));
         }
         if (definition.command === 'APPROVE') {
           await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId);
@@ -8442,7 +8466,7 @@ export class JobCardService {
 
         if (evidence) {
           tx.pendingMeetingSubmission = {
-            actor, evidence, activityId: activity.id, canonicalInput: meetingProof!.canonicalInput,
+            actor, evidence, timePreference, activityId: activity.id, canonicalInput: meetingProof!.canonicalInput,
           };
         }
 
@@ -9834,7 +9858,7 @@ export class JobCardService {
 
   private async evaluateDraftTime(reader: MeetingSnapshotReader | JobCardTransaction, actor: JobCardActor,
     job: JobCard, expectedVersion: number, now: Date, source: ReturnType<MeetingSource> | undefined,
-    visitCycle: JobCardMutationReceipt['visitCycle'] | null) {
+    visitCycle: NonNullable<JobCardMutationReceipt['visitCycle']> | null) {
     if (job.version !== expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
     const unavailable = () => new AppError('FOLLOW_UP_PROPOSAL_INVALID', 409,
       'Bu taslak için otomatik takip zamanı önerilemiyor.');
@@ -9861,10 +9885,23 @@ export class JobCardService {
       scheduledEndsAt: slot.endsAt.toISOString(),
     };
     // Equality marker only. Never accept this as a confirmation or write capability.
-    const contextId = createHash('sha256').update(JSON.stringify([
-      'D03-6/v1', actor.organizationId, source, preview.confirmation.signature, this.calendar.enabled, context,
-    ])).digest('hex');
+    const contextId = timeContextId(actor.organizationId, source, preview.confirmation.signature,
+      this.calendar.enabled, context);
     return { suggestion: { ...context, contextId, evaluatedAt: now.toISOString() }, meetingAt: details.meetingAt };
+  }
+
+  private async assertPreferenceAvailable(tx: JobCardTransaction, actor: JobCardActor,
+    assignedUserId: string, selectedAt: string) {
+    const endsAt = canonicalScheduledEnd('SALES_MEETING', selectedAt);
+    if (!endsAt) throw validation('selectedAt');
+    try {
+      // A new follow-up does not move or release the source meeting.
+      await tx.assertCalendarAvailability({ organizationId: actor.organizationId, jobCardId: null, assignedUserId,
+        startsAt: selectedAt, endsAt, includeCalendarEvents: this.calendar.enabled });
+    } catch (error) {
+      if (error instanceof AppError) throw projectCalendarConflict(actor, error);
+      throw error;
+    }
   }
 
   async saveDraftTimePreference(actor: JobCardActor, id: string, body: unknown) {
@@ -9898,16 +9935,7 @@ export class JobCardService {
       if ((selectedAt !== suggestion.scheduledAt) !== (reason !== null)) throw validation('reason');
       const scheduledAt = new Date(selectedAt);
       assertFollowUpMinimumLead({ meetingAt, requestTime: now, scheduledAt });
-      const endsAt = canonicalScheduledEnd('SALES_MEETING', selectedAt);
-      if (!endsAt) throw validation('selectedAt');
-      try {
-        // A new follow-up does not move or release the source meeting.
-        await tx.assertCalendarAvailability({ organizationId, jobCardId: null, assignedUserId: actor.id,
-          startsAt: selectedAt, endsAt, includeCalendarEvents: this.calendar.enabled });
-      } catch (error) {
-        if (error instanceof AppError) throw projectCalendarConflict(actor, error);
-        throw error;
-      }
+      await this.assertPreferenceAvailable(tx, actor, actor.id, selectedAt);
       const updated = await tx.bumpVersion(organizationId, jobCardId, expectedVersion);
       if (!updated) throw stale();
       const activity = await tx.appendActivity({ organizationId, jobCardId, actorId: actor.id,

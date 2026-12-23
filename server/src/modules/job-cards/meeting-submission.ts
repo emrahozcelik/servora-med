@@ -1,3 +1,4 @@
+import type { DraftTimePreference } from './draft-time-preference.js';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AppError } from '../../errors/index.js';
@@ -18,6 +19,7 @@ export type PendingSubmission = {
   evidence: EngHistorySubmitEvidence;
   actor: JobCardActor;
   activityId: string;
+  timePreference?: DraftTimePreference | null;
   canonicalInput: string | null;
   sale?: { id: string; previousVersion: number; submittedVersion: number };
 };
@@ -57,6 +59,7 @@ export async function insertMeetingSubmission(client: PoolClient, pending: Pendi
   visitId: string, receiptId: string, intentIds: string[]) {
   const { evidence, actor, activityId, canonicalInput, sale } = pending;
   if (intentIds.length !== (sale ? 2 : 1)) throw new Error('ENG_SUBMIT_PARTICIPANTS');
+  const choice = pending.timePreference;
   const result = await client.query(`
     INSERT INTO job_card_meeting_submissions (
       id, organization_id, job_card_id, submitted_by, assigned_to_at_submit,
@@ -72,7 +75,7 @@ export async function insertMeetingSubmission(client: PoolClient, pending: Pendi
       confirmed_effect_version, confirmed_effect_policy_version, confirmed_effect_signature,
       confirmed_effect_canonical_input, a_proposed_at, a_proposed_type, a_proposed_assignee_id,
       a_instructions, a_origin, a_proposed_by, sale_job_card_id, sale_previous_version,
-      sale_submitted_version, sale_submit_intent_id
+      sale_submitted_version, sale_submit_intent_id${choice ? ', time_preference' : ''}
     )
     SELECT $1, j.organization_id, j.id, $4, j.assigned_to,
       $5, j.version, j.staff_completed_at, $6, $7, $8, $9,
@@ -88,7 +91,7 @@ export async function insertMeetingSubmission(client: PoolClient, pending: Pendi
       m.confirmed_effect_version, m.confirmed_effect_policy_version, m.confirmed_effect_signature,
       $10, j.follow_up_proposed_at, j.follow_up_proposed_type, j.follow_up_proposed_assignee,
       j.follow_up_proposal_instructions, j.follow_up_proposal_origin, j.follow_up_proposed_by,
-      $11, $12, $13, $14
+      $11, $12, $13, $14${choice ? ', $16::jsonb' : ''}
     FROM job_cards j JOIN job_card_meeting_details m
       ON m.organization_id=j.organization_id AND m.job_card_id=j.id
     LEFT JOIN contacts c ON c.organization_id=j.organization_id AND c.id=m.met_contact_id
@@ -101,8 +104,16 @@ export async function insertMeetingSubmission(client: PoolClient, pending: Pendi
   [evidence.submissionId, actor.organizationId, visitId, actor.id, evidence.previousJobVersion,
     actor.role, activityId, intentIds[0], receiptId, canonicalInput,
     sale?.id ?? null, sale?.previousVersion ?? null, sale?.submittedVersion ?? null,
-    intentIds[1] ?? null, evidence.resultingJobVersion]);
+    intentIds[1] ?? null, evidence.resultingJobVersion, ...(choice ? [{ version: 1, ...choice }] : [])]);
   if (result.rowCount !== 1) {
     throw new AppError('VERSION_CONFLICT', 409, 'Görüşme ve takip bilgilerini yenileyin.');
+  }
+  if (choice) {
+    const manifest = await client.query(`INSERT INTO submission_preference_manifest
+      (organization_id,job_card_id,submission_id,saved_version,snapshot_digest)
+      SELECT organization_id,job_card_id,id,preference_saved_version,
+        sha256(convert_to(time_preference::text,'UTF8'))
+      FROM job_card_meeting_submissions WHERE id=$1`, [evidence.submissionId]);
+    if (manifest.rowCount !== 1) throw new Error('ENG_SUBMISSION_PREFERENCE_MANIFEST');
   }
 }

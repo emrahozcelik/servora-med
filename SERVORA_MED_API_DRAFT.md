@@ -639,7 +639,56 @@ with `savedVersion`, `selectedAt`, nullable reason and explanation, and
 revalidation time `verifiedAt`. GET with this feature enabled adds
 `lastPreference` (this staff member's last saved choice or null). Treat it
 as history even when the current slot is identical. Recalculation never
-edits history. Submission and manager decisions remain separate work.
+edits history.
+
+#### Frozen D03-6 submission evidence
+
+In the controlled ledger, single and sale-paired submission use the assigned
+Staff member's latest choice since the previous submission for a confirmed
+flexible G7/G14 effect. The displayed context must still match the effect and
+cycle. A stale context requires a fresh choice. The server checks lead time
+and occupancy again, including the source meeting. A conflict does not move
+the chosen time. The submit request cannot supply its own snapshot.
+
+Submission detail exposes optional `timePreference` to authorized management
+and the original assignee with current read access. Version 1 contains
+`savedVersion`, the saved `suggestion` (including its context and original
+card version), `selectedAt`, `reason` and `explanation`. This evidence is
+frozen with the submission. A later edit, withdrawal, reassignment or approval
+does not replace it. The submitted proposal retains separate `aProposedAt`
+and `aOrigin` fields (`SYSTEM` for the suggested time, `STAFF_ADJUSTED` for
+a different choice). Neither sets `customerConfirmedAt`. Existing snapshots,
+fixed appointments and submissions without a choice omit this extension.
+
+The server configures the ledger schema independently of the HTTP route
+flags. Clients cannot select it. The preview-only profile is the default
+for a ledger repository. Production remains outside the ledger.
+
+| Schema | Flexible submission behavior |
+| --- | --- |
+| `preview` (#809) | No preference table. Submit and replay using the original snapshot. |
+| `draft-v1` (#810–812) | Submit without an extension when there is no applicable choice. A pending choice requires upgrade before submission. |
+| `snapshot-v1` | Freeze the latest applicable choice and record its saved version and digest in a separate manifest in the same transaction. |
+
+A profile/catalog mismatch or a draft-only profile with a pending choice
+returns 503 `TIME_PREFERENCE_SCHEMA_REQUIRED`. The server checks before
+reserving a new action and again at finalization. Restore validates the
+configured stage. For snapshot v1, a missing extension or manifest entry,
+a version mismatch, or a changed digest fails validation. A submission
+without a choice has neither an extension nor a manifest entry.
+
+The controlled snapshot catalog includes `submission_schema_retries`.
+A schema error during finalization allows another attempt only after the
+server confirms ROLLBACK and records a permit on the original 049 anchor.
+The same actor and unchanged request can then retry against the matching
+profile. The single or paired reservation retains its original 60-second
+deadline. A failed preflight leaves the permit intact. An uncertain COMMIT
+never grants a permit. The server replays a completed receipt when available
+and otherwise keeps a live reservation in progress.
+
+Withdrawal starts a new choice window. A resubmission without a new
+choice omits the extension. A successor who can read the card cannot
+read a predecessor's frozen preference or explanation.
 
 ### ENG-B.1 controlled bring-forward
 
