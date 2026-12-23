@@ -896,22 +896,20 @@ describe('withdrawn delivery outcome review gating', () => {
         message=""
         onCommand={() => {}}
         outcomeReview={withOutcomeReview ? outcomeReviewControls : undefined}
-        assignmentOffer={(submitLocked) => (
-          <AssignmentOfferSection job={card} user={manager} disabled={submitLocked} />
+        assignmentOffer={(submitLocked, retryReview) => (
+          <AssignmentOfferSection job={card} user={manager} disabled={submitLocked} retryReview={retryReview} />
         )}
       />,
     ));
   }
 
-  it('keeps the acknowledgement draft and blocks replay while the withdrawn review refreshes', async () => {
+  async function openDraft() {
     const card = managerCard();
-    let releaseRefresh!: (response: Response) => void;
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json(outcomeReviewBody(card, false)))
       .mockResolvedValueOnce(json({
         error: 'Başlangıç saati geçti.', code: 'PAST_START_ACKNOWLEDGEMENT_REQUIRED',
-      }, 409))
-      .mockImplementationOnce(() => new Promise<Response>(resolve => { releaseRefresh = resolve; }));
+      }, 409));
     vi.stubGlobal('fetch', fetchMock);
 
     await renderPanel(card);
@@ -935,6 +933,13 @@ describe('withdrawn delivery outcome review gating', () => {
       'Klinik resepsiyonu müşteriyi bekliyor.',
     ));
 
+    return { card, fetchMock };
+  }
+
+  it('keeps the acknowledgement draft and blocks replay while the withdrawn review refreshes', async () => {
+    const { card, fetchMock } = await openDraft();
+    let release!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; }));
     await act(async () => outcomeRealtime.invalidateOutcomeReviews());
     await settle();
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -955,7 +960,7 @@ describe('withdrawn delivery outcome review gating', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
     await act(async () => {
-      releaseRefresh(json(outcomeReviewBody(card, false, 'outcome-proof-refreshed')));
+      release(json(outcomeReviewBody(card, false, 'outcome-proof-refreshed')));
     });
     await settle();
 
@@ -966,6 +971,46 @@ describe('withdrawn delivery outcome review gating', () => {
     expect(host.querySelector<HTMLTextAreaElement>('#past-start-ack-text')?.value)
       .toBe('Yeni gerekçe');
     expect(settledForm!.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it.each(['network', 500] as const)('retries only the review inside the draft after %s', async failure => {
+    const { card, fetchMock } = await openDraft();
+    if (failure === 'network') fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    else fetchMock.mockResolvedValueOnce(json({}, failure));
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    const form = host.querySelector<HTMLFormElement>('form.past-start-acknowledgement-form')!;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const text = form.querySelector('textarea')!;
+    expect(submit.disabled).toBe(true);
+    expect(form.querySelector('[role="alert"]')?.textContent).toContain('Sonuç bilgisi doğrulanamadı');
+    const retry = buttonByText(form, 'Tekrar dene')!;
+    expect(retry.type).toBe('button');
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    retry.focus();
+    await act(async () => retry.click());
+    expect(document.activeElement).toBe(text);
+    expect(buttonByText(form, 'Tekrar dene')).toBeNull();
+    expect(submit.disabled).toBe(true);
+    await act(async () => form.requestSubmit());
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const [path, init] = fetchMock.mock.calls[3]!;
+    expect(path).toBe(fetchMock.mock.calls[0]![0]);
+    expect(init?.method ?? 'GET').toBe('GET');
+    await act(async () => finish(json(outcomeReviewBody(card, false))));
+    expect(form.isConnected).toBe(true);
+    expect(text.value).toBe('Klinik resepsiyonu müşteriyi bekliyor.');
+    expect(form.querySelector('select')?.value).toBe('CUSTOMER_WAITING');
+    expect(submit.disabled).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([401, 403, 404])('invalidates the open draft on review status %s', async status => {
+    const { fetchMock } = await openDraft();
+    fetchMock.mockResolvedValueOnce(json({}, status));
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    expect(host.querySelector('form.past-start-acknowledgement-form')).toBeNull();
+    expect(reofferEnabled()).toBe(false);
   });
 
   it.each(['state', 'id'] as const)('requires a fresh read when only the offer %s changes', async field => {

@@ -1140,7 +1140,7 @@ export function JobDetailPanel({
   outcomeReview?: Omit<OutcomeReviewProps,'job'>;
   changeRequest?: ReactNode;
   /** JOB-010 release 2b server-owned assignment offer and management recovery. */
-  assignmentOffer?: (submitLocked: boolean) => ReactNode;
+  assignmentOffer?: (submitLocked: boolean, retryReview?: () => void) => ReactNode;
   /** Manager-only lateness history: above the workflow on desktop, a collapsed
    *  disclosure below the record details on mobile (DECISIONS.md UI-005). */
   overdueHistory?: ReactNode;
@@ -1195,7 +1195,7 @@ export function JobDetailPanel({
   const recoveryContent = (
     <>
       {!detailPilot || isManagementUser(user) || !hasResponsibility ? changeRequest : null}
-      {!hideOffer && assignmentOffer?.(verifyingOffer)}
+      {!hideOffer && assignmentOffer?.(verifyingOffer, withdrawnDelivery && review.failed ? review.refresh : undefined)}
     </>
   );
   const canEditDelivery = job.type === 'PRODUCT_DELIVERY'
@@ -5340,12 +5340,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         />
       ) : undefined
     }</>}
-    assignmentOffer={(submitLocked) =>
+    assignmentOffer={(submitLocked, retryReview) =>
       !(isManagementUser(user) && hasRecoveryOffer) ? (
         <AssignmentOfferSection
           job={detail.job}
           user={user}
           disabled={invalidationLocked || submitLocked}
+          retryReview={retryReview}
           onCommitted={settleChildCommit}
           onActionStart={clearChildReceipt}
           onRefresh={() => reloadCommittedTruth()}

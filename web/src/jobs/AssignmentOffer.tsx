@@ -253,9 +253,10 @@ export function AssignmentReasonSection({
  */
 export function AssignmentOfferSection({
   job, user, disabled = false, onChanged, onCommitted, onActionStart, onRefresh, onReassign, canSetNewTime = true,
-  renderTransferAction,
+  renderTransferAction, retryReview,
 }: {
   job: JobCard;
+  retryReview?: () => void;
   user: CurrentUser;
   disabled?: boolean;
   onChanged?: () => void;
@@ -688,7 +689,30 @@ export function AssignmentOfferSection({
       )}
       <PastStartAcknowledgementDrawer
         open={ackOpen}
-        description="Planlanan başlangıç saati geçti. Yeni teklifi açmadan önce müşterinin güncel durumunu onaylayın."
+        description={
+          <>
+            Planlanan başlangıç saati geçti. Yeni teklifi açmadan önce müşterinin güncel durumunu onaylayın.
+            {retryReview && (
+              <>
+                <br />
+                <span className="field-error" role="alert">
+                  Sonuç bilgisi doğrulanamadı. Taslağınız korunuyor.
+                </span>{' '}
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={(event) => {
+                    // Keep focus inside the drawer when the retry control disappears.
+                    event.currentTarget.form?.querySelector('textarea')?.focus();
+                    retryReview();
+                  }}
+                >
+                  Tekrar dene
+                </button>
+              </>
+            )}
+          </>
+        }
         pending={ackPending}
         submitDisabled={disabled}
         error={ackError}

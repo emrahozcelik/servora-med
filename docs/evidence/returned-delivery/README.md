@@ -61,3 +61,26 @@ listener without depending on operating-system tab switching.
 
 These six checks are separate from the 84 layout checks above. Vitest also
 changes just the offer ID without a state or version change.
+
+## Retry inside the open acknowledgement form
+
+On fef00c4, a mocked 500 during the focus refresh left submit disabled
+and no retry button in the form in Chromium and WebKit. The same temporary
+AppShell driver then checked the following cases after the fix.
+
+| Review response | Chromium | WebKit |
+| --- | --- | --- |
+| 500 at 1440 × 844, retry to verified empty | pass | pass |
+| Aborted network request at 390 × 844, retry to verified empty | pass | pass |
+| 403 at 1440 × 844, draft removed | pass | pass |
+| 404 at 1440 × 844, draft removed | pass | pass |
+
+Start with the past-start 409 above. Select a reason and enter an explanation.
+After the failed review refresh, edit the text and navigate backwards from
+the textarea through the reason select to Tekrar dene. Chromium used Shift+Tab
+twice. Playwright WebKit skipped the button with plain Shift+Tab and reached
+it with Option+Shift+Tab twice. Enter moved focus back to the textarea.
+Holding the retry response confirmed one additional outcome GET, a locked
+submit and no extra POST even with requestSubmit. Releasing an empty review
+preserved focus, reason and edited text, and enabled submission. Physical
+Safari and assistive technology were not tested. Vitest also covers 401.
