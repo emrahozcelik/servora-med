@@ -1388,4 +1388,92 @@ describe('JOB-010 release 2b assignment answers', () => {
       });
     });
   });
+
+  describe('withdrawn delivery offer responsibility', () => {
+    const withdrawnOffer: NonNullable<JobCard['assignmentOffer']> = {
+      id: 'offer-1',
+      state: 'WITHDRAWN',
+      openedAt: '2026-07-17T08:00:00.000Z',
+      acceptanceDueAt: '2026-07-17T08:30:00.000Z',
+      urgentReason: null,
+      assignee: { id: 's1', name: 'Ayşe Personel' },
+      closedAt: '2026-07-17T08:10:00.000Z',
+      closeReason: null,
+      closeText: null,
+      suggestedSolution: null,
+      proposedScheduledAt: null,
+      proposedScheduledEndsAt: null,
+      proposalAcceptedAt: null,
+    };
+    const deliveryJob = (
+      overrides: Partial<JobCard> = {},
+      allowedCommands: LifecycleCommand[] = [],
+    ) => jobWith({
+      type: 'PRODUCT_DELIVERY',
+      status: 'NEW',
+      assignedTo: 's1',
+      assignee: { id: 's1', name: 'Ayşe Personel' },
+      assignmentOffer: withdrawnOffer,
+      workflowContext: contextWith({ allowedCommands }),
+      ...overrides,
+    });
+
+    it('shows the hidden withdrawal wait to the matching Staff assignee without an accept command', () => {
+      const job = deliveryJob();
+      const model = derive(job, staff);
+      expect(model.responsibility).toEqual({
+        role: 'STAFF',
+        title: 'Yönetici kararı bekleniyor',
+        description: 'Teklif geri çekildi. Yeni teklif gelene kadar bu işi kabul edemezsiniz.',
+        consequence: null,
+        submission: null,
+      });
+      // P-14 lifecycle signature keeps the unchanged NEW journey.
+      expect(model.currentPhase).toBe('CREATED');
+      expect(model.phaseItems.map(({ phase, label, state }) => [phase, label, state])).toEqual([
+        ['CREATED', 'Atandı', 'current'],
+        ['ACCEPTANCE', 'Kabul edildi', 'upcoming'],
+        ['EXECUTION', 'Uygulanıyor', 'upcoming'],
+        ['REVIEW', 'Yönetici kontrolü', 'upcoming'],
+        ['COMPLETION', 'Tamamlandı', 'upcoming'],
+      ]);
+    });
+
+    it('guides management from the matching latest offer without cause inference', () => {
+      const job = deliveryJob({}, ['CANCEL']);
+      const expected = {
+        role: 'MANAGEMENT',
+        title: 'Karar sizde',
+        description: 'Teklif geri çekildi. Teslimat planını gözden geçirin.',
+        consequence: null,
+        submission: null,
+      };
+      expect(derive(job, manager).responsibility).toEqual(expected);
+      expect(derive(job, admin).responsibility).toEqual(expected);
+    });
+
+    it('preserves actual acceptance commands, including the window-off case', () => {
+      for (const assignmentOffer of [null, withdrawnOffer, {
+        ...withdrawnOffer, state: 'OPEN' as const, closedAt: null,
+      }]) {
+        const card = deliveryJob({ assignmentOffer }, ['ACCEPT_ASSIGNMENT']);
+        expect(derive(card, staff).primaryTransition?.command).toBe('ACCEPT_ASSIGNMENT');
+        expect(derive(card, staff).responsibility.title).toBe('Şimdi sizden beklenen');
+      }
+    });
+
+    it('leaves planned-window recovery and unrelated offers with their original owners', () => {
+      const passed = deliveryJob({
+        assignmentOffer: { ...withdrawnOffer, closeReason: 'PLANNED_WINDOW_PASSED' },
+      });
+      expect(derive(passed, manager).responsibility.description).toContain('Planlanan zaman geçti');
+      for (const card of [
+        deliveryJob({ assignmentOffer: null }),
+        deliveryJob({ assignmentOffer: { ...withdrawnOffer, assignee: { id: 's2', name: 'Bora' } } }),
+        deliveryJob({ type: 'SALES_MEETING' }),
+      ]) {
+        expect(derive(card, manager).responsibility.title).toBe('Personel kabulü bekleniyor');
+      }
+    });
+  });
 });

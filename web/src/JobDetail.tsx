@@ -74,6 +74,7 @@ import {
 } from './jobs/start-location-capture';
 import {
   deriveJobWorkflowPresentation,
+  hasWithdrawnDeliveryOffer,
   isFollowUpVisit,
   requiresMandatoryFollowUpProposal,
   requirementLabels,
@@ -1178,7 +1179,12 @@ export function JobDetailPanel({
   const committedStale = committedStaleNotice !== undefined && committedStaleNotice !== null;
   const managementReview = job.status === 'WAITING_APPROVAL' && isManagementUser(user);
   const review = useOutcomeReview(job, Boolean(outcomeReview), outcomeReview?.onHold);
-  const hasResponsibility = presentation.terminalState === null && !review.view?.reviewId;
+  // A returned report can close without changing the card version. Wait for
+  // the corresponding review read before naming the next decision maker.
+  const awaitingDeliveryReview = hasWithdrawnDeliveryOffer(job)
+    && (review.refreshing || review.failed);
+  const hasResponsibility = presentation.terminalState === null
+    && !review.view?.reviewId && !awaitingDeliveryReview;
   const detailPilot = job.type === 'SALES_MEETING' || job.type === 'SALE';
   const readinessCurrent = !suggestionStale && !committedStale && !realtimeStale
     && !meetingAttemptNotice && !meetingWriteLocked;

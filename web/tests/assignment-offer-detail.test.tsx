@@ -741,6 +741,42 @@ describe('assignment offer command buttons', () => {
     ));
   }
 
+  it.each(['open', 'returned', 'failed'] as const)(
+    'waits for the outcome reader before directing a withdrawn delivery (%s)', async state => {
+      const card = jobCard({
+        assignmentOffer: closedOffer({ state: 'WITHDRAWN', closeReason: null, closeText: null }),
+        outcomeReader: true,
+        workflowContext: { ...jobCard().workflowContext, allowedCommands: [] },
+      });
+      let resolve!: (response: Response) => void;
+      const read = new Promise<Response>(done => { resolve = done; });
+      vi.stubGlobal('fetch', vi.fn(() => read));
+      await act(async () => root.render(
+        <JobDetailPanel job={card} items={[]} user={staff} pending={false} message=""
+          onCommand={() => {}} outcomeReview={{
+            disabled: false, setBusy: () => {}, onUnknown: () => {}, onCommitted: async () => {},
+          }}
+        />,
+      ));
+      const responsibility = () => host.querySelector('[data-job-detail-section="responsibility"]');
+      expect(responsibility()).toBeNull();
+      await act(async () => {
+        resolve(state === 'failed' ? Response.json({}, { status: 500 }) : Response.json({
+          jobVersion: card.version, reviewId: state === 'open' ? 'review-1' : null,
+          reviewVersion: state === 'open' ? 1 : 0, actions: [], reason: null, proof: 'proof',
+          kind: 'DELIVERY', phase: state === 'open' ? 'AWAITING_MANAGER' : null, items: [],
+        }));
+      });
+      expect(buttonByText(host, 'İşi kabul et')).toBeNull();
+      if (state === 'returned') {
+        expect(responsibility()?.textContent).toContain('Yönetici kararı bekleniyor');
+      } else {
+        expect(responsibility()).toBeNull();
+        if (state === 'open') expect(host.querySelector('[data-outcome-review]')).not.toBeNull();
+      }
+    },
+  );
+
   it('renders decline from allowedCommands for the assigned Staff member', async () => {
     await renderPanel(jobCard(), staff, ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT']);
     expect(buttonByText(host, 'Görevi reddet')).not.toBeNull();
