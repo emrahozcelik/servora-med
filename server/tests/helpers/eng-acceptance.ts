@@ -23,7 +23,16 @@ import { PostgresReportsRepository } from '../../src/modules/reports/repository.
 import { waitFor } from '../support/lifecycle-intent-harness.js';
 
 type Isolation = 'READ COMMITTED' | 'REPEATABLE READ';
-type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string; requireSnapshot?: boolean; calendarEnabled?: boolean };
+type LifecycleTrace = { finalizers: string[]; work: string[] };
+type Request = {
+  actor: string;
+  path: string;
+  payload?: Record<string, unknown>;
+  version?: string;
+  requireSnapshot?: boolean;
+  calendarEnabled?: boolean;
+  lifecycleTrace?: LifecycleTrace;
+};
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
@@ -146,6 +155,20 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
       }(pool, ledger ? 'ledger' : readSource, writer, request.requireSnapshot ? 'snapshot-v1' : schema);
+      // Observe the real callback boundary on this request's repository.
+      // A later expiry check can produce the same 409 even if work ran.
+      const trace = request.lifecycleTrace;
+      if (trace) {
+        const finalize = repo.finalizeLifecycleIntent.bind(repo);
+        repo.finalizeLifecycleIntent = <T>(...args: Parameters<typeof finalize<T>>) => {
+          const [claim, reservation, work, options] = args;
+          trace.finalizers.push(reservation.intentId);
+          return finalize<T>(claim, reservation, tx => {
+            trace.work.push(reservation.intentId);
+            return work(tx);
+          }, options);
+        };
+      }
       const timing = request.path.endsWith(timingPath) || request.calendarEnabled !== undefined;
       const service = timing || request.path.endsWith('/bring-forward')
         ? new JobCardService(repo, timing ? () => previewNow : undefined, undefined, undefined, undefined,
@@ -427,11 +450,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       await waitUntilDatabaseTime(Math.max(...retained.map(r => r.expires_at.valueOf())) - 10_000);
     }
     for (const fixture of plain) {
-      const retry = { ...fixture.submission, requireSnapshot: true };
+      // Positive control for the same single and paired permit paths.
+      const lifecycleTrace: LifecycleTrace = { finalizers: [], work: [] };
+      const retry = { ...fixture.submission, requireSnapshot: true, lifecycleTrace };
       const prior = await counts();
       const priorCards = await cards();
       const receipt = await ok(retry);
       expect(await ok(retry)).toEqual(receipt);
+      const anchor = retained.find(r => r.job_card_id === fixture.id)!;
+      expect(lifecycleTrace).toEqual({ finalizers: [anchor.id], work: [anchor.id] });
       await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId);
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
@@ -469,7 +496,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         const anchor = retained.find(r => r.job_card_id === f.id)!;
         const stage = f.sale ? 'INSERT INTO job_card_meeting_submissions' : 'INSERT INTO processed_actions';
         let observed;
-        const response = await send({ ...f.submission, requireSnapshot: true }, async (sql, client) => {
+        const lifecycleTrace: LifecycleTrace = { finalizers: [], work: [] };
+        const response = await send({ ...f.submission, requireSnapshot: true, lifecycleTrace }, async (sql, client) => {
           if (!sql.startsWith(stage)) return;
           const inside = await client.query(`SELECT clock_timestamp() < $1 AS live,
             EXISTS(SELECT 1 FROM job_card_meeting_submissions WHERE submit_intent_id=$2) AS snapshot,
@@ -481,6 +509,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expect(observed, stage).toMatchObject({ live: true, snapshot: !!f.sale,
           receipt: f.sale ? 'completed' : 'processing', effects: unchanged,
           permits: expect.not.arrayContaining([{ intent_id: anchor.id }]) });
+        expect(lifecycleTrace.finalizers).toEqual([anchor.id]);
+        expect(lifecycleTrace.work, stage).toEqual(f.sale ? [anchor.id] : []);
         expect(response).toMatchObject(timeout);
         await verifyFailure(f);
       }));
