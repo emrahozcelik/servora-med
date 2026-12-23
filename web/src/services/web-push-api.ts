@@ -104,11 +104,14 @@ export async function getWebPushStatus(): Promise<WebPushStatus> {
   return parseWebPushStatus(await request('/api/web-push/status'));
 }
 
-export async function createWebPushSubscription(input: CreateWebPushSubscriptionRequest) {
+export async function createWebPushSubscription(
+  input: CreateWebPushSubscriptionRequest,
+  expectedSubscription?: Pick<WebPushPublicSubscription, 'id' | 'fingerprint'>,
+) {
   const parsed = parseCreateWebPushSubscriptionRequest(input);
   return parsePublicSubscription(await request(
     '/api/web-push/subscriptions',
-    json('POST', parsed),
+    json('POST', expectedSubscription ? { ...parsed, expectedSubscription } : parsed),
   ));
 }
 

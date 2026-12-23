@@ -3,6 +3,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../src/services/api';
 import { NotificationCenter } from '../src/notifications/NotificationCenter';
 import { NotificationSettingsPage } from '../src/settings/SettingsPages';
 import { createWebPushController } from '../src/web-push/WebPushController';
@@ -82,6 +83,69 @@ describe.each(['settings', 'center'])('device subscription in %s', surface => {
     expect(browser.subscribe).not.toHaveBeenCalled();
     expect(api.createSubscription).not.toHaveBeenCalled();
     expect(api.recoverSubscription).not.toHaveBeenCalled();
+  });
+
+  it('rechecks after a rotation conflict and retries without replaying the write', async () => {
+    const { api, browser, controller, status } = await open('read-error');
+    const local = { endpoint: 'https://fcm.googleapis.com/push/b', expirationTime: null,
+      keys: { p256dh: 'AQID', auth: 'AQID' } };
+    browser.currentSubscription.mockResolvedValue(local);
+    browser.fingerprint.mockResolvedValue('b'.repeat(64));
+    api.createSubscription.mockRejectedValue(new ApiError(409, 'PUSH_SUBSCRIPTION_CONFLICT', 'conflict'));
+    api.getStatus.mockClear();
+    await act(async () => controller.recover());
+    expect(api.getStatus).toHaveBeenCalledTimes(2);
+    expect(api.createSubscription).toHaveBeenCalledExactlyOnceWith(local, {
+      id: 'current', fingerprint: status.subscription.fingerprint,
+    });
+    expect(button(revoke)).toBeDefined();
+    expect(host.textContent).not.toContain('Açık');
+    api.getStatus.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => button('Tekrar dene')!.click());
+    expect(button(revoke)).toBeUndefined();
+    api.getStatus.mockResolvedValueOnce({ ...status, subscription: { ...status.subscription, id: 'fresh' } });
+    await act(async () => button('Tekrar dene')!.click());
+    expect(api.getStatus).toHaveBeenCalledTimes(4);
+    api.getStatus.mockResolvedValue({ ...status, subscription: null });
+    await act(async () => button(revoke)!.click());
+    expect(api.disableSubscription).toHaveBeenCalledExactlyOnceWith('fresh');
+    expect(api.createSubscription).toHaveBeenCalledTimes(1);
+    expect(api.recoverSubscription).not.toHaveBeenCalled();
+    expect(browser.unsubscribe).not.toHaveBeenCalled();
+    expect(browser.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('keeps manual retry read-only and allows a later online signal after a transient failure', async () => {
+    const { api, browser, controller, target, status } = await open('read-error');
+    browser.currentSubscription.mockResolvedValue({ endpoint: 'https://fcm.googleapis.com/push/b' });
+    browser.fingerprint.mockResolvedValue('b'.repeat(64));
+    api.createSubscription.mockRejectedValueOnce(new ApiError(503, 'TEMPORARY', 'offline'));
+    await act(async () => controller.recover());
+    await act(async () => button('Tekrar dene')!.click());
+    expect(api.createSubscription).toHaveBeenCalledTimes(1);
+    api.getStatus.mockResolvedValueOnce(status).mockResolvedValueOnce({
+      ...status, subscription: { ...status.subscription, fingerprint: 'b'.repeat(64) },
+    });
+    await act(async () => { target.dispatchEvent(new Event('online')); });
+    expect(api.createSubscription).toHaveBeenCalledTimes(2);
+    expect(button('Cihaz bildirimlerini kapat')).toBeDefined();
+  });
+
+  it('does not reuse a stale record when the post-conflict read fails or finds a revoked session', async () => {
+    const { api, browser, controller, status } = await open('read-error');
+    browser.currentSubscription.mockResolvedValue({ endpoint: 'https://fcm.googleapis.com/push/b' });
+    browser.fingerprint.mockResolvedValue('b'.repeat(64));
+    api.createSubscription.mockRejectedValue(new ApiError(409, 'WEB_PUSH_SUBSCRIPTION_CHANGED', 'changed'));
+    api.getStatus.mockResolvedValueOnce(status).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => controller.recover());
+    expect(button(revoke)).toBeUndefined();
+    api.getStatus.mockResolvedValue({ ...status, subscription: null });
+    await act(async () => button('Tekrar dene')!.click());
+    expect(button(revoke)).toBeUndefined();
+    expect(button('Cihaz bildirimlerini aç')).toBeDefined();
+    expect(api.createSubscription).toHaveBeenCalledTimes(1);
+    expect(api.recoverSubscription).not.toHaveBeenCalled();
+    expect(api.disableSubscription).not.toHaveBeenCalled();
   });
 
   it('leaves a different browser subscription alone after server revocation', async () => {

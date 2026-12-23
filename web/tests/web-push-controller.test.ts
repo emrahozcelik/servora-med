@@ -661,7 +661,7 @@ describe('WebPushController', () => {
 
     expect(service.createSubscription).toHaveBeenCalledWith({
       endpoint: subscription.endpoint, expirationTime: null, keys: subscription.keys,
-    });
+    }, { id: active.subscription.id, fingerprint: active.subscription.fingerprint });
   });
 
   it('does not let a stale status response overwrite a new identity', async () => {
@@ -936,7 +936,7 @@ describe('WebPushController', () => {
       endpoint: 'https://fcm.googleapis.com/push/b',
       expirationTime: null,
       keys: { p256dh: 'bp', auth: 'ba' },
-    });
+    }, { id: statusB.subscription.id, fingerprint: statusB.subscription.fingerprint });
     expect(controller.getSnapshot().status?.subscription?.id).toBe('sub-b');
 
     // Resolve stale A recovery — must not mutate B or create/disable for A.

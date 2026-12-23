@@ -20,8 +20,8 @@ import {
 export type WebPushGuidance = 'none' | 'disabled' | 'unsupported' | 'denied' | 'install-required' | 'renewal-required';
 export type WebPushSnapshot = Readonly<{
   checking?: boolean;
-  /** The current status read succeeded, but the local subscription could not be inspected. */
-  browserReadFailed?: boolean;
+  /** Fresh session record available despite a local read or refresh error. */
+  verifiedForRevocation?: boolean;
   /** No server record and a browser read failure eligible for explicit setup only. */
   canRetrySetup?: boolean;
   enabled: boolean | null;
@@ -35,7 +35,10 @@ export type WebPushSnapshot = Readonly<{
 
 export type WebPushApi = Readonly<{
   getStatus: () => Promise<WebPushStatus>;
-  createSubscription: (input: CreateWebPushSubscriptionRequest) => Promise<unknown>;
+  createSubscription: (
+    input: CreateWebPushSubscriptionRequest,
+    expectedSubscription?: Pick<NonNullable<WebPushStatus['subscription']>, 'id' | 'fingerprint'>,
+  ) => Promise<unknown>;
   recoverSubscription: (input: CreateWebPushSubscriptionRequest) => Promise<{ rebound: boolean }>;
   reconcileMissingSubscription: (subscriptionId: string) => Promise<void>;
   disableSubscription: (subscriptionId: string) => Promise<void>;
@@ -149,6 +152,9 @@ export function createWebPushController({
   let identityKey: string | null = null;
   let generation = 0;
   let started = false;
+  // A retry after a failed rotation must never replay the write, even if
+  // the first status read also fails.
+  let failedRotation: { fingerprint: string; conflict: boolean } | null = null;
   let operation: Promise<void> | null = null;
 
   const publish = (next: WebPushSnapshot) => {
@@ -157,7 +163,7 @@ export function createWebPushController({
   };
   const browserState = () => currentBrowserState(browser);
   const settle = (status: WebPushStatus | null, error = '', pending: WebPushSnapshot['pending'] = null,
-    flags: Pick<WebPushSnapshot, 'canRetrySetup' | 'browserReadFailed'> = {},
+    flags: Pick<WebPushSnapshot, 'canRetrySetup' | 'verifiedForRevocation'> = {},
   ) => {
     const state = browserState();
     publish({
@@ -200,13 +206,29 @@ export function createWebPushController({
     settle(current);
   };
 
-  const recover = () => run(async epoch => {
+  const verifyRefresh = (current: WebPushStatus, fingerprint: string | null) => {
+    if (!current.enabled || !current.subscription || current.renewalRequired
+      || current.subscription.fingerprint === fingerprint) {
+      failedRotation = null;
+      return settle(current);
+    }
+    settle(current, 'Cihaz aboneliği güncellenemedi. Durumu tekrar kontrol edin.', null,
+      { verifiedForRevocation: true });
+  };
+
+  const recover = (background = false) => run(async epoch => {
     publish({ ...emptySnapshot, checking: true });
     const status = await api.getStatus();
     if (epoch !== generation) return;
     const state = browserState();
+    if (failedRotation && (!status.enabled || !status.subscription || status.renewalRequired)) {
+      return verifyRefresh(status, null);
+    }
     if (!status.enabled || status.renewalRequired || state.capability !== 'supported'
-      || state.permission !== 'granted') return settle(status);
+      || state.permission !== 'granted') {
+      failedRotation = null;
+      return settle(status);
+    }
 
     let subscription: BrowserPushSubscription | null;
     try {
@@ -214,7 +236,7 @@ export function createWebPushController({
     } catch (error) {
       if (epoch !== generation) return;
       if (status.subscription) {
-        return settle(status, 'Tarayıcıdaki abonelik doğrulanamadı.', null, { browserReadFailed: true });
+        return settle(status, 'Tarayıcıdaki abonelik doğrulanamadı.', null, { verifiedForRevocation: true });
       }
       // Preserve the explicit browser setup fallback without assuming absence.
       if (isRecoverableSubscriptionReadError(error)) {
@@ -223,6 +245,15 @@ export function createWebPushController({
       throw error;
     }
     if (epoch !== generation) return;
+    if (background && failedRotation && !failedRotation.conflict) failedRotation = null;
+    if (failedRotation) {
+      const fingerprint = subscription ? await browser.fingerprint(subscription) : null;
+      if (epoch !== generation) return;
+      // This check is always read-only. A later signal can process a genuinely
+      // new local subscription or reconcile a missing one.
+      if (failedRotation.fingerprint !== fingerprint) failedRotation = null;
+      return verifyRefresh(status, fingerprint);
+    }
     if (!subscription) {
       if (!status.subscription) return settle(status);
       await api.reconcileMissingSubscription(status.subscription.id);
@@ -237,18 +268,28 @@ export function createWebPushController({
     }
     if (fingerprint === status.subscription.fingerprint) return settle(status);
     // Existing opt-in: only a current-session record may refresh changed keys.
-    await api.createSubscription(asCreateWebPushSubscription(subscription));
+    const { id, fingerprint: previous } = status.subscription;
+    try {
+      await api.createSubscription(asCreateWebPushSubscription(subscription), { id, fingerprint: previous });
+    } catch (error) {
+      if (epoch !== generation) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error;
+      failedRotation = { fingerprint, conflict: error instanceof ApiError && error.status === 409 };
+      const current = await api.getStatus();
+      if (epoch === generation) verifyRefresh(current, fingerprint);
+      return;
+    }
     return confirm(epoch, fingerprint);
   });
 
-  const onRecoverySignal = () => { void recover(); };
+  const onRecoverySignal = () => { void recover(true); };
   const onVisibility = () => {
-    if (target.document?.visibilityState !== 'hidden') void recover();
+    if (target.document?.visibilityState !== 'hidden') void recover(true);
   };
   const onServiceWorkerMessage = (event: Event) => {
     const messageEvent = event as MessageEvent<unknown>;
     if (!isPushSubscriptionChangedMessage(messageEvent.data)) return;
-    void recover();
+    void recover(true);
   };
 
   const enable = () => run(async expectedGeneration => {
@@ -259,6 +300,7 @@ export function createWebPushController({
       settle(status);
       return;
     }
+    failedRotation = null;
     settle(status, '', 'enable');
     let permission = state.permission;
     if (permission === 'default') permission = await browser.requestPermission();
@@ -313,6 +355,7 @@ export function createWebPushController({
     } catch {
       // Server disablement is authoritative; browser cleanup is best effort.
     }
+    if (expectedGeneration === generation) failedRotation = null;
     await confirm(expectedGeneration, null);
   }, 'disable');
 
@@ -336,6 +379,7 @@ export function createWebPushController({
       serviceWorkerTarget?.removeEventListener('message', onServiceWorkerMessage);
       started = false;
       identityKey = null;
+      failedRotation = null;
       generation += 1;
       operation = null;
       publish(emptySnapshot);
@@ -343,6 +387,7 @@ export function createWebPushController({
     async setIdentity(nextIdentityKey) {
       if (identityKey === nextIdentityKey) return;
       identityKey = nextIdentityKey;
+      failedRotation = null;
       generation += 1;
       operation = null;
       if (!nextIdentityKey) return publish(emptySnapshot);

@@ -68,7 +68,7 @@ export function DeviceNotifications({ webPush }: { webPush: DeviceNotificationsS
   const renewing = guidance === 'renewal-required';
   const reason = guidance === 'none' ? null : guidanceCopy[guidance];
   const active = !error && !reason && permission === 'granted' && Boolean(status?.subscription);
-  const canRevoke = enabled && status?.subscription && (!error || webPush.browserReadFailed);
+  const canRevoke = enabled && status?.subscription && (!error || webPush.verifiedForRevocation);
   const setup = webPush.canRetrySetup && permission === 'granted';
   const retry = error && !setup;
   const label = retry ? 'Tekrar dene' : renewing ? 'Cihaz bildirimlerini yenile' : 'Cihaz bildirimlerini aç';

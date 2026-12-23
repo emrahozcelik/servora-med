@@ -66,12 +66,15 @@ export type WebPushSubscriptionRecord = Readonly<{
   consecutiveFailures: number;
 }>;
 
+export type RefreshPrecondition = Readonly<{ id: string; fingerprint: string }>;
+
 export type UpsertWebPushSubscriptionInput = WebPushIdentity
   & PushSubscriptionMaterial
   & Readonly<{
     expirationTime: Date | null;
     vapidPublicKeyFingerprint: string;
     now: Date;
+    expectedSubscription?: RefreshPrecondition;
   }>;
 
 export class WebPushOwnershipConflictError extends Error {
@@ -297,7 +300,8 @@ export class PostgresWebPushRepository implements WebPushRepository {
         `UPDATE web_push_subscriptions
             SET disabled_at = COALESCE(disabled_at, $5),
                 disabled_reason = COALESCE(disabled_reason, $6),
-                updated_at = CASE WHEN disabled_at IS NULL THEN $5 ELSE updated_at END
+                -- A waiting DELETE can carry a timestamp from before rotation.
+                updated_at = CASE WHEN disabled_at IS NULL THEN GREATEST(updated_at, $5) ELSE updated_at END
           WHERE organization_id = $1
             AND recipient_user_id = $2
             AND session_id = $3
@@ -367,6 +371,47 @@ export class PostgresWebPushRepository implements WebPushRepository {
         [input.organizationId, input.userId, input.sessionId],
       );
       const current = currentResult.rows[0] ?? null;
+
+      // Only explicit enrollment may create an opt-in. Recheck after FOR UPDATE
+      // so a concurrent DELETE or replacement wins over an old status read.
+      const expected = input.expectedSubscription;
+      if (expected && (
+        !current || current.id !== expected.id
+        || fingerprintPushSubscription(current) !== expected.fingerprint
+        || current.vapid_public_key_fingerprint !== input.vapidPublicKeyFingerprint
+        || (endpointOwner && endpointOwner.id !== current.id)
+      )) {
+        throw new AppError('WEB_PUSH_SUBSCRIPTION_CHANGED', 409, 'Bildirim aboneliği değişti.');
+      }
+
+      // A silent refresh keeps the opt-in ID. A DELETE waiting on this row
+      // still revokes exactly that ID even when the endpoint has rotated.
+      // Preserve the previous endpoint's ownership and abandon its queued work.
+      if (expected && current && !endpointOwner) {
+        await abandonDeliveries(client, [current.id], 'REPLACED', input.now);
+        const rotated = await client.query<WebPushSubscriptionRow>(
+          `UPDATE web_push_subscriptions
+              SET endpoint = $2, endpoint_hash = $3, p256dh = $4, auth = $5,
+                  expiration_time = $6, updated_at = $7, last_success_at = NULL,
+                  last_failure_at = NULL, consecutive_failures = 0
+            WHERE id = $1
+          RETURNING ${SUBSCRIPTION_COLUMNS}`,
+          [current.id, input.endpoint, endpointHash, input.p256dh, input.auth, input.expirationTime, input.now],
+        );
+        await client.query(
+          `INSERT INTO web_push_subscriptions
+             (organization_id, recipient_user_id, session_id, endpoint, endpoint_hash,
+              p256dh, auth, expiration_time, vapid_public_key_fingerprint, created_at,
+              updated_at, disabled_at, disabled_reason, last_success_at, last_failure_at, consecutive_failures)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,'REPLACED',$12,$13,$14)`,
+          [current.organization_id, current.recipient_user_id, current.session_id,
+            current.endpoint, current.endpoint_hash, current.p256dh, current.auth, current.expiration_time,
+            current.vapid_public_key_fingerprint, current.created_at, input.now, current.last_success_at,
+            current.last_failure_at, current.consecutive_failures],
+        );
+        await client.query('COMMIT');
+        return mapSubscription(rotated.rows[0]!);
+      }
 
       if (current && current.id !== endpointOwner?.id) {
         await this.disableSubscriptions(client, [current.id], 'REPLACED', input.now);
@@ -475,18 +520,35 @@ export class PostgresWebPushRepository implements WebPushRepository {
         return null;
       }
 
+      // A retired endpoint must not bypass a newer opt-out by moving to a
+      // fresh login. A standalone missing-browser reconciliation remains recoverable.
+      if (endpointOwner.disabled_reason === 'REPLACED' && endpointOwner.session_id !== input.sessionId) {
+        const successor = await client.query(
+          `SELECT id FROM web_push_subscriptions
+            WHERE organization_id = $1 AND recipient_user_id = $2 AND session_id = $3
+              AND (disabled_at IS NULL OR (disabled_reason = 'USER_DISABLED' AND updated_at >= $4))
+            LIMIT 1 FOR UPDATE`,
+          [input.organizationId, input.userId, endpointOwner.session_id, endpointOwner.updated_at],
+        );
+        if (successor.rows.length) {
+          await client.query('COMMIT');
+          return null;
+        }
+      }
+
       const currentResult = await client.query<WebPushSubscriptionRow>(
         `SELECT ${SUBSCRIPTION_COLUMNS}
            FROM web_push_subscriptions
           WHERE organization_id = $1
             AND recipient_user_id = $2
             AND session_id = $3
-            AND disabled_at IS NULL
-          FOR UPDATE`,
+          ORDER BY (disabled_at IS NULL) DESC, updated_at DESC, (disabled_reason = 'USER_DISABLED') DESC
+          LIMIT 1 FOR UPDATE`,
         [input.organizationId, input.userId, input.sessionId],
       );
       const current = currentResult.rows[0] ?? null;
-      if (current && current.id !== endpointOwner.id) {
+      if (current && current.id !== endpointOwner.id
+        && (current.disabled_at === null || current.disabled_reason === 'USER_DISABLED')) {
         await client.query('COMMIT');
         return null;
       }

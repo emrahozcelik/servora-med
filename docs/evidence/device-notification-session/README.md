@@ -58,6 +58,23 @@ All 24 cases passed across Chromium and WebKit at 320 and 390 CSS pixels.
 The Strict Mode regression suite also checks account changes after a server
 read failure and protects a different local subscription during cleanup.
 
+## Concurrent revocation and rotation
+
+The PostgreSQL 17 tests in web-push-dispatch-postgres.test.ts exercise both
+commit orders, stale fingerprints, simultaneous competing rotations, recovery
+after revocation, a different session, explicit re-enrollment and a claimed
+delivery. The previous endpoint is retained as disabled. Silent rotation
+keeps the opt-in ID, so a waiting DELETE still targets that ID only.
+
+A temporary Playwright driver used the same AppShell fixture at 390 CSS pixels.
+For each surface, reject a guarded POST with 409, verify one additional status
+read on retry with no repeated POST, then revoke. In the second scenario, hold
+the POST from one browser context until another context has revoked the shared
+mock session. Return a conflict followed by empty status. Check that the action
+returns to explicit enable. All eight Chromium and WebKit cases passed.
+The two contexts shared synthetic API state, not a native PushManager. The
+browser checks and PostgreSQL tests ran separately.
+
 ## Session and delivery boundaries
 
 - The App logout/login regression observes one initial status read, no

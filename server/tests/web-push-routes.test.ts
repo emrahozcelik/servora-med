@@ -228,6 +228,28 @@ describe('Web Push HTTP routes', () => {
     expect(response.body).not.toContain(auth);
   });
 
+  it('forwards the exact refresh precondition and rejects malformed or misplaced guards', async () => {
+    const { app, cookie, webPushRepository } = await createApp(false, enabledWebPush);
+    const expectedSubscription = { id: '11111111-1111-4111-8111-111111111111', fingerprint: 'a'.repeat(64) };
+    const payload = {
+      endpoint: 'https://fcm.googleapis.com/push/rotate', expirationTime: null,
+      keys: { p256dh: 'AQID', auth: 'AQID' }, expectedSubscription,
+    };
+    const request = {
+      method: 'POST' as const, url: '/api/web-push/subscriptions', headers: { cookie }, payload,
+    };
+    expect((await app.inject(request)).statusCode).toBe(201);
+    expect(webPushRepository.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'session-1', expectedSubscription,
+    }));
+    for (const invalid of [null, { id: expectedSubscription.id }, { ...expectedSubscription, owner: 'other' }]) {
+      expect((await app.inject({ ...request, payload: { ...payload, expectedSubscription: invalid } })).statusCode).toBe(400);
+    }
+    expect((await app.inject({ ...request, url: request.url + '/recover' })).statusCode).toBe(400);
+    expect(webPushRepository.upsert).toHaveBeenCalledTimes(1);
+    expect(webPushRepository.rebindExisting).not.toHaveBeenCalled();
+  });
+
   it('offers an ownership-opaque silent recovery endpoint for an existing browser subscription', async () => {
     const { app, cookie, webPushRepository } = await createApp(false, enabledWebPush);
     const payload = {

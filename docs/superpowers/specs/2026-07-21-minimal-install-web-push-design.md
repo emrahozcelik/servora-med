@@ -368,11 +368,19 @@ Unknown and differently owned endpoints return the same opaque non-rebound
 result. The persisted `USER_DISABLED` row is the durable source of user intent,
 including when browser unsubscribe cleanup fails.
 
-When an already-opted-in current session presents a genuinely new endpoint,
-the same transaction first proves that the new global hash has no other owner,
-then disables the session's older row, abandons its non-terminal deliveries,
-and inserts the replacement. A conflict rolls back without disabling the
-currently working row.
+For silent rotation the client includes `expectedSubscription` with the ID
+and fingerprint from the current session status. The server locks the active
+row and checks both values and the configured VAPID fingerprint before writing.
+A different endpoint must be unowned. The transaction abandons non-terminal
+deliveries for the previous endpoint, retains its ownership in a disabled
+`REPLACED` row and keeps the opt-in ID on the new endpoint. This lets a
+concurrent DELETE revoke the same opt-in in either order. A conflict rolls
+back and the client reads status without replaying the write. Only a fresh
+session record permits revocation after the error.
+
+Explicit enrollment retains its original payload. Older clients that omit the
+precondition for automatic writes cannot provide this concurrency guarantee.
+An older strict server rejects the extra field on a guarded refresh.
 
 Subscription creation and deletion receive focused rate limits. Request-body
 redaction covers the entire endpoint and key object.
