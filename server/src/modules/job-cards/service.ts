@@ -9681,7 +9681,7 @@ export class JobCardService {
     }
 
     const slot = await this.automaticFollowUpSlot(tx, actor, job, assignedTo, requestTime, meetingAt,
-      targetContext, preferredAt);
+      { ...targetContext, excludeJobId: job.id }, preferredAt);
     return {
       scheduledAt: slot.startsAt, type, assignedTo, assignee,
       followUpInstructions: input === undefined
@@ -9693,7 +9693,7 @@ export class JobCardService {
   private async automaticFollowUpSlot(
     tx: Pick<JobCardTransaction, 'getOrganizationTimezone' | 'listAssigneeCalendarIntervals'>,
     actor: JobCardActor, job: JobCard, assignedTo: string, requestTime: Date, meetingAt: string | null,
-    targetContext: { outcome: MeetingOutcome | null; nextFollowUpAt: string | null; timezone?: string },
+    targetContext: { outcome: MeetingOutcome | null; nextFollowUpAt: string | null; timezone?: string; excludeJobId: string | null },
     preferredAt?: Date,
   ): Promise<AvailableSlotCandidate> {
     const type = 'SALES_MEETING';
@@ -9760,7 +9760,7 @@ export class JobCardService {
       assignedTo,
       firstCandidate.startsAt,
       new Date(horizonAt.valueOf() + durationMs),
-      job.id,
+      targetContext.excludeJobId,
       this.calendar.enabled,
     );
     const blockers = assigneeIntervals.map((interval) => ({
@@ -9845,8 +9845,10 @@ export class JobCardService {
     if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
     // The persisted legacy outcome is provisional until Staff confirms.
     // Use the same typed projection that confirmation will persist.
+    // An authorized early START can leave the source occupying the G7/G14 target.
+    // Retain it here just as in the preference write's availability check.
     const slot = await this.automaticFollowUpSlot(reader, actor, job, actor.id, now, details.meetingAt,
-      { outcome: projection.outcome, nextFollowUpAt: null, timezone: details.timezone });
+      { outcome: projection.outcome, nextFollowUpAt: null, timezone: details.timezone, excludeJobId: null });
     const context = {
       jobCardId: job.id, jobCardVersion: job.version, visitCycle, policyVersion,
       assignedTo: actor.id, type: preview.plan.type, timezone: preview.plan.timezone,

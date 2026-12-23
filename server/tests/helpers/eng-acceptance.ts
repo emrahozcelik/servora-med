@@ -70,7 +70,7 @@ const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', '
 // Compare all row values including versions, slot, 027 and receipt payloads.
 // 049 reservations are durable separately, so compare only completed intents.
 async function effects(db: Pool | PoolClient, ledger = false) {
-  const selected = ledger ? ['draft_time_preferences', 'web_push_deliveries', 'calendar_reminders', 'job_card_assignment_offers', 'visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
+  const selected = ledger ? ['job_card_early_start_authorizations', 'draft_time_preferences', 'web_push_deliveries', 'calendar_reminders', 'job_card_assignment_offers', 'visit_cycles', 'visit_cycle_members', ...tables.slice(1)] : tables;
   return (await db.query('SELECT ' + [...selected, 'job_card_lifecycle_intents'].map(table =>
     `(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM ${table} t
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
@@ -102,7 +102,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
   let level: Isolation = 'READ COMMITTED';
   // Start with only the reader installed, as in a staged deployment.
   let writer: typeof startFixtureCycle | undefined;
-  // Freeze only D03-6 GET and POST. Lifecycle writes still use the real arbitration clock.
+  // Freeze D03-6 service time. Lifecycle arbitration still uses the database clock.
   const previewNow = new Date('2099-01-05T10:07:00.000Z'); // Monday, fixture timezone UTC
   const timingPath = '/meeting-details/follow-up-time';
   async function send(request: Request, probe: Probe = async () => {}, enabled = true) {
@@ -128,7 +128,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
       }(pool, restoreLedger ? 'ledger' : readSource, writer);
-      const timing = request.path.endsWith(timingPath);
+      const timing = request.path.endsWith(timingPath) || request.calendarEnabled !== undefined;
       const service = timing || request.path.endsWith('/bring-forward')
         ? new JobCardService(repo, timing ? () => previewNow : undefined, undefined, undefined, undefined,
           { enabled: request.calendarEnabled ?? true, reminderLeadMinutes: 30 }, {}, { enabled: true })
@@ -618,7 +618,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       suggestion: { scheduledAt: '2099-01-12T10:15:00.000Z', targetDays: 7 } });
     await expect(db.query('DELETE FROM draft_time_preferences')).rejects.toMatchObject({ code: '42501' });
     for (const restored of [false, true]) {
-      if (restored) db = await restoreLedger();
+      if (restored) {
+        const copy = await restoreLedger();
+        // Keep the extra routine roots out of the copy's single-marker corruption checks.
+        for (const enabled of [false, true]) await checkEarlyStart(enabled);
+        db = copy;
+      }
       await assertRestoredMeetingHistory(db);
       await assertRestoredVisitCycles(db);
       expect(await chain()).toEqual(both);
@@ -650,6 +655,63 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(await effects(db, true)).toEqual(baseline);
       expect(await chain()).toEqual(both);
     }
+    async function checkEarlyStart(calendarEnabled: boolean) {
+      const staff = await user('STAFF');
+      const startsAt = '2099-01-12T10:00:00.000Z';
+      const endsAt = '2099-01-12T11:00:00.000Z';
+      const { rows: [source] } = await db.query(`INSERT INTO job_cards
+        (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,
+         status,accepted_at,accepted_by,scheduled_at,scheduled_ends_at,version)
+        VALUES ($1,'SALES_MEETING','Early visit',$2,$3,$4,'CUSTOMER_VISIT',
+          'ACCEPTED',now(),$3,$5,$6,2) RETURNING id`,
+      [organizationId, customer, staff, manager, startsAt, endsAt]);
+      const id = source.id;
+      await db.query(`INSERT INTO job_card_schedule_revisions
+        (organization_id,job_card_id,revision_no,scheduled_at,scheduled_ends_at,organization_timezone,source,created_by)
+        VALUES ($1,$2,1,$3,$4,'UTC','CREATE',$5)`, [organizationId, id, startsAt, endsAt, manager]);
+      await db.query(`INSERT INTO job_card_activity_logs
+        (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
+        VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, id, manager,
+        visitOrigin('ROUTINE_START', customer, 'CUSTOMER_VISIT'), randomUUID()]);
+      await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)',
+        [organizationId, id]);
+      const base = 'job-cards/' + id;
+      const command = (actor: string, action: string, expectedVersion: number) => ({
+        actor, path: base + '/' + action, calendarEnabled, version: '',
+        payload: { clientActionId: randomUUID(), expectedVersion },
+      });
+      expect(await send(command(staff, 'start', 2)))
+        .toMatchObject({ status: 409, body: { code: 'INVALID_TRANSITION' } });
+      expect(await ok(command(manager, 'early-start-authorization', 2)))
+        .toMatchObject({ jobCardId: id, authorizationId: expect.any(String) });
+      expect(await ok(command(staff, 'start', 3))).toMatchObject({ status: 'IN_PROGRESS', version: 4 });
+      const draft = await ok({ actor: staff, path: base + '/meeting-details', calendarEnabled, payload: {
+        clientActionId: randomUUID(), expectedVersion: 4, meetingSummary: 'Early visit', meetingAt: null,
+        draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' },
+      } });
+      expect(draft.jobCardVersion).toBe(5);
+      const route = { actor: staff, path: base + timingPath, calendarEnabled };
+      const before = await effects(db, true);
+      const suggestion = await ok({ ...route, version: '?expectedVersion=5' });
+      expect(suggestion).toMatchObject({ jobCardVersion: 5, targetDays: 7, lastPreference: null,
+        evaluatedAt: previewNow.toISOString(), scheduledAt: endsAt, scheduledEndsAt: '2099-01-12T12:00:00.000Z' });
+      expect(await effects(db, true)).toEqual(before);
+      const select = (selectedAt: string, reason?: string) => ({ ...route, version: '', payload: {
+        clientActionId: randomUUID(), expectedVersion: 5, contextId: suggestion.contextId,
+        selectedAt, ...(reason ? { reason } : {}),
+      } });
+      expect(await send(select('2099-01-12T10:30:00Z', 'CUSTOMER_REQUEST')))
+        .toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+      expect(await effects(db, true)).toEqual(before);
+      const accepted = await ok(select(suggestion.scheduledAt));
+      expect(accepted).toMatchObject({ jobCardVersion: 6, preference: { selectedAt: endsAt, reason: null,
+        suggestion: { contextId: suggestion.contextId, scheduledAt: endsAt } } });
+      expect((await db.query(`SELECT status,version,scheduled_at,scheduled_ends_at FROM job_cards WHERE id=$1`,
+        [id])).rows).toEqual([{ status: 'IN_PROGRESS', version: 6,
+        scheduled_at: new Date(startsAt), scheduled_ends_at: new Date(endsAt) }]);
+      expect((await ok({ ...route, version: '?expectedVersion=6' })).lastPreference).toEqual(accepted.preference);
+    }
+
     // Repeatable legacy scheduling checks on the restored runtime.
     const mover = await user('STAFF');
     const day = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
