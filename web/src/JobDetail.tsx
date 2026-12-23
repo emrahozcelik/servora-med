@@ -1180,23 +1180,34 @@ export function JobDetailPanel({
   /** UI-FEEDBACK/A: the committed notice is the single visible/announced result. */
   const committedStale = committedStaleNotice !== undefined && committedStaleNotice !== null;
   const managementReview = job.status === 'WAITING_APPROVAL' && isManagementUser(user);
+  const accepting = presentation.primaryTransition?.command === 'ACCEPT_ASSIGNMENT';
+  const staffAcceptance = accepting && user.role === 'STAFF' && user.id === job.assignedTo
+    && job.status === 'NEW' && (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY');
   const withdrawnDelivery = hasWithdrawnDeliveryOffer(job);
   // The recovery drawer owns decisions for an open change request. Its
   // separate reoffer entry still needs a current read while the drawer is closed.
-  const review = useOutcomeReview(job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold);
+  const review = useOutcomeReview(
+    job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold, staffAcceptance,
+  );
   const verifyingOffer = withdrawnDelivery && (review.refreshing || review.failed);
   const hasResponsibility = presentation.terminalState === null
     && !review.view?.reviewId && !verifyingOffer;
-  // Keep the same verified form mounted through a background refresh.
-  // A new offer has no matching view until its first read settles.
-  const hideOffer = withdrawnDelivery && (!!review.view?.reviewId || (verifyingOffer && !review.view));
   const narrow = useNarrowDetail();
-  const accepting = presentation.primaryTransition?.command === 'ACCEPT_ASSIGNMENT';
-  const priorityOffer = narrow && hasResponsibility && accepting && !suggestionStale
-    && user.role === 'STAFF' && user.id === job.assignedTo && job.status === 'NEW'
-    && (job.type === 'SALES_MEETING' || job.type === 'PRODUCT_DELIVERY')
-    && job.assignmentOffer?.state === 'OPEN' && job.assignmentOffer.assignee.id === user.id
-    ? job.assignmentOffer : null;
+  const checkingAcceptance = staffAcceptance && !!outcomeReview && canReadOutcome(job)
+    && (review.refreshing || review.failed || !review.view);
+  // A recorded OPEN offer can outlive JOB-010. Neither the compact deadline
+  // nor the full fallback card should present it as binding in classic mode.
+  const openOffer = staffAcceptance && job.assignmentOffer?.state === 'OPEN'
+    && job.assignmentOffer.assignee.id === user.id ? job.assignmentOffer : null;
+  // OPEN detail responses omit the window header. Only an in-window
+  // acceptance is paired with DECLINE_ASSIGNMENT by the server policy.
+  const windowApplies = job.assignmentWindowApplies
+    ?? job.workflowContext.allowedCommands.includes('DECLINE_ASSIGNMENT');
+  const priorityOffer = narrow && hasResponsibility && !suggestionStale && windowApplies
+    ? openOffer : null;
+  // Keep the same verified reoffer form mounted through a background refresh.
+  const hideOffer = (openOffer && !windowApplies)
+    || (withdrawnDelivery && (!!review.view?.reviewId || (verifyingOffer && !review.view)));
   const detailPilot = job.type === 'SALES_MEETING' || job.type === 'SALE';
   const readinessCurrent = !suggestionStale && !committedStale && !realtimeStale
     && !meetingAttemptNotice && !meetingWriteLocked;
@@ -1351,7 +1362,8 @@ export function JobDetailPanel({
         submitted={job.status === 'WAITING_APPROVAL'}
       />
     : null;
-  const decision = hasDecision && !suggestionStale && !(accepting && review.view?.reviewId) ? (
+  const decision = hasDecision && !suggestionStale && !checkingAcceptance
+    && !(accepting && review.view?.reviewId) ? (
     <JobDecisionPanel
       primary={presentation.primaryTransition}
       secondary={presentation.secondaryTransitions}
@@ -1519,6 +1531,11 @@ export function JobDetailPanel({
           ...presentation.responsibility,
           title: 'Son doğrulanan görev bilgisi',
           description: 'Güncel adımı görmek için iş bilgilerini yenileyin.',
+          consequence: null,
+        }} : checkingAcceptance ? { ...presentation, responsibility: {
+          ...presentation.responsibility,
+          title: review.failed ? 'İnceleme durumu doğrulanamadı' : 'İnceleme durumu kontrol ediliyor',
+          description: 'Kabul ve ret seçenekleri için inceleme durumu doğrulanmalı.',
           consequence: null,
         }} : pastMeetingPanelAction ? {...presentation, responsibility:{
           ...presentation.responsibility,

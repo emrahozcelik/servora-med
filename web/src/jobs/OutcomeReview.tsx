@@ -83,7 +83,9 @@ export function canReadOutcome(job: JobCard) {
   );
 }
 
-export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold']) {
+export function useOutcomeReview(
+  job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold'], requireAcceptanceRead = false,
+) {
   // Keep the previous view mounted during a refresh. A settled 404 has no view.
   const [loaded, setView] = useState<{ key: string; version: number; revision: number; view?: View }>();
   const [selection, setSelection] = useState<{ view: View; action: Action }>();
@@ -93,7 +95,7 @@ export function useOutcomeReview(job: JobCard, enabled: boolean, onHold?: Outcom
   // Early reporting can withdraw an offer without incrementing the job version.
   const readKey = JSON.stringify([path, job.assignmentOffer?.id, job.assignmentOffer?.state]);
   const relevant = enabled && canReadOutcome(job);
-  const requireReviewRead = hasWithdrawnDeliveryOffer(job);
+  const requireReviewRead = hasWithdrawnDeliveryOffer(job) || requireAcceptanceRead;
   useEffect(() => {
     // A reservation belongs only to a successful read of the current snapshot.
     // Do not reset it on every realtime refresh; the read below sets the held

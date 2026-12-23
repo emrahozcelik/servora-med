@@ -178,7 +178,6 @@ function newAssignedOfferJob(
   return {
     ...job, type, title, description,
     engagementKind: type === 'SALES_MEETING' ? 'SALES_MEETING' : null,
-    assignmentWindowApplies: true,
     assignmentOffer: openAssignmentOffer,
     recoveryTiming: openOfferTiming,
     workflowContext: { ...job.workflowContext, submissionReadiness: null },

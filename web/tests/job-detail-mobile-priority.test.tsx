@@ -78,7 +78,6 @@ function openJob(type: 'PRODUCT_DELIVERY' | 'SALES_MEETING'): JobCard {
   });
   return {
     ...base, type, engagementKind: type === 'SALES_MEETING' ? 'CUSTOMER_VISIT' : null,
-    assignmentWindowApplies: true,
     assignmentOffer: {
       id: 'offer', state: 'OPEN', assignee: base.assignee, urgentReason: 'SHORT_NOTICE',
       openedAt: '2026-07-17T08:00:00.000Z', acceptanceDueAt: '2026-07-17T09:00:00.000Z',
@@ -203,6 +202,55 @@ describe('mobile job work priority (DECISIONS.md UI-005)', () => {
     expect(commands[1].textContent).toContain('Görevi reddet');
     expect(section('facts')!.textContent).toContain(staff.name);
   });
+
+  it.each([false, undefined])('keeps classic acceptance without a binding deadline when the window is %s', async flag => {
+    setViewport(true);
+    const job = openJob('SALES_MEETING');
+    job.assignmentWindowApplies = flag;
+    job.workflowContext.allowedCommands = ['ACCEPT_ASSIGNMENT', 'CANCEL'];
+    await render(job, staff);
+    expect(section('actions')!.textContent).toContain('İşi kabul et');
+    expect(host.textContent).not.toMatch(/Kabul için son|Yanıt süresi|Kısa süre|Görevi reddet/);
+  });
+
+  it.each([[503, true], [503, false], [404, false]] as const)(
+    'waits for a verified meeting review after %i, active = %s', async (status, active) => {
+      setViewport(true);
+      const job = { ...openJob('SALES_MEETING'), outcomeReader: true as const };
+      let settle!: (response: Response) => void;
+      const initial = new Promise<Response>(resolve => { settle = resolve; });
+      const fetchReview = vi.fn<typeof fetch>().mockReturnValueOnce(initial)
+        .mockResolvedValueOnce(Response.json({
+          jobVersion: job.version, reviewId: active ? 'review' : null, reviewVersion: 1,
+          actions: [], reason: null, proof: 'test', phase: active ? 'AWAITING_MANAGER' : null,
+          kind: 'MEETING', items: [],
+        }));
+      vi.stubGlobal('fetch', fetchReview);
+      await render(job, staff, { review: true });
+      const expectWaiting = () => {
+        expect(host.textContent).not.toMatch(/İşi kabul et|Görevi reddet|Atanan işi kabul/);
+      };
+      expectWaiting();
+      await act(async () => settle(Response.json({}, { status })));
+      expectWaiting();
+      const retry = Array.from(host.querySelectorAll('button'))
+        .find(button => button.textContent === 'Sonuç seçeneklerini yeniden yükle');
+      expect(retry).toBeDefined();
+      await act(async () => retry!.click());
+      expect(fetchReview).toHaveBeenCalledTimes(2);
+      for (const [url, init] of fetchReview.mock.calls) {
+        expect(String(url)).toContain('/outcome-review');
+        expect(init?.method ?? 'GET').toBe('GET');
+      }
+      if (active) {
+        expectWaiting();
+        expect(host.textContent).toContain('Yönetici kararı bekleniyor');
+      } else {
+        expect(section('actions')!.textContent).toContain('İşi kabul et');
+        expect(section('actions')!.textContent).toContain('Görevi reddet');
+      }
+    },
+  );
 
   it('keeps the full offer and existing decision rail at desktop width', async () => {
     setViewport(false);
