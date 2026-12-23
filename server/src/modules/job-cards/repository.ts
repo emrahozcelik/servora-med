@@ -1,3 +1,4 @@
+import { lastPreference, recordPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
@@ -1468,6 +1469,10 @@ type LockedMeetingReferences = {
 export interface JobCardTransaction
   extends SubmissionReader, WeeklyReportSubmissionWriter, WeeklyReportDraftTransaction,
     WeeklyReportCreationTransaction, WeeklyReportRemovalTransaction {
+  readonly preference?: {
+    lockVisit(job: JobCard): ReturnType<typeof readVisitSource>;
+    append(org: string, activity: string, choice: DraftTimePreference): Promise<void>;
+  };
   lockVisitForMove?(job: JobCard): ReturnType<typeof readVisitSource>;
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   pendingMeetingSubmission?: PendingSubmission;
@@ -2031,6 +2036,7 @@ export interface MeetingSnapshotReader extends SubmissionReader, Pick<JobCardTra
   getOrganizationTimezone(organizationId: string): Promise<string>;
   findJobCard(organizationId: string, jobCardId: string): Promise<JobCard | null>;
   findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
+  lastPreference?(org: string, id: string, staff: string): Promise<DraftTimePreference | null>;
   activeVisitCycle(job: JobCard): Promise<JobCardMutationReceipt['visitCycle']>;
 }
 
@@ -3733,6 +3739,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   private readonly notifications: PostgresNotificationTransaction;
   private readonly webPush: PostgresWebPushTransaction;
 
+  preference?: JobCardTransaction['preference'];
   readonly lockVisitForMove?: JobCardTransaction['lockVisitForMove'];
 
   constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false,
@@ -6102,6 +6109,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
           repo.getSubmissionDeliveryItems(org, id, client);
         override getSubmissionMeetingDetails = (org: string, id: string) =>
           repo.getSubmissionMeetingDetails(org, id, client);
+        lastPreference = lastPreference.bind(null, client);
         async activeVisitCycle(job: JobCard) {
           return (await sourceFor(job)).target;
         }
@@ -6292,6 +6300,12 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return runCriticalAction(this.pool, claim, async (client) => {
       const move = this.ledger && claim.operationKey === 'FOLLOW_UP_BRING_FORWARD';
       const tx = new PostgresJobCardTransaction(client, preventReviewConflict || move, this.lockedSource(client), undefined, move);
+      if (this.ledger && claim.operationKey === 'DRAFT_TIME_PREFERENCE') {
+        tx.preference = {
+          lockVisit: job => readVisitSource(client, job, true),
+          append: recordPreference.bind(null, client),
+        };
+      }
       const result = await work(tx);
       const pending = tx.pendingResolution;
       return pending ? { ...result, afterReceipt: (id: string) =>

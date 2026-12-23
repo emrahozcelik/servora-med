@@ -617,6 +617,30 @@ Invalid query values return 400, non-Staff callers 403 and another assignee's
 card 404. Reload on 409 `VERSION_CONFLICT`. A 409
 `FOLLOW_UP_PROPOSAL_INVALID` supplies no automatic time.
 
+#### Saving a draft preference
+
+The isolated ledger can additionally enable authenticated
+`POST /api/job-cards/:id/meeting-details/follow-up-time`. Send
+`clientActionId`, `expectedVersion`, the displayed GET's `contextId` and
+`selectedAt` (an ISO instant). The assigned active Staff member must still
+have an eligible draft. Under lock the server recomputes the plan, checks
+version and context, minimum lead and occupancy. Refresh on 409. No slot
+is reserved. Reuse the same action ID and payload to replay a saved choice.
+
+A different instant requires `reason` from `CUSTOMER_REQUEST`,
+`CUSTOMER_UNAVAILABLE`, `AWAITING_EVALUATION`, `STAFF_AVAILABILITY`,
+`ROUTE_PLAN`, `EARLIER_ATTENTION` or `OTHER`. Only `OTHER` takes a required
+`explanation` (1–240 trimmed code points). Omit both for the suggested time.
+A preference never confirms an appointment, including `CUSTOMER_REQUEST`.
+
+POST returns `jobCardId`, the incremented `jobCardVersion` and `preference`
+with `savedVersion`, `selectedAt`, nullable reason and explanation, and
+`suggestion` containing the original plan, version and context with server
+revalidation time `verifiedAt`. GET with this feature enabled adds
+`lastPreference` (this staff member's last saved choice or null). Treat it
+as history even when the current slot is identical. Recalculation never
+edits history. Submission and manager decisions remain separate work.
+
 ### ENG-B.1 controlled bring-forward
 
 `POST /api/job-cards/:id/bring-forward` requires authentication, the discovery

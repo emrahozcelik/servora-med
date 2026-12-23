@@ -159,3 +159,27 @@ END $$;
 CREATE CONSTRAINT TRIGGER visit_activity_commit AFTER INSERT ON job_card_activity_logs
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
   WHEN (NEW.metadata ?| ARRAY['engSource','engCycle']) EXECUTE FUNCTION verify_visit_activity();
+
+-- D03-6 draft history. A later evaluation never updates a recorded choice.
+CREATE TABLE draft_time_preferences (
+  organization_id uuid NOT NULL,
+  job_card_id uuid NOT NULL,
+  staff_id uuid NOT NULL,
+  saved_version integer NOT NULL CHECK (saved_version > 1),
+  activity_id uuid NOT NULL UNIQUE,
+  suggestion jsonb NOT NULL,
+  selected_at timestamptz NOT NULL,
+  reason text CHECK (reason IN ('CUSTOMER_REQUEST','CUSTOMER_UNAVAILABLE','AWAITING_EVALUATION',
+    'STAFF_AVAILABILITY','ROUTE_PLAN','EARLIER_ATTENTION','OTHER')),
+  explanation text CHECK (length(btrim(explanation)) BETWEEN 1 AND 240),
+  PRIMARY KEY (organization_id,job_card_id,saved_version),
+  FOREIGN KEY (organization_id,job_card_id,activity_id)
+    REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
+  FOREIGN KEY (organization_id,staff_id) REFERENCES users(organization_id,id),
+  CHECK ((suggestion->>'jobCardId' = job_card_id::text
+    AND suggestion->>'assignedTo' = staff_id::text
+    AND (suggestion->>'jobCardVersion')::integer = saved_version - 1
+    AND suggestion->>'contextId' ~ '^[0-9a-f]{64}$'
+    AND (selected_at <> (suggestion->>'scheduledAt')::timestamptz) = (reason IS NOT NULL)) IS TRUE),
+  CHECK ((reason IS NOT DISTINCT FROM 'OTHER') = (explanation IS NOT NULL))
+);

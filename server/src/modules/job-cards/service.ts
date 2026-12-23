@@ -1,3 +1,5 @@
+import type { MeetingSource } from './meeting-submission.js';
+import { parseTimePreference } from './draft-time-preference.js';
 import { assertVisibleFollowUp, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
 import type { MeetingDecision, MeetingTarget } from './types.js';
 import { meetingProposalInput, submitEvidence, type SubmissionProof } from './meeting-submission.js';
@@ -9679,7 +9681,7 @@ export class JobCardService {
     }
 
     const slot = await this.automaticFollowUpSlot(tx, actor, job, assignedTo, requestTime, meetingAt,
-      targetContext, preferredAt);
+      { ...targetContext, excludeJobId: job.id }, preferredAt);
     return {
       scheduledAt: slot.startsAt, type, assignedTo, assignee,
       followUpInstructions: input === undefined
@@ -9691,7 +9693,7 @@ export class JobCardService {
   private async automaticFollowUpSlot(
     tx: Pick<JobCardTransaction, 'getOrganizationTimezone' | 'listAssigneeCalendarIntervals'>,
     actor: JobCardActor, job: JobCard, assignedTo: string, requestTime: Date, meetingAt: string | null,
-    targetContext: { outcome: MeetingOutcome | null; nextFollowUpAt: string | null },
+    targetContext: { outcome: MeetingOutcome | null; nextFollowUpAt: string | null; timezone?: string; excludeJobId: string | null },
     preferredAt?: Date,
   ): Promise<AvailableSlotCandidate> {
     const type = 'SALES_MEETING';
@@ -9699,7 +9701,7 @@ export class JobCardService {
       meetingAt: meetingAt === null ? null : new Date(meetingAt),
       requestAt: requestTime,
     });
-    const timezone = await tx.getOrganizationTimezone(actor.organizationId);
+    const timezone = targetContext.timezone ?? await tx.getOrganizationTimezone(actor.organizationId);
     // Target-first automatic scheduling (TARGET_TOLERANCE=NONE): the desired
     // start is the persisted SYSTEM target when re-running at Manager
     // approval, otherwise the JOB-008 target (Staff nextFollowUpAt, else +7 /
@@ -9758,7 +9760,7 @@ export class JobCardService {
       assignedTo,
       firstCandidate.startsAt,
       new Date(horizonAt.valueOf() + durationMs),
-      job.id,
+      targetContext.excludeJobId,
       this.calendar.enabled,
     );
     const blockers = assigneeIntervals.map((interval) => ({
@@ -9806,7 +9808,7 @@ export class JobCardService {
 
   // D03-6: a saved flexible declaration can be evaluated before effect
   // confirmation. This read neither confirms the effect nor reserves a slot.
-  async previewDraftFollowUpTime(actor: JobCardActor, id: string, expectedVersion: number) {
+  async previewDraftFollowUpTime(actor: JobCardActor, id: string, expectedVersion: number, includePreference = false) {
     const jobCardId = uuidString(id, 'jobCardId');
     if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel öneri alabilir.');
     if (!this.repository.draftWritesEnabled || !this.repository.withMeetingSnapshot) {
@@ -9817,38 +9819,113 @@ export class JobCardService {
       const staff = await reader.getAssignee(actor.organizationId, actor.id);
       if (!staff) throw new AppError('FORBIDDEN', 403, 'Personel doğrulanamadı.');
       assertCanCreateForAssignee(actor, staff);
-      if (job.version !== expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
-      const unavailable = () => new AppError('FOLLOW_UP_PROPOSAL_INVALID', 409,
-        'Bu taslak için otomatik takip zamanı önerilemiyor.');
-      if (job.status !== 'IN_PROGRESS' || !job.customerId) throw unavailable();
-      const source = await reader.meetingSource?.(job);
-      if (source !== 'ROUTINE_ROOT' && source !== 'ACTIVE_MEMBER') throw unavailable();
-      const customer = await reader.getSubmissionCustomer(actor.organizationId, job.customerId);
-      if (!customer || customer.status === 'inactive') throw unavailable();
-      const details = await reader.getSubmissionMeetingDetails(actor.organizationId, job.id);
-      if (!details?.draft || !details.timezone || details.declarationEngagementKind !== job.engagementKind) {
-        throw unavailable();
-      }
-      const now = this.now();
-      const { preview, projection, policyVersion } = evaluateDraft(job, details, details.draft, details.timezone, now);
-      if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
-      // The persisted legacy outcome is provisional until Staff confirms.
-      // Use the same typed projection that confirmation will persist.
-      const slot = await this.automaticFollowUpSlot(reader, actor, job, actor.id, now, details.meetingAt,
-        { outcome: projection.outcome, nextFollowUpAt: null });
-      const visitCycle = await reader.activeVisitCycle(job) ?? null;
-      const context = {
-        jobCardId: job.id, jobCardVersion: job.version, visitCycle, policyVersion,
-        assignedTo: actor.id, type: preview.plan.type, timezone: preview.plan.timezone,
-        targetDays: preview.plan.flexibleDays, scheduledAt: slot.startsAt.toISOString(),
-        scheduledEndsAt: slot.endsAt.toISOString(),
-      };
-      // Equality marker only. Never accept this as a confirmation or write capability.
-      const contextId = createHash('sha256').update(JSON.stringify([
-        'D03-6/v1', actor.organizationId, source, preview.confirmation.signature, this.calendar.enabled, context,
-      ])).digest('hex');
-      return { ...context, contextId, evaluatedAt: now.toISOString() };
+      const { suggestion } = await this.evaluateDraftTime(reader, actor, job, expectedVersion, this.now(),
+        await reader.meetingSource?.(job), await reader.activeVisitCycle(job) ?? null);
+      if (!includePreference) return suggestion;
+      const lastPreference = await reader.lastPreference?.(actor.organizationId, job.id, actor.id) ?? null;
+      return { ...suggestion, lastPreference };
     });
+  }
+
+  private async evaluateDraftTime(reader: MeetingSnapshotReader | JobCardTransaction, actor: JobCardActor,
+    job: JobCard, expectedVersion: number, now: Date, source: ReturnType<MeetingSource> | undefined,
+    visitCycle: JobCardMutationReceipt['visitCycle'] | null) {
+    if (job.version !== expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+    const unavailable = () => new AppError('FOLLOW_UP_PROPOSAL_INVALID', 409,
+      'Bu taslak için otomatik takip zamanı önerilemiyor.');
+    if (job.status !== 'IN_PROGRESS' || !job.customerId) throw unavailable();
+    if (source !== 'ROUTINE_ROOT' && source !== 'ACTIVE_MEMBER') throw unavailable();
+    const customer = await reader.getSubmissionCustomer(actor.organizationId, job.customerId);
+    if (!customer || customer.status === 'inactive') throw unavailable();
+    const details = await reader.getSubmissionMeetingDetails(actor.organizationId, job.id);
+    if (!details?.draft || !details.timezone || details.declarationEngagementKind !== job.engagementKind) {
+      throw unavailable();
+    }
+    const { preview, projection, policyVersion } = evaluateDraft(job, details, details.draft, details.timezone, now);
+    if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
+    // The persisted legacy outcome is provisional until Staff confirms.
+    // Use the same typed projection that confirmation will persist.
+    // An authorized early START can leave the source occupying the G7/G14 target.
+    // Retain it here just as in the preference write's availability check.
+    const slot = await this.automaticFollowUpSlot(reader, actor, job, actor.id, now, details.meetingAt,
+      { outcome: projection.outcome, nextFollowUpAt: null, timezone: details.timezone, excludeJobId: null });
+    const context = {
+      jobCardId: job.id, jobCardVersion: job.version, visitCycle, policyVersion,
+      assignedTo: actor.id, type: preview.plan.type, timezone: preview.plan.timezone,
+      targetDays: preview.plan.flexibleDays, scheduledAt: slot.startsAt.toISOString(),
+      scheduledEndsAt: slot.endsAt.toISOString(),
+    };
+    // Equality marker only. Never accept this as a confirmation or write capability.
+    const contextId = createHash('sha256').update(JSON.stringify([
+      'D03-6/v1', actor.organizationId, source, preview.confirmation.signature, this.calendar.enabled, context,
+    ])).digest('hex');
+    return { suggestion: { ...context, contextId, evaluatedAt: now.toISOString() }, meetingAt: details.meetingAt };
+  }
+
+  async saveDraftTimePreference(actor: JobCardActor, id: string, body: unknown) {
+    const jobCardId = uuidString(id, 'jobCardId').toLowerCase();
+    if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel seçim yapabilir.');
+    const missing = () => new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    if (!this.repository.draftWritesEnabled || !this.repository.withMeetingSnapshot) throw missing();
+    const input = parseTimePreference(body);
+    const { clientActionId, expectedVersion, selectedAt, reason, explanation } = input;
+    const { organizationId } = actor;
+    const result = await this.repository.executeCriticalAction({
+      organizationId, userId: actor.id, clientActionId, operationKey: 'DRAFT_TIME_PREFERENCE',
+      requestHash: createHash('sha256').update(JSON.stringify([jobCardId, input])).digest('hex'),
+    }, async tx => {
+      if (!tx.preference) throw missing();
+      const staff = (await this.lockUsersInOrder(tx, organizationId, [actor.id])).get(actor.id);
+      if (!staff) throw missing();
+      assertCanCreateForAssignee(actor, staff);
+      const refs = await tx.lockMeetingReferences({ organizationId, jobCardId, expectedVersion, staffId: actor.id });
+      const job = await tx.getJobForUpdate(organizationId, jobCardId);
+      if (!job || job.assignedTo !== actor.id) throw missing();
+      assertSalesMeetingJob(job);
+      assertCanEditMeetingResult(actor, job);
+      const stale = () => new AppError('VERSION_CONFLICT', 409, 'Zaman önerisini yenileyin.');
+      if (!refs || job.version !== expectedVersion) throw stale();
+      const visit = await tx.preference.lockVisit(job);
+      const now = this.now();
+      const { suggestion, meetingAt } = await this.evaluateDraftTime(tx, actor, job, expectedVersion,
+        now, visit.source, visit.target ?? null);
+      if (input.contextId !== suggestion.contextId) throw stale();
+      if ((selectedAt !== suggestion.scheduledAt) !== (reason !== null)) throw validation('reason');
+      const scheduledAt = new Date(selectedAt);
+      assertFollowUpMinimumLead({ meetingAt, requestTime: now, scheduledAt });
+      const endsAt = canonicalScheduledEnd('SALES_MEETING', selectedAt);
+      if (!endsAt) throw validation('selectedAt');
+      try {
+        // A new follow-up does not move or release the source meeting.
+        await tx.assertCalendarAvailability({ organizationId, jobCardId: null, assignedUserId: actor.id,
+          startsAt: selectedAt, endsAt, includeCalendarEvents: this.calendar.enabled });
+      } catch (error) {
+        if (error instanceof AppError) throw projectCalendarConflict(actor, error);
+        throw error;
+      }
+      const updated = await tx.bumpVersion(organizationId, jobCardId, expectedVersion);
+      if (!updated) throw stale();
+      const activity = await tx.appendActivity({ organizationId, jobCardId, actorId: actor.id,
+        event: 'MEETING_DETAILS_UPDATED', clientActionId, metadata: { changedFields: ['timePreference'] } });
+      const { evaluatedAt: verifiedAt, ...plan } = suggestion;
+      const preference = { savedVersion: updated.version, suggestion: { ...plan, verifiedAt },
+        selectedAt, reason, explanation };
+      await tx.preference.append(organizationId, activity.id, preference);
+      const realtimeEvents = await this.appendRealtimeForActivity(tx, {
+        activity, organizationId, jobCardId, actorUserId: actor.id, event: 'MEETING_DETAILS_UPDATED',
+        beforeAssigneeId: job.assignedTo, afterAssigneeId: job.assignedTo,
+      });
+      return { response: { jobCardId, jobCardVersion: updated.version, preference }, realtimeEvents };
+    });
+    if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'İşlem sürüyor.');
+    if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+    else {
+      await this.findReadableMeetingJob(actor, jobCardId);
+      const staff = await this.repository.getAssignee(organizationId, actor.id);
+      if (!staff) throw missing();
+      assertCanCreateForAssignee(actor, staff);
+    }
+    return result.response;
   }
 
   async getFollowUpSuggestion(

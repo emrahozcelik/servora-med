@@ -24,6 +24,7 @@ export type JobCardRoutesOptions = {
   followUpPlans?: FollowUpPlanReader;
   bringForwardEnabled?: boolean;
   draftFollowUpTimeEnabled?: boolean;
+  draftTimePreferenceEnabled?: boolean;
   authenticate: preHandlerHookHandler;
   interventionQueue?: InterventionQueueEndpoint;
   interventionHistory?: InterventionHistoryEndpoint;
@@ -49,6 +50,13 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     app.post<{ Params: { id: string } }>('/:id/bring-forward', { preHandler: options.authenticate },
       request => options.service.bringForward(jobCardActor(request), request.params.id, request.body));
   }
+  if (options.draftFollowUpTimeEnabled && options.draftTimePreferenceEnabled) {
+    app.post<{ Params: { id: string } }>('/:id/meeting-details/follow-up-time',
+      { preHandler: options.authenticate }, (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        return options.service.saveDraftTimePreference(jobCardActor(request), request.params.id, request.body);
+      });
+  }
   if (options.draftFollowUpTimeEnabled) {
     app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
       '/:id/meeting-details/follow-up-time', { preHandler: options.authenticate }, async (request, reply) => {
@@ -56,7 +64,8 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
         const raw = request.query.expectedVersion;
         if (Object.keys(request.query).length !== 1 || typeof raw !== 'string'
           || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw validation('expectedVersion');
-        return options.service.previewDraftFollowUpTime(jobCardActor(request), request.params.id, Number(raw));
+        return options.service.previewDraftFollowUpTime(jobCardActor(request), request.params.id, Number(raw),
+          options.draftTimePreferenceEnabled === true);
       });
   }
   const discover: preHandlerHookHandler = async (_request,reply) => {

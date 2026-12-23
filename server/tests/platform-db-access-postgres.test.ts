@@ -1775,7 +1775,7 @@ esac
       await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
         profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
       await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
-      await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members TO ${roles.runtime};
+      await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences TO ${roles.runtime};
         GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });
@@ -1849,6 +1849,13 @@ esac
         await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',restored,dump],
           { env: postgresConnectionEnv(url(restored)) });
         return copy;
+      }, async checkPreview => {
+        // Reproduce the preview-only ledger from #809 with no preference relation.
+        await onDatabase(database, undefined, async owner => {
+          await owner.query('ALTER TABLE draft_time_preferences RENAME TO staged_preferences');
+          try { await checkPreview(); }
+          finally { await owner.query('ALTER TABLE staged_preferences RENAME TO draft_time_preferences'); }
+        });
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {
