@@ -1833,8 +1833,10 @@ esac
     }
   }, 60_000);
 
-  it.each(['preview', 'draft-v1'] as const)('ENG-B.1 submits on the %s ledger before snapshot v1', async schema => {
-    const database = engUpgrade + (schema === 'preview' ? '_preview' : '_draft');
+  it.each([
+    ['preview', 7], ['preview', 14], ['draft-v1', 7], ['draft-v1', 14],
+  ] as const)('ENG-B.1 submits on the %s ledger and retries G%i across snapshot v1 promotion', async (schema, days) => {
+    const database = engUpgrade + (schema === 'preview' ? '_preview' : '_draft') + days;
     await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
     const runtime = new Pool({ connectionString: url(database, roles.runtime) });
     try {
@@ -1846,6 +1848,7 @@ esac
       });
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
       await exerciseAcceptance(runtime, undefined, schema, {
+        days,
         promote: async () => {
           await assertRestoredVisitCycles(runtime, schema);
           await expect(assertRestoredVisitCycles(runtime, 'snapshot-v1'))

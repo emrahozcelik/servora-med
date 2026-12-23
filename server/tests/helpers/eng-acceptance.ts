@@ -87,6 +87,7 @@ async function effects(db: Pool | PoolClient, ledger = false) {
 
 export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise<Pool>,
   olderSchema?: 'preview' | 'draft-v1', transition?: {
+    days: 7 | 14;
     promote(): Promise<void>;
     damage(check: () => Promise<void>): Promise<void>;
   }) {
@@ -299,53 +300,56 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       (SELECT count(*)::int FROM job_card_lifecycle_intents) AS intents,
       (SELECT count(*)::int FROM job_card_activity_logs) AS activities,
       (SELECT sum(version)::int FROM job_cards) AS versions`)).rows[0];
+    if (!transition) throw new Error('Missing catalog transition fixture');
+    const { days } = transition;
+    const prepareSubmission = (paired = false, selection?: 'adjusted') =>
+      prepare(submit, patch, paired, 'typed', undefined, selection, days);
+    const prepareBoth = async () => [await prepareSubmission(), await prepareSubmission(true)];
     for (const paired of [false, true]) {
-      for (const days of [7, 14] as const) {
-        const fixture = await prepare(submit, patch, paired, 'typed', undefined, undefined, days);
-        const before = await counts();
-        expect(await send({ ...fixture.submission, requireSnapshot: true }))
-          .toMatchObject({ status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' } });
-        expect(await counts()).toEqual(before);
-        const result = await ok(fixture.submission);
-        expect(result).toMatchObject({ status: 'WAITING_APPROVAL', meetingSubmissionId: expect.any(String) });
-        const committed = await submissionState(fixture);
-        verifyLinks(fixture, committed, result);
-        const saved = await counts();
-        expect(saved.submissions).toBe(before.submissions + 1);
-        expect(saved.versions).toBe(before.versions + (paired ? 2 : 1));
-        const replay = await ok(fixture.submission);
-        expect(replay).toEqual(result);
-        const replayed = await submissionState(fixture);
-        verifyLinks(fixture, replayed, replay);
-        expect(replayed).toStrictEqual(committed);
-        const snapshot = await ok({ actor: manager, version: '?includeSaleCapability=true',
-          path: `job-cards/${fixture.id}/meeting-submissions/${result.meetingSubmissionId}` });
-        expect(snapshot).not.toHaveProperty('timePreference');
-        if (paired) expect(snapshot.saleJobCardId).toBe(fixture.sale.id);
-        expect(await counts()).toEqual(saved);
-      }
+      const fixture = await prepareSubmission(paired);
+      const before = await counts();
+      expect(await send({ ...fixture.submission, requireSnapshot: true }))
+        .toMatchObject({ status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' } });
+      expect(await counts()).toEqual(before);
+      const result = await ok(fixture.submission);
+      expect(result).toMatchObject({ status: 'WAITING_APPROVAL', meetingSubmissionId: expect.any(String) });
+      const committed = await submissionState(fixture);
+      verifyLinks(fixture, committed, result);
+      const saved = await counts();
+      expect(saved.submissions).toBe(before.submissions + 1);
+      expect(saved.versions).toBe(before.versions + (paired ? 2 : 1));
+      const replay = await ok(fixture.submission);
+      expect(replay).toEqual(result);
+      const replayed = await submissionState(fixture);
+      verifyLinks(fixture, replayed, replay);
+      expect(replayed).toStrictEqual(committed);
+      const snapshot = await ok({ actor: manager, version: '?includeSaleCapability=true',
+        path: `job-cards/${fixture.id}/meeting-submissions/${result.meetingSubmissionId}` });
+      expect(snapshot).not.toHaveProperty('timePreference');
+      if (paired) expect(snapshot.saleJobCardId).toBe(fixture.sale.id);
+      expect(await counts()).toEqual(saved);
     }
     if (schema === 'draft-v1') {
-      const pending = await prepare(submit, patch, false, 'typed', undefined, 'adjusted');
+      const pending = await prepareSubmission(false, 'adjusted');
       const before = await counts();
       expect(await send(pending.submission)).toMatchObject({
         status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' },
       });
       expect(await counts()).toEqual(before);
     }
-    if (!transition) throw new Error('Missing catalog transition fixture');
-    const cases = [await prepare(submit, patch), await prepare(submit, patch, true)];
+    const cases = await prepareBoth();
     for (const fixture of cases) {
       Object.assign(fixture.submission.payload, { locationCapture: {
         outcome: 'captured', latitude: 39.92, longitude: 32.85, accuracyMeters: 18,
         capturedAt: new Date().toISOString(),
       } });
     }
-    // Share one real 60-second window across the two expiry paths.
-    const expiring = schema === 'preview' ? [await prepare(submit, patch), await prepare(submit, patch, true)] : [];
-    // Keep coverage of the original path without location capture, too.
-    const plain = [await prepare(submit, patch), await prepare(submit, patch, true)];
-    const crossing = schema === 'preview' ? [await prepare(submit, patch), await prepare(submit, patch, true)] : [];
+    // Only the expiry probes need the real 60-second wait. Race and plain
+    // replay run for both target days on each source catalog.
+    const checkExpiry = schema === 'preview' && days === 7;
+    const expiring = checkExpiry ? await prepareBoth() : [];
+    const plain = await prepareBoth();
+    const crossing = checkExpiry ? await prepareBoth() : [];
     const all = [...cases, ...plain, ...expiring, ...crossing];
     const expectedIntents = all.reduce((n, f) => n + (f.sale ? 2 : 1), 0);
     const before = await counts();
@@ -394,6 +398,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     type SubmitResponse = { meetingSubmissionId: string };
     function verifyLinks(f: Fixture, state: Awaited<ReturnType<typeof submissionState>>, response: SubmitResponse) {
       expect(state.snapshots).toMatchObject([{ id: response.meetingSubmissionId, submit_activity_id: expect.any(String) }]);
+      // The frozen confirmation must retain the same target as the original preview.
+      const canonical = JSON.parse(state.snapshots[0].confirmed_effect_canonical_input);
+      expect(canonical).toHaveLength(19);
+      expect(canonical[15]).toBe(days);
       expect(state.open_submission_id).toBe(state.snapshots[0].id);
       expect(state.current_proposal_activity_id).toBe(state.snapshots[0].submit_activity_id);
       expect(state.receipts).toHaveLength(1);
@@ -592,7 +600,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
 
     // New requests use the promoted composition. Missing required columns
     // fail before reservation, so even the same action id remains usable.
-    const fresh = await prepare(submit, patch);
+    const fresh = await prepareSubmission();
     const request = { ...fresh.submission, requireSnapshot: true };
     const clean = await counts();
     await transition.damage(async () => {
@@ -616,7 +624,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
 
     // A connection loss at COMMIT can also leave no visible receipt. Even
     // a schema-shaped error here must not authorize another execution.
-    const pair = await prepare(submit, patch, true);
+    const pair = await prepareSubmission(true);
     const pendingRequest = { ...pair.submission, requireSnapshot: true };
     const baseline = await counts();
     let committing = false;
