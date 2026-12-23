@@ -1859,6 +1859,15 @@ esac
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {
+        // A valid FK alone cannot prove the restored reason and explanation.
+        await c.query('BEGIN');
+        try {
+          const changed = await c.query(`UPDATE draft_time_preferences p SET explanation='Changed'
+            FROM job_card_meeting_submissions s WHERE s.organization_id=p.organization_id
+              AND s.job_card_id=p.job_card_id AND s.preference_saved_version=p.saved_version AND p.reason='OTHER'`);
+          expect(changed.rowCount).toBe(1);
+          await expect(assertRestoredVisitCycles(c)).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+        } finally { await c.query('ROLLBACK'); }
         // Corrupt one restored marker per transaction, leaving every other
         // record intact. Unmarked legacy creation must remain readable.
         for (const kind of ['ROUTINE_START', 'NON_ROUTINE']) {

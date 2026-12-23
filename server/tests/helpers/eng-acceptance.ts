@@ -152,7 +152,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     return result.body;
   }
   async function prepare(first: string, second: string, paired = false,
-    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed', activeId?: string) {
+    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed', activeId?: string, selection?: 'suggested' | 'adjusted') {
     const legacySource = mode !== 'typed' && mode !== 'follow-up-root';
     const marked = mode !== 'legacy' && mode !== 'legacy-follow-up';
     const engagementKind = ['one-off', 'legacy-follow-up', 'follow-up-root'].includes(mode) ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
@@ -180,6 +180,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       [organizationId, job.id]);
     const path = `job-cards/${job.id}/`;
     const details = { actor: staff, path: path + patch };
+    let preference: Record<string, unknown> | undefined;
     const ready = legacySource ? await ok({ ...details, version: '', payload: {
       clientActionId: randomUUID(), expectedVersion: 3, meetingSummary: 'Legacy result',
       outcome: 'POSITIVE', meetingAt: new Date(Date.now() - 3600000).toISOString(),
@@ -188,14 +189,23 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const saved = await ok({ ...details, payload: { expectedVersion: 3, clientActionId: randomUUID(),
         meetingSummary: 'Race fixture', meetingAt: null,
         draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
-      const read = await ok(details);
+      let read = await ok(details);
       if (restoreLedger) {
         const suggested = await ok({ actor: staff, path: 'job-cards/' + job.id + timingPath,
           version: '?expectedVersion=' + saved.jobCardVersion });
         expect(suggested).toMatchObject({ jobCardId: job.id, jobCardVersion: saved.jobCardVersion,
           visitCycle: read.visitCycle ?? null, assignedTo: staff, targetDays: 7 });
+        if (selection) {
+          const chosen = await ok({ actor: staff, path: 'job-cards/' + job.id + timingPath, version: '', payload: {
+            expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(), contextId: suggested.contextId,
+            ...(selection === 'suggested' ? { selectedAt: suggested.scheduledAt }
+              : { selectedAt: '2099-01-15T12:00:00.000Z', reason: 'OTHER', explanation: 'Clinic hours' }),
+          } });
+          preference = chosen.preference;
+          read = await ok(details);
+        }
       }
-      return ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
+      return ok({ ...details, payload: { expectedVersion: read.jobCardVersion,
         clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
     }
     const sale = activeId ? null : await meetingFixture(db, organizationId).prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null);
@@ -224,7 +234,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       return { actor: name === withdraw ? staff : name === 'invalidate' ? admin : manager,
         path: path + name, payload: { ...target, ...extra } };
     }
-    return { id: job.id, sale, sent, details, first: await command(first), second: await command(second) };
+    return { id: job.id, sale, sent, details, preference, submission, first: await command(first), second: await command(second) };
   }
 
   async function attachDelivery(request: Request, sale: { id: string; version: number }, assignedTo: string) {
@@ -270,7 +280,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       clientActionId: randomUUID(), expectedVersion: (await db.query('SELECT version FROM job_cards WHERE id=$1', [child])).rows[0].version,
       reasonCode: 'DUPLICATE', note: null } };
     expect(await send(invalidate)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
-    const second = await prepare('approve', 'approve', true);
+    const second = await prepare('approve', 'approve', true, 'typed', undefined, 'suggested');
     await attachDelivery(second.first, second.sale, second.details.actor);
     second.second.payload = { ...second.first.payload, clientActionId: randomUUID() };
     const results = await Promise.all([send(second.first), send(second.second)]);
@@ -473,7 +483,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(successor).toMatchObject({ status: 409, body: { code: 'JOB_NOT_EDITABLE' } });
     next.first.payload!.expectedVisitCycle = shown;
     // Fresh job version and submission, correct UUID, stale cycle version only.
-    const latest = await prepare('approve', withdraw, false, 'follow-up-root', advanced.followUpJobCardId);
+    const latest = await prepare('approve', withdraw, false, 'follow-up-root', advanced.followUpJobCardId, 'adjusted');
     expect(await ok({ ...latest.details, actor: manager })).toMatchObject({
       jobCardId: advanced.followUpJobCardId, visitCycle: advanced.visitCycle });
     const beforeStale = await effects(db, true);
@@ -482,6 +492,17 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(await effects(db, true)).toEqual(beforeStale);
     const withdrawn = await raceDecision(latest, latest.second);
     expect(withdrawn.after.visitCycle).toEqual(advanced.visitCycle);
+    // A new choice on the withdrawn card must never change the old snapshot.
+    const revised = { actor: latest.details.actor, path: 'job-cards/' + latest.id + timingPath };
+    const fresh = await ok({ ...revised, version: '?expectedVersion=' + withdrawn.after.jobCardVersion });
+    expect(fresh.lastPreference).toEqual(latest.preference);
+    const changedTime = await ok({ ...revised, version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: fresh.jobCardVersion, contextId: fresh.contextId,
+      selectedAt: fresh.scheduledAt,
+    } });
+    expect(changedTime.preference.reason).toBeNull();
+    await expect(db.query('UPDATE job_card_meeting_submissions SET time_preference=NULL WHERE id=$1',
+      [latest.sent.meetingSubmissionId])).rejects.toMatchObject({ code: '42501' });
     // The unversioned card endpoint computes readiness separately from
     // meeting-details. Use another active chain and the real staff route.
     const card = await prepare(withdraw, withdraw, false, 'follow-up-root', pairedResult.followUpJobCardId);
@@ -628,6 +649,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       await assertRestoredVisitCycles(db);
       expect(await chain()).toEqual(both);
       const baseline = await effects(db, true);
+      expect(await ok({ actor: manager, version: '',
+        path: `job-cards/${first.id}/meeting-submissions/${first.sent.meetingSubmissionId}` }))
+        .not.toHaveProperty('timePreference');
+      for (const fixture of [second, latest]) {
+        const detailPath = `job-cards/${fixture.id}/meeting-submissions/${fixture.sent.meetingSubmissionId}`;
+        const snapshot = await ok({ actor: manager, version: '?includeSaleCapability=true', path: detailPath });
+        expect(snapshot.timePreference).toEqual({ version: 1, ...fixture.preference });
+        expect(snapshot).toMatchObject({ aProposedAt: fixture.preference!.selectedAt,
+          aOrigin: fixture === second ? 'SYSTEM' : 'STAFF_ADJUSTED', customerConfirmedAt: null });
+        expect((await ok({ actor: fixture.details.actor, version: '', path: detailPath })).timePreference)
+          .toEqual(snapshot.timePreference);
+        expect((await send({ actor: other, version: '', path: detailPath })).status).toBe(404);
+        if (fixture === second) expect(snapshot.saleJobCardId).toBe(second.sale.id);
+        expect((await ok(fixture.submission)).meetingSubmissionId).toBe(fixture.sent.meetingSubmissionId);
+      }
       expect(await ok(requested)).toEqual(priorChoice);
       expect((await ok({ ...timing, version: '?expectedVersion=' + priorChoice.jobCardVersion })).lastPreference)
         .toEqual(priorChoice.preference);
@@ -710,6 +746,31 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         [id])).rows).toEqual([{ status: 'IN_PROGRESS', version: 6,
         scheduled_at: new Date(startsAt), scheduled_ends_at: new Date(endsAt) }]);
       expect((await ok({ ...route, version: '?expectedVersion=6' })).lastPreference).toEqual(accepted.preference);
+
+      // Confirmation alone may advance the card version. Changing an effect
+      // input requires a new choice, even when the G7 target stays identical.
+      const details = { actor: staff, path: base + '/meeting-details', calendarEnabled };
+      if (calendarEnabled) await ok({ ...details, payload: { clientActionId: randomUUID(), expectedVersion: 6,
+        draft: { notHeldReason: 'CONTACT_NOT_AVAILABLE' } } });
+      const currentDraft = await ok(details);
+      const confirmed = await ok({ ...details, payload: {
+        clientActionId: randomUUID(), expectedVersion: currentDraft.jobCardVersion,
+        draft: { confirmEffect: currentDraft.draftReadiness.preview.confirmation },
+      } });
+      if (!calendarEnabled) {
+        // A competing job takes the exact selected slot between save and submit.
+        await db.query(`INSERT INTO job_cards
+          (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+          VALUES ($1,'SALES_MEETING','Late blocker',$2,$3,$4,'FOLLOW_UP',$5,$6)`,
+        [organizationId, customer, staff, manager, endsAt, suggestion.scheduledEndsAt]);
+      }
+      const beforeRejected = await effects(db, true);
+      expect(await send({ actor: staff, path: base + '/' + submit, calendarEnabled, payload: {
+        clientActionId: randomUUID(), expectedVersion: confirmed.jobCardVersion, note: 'Blocked submission',
+      } })).toMatchObject({ status: 409, body: {
+        code: calendarEnabled ? 'VERSION_CONFLICT' : 'CALENDAR_CONFLICT',
+      } });
+      expect(await effects(db, true)).toEqual(beforeRejected);
     }
 
     // Repeatable legacy scheduling checks on the restored runtime.

@@ -131,7 +131,16 @@ export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle
 // graph, including orphan evidence that reading only the active tips misses.
 export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>) {
   const result = await db.query(`SELECT 1 WHERE
-    EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
+    EXISTS (SELECT 1 FROM job_card_meeting_submissions s
+      LEFT JOIN draft_time_preferences p ON p.organization_id=s.organization_id
+        AND p.job_card_id=s.job_card_id AND p.saved_version=s.preference_saved_version
+      WHERE s.time_preference IS NOT NULL AND (
+        p.staff_id IS DISTINCT FROM s.assigned_to_at_submit
+        OR p.suggestion IS DISTINCT FROM s.time_preference->'suggestion'
+        OR p.selected_at IS DISTINCT FROM s.a_proposed_at
+        OR p.reason IS DISTINCT FROM s.time_preference->>'reason'
+        OR p.explanation IS DISTINCT FROM s.time_preference->>'explanation'))
+    OR EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
       GROUP BY c.id HAVING count(m.job_card_id)<>c.version+1)
     OR EXISTS (SELECT 1 FROM visit_origin_evidence WHERE NOT valid)

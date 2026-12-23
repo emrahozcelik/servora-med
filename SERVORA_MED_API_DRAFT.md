@@ -639,7 +639,26 @@ with `savedVersion`, `selectedAt`, nullable reason and explanation, and
 revalidation time `verifiedAt`. GET with this feature enabled adds
 `lastPreference` (this staff member's last saved choice or null). Treat it
 as history even when the current slot is identical. Recalculation never
-edits history. Submission and manager decisions remain separate work.
+edits history.
+
+#### Frozen D03-6 submission evidence
+
+In the controlled ledger, single and sale-paired submission use the assigned
+Staff member's latest choice since the previous submission for a confirmed
+flexible G7/G14 effect. The displayed context must still match the effect and
+cycle. A stale context requires a fresh choice. The server checks lead time
+and occupancy again, including the source meeting. A conflict does not move
+the chosen time. The submit request cannot supply its own snapshot.
+
+Submission detail exposes optional `timePreference` to authorized management
+and the original assignee with current read access. Version 1 contains
+`savedVersion`, the saved `suggestion` (including its context and original
+card version), `selectedAt`, `reason` and `explanation`. This evidence is
+frozen with the submission. A later edit, withdrawal, reassignment or approval
+does not replace it. The submitted proposal retains separate `aProposedAt`
+and `aOrigin` fields (`SYSTEM` for the suggested time, `STAFF_ADJUSTED` for
+a different choice). Neither sets `customerConfirmedAt`. Existing snapshots,
+fixed appointments and submissions without a choice omit this extension.
 
 ### ENG-B.1 controlled bring-forward
 

@@ -183,3 +183,21 @@ CREATE TABLE draft_time_preferences (
     AND (selected_at <> (suggestion->>'scheduledAt')::timestamptz) = (reason IS NOT NULL)) IS TRUE),
   CHECK ((reason IS NOT DISTINCT FROM 'OTHER') = (explanation IS NOT NULL))
 );
+
+-- D03-6 extension of the immutable 087 snapshot. Never backfill old submissions.
+ALTER TABLE job_card_meeting_submissions
+  ADD COLUMN time_preference jsonb,
+  ADD COLUMN preference_saved_version integer GENERATED ALWAYS AS
+    ((time_preference->>'savedVersion')::integer) STORED,
+  ADD FOREIGN KEY (organization_id,job_card_id,preference_saved_version)
+    REFERENCES draft_time_preferences(organization_id,job_card_id,saved_version),
+  ADD CHECK (time_preference IS NULL OR (
+    time_preference->>'version' = '1' AND source='TYPED' AND customer_confirmed_at IS NULL
+    AND confirmed_effect_signature IS NOT NULL AND preference_saved_version <= previous_version
+    AND time_preference#>>'{suggestion,jobCardId}' = job_card_id::text
+    AND time_preference#>>'{suggestion,assignedTo}' = assigned_to_at_submit::text
+    AND (time_preference#>>'{suggestion,jobCardVersion}')::integer = preference_saved_version - 1
+    AND (time_preference->>'selectedAt')::timestamptz = a_proposed_at
+    AND a_proposed_assignee_id = assigned_to_at_submit
+    AND a_origin = CASE WHEN time_preference->>'reason' IS NULL THEN 'SYSTEM' ELSE 'STAFF_ADJUSTED' END
+  ) IS TRUE);

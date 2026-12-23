@@ -1,4 +1,4 @@
-import { lastPreference, recordPreference, type DraftTimePreference } from './draft-time-preference.js';
+import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
@@ -1475,6 +1475,7 @@ export interface JobCardTransaction
   };
   lockVisitForMove?(job: JobCard): ReturnType<typeof readVisitSource>;
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
+  submissionPreference?: (job: JobCard, signature: string) => Promise<DraftTimePreference | null>;
   pendingMeetingSubmission?: PendingSubmission;
   readonly resolutionReceipt?: Pick<JobCardMutationReceipt, 'meetingSubmissionId' | 'meetingResolutionId' | 'visitCycle'>;
   stageMeetingResolution?(request: ResolutionRequest): Promise<void>;
@@ -3691,6 +3692,7 @@ async function assertNoOpenOutcome(client: PoolClient, organizationId: string, j
 }
 
 export class PostgresJobCardTransaction implements JobCardTransaction {
+  submissionPreference?: (job: JobCard, signature: string) => Promise<DraftTimePreference | null>;
   pendingMeetingSubmission?: PendingSubmission;
   pendingResolution?: PendingResolution;
 
@@ -6530,6 +6532,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         return { kind:'replay', response:replay.response, realtimeEvents:[] };
       }
       const tx = new PostgresJobCardTransaction(client, false, this.lockedSource(client), this.startCycle);
+      if (this.ledger) tx.submissionPreference = submissionPreference.bind(null, client);
       if (options.lockUsers) await options.lockUsers(tx);
       if (options.lockReferences) await options.lockReferences(tx);
       if (this.meetingSource && claim.command === 'SUBMIT_FOR_APPROVAL') {
