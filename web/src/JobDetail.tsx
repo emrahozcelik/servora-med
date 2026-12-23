@@ -114,6 +114,7 @@ import {
   TerminalJobBanner,
 } from './jobs/JobWorkflowPanels';
 import {
+  DeclineReviewContext,
   JobWorkflowDialog,
   type JobWorkflowDialogKind,
 } from './jobs/JobWorkflowDialog';
@@ -1362,7 +1363,10 @@ export function JobDetailPanel({
         submitted={job.status === 'WAITING_APPROVAL'}
       />
     : null;
-  const decision = hasDecision && !suggestionStale && !checkingAcceptance
+  // Keep the previous decision controls focusable only during a background
+  // read of the same snapshot. A first read or a failure has no usable result.
+  const rechecking = checkingAcceptance && review.refreshing && !!review.view;
+  const decision = hasDecision && !suggestionStale && (!checkingAcceptance || rechecking)
     && !(accepting && review.view?.reviewId) ? (
     <JobDecisionPanel
       primary={presentation.primaryTransition}
@@ -1371,6 +1375,7 @@ export function JobDetailPanel({
       pastMeetingRecord={pastMeetingPanelAction}
       pending={pending || mutationLocked}
       blocked={meetingWriteLocked}
+      rechecking={rechecking}
       pendingLabel={pendingLabel}
       pendingCommand={pendingCommand}
       startLocationCaptureEnabled={job.workflowContext.startLocationCaptureEnabled}
@@ -1807,7 +1812,14 @@ export function JobDetailPanel({
         </div>
       )}
 
-      {children}
+      <DeclineReviewContext.Provider value={outcomeReview && canReadOutcome(job) ? {
+        failed: review.failed,
+        checking: review.refreshing || !review.view,
+        active: !!review.view?.reviewId,
+        retry: review.refresh,
+      } : null}>
+        {children}
+      </DeclineReviewContext.Provider>
     </main>
   );
 }

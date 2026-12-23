@@ -1177,6 +1177,98 @@ describe('decline and release dialogs', () => {
     return host.querySelector('[role="dialog"]') as HTMLElement | null;
   }
 
+  async function reviewedMeeting() {
+    const card = jobCard({ type: 'SALES_MEETING', engagementKind: 'CUSTOMER_VISIT' });
+    const response = (active = false) => Response.json({
+      jobVersion: card.version, reviewId: active ? 'review' : null, reviewVersion: active ? 1 : 0,
+      actions: [], reason: null, proof: 'proof', kind: 'MEETING', items: [],
+      phase: active ? 'AWAITING_MANAGER' : null,
+    });
+    const read = vi.fn(async () => response());
+    const base = mockDetailFetch(card);
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input).split('?')[0];
+      if (path === '/api/job-cards/job-1/outcome-review') return read();
+      if (path === '/api/job-cards/job-1') {
+        return Response.json(card, { headers: { 'x-job-outcome-review': '1' } });
+      }
+      return base(input, init);
+    });
+    await renderScreen(card, fetch);
+    fetch.mockClear(); // Exclude the initial notification read receipt.
+    let resolve!: (value: Response) => void;
+    const refresh = async () => {
+      const delayed = new Promise<Response>(done => { resolve = done; });
+      read.mockReturnValueOnce(delayed);
+      await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    };
+    const finish = async (result: Response) => act(async () => resolve(result));
+    const writes = () => fetch.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url));
+    return { refresh, finish, response, writes, fetch };
+  }
+
+  it.each([false, true])('keeps focus on a refreshed decision unless moved away = %s', async move => {
+    const { refresh, finish, response, writes } = await reviewedMeeting();
+    const accept = buttonByText(host, 'İşi kabul et')!;
+    accept.focus();
+    await refresh();
+    expect(document.activeElement).toBe(accept);
+    expect(accept.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => accept.click());
+    expect(writes()).toEqual([]);
+    const target = move ? buttonByText(host, 'Görevi reddet')! : accept;
+    target.focus();
+    await finish(response());
+    expect(document.activeElement).toBe(target);
+    expect(accept.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('keeps only the original uncertain decline replay available if a review opens', async () => {
+    const { refresh, finish, response, fetch } = await reviewedMeeting();
+    await act(async () => buttonByText(host, 'Görevi reddet')!.click());
+    await act(async () => selectValue(dialog()!.querySelector('select')!, 'OTHER'));
+    await chooseSuggestion(dialog()!, 'MANAGEMENT_DECIDES');
+    await act(async () => setNativeValue(dialog()!.querySelector('textarea')!, 'Görüşmeye yetişemiyorum.'));
+    fetch.mockRejectedValueOnce(new TypeError('offline'));
+    await act(async () => buttonByText(dialog()!, 'Görevi reddet')!.click());
+    await settle();
+    await refresh();
+    await finish(response(true));
+    const retry = buttonByText(dialog()!, 'Özgün isteği tekrar dene')!;
+    expect(retry.disabled).toBe(false);
+    const attempts = () => fetch.mock.calls.filter(([url]) => String(url).includes('/decline'));
+    expect(attempts()).toHaveLength(1);
+    fetch.mockRejectedValueOnce(new TypeError('offline'));
+    await act(async () => retry.click());
+    expect(attempts()).toHaveLength(2);
+    expect(attempts()[1][1]?.body).toEqual(attempts()[0][1]?.body);
+  });
+
+  it.each([true, false])('retains a decline draft through refresh and read retry, active = %s', async active => {
+    const { refresh, finish, response, writes } = await reviewedMeeting();
+    await act(async () => buttonByText(host, 'Görevi reddet')!.click());
+    await act(async () => selectValue(dialog()!.querySelector('select')!, 'OTHER'));
+    await chooseSuggestion(dialog()!, 'MANAGEMENT_DECIDES');
+    const draft = dialog()!.querySelector('textarea')!;
+    await act(async () => setNativeValue(draft, 'Aynı saatte başka görüşme var.'));
+    const confirm = () => buttonByText(dialog()!, 'Görevi reddet')!;
+    expect(confirm().disabled).toBe(false);
+    await refresh();
+    expect(confirm().disabled).toBe(true);
+    await finish(Response.json({}, { status: 503 }));
+    expect(confirm().disabled).toBe(true);
+    await act(async () => buttonByText(dialog()!, 'Tekrar dene')!.click());
+    expect(confirm().disabled).toBe(false);
+    await refresh();
+    await finish(response(active));
+    expect(confirm().disabled).toBe(active);
+    expect(dialog()!.querySelector('textarea')).toBe(draft);
+    expect(draft.value).toBe('Aynı saatte başka görüşme var.');
+    expect(dialog()!.querySelector('select')!.value).toBe('OTHER');
+    if (active) await act(async () => confirm().click());
+    expect(writes()).toEqual([]);
+  });
+
   it('declines with a mandatory reason code and text', async () => {
     const fetchMock = mockDetailFetch(jobCard());
     await renderScreen(jobCard(), fetchMock);

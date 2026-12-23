@@ -29,6 +29,7 @@ export function JobDecisionPanel({
   pastMeetingRecord,
   pending,
   blocked = false,
+  rechecking = false,
   pendingLabel,
   pendingCommand,
   startLocationCaptureEnabled,
@@ -49,6 +50,7 @@ export function JobDecisionPanel({
   };
   pending: boolean;
   blocked?: boolean;
+  rechecking?: boolean;
   pendingLabel?: string;
   pendingCommand?: LifecycleCommand | null;
   startLocationCaptureEnabled: boolean;
@@ -185,7 +187,8 @@ export function JobDecisionPanel({
         type="button"
         disabled={commandBlocked(primary.command)}
         aria-describedby={describedBy(primary.command)}
-        onClick={(event) => onCommand(primary.command, event.currentTarget)}
+        aria-disabled={rechecking || undefined}
+        onClick={(event) => { if (!rechecking) onCommand(primary.command, event.currentTarget); }}
       >
         {commandPending(primary.command) ? (pendingLabel ?? 'İşleniyor…') : (
           <>
@@ -213,7 +216,8 @@ export function JobDecisionPanel({
         type="button"
         disabled={commandBlocked(transition.command)}
         aria-describedby={describedBy(transition.command)}
-        onClick={(event) => onCommand(transition.command, event.currentTarget)}
+        aria-disabled={rechecking || undefined}
+        onClick={(event) => { if (!rechecking) onCommand(transition.command, event.currentTarget); }}
       >
         {commandPending(transition.command) ? (pendingLabel ?? 'İşleniyor…') : (
           <>
@@ -230,7 +234,8 @@ export function JobDecisionPanel({
         className="destructive-button compact-button"
         type="button"
         disabled={commandBlocked(transition.command)}
-        onClick={(event) => onCommand(transition.command, event.currentTarget)}
+        aria-disabled={rechecking || undefined}
+        onClick={(event) => { if (!rechecking) onCommand(transition.command, event.currentTarget); }}
       >
         {commandPending(transition.command) ? (pendingLabel ?? 'İşleniyor…') : (
           <>
