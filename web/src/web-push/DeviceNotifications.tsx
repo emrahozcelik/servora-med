@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import type { WebPushController, WebPushSnapshot } from './WebPushController';
 
 type DeviceNotificationsState = WebPushSnapshot
@@ -29,78 +29,95 @@ const guidanceCopy = {
 
 export function DeviceNotifications({ webPush }: { webPush: DeviceNotificationsState }) {
   const group = useRef<HTMLDivElement>(null);
-  const { enabled, error, checking, pending } = webPush;
+  const { enabled, status, permission, guidance, pending, error, checking, enable, disable, recover } = webPush;
   const loading = checking || (enabled === null && !error);
+  const focusAction = useRef<string | undefined>(undefined);
 
-  // Keep keyboard focus inside the current surface while its action changes.
+  // A background check can remove the focused button without a click.
+  // React detaches its ref before removing the node.
+  const trackAction = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) return;
+    // Strict Mode can reattach a newly focused button after the layout effect.
+    if (document.activeElement === group.current && focusAction.current === node.dataset.action) {
+      node.focus({ preventScroll: true });
+    }
+    return () => {
+      if (document.activeElement === node) {
+        focusAction.current = node.dataset.action;
+        group.current?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
   function retainFocus(event: MouseEvent<HTMLDivElement>) {
     if (event.target instanceof HTMLButtonElement && document.activeElement === event.target) {
+      focusAction.current = event.target.dataset.action;
       event.currentTarget.focus({ preventScroll: true });
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = group.current;
-    if (!loading && !pending && current && document.activeElement === current) {
-      current.querySelector('button')?.focus();
+    if (loading || pending || !current) return;
+    if (document.activeElement === current) {
+      const buttons = Array.from(current.querySelectorAll('button'));
+      (buttons.find(button => button.dataset.action === focusAction.current) ?? buttons[0])?.focus();
     }
-  }, [loading, pending, webPush.status, error]);
+    focusAction.current = undefined;
+  }, [loading, pending, status, error]);
+
+  const renewing = guidance === 'renewal-required';
+  const reason = guidance === 'none' ? null : guidanceCopy[guidance];
+  const active = !error && !reason && permission === 'granted' && Boolean(status?.subscription);
+  const canRevoke = enabled && status?.subscription && (!error || webPush.browserReadFailed);
+  const setup = webPush.canRetrySetup && permission === 'granted';
+  const retry = error && !setup;
+  const label = retry ? 'Tekrar dene' : renewing ? 'Cihaz bildirimlerini yenile' : 'Cihaz bildirimlerini aç';
+  const busyLabel = renewing ? 'Yenileniyor…' : 'Açılıyor…';
 
   return (
     <div ref={group} tabIndex={-1} onClickCapture={retainFocus}>
-      <DeviceState webPush={webPush} />
-    </div>
-  );
-}
-
-function DeviceState({ webPush }: { webPush: DeviceNotificationsState }) {
-  const { enabled, status, permission, guidance, pending, error, checking, enable, disable, recover } = webPush;
-  if (checking || (enabled === null && !error)) {
-    return (
-      <p role="status" className="notification-device-push-loading">
-        Cihaz bildirimi durumu yükleniyor…
-      </p>
-    );
-  }
-  if (error) {
-    const setup = webPush.canRetrySetup && permission === 'granted';
-    return (
-      <>
-        <p className="form-error notification-device-push-error" role="alert">{error}</p>
-        <button type="button" className="secondary-button notification-device-push-action"
-          onClick={() => void (setup ? enable() : recover())}>
-          {setup ? 'Cihaz bildirimlerini aç' : 'Tekrar dene'}
-        </button>
-      </>
-    );
-  }
-  const renewing = guidance === 'renewal-required';
-  const reason = guidance === 'none' ? null : guidanceCopy[guidance];
-  // A blocked browser cannot receive pushes, but the user can still revoke
-  // the current session's server record without requesting permission.
-  const revokeOnly = Boolean(reason && !renewing && enabled && status?.subscription);
-  if (reason && !renewing && !revokeOnly) return <p className={reason.className}>{reason.text}</p>;
-
-  const active = !reason && permission === 'granted' && Boolean(status?.subscription);
-  const label = revokeOnly ? 'Bu oturumdaki aboneliği kapat' : active ? 'Cihaz bildirimlerini kapat'
-    : renewing ? 'Cihaz bildirimlerini yenile' : 'Cihaz bildirimlerini aç';
-  const busyLabel = pending === 'disable' ? 'Kapatılıyor…' : renewing ? 'Yenileniyor…' : 'Açılıyor…';
-  return (
-    <>
-      {reason ? <p className={reason.className}>{reason.text}</p> : (
-        <dl className="profile-details notification-device-push-status">
-          <div><dt>Bildirim durumu</dt><dd>{active ? 'Açık' : 'Kapalı'}</dd></div>
-        </dl>
+      {loading ? (
+        <p role="status" className="notification-device-push-loading">Cihaz bildirimi durumu yükleniyor…</p>
+      ) : (
+        <>
+          {error ? (
+            <p className="form-error notification-device-push-error" role="alert">{error}</p>
+          ) : reason ? <p className={reason.className}>{reason.text}</p> : (
+            <dl className="profile-details notification-device-push-status">
+              <div><dt>Bildirim durumu</dt><dd>{active ? 'Açık' : 'Kapalı'}</dd></div>
+            </dl>
+          )}
+          {!error && permission === 'default' && (!reason || renewing) && (
+            <p className="field-hint">Bu cihazda bildirim almak için tarayıcı izni gerekiyor.</p>
+          )}
+          {!active && (error || !reason || renewing) && (
+            <button
+              ref={trackAction}
+              data-action={retry ? 'retry' : 'enable'}
+              type="button"
+              className={`${retry ? 'secondary' : 'primary'}-button notification-device-push-action`}
+              disabled={pending !== null}
+              aria-busy={pending === 'enable'}
+              onClick={() => void (retry ? recover() : enable())}
+            >
+              {pending === 'enable' ? busyLabel : label}
+            </button>
+          )}
+          {canRevoke && (
+            <button
+              ref={trackAction}
+              data-action="disable"
+              type="button"
+              className="secondary-button notification-device-push-action"
+              disabled={pending !== null}
+              aria-busy={pending === 'disable'}
+              onClick={() => void disable()}
+            >
+              {pending === 'disable' ? 'Kapatılıyor…' : active ? 'Cihaz bildirimlerini kapat' : 'Bu oturumdaki aboneliği kapat'}
+            </button>
+          )}
+        </>
       )}
-      {!revokeOnly && permission === 'default' && <p className="field-hint">Bu cihazda bildirim almak için tarayıcı izni gerekiyor.</p>}
-      <button
-        type="button"
-        className={`${active || revokeOnly ? 'secondary' : 'primary'}-button notification-device-push-action`}
-        disabled={pending !== null}
-        aria-busy={pending !== null}
-        onClick={() => void (active || revokeOnly ? disable() : enable())}
-      >
-        {pending ? busyLabel : label}
-      </button>
-    </>
+    </div>
   );
 }

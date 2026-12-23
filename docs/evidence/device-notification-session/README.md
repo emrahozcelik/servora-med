@@ -23,7 +23,7 @@ surfaces now agree on loading, retry and renewal.
 For each surface check one expected accessible action by role and Turkish name.
 Use granted permission with no subscription, matching active subscription,
 renewal required, or HTTP 500. Also check denied permission with an existing
-server record. Only the last case offers revocation without claiming delivery.
+server record. The renewal fixture in this matrix has no server record.
 
 | Browser | Sizes and modes | Surface checks |
 | --- | --- | --- |
@@ -41,6 +41,22 @@ Separate 390×844 keyboard checks used Tab in Chromium and Option+Tab in
 WebKit to reach Tekrar dene. On both surfaces Enter triggered one status
 read and focused the available action after a verified empty result. A
 component test also checks that navigating away prevents focus restoration.
+
+## Revocation and background refresh
+
+With the same synthetic setup, return a current-session subscription and
+vary [permission set to Ask](settings-390-default.png), [required key renewal](settings-390-renew.png)
+and [a failed local subscription read](center-390-read-error.png).
+Each case offers a separate action to revoke the verified record.
+
+In both surfaces, focus that action, dispatch an online event and hold the
+status response. Check that focus stays inside the section. Move focus to
+another link or the back button and release the response. Focus must stay
+there. Repeat without moving focus and confirm the same action regains it.
+Press Enter and verify one DELETE, a fresh empty status, and no enrollment.
+All 24 cases passed across Chromium and WebKit at 320 and 390 CSS pixels.
+The Strict Mode regression suite also checks account changes after a server
+read failure and protects a different local subscription during cleanup.
 
 ## Session and delivery boundaries
 

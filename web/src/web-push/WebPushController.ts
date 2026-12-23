@@ -20,6 +20,8 @@ import {
 export type WebPushGuidance = 'none' | 'disabled' | 'unsupported' | 'denied' | 'install-required' | 'renewal-required';
 export type WebPushSnapshot = Readonly<{
   checking?: boolean;
+  /** The current status read succeeded, but the local subscription could not be inspected. */
+  browserReadFailed?: boolean;
   /** No server record and a browser read failure eligible for explicit setup only. */
   canRetrySetup?: boolean;
   enabled: boolean | null;
@@ -154,7 +156,9 @@ export function createWebPushController({
     listeners.forEach((listener) => listener());
   };
   const browserState = () => currentBrowserState(browser);
-  const settle = (status: WebPushStatus | null, error = '', pending: WebPushSnapshot['pending'] = null, canRetrySetup = false) => {
+  const settle = (status: WebPushStatus | null, error = '', pending: WebPushSnapshot['pending'] = null,
+    flags: Pick<WebPushSnapshot, 'canRetrySetup' | 'browserReadFailed'> = {},
+  ) => {
     const state = browserState();
     publish({
       enabled: status?.enabled ?? null,
@@ -163,7 +167,7 @@ export function createWebPushController({
       permission: state.permission,
       guidance: guidanceFor(status, state.capability, state.permission, state.standalone),
       pending,
-      canRetrySetup,
+      ...flags,
       error,
     });
   };
@@ -209,9 +213,12 @@ export function createWebPushController({
       subscription = await browser.currentSubscription();
     } catch (error) {
       if (epoch !== generation) return;
+      if (status.subscription) {
+        return settle(status, 'Tarayıcıdaki abonelik doğrulanamadı.', null, { browserReadFailed: true });
+      }
       // Preserve the explicit browser setup fallback without assuming absence.
-      if (!status.subscription && isRecoverableSubscriptionReadError(error)) {
-        return settle(status, 'Tarayıcıdaki abonelik doğrulanamadı. Bildirimleri yeniden açmayı deneyin.', null, true);
+      if (isRecoverableSubscriptionReadError(error)) {
+        return settle(status, 'Tarayıcıdaki abonelik doğrulanamadı. Bildirimleri yeniden açmayı deneyin.', null, { canRetrySetup: true });
       }
       throw error;
     }
@@ -293,15 +300,16 @@ export function createWebPushController({
   }, 'enable');
 
   const disable = () => run(async expectedGeneration => {
-    const status = snapshot.status ?? await api.getStatus();
-    if (!status?.subscription || expectedGeneration !== generation) return;
-    settle(status, '', 'disable');
+    const status = snapshot.status;
+    if (!status?.enabled || !status.subscription) return;
+    publish({ ...snapshot, pending: 'disable' });
     await api.disableSubscription(status.subscription.id);
     if (expectedGeneration !== generation) return;
     try {
       const subscription = await browser.currentSubscription();
       if (expectedGeneration !== generation) return;
-      if (subscription) await browser.unsubscribe(subscription);
+      if (subscription && await browser.fingerprint(subscription) === status.subscription.fingerprint
+        && expectedGeneration === generation) await browser.unsubscribe(subscription);
     } catch {
       // Server disablement is authoritative; browser cleanup is best effort.
     }
