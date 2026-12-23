@@ -316,7 +316,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     const expiring = schema === 'preview' ? [await prepare(submit, patch), await prepare(submit, patch, true)] : [];
     // Keep coverage of the original path without location capture, too.
     const plain = [await prepare(submit, patch), await prepare(submit, patch, true)];
-    const all = [...cases, ...plain, ...expiring];
+    const crossing = schema === 'preview' ? [await prepare(submit, patch), await prepare(submit, patch, true)] : [];
+    const all = [...cases, ...plain, ...expiring, ...crossing];
     const expectedIntents = all.reduce((n, f) => n + (f.sale ? 2 : 1), 0);
     const before = await counts();
     const keys = all.map(f => f.submission.payload!.clientActionId);
@@ -345,6 +346,27 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     const retained = await intents();
     expect(retained).toHaveLength(expectedIntents);
     for (const row of retained) expect(row.expires_at.valueOf() - row.reserved_at.valueOf()).toBe(60_000);
+    type Fixture = typeof cases[number];
+    const cards = async () => (await db.query<{ id: string; status: string; version: number }>(
+      'SELECT id,status,version FROM job_cards ORDER BY id')).rows;
+    async function verifySubmission(f: Fixture, prior: Awaited<ReturnType<typeof cards>>, submissionId: string) {
+      const ids = f.sale ? [f.id, f.sale.id] : [f.id];
+      for (const id of ids) {
+        expect(prior.find(c => c.id === id)).toMatchObject({ status: 'IN_PROGRESS',
+          version: id === f.id ? f.submission.payload.expectedVersion : f.sale.version });
+      }
+      // Compare every card so an unrelated increment cannot mask a missed participant.
+      expect(await cards()).toEqual(prior.map(c => ids.includes(c.id)
+        ? { ...c, status: 'WAITING_APPROVAL', version: c.version + 1 } : c));
+      const linked = await db.query(`SELECT s.job_card_id, s.sale_job_card_id, s.submit_intent_id,
+        s.sale_submit_intent_id FROM job_card_meeting_submissions s
+        JOIN processed_actions p ON p.id=s.submit_receipt_id
+        WHERE s.id=$1 AND p.client_action_id=$2 AND p.status='completed'`,
+      [submissionId, f.submission.payload.clientActionId]);
+      const intentId = (id: string) => retained.find(r => r.job_card_id === id)!.id;
+      expect(linked.rows).toEqual([{ job_card_id: f.id, sale_job_card_id: f.sale?.id ?? null,
+        submit_intent_id: intentId(f.id), sale_submit_intent_id: f.sale ? intentId(f.sale.id) : null }]);
+    }
     const waiting = retained.filter(row => expiring.some(f => f.id === row.job_card_id));
     const waitingPermits = waiting.map(row => ({ intent_id: row.id }));
     expect(await permits()).toHaveLength(all.length);
@@ -353,6 +375,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const changed = { ...retry, payload: { ...retry.payload, note: 'Different payload' } };
       expect(await send(changed)).toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
       const prior = await counts();
+      const priorCards = await cards();
       const available = await permits();
       expect(await send(fixture.submission)).toMatchObject({
         status: 503, body: { code: 'TIME_PREFERENCE_SCHEMA_REQUIRED' },
@@ -384,6 +407,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(cost()).toEqual([2, 2]);
       expect((await db.query('SELECT geocoding_status FROM job_action_locations WHERE job_card_id=$1',
         [fixture.id])).rows).toEqual([{ geocoding_status: 'RESOLVED' }]);
+      await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId);
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
@@ -394,19 +418,83 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         [new Date(target)])).rows[0].reached, 5000, 'database clock');
     }
     if (expiring.length) {
+      const pending = await db.query(`SELECT id, state, expires_at > clock_timestamp() AS live
+        FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`,
+      [[...expiring, ...crossing].map(f => f.submission.payload.clientActionId)]);
+      expect(pending.rows).toHaveLength(6);
+      for (const row of pending.rows) expect(row).toMatchObject({ state: 'PENDING', live: true });
       // Exercise the last ten seconds without relying on sub-second scheduling.
       await waitUntilDatabaseTime(Math.max(...retained.map(r => r.expires_at.valueOf())) - 10_000);
     }
     for (const fixture of plain) {
       const retry = { ...fixture.submission, requireSnapshot: true };
       const prior = await counts();
+      const priorCards = await cards();
       const receipt = await ok(retry);
       expect(await ok(retry)).toEqual(receipt);
+      await verifySubmission(fixture, priorCards, receipt.meetingSubmissionId);
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
     expect([debits.length, lookups.length]).toEqual([4, 4]);
     expect(await intents()).toEqual(retained);
+    if (crossing.length) {
+      const unchanged = await effects(db, true);
+      const deadline = Math.max(...retained.map(r => r.expires_at.valueOf()));
+      const timeout = { status: 409, body: { code: 'LIFECYCLE_INTENT_EXPIRED' } };
+      async function verifyFailure(f: Fixture) {
+        const retry = { ...f.submission, requireSnapshot: true };
+        const key = retry.payload.clientActionId;
+        // JSON preserves PostgreSQL timestamp precision across replay.
+        const rows = async () => (await db.query(`SELECT to_jsonb(i) AS intent,
+          failed_at >= expires_at AS timely FROM job_card_lifecycle_intents i
+          WHERE client_action_id=$1 ORDER BY id`, [key])).rows;
+        const first = await rows();
+        expect(first.map(r => r.intent.id)).toEqual(retained.filter(r => r.client_action_id === key).map(r => r.id));
+        expect(first).toHaveLength(f.sale ? 2 : 1);
+        for (const row of first) {
+          expect(row.timely).toBe(true);
+          expect(row.intent).toMatchObject({ state: 'FAILED', failure_code: 'LIFECYCLE_INTENT_EXPIRED',
+            completed_at: null, failed_at: first[0].intent.failed_at });
+        }
+        await waitUntilDatabaseTime(Date.parse(first[0].intent.failed_at) + 2);
+        expect(await send(retry)).toMatchObject(timeout);
+        expect(await rows()).toEqual(first);
+      }
+
+      // The fixtures share a customer lock. Pause the single finalizer at
+      // receipt claim before that lock, and the pair at the last snapshot
+      // fence. This exercises both expiry checks in one real TTL window.
+      await Promise.all(crossing.map(async f => {
+        const anchor = retained.find(r => r.job_card_id === f.id)!;
+        const stage = f.sale ? 'INSERT INTO job_card_meeting_submissions' : 'INSERT INTO processed_actions';
+        let observed;
+        const response = await send({ ...f.submission, requireSnapshot: true }, async (sql, client) => {
+          if (!sql.startsWith(stage)) return;
+          const inside = await client.query(`SELECT clock_timestamp() < $1 AS live,
+            EXISTS(SELECT 1 FROM job_card_meeting_submissions WHERE submit_intent_id=$2) AS snapshot,
+            (SELECT status FROM processed_actions WHERE client_action_id=$3) AS receipt`,
+          [anchor.expires_at, anchor.id, anchor.client_action_id]);
+          observed = { ...inside.rows[0], permits: await permits(), effects: await effects(db, true) };
+          await waitUntilDatabaseTime(deadline);
+        });
+        expect(observed, stage).toMatchObject({ live: true, snapshot: !!f.sale,
+          receipt: f.sale ? 'completed' : 'processing', effects: unchanged,
+          permits: expect.not.arrayContaining([{ intent_id: anchor.id }]) });
+        expect(response).toMatchObject(timeout);
+        await verifyFailure(f);
+      }));
+      expect(await effects(db, true)).toEqual(unchanged);
+      for (const f of expiring) {
+        const pending = await db.query(`SELECT state,expires_at<=clock_timestamp() AS expired
+          FROM job_card_lifecycle_intents WHERE client_action_id=$1`, [f.submission.payload.clientActionId]);
+        expect(pending.rows).toEqual(Array(f.sale ? 2 : 1).fill({ state: 'PENDING', expired: true }));
+        expect(await send({ ...f.submission, requireSnapshot: true })).toMatchObject(timeout);
+        await verifyFailure(f);
+      }
+      expect(await intents()).toEqual(retained);
+      expect(await effects(db, true)).toEqual(unchanged);
+    }
     expect(await permits()).toEqual(waitingPermits);
     expect((await db.query(`SELECT state FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1)`,
       [[...cases, ...plain].map(f => f.submission.payload.clientActionId)])).rows).toEqual(Array(6).fill({ state: 'COMPLETED' }));
@@ -452,32 +540,6 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(await permits()).toEqual(waitingPermits);
     expect(await send(pendingRequest)).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
     expect(await counts()).toEqual({ ...baseline, intents: baseline.intents + 2 });
-    if (expiring.length) {
-      const expiredKeys = expiring.map(f => f.submission.payload.clientActionId);
-      const states = async () => (await db.query(`SELECT state,failure_code,failed_at,
-        expires_at <= clock_timestamp() AS expired FROM job_card_lifecycle_intents
-        WHERE client_action_id=ANY($1) ORDER BY client_action_id,job_card_id`, [expiredKeys])).rows;
-      const live = await states();
-      expect(live).toHaveLength(3);
-      for (const row of live) expect(row).toMatchObject({ state: 'PENDING', expired: false });
-      const deadline = Math.max(...waiting.map(r => r.expires_at.valueOf()));
-      await waitUntilDatabaseTime(deadline);
-      for (const row of await states()) expect(row).toMatchObject({ state: 'PENDING', expired: true });
-      const unchanged = await counts();
-      for (const fixture of expiring) {
-        const expired = { ...fixture.submission, requireSnapshot: true };
-        for (let attempt = 0; attempt < 2; attempt++) {
-          expect(await send(expired)).toMatchObject({ status: 409, body: { code: 'LIFECYCLE_INTENT_EXPIRED' } });
-        }
-        const failed = (await db.query(`SELECT state,failure_code,failed_at FROM job_card_lifecycle_intents
-          WHERE client_action_id=$1`, [expired.payload.clientActionId])).rows;
-        expect(failed).toHaveLength(fixture.sale ? 2 : 1);
-        for (const row of failed) expect(row).toEqual({ state: 'FAILED',
-          failure_code: 'LIFECYCLE_INTENT_EXPIRED', failed_at: failed[0].failed_at });
-      }
-      expect(await intents()).toEqual(retained);
-      expect(await counts()).toEqual(unchanged);
-    }
     return;
   }
 
