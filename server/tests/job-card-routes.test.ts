@@ -13,6 +13,8 @@ function serviceDouble() {
   const result = { id: 'job-1', version: 1 };
   const page = { items: [result], total: 1, limit: 25, offset: 0 };
   return {
+    previewDraftFollowUpTime: vi.fn().mockResolvedValue({ targetDays: 7 }),
+    saveDraftTimePreference: vi.fn().mockResolvedValue({ jobCardVersion: 2 }),
     assertSaleCapability: vi.fn().mockResolvedValue(undefined),
     create: vi.fn().mockResolvedValue(result), list: vi.fn().mockResolvedValue(page),
     createProductDelivery: vi.fn().mockResolvedValue({ jobCardId: 'job-1', version: 4 }),
@@ -85,7 +87,8 @@ function serviceDouble() {
 }
 
 async function createApp(authenticated = true, role: JobCardActor['role'] = 'STAFF',
-  followUpPlans?: JobCardRoutesOptions['followUpPlans']) {
+  followUpPlans?: JobCardRoutesOptions['followUpPlans'],
+  timing: Pick<JobCardRoutesOptions, 'draftFollowUpTimeEnabled' | 'draftTimePreferenceEnabled'> = {}) {
   const app = Fastify({ logger: false }); const service = serviceDouble();
   app.setErrorHandler((error, _request, reply) => { const response = toErrorResponse(error); reply.code(response.statusCode).send(response.body); });
   const authenticate = async (request: FastifyRequest, _reply: FastifyReply) => {
@@ -94,7 +97,7 @@ async function createApp(authenticated = true, role: JobCardActor['role'] = 'STA
       ...actor, role, name: 'Staff', email: 'staff@example.com', mustChangePassword: false, isActive: true, version: 1,
     };
   };
-  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate, followUpPlans });
+  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate, followUpPlans, ...timing });
   await app.register(weeklyReportRoutes, {
     prefix: '/api/job-cards',
     service: service as never,
@@ -574,6 +577,23 @@ describe('JobCard routes', () => {
     expect((await app.inject({ method: 'GET',
       url: '/api/job-cards/11111111-1111-4111-8111-111111111111/meeting-details/follow-up-time?expectedVersion=1',
     })).statusCode).toBe(404);
+  });
+
+  it.each([
+    [false, false], [false, true], [true, false], [true, true],
+  ])('gates time preview=%s and preference writer=%s independently', async (preview, writer) => {
+    const { app, service } = await createApp(true, 'STAFF', undefined, {
+      draftFollowUpTimeEnabled: preview, draftTimePreferenceEnabled: writer,
+    });
+    const id = '11111111-1111-4111-8111-111111111111';
+    const url = `/api/job-cards/${id}/meeting-details/follow-up-time`;
+    const get = await app.inject({ method: 'GET', url: url + '?expectedVersion=1' });
+    const post = await app.inject({ method: 'POST', url, payload: { expectedVersion: 1 } });
+    expect(get.statusCode).toBe(preview ? 200 : 404);
+    expect(post.statusCode).toBe(preview && writer ? 200 : 404);
+    expect(service.previewDraftFollowUpTime).toHaveBeenCalledTimes(preview ? 1 : 0);
+    if (preview) expect(service.previewDraftFollowUpTime).toHaveBeenCalledWith(actor, id, 1, writer);
+    expect(service.saveDraftTimePreference).toHaveBeenCalledTimes(preview && writer ? 1 : 0);
   });
 
   it('authenticates before plan discovery and prevents caching the scoped page', async () => {

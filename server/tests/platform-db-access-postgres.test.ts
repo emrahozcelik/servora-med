@@ -1849,6 +1849,13 @@ esac
         await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',restored,dump],
           { env: postgresConnectionEnv(url(restored)) });
         return copy;
+      }, async checkPreview => {
+        // Reproduce the preview-only ledger from #809 with no preference relation.
+        await onDatabase(database, undefined, async owner => {
+          await owner.query('ALTER TABLE draft_time_preferences RENAME TO staged_preferences');
+          try { await checkPreview(); }
+          finally { await owner.query('ALTER TABLE staged_preferences RENAME TO draft_time_preferences'); }
+        });
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {

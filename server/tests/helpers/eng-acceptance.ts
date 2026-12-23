@@ -23,7 +23,7 @@ import { PostgresReportsRepository } from '../../src/modules/reports/repository.
 import { waitFor } from '../support/lifecycle-intent-harness.js';
 
 type Isolation = 'READ COMMITTED' | 'REPEATABLE READ';
-type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string };
+type Request = { actor: string; path: string; payload?: Record<string, unknown>; version?: string; previewOnly?: boolean; calendarEnabled?: boolean };
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
 
 // Instrument only the connection used by this request. Do not change the
@@ -76,7 +76,8 @@ async function effects(db: Pool | PoolClient, ledger = false) {
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
 }
 
-export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise<Pool>) {
+export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise<Pool>,
+  withoutPreferences?: (check: () => Promise<void>) => Promise<void>) {
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
   async function user(role: string): Promise<string> {
     return (await db.query(`INSERT INTO users(organization_id,name,email,password_hash,role)
@@ -130,11 +131,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const timing = request.path.endsWith(timingPath);
       const service = timing || request.path.endsWith('/bring-forward')
         ? new JobCardService(repo, timing ? () => previewNow : undefined, undefined, undefined, undefined,
-          { enabled: true, reminderLeadMinutes: 30 }, {}, { enabled: true })
+          { enabled: request.calendarEnabled ?? true, reminderLeadMinutes: 30 }, {}, { enabled: true })
         : new JobCardService(repo);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
         bringForwardEnabled: !!restoreLedger, draftFollowUpTimeEnabled: !!restoreLedger,
-        draftTimePreferenceEnabled: !!restoreLedger,
+        draftTimePreferenceEnabled: !!restoreLedger && !request.previewOnly,
         followUpPlans: restoreLedger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
@@ -598,7 +599,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       clientActionId: randomUUID(), expectedVersion: savedVersion, meetingAt: null,
       draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' },
     } });
-    const original = await ok({ ...timing, version: '?expectedVersion=' + missed.jobCardVersion });
+    const previewQuery = { ...timing, version: '?expectedVersion=' + missed.jobCardVersion };
+    if (!withoutPreferences) throw new Error('Missing preview-only ledger fixture');
+    await withoutPreferences(async () => {
+      expect((await db.query("SELECT to_regclass('public.draft_time_preferences') AS name")).rows[0].name).toBeNull();
+      const legacy = await ok({ ...previewQuery, previewOnly: true });
+      expect(legacy).toMatchObject({ jobCardVersion: missed.jobCardVersion, targetDays: 7 });
+      expect(legacy).not.toHaveProperty('lastPreference');
+      expect((await send({ ...timing, previewOnly: true, version: '', payload: {} })).status).toBe(404);
+    });
+    const original = await ok(previewQuery);
     const requested = { ...timing, version: '', payload: {
       clientActionId: randomUUID(), expectedVersion: missed.jobCardVersion, contextId: original.contextId,
       selectedAt: '2099-01-13T10:15:00Z', reason: 'CUSTOMER_REQUEST',
@@ -925,6 +935,62 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(await send(request)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
     expect(await send({ ...timing, version: '?expectedVersion=' + phone.jobCardVersion }))
       .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+
+    await checkTransferredPreference();
+    async function checkTransferredPreference() {
+      // Only this visit and the two synthetic calendar blockers belong to this Staff member.
+      const flexible = await change(phone.jobCardVersion, { requestedChannel: 'ON_SITE' });
+      const successor = await user('STAFF');
+      const plan = await ok({ actor: admin, path: `users/${timing.actor}/offboarding/preview`, payload: {} });
+      expect(plan.jobs.map((job: { id: string }) => job.id)).toContain(visit.id);
+      await ok({ actor: admin, path: `users/${timing.actor}/${transfer}`, payload: {
+        clientActionId: randomUUID(), reasonCode: 'ACCESS_ENDED', planHash: plan.planHash,
+        jobDecisions: plan.jobs.map(({ id }: { id: string }) => ({ jobCardId: id, replacementUserId: successor })),
+        followUpDecisions: [], customerDecisions: [], calendarDecisions: [], reminderDecisions: [],
+      } });
+      const inherited = { ...timing, actor: successor };
+      const transferredVersion = flexible.jobCardVersion + 1;
+      const afterTransfer = await effects(db, true);
+      const inheritedTime = await ok({ ...inherited, version: '?expectedVersion=' + transferredVersion });
+      expect(inheritedTime).toMatchObject({ assignedTo: successor, lastPreference: null });
+      expect(await send(choice)).toMatchObject({ status: 404, body: { code: 'JOB_CARD_NOT_FOUND' } });
+      expect(await effects(db, true)).toEqual(afterTransfer);
+
+      // The source itself is the only overlapping reservation. Core occupancy
+      // also applies with Calendar disabled. The end of the interval is free.
+      const { rows: [scheduled] } = await db.query(`UPDATE job_cards SET
+        scheduled_at='2099-01-05T10:00:00Z', scheduled_ends_at='2099-01-05T11:00:00Z',
+        version=version+1 WHERE id=$1 AND version=$2 RETURNING version`, [visit.id, transferredVersion]);
+      let version = scheduled.version;
+      for (const calendarEnabled of [false, true]) {
+        const current = await ok({ ...inherited, calendarEnabled, version: '?expectedVersion=' + version });
+        const select = (selectedAt: string) => ({ ...inherited, calendarEnabled, version: '', payload: {
+          expectedVersion: version, contextId: current.contextId, clientActionId: randomUUID(),
+          selectedAt, reason: 'EARLIER_ATTENTION',
+        } });
+        const beforeOverlap = await effects(db, true);
+        expect(await send(select('2099-01-05T10:30:00Z')))
+          .toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+        expect(await effects(db, true)).toEqual(beforeOverlap);
+        const boundary = await ok(select('2099-01-05T11:00:00Z'));
+        expect(boundary.jobCardVersion).toBe(version + 1);
+        version = boundary.jobCardVersion;
+        expect(boundary.preference).toMatchObject({ selectedAt: '2099-01-05T11:00:00.000Z',
+          reason: 'EARLIER_ATTENTION', suggestion: { assignedTo: successor } });
+        expect((await ok({ ...inherited, calendarEnabled, version: '?expectedVersion=' + version })).lastPreference)
+          .toEqual(boundary.preference);
+      }
+      const afterSuccessor = await effects(db, true);
+      expect((await send(choice)).status).toBe(404);
+      expect((await db.query(`SELECT staff_id, reason, explanation FROM draft_time_preferences
+        WHERE job_card_id=$1 ORDER BY saved_version`, [visit.id])).rows).toEqual([
+        { staff_id: timing.actor, reason: 'CUSTOMER_REQUEST', explanation: null },
+        { staff_id: timing.actor, reason: 'OTHER', explanation: 'Klinik kapalı' },
+        { staff_id: timing.actor, reason: null, explanation: null },
+        ...[false, true].map(() => ({ staff_id: successor, reason: 'EARLIER_ATTENTION', explanation: null })),
+      ]);
+      expect(await effects(db, true)).toEqual(afterSuccessor);
+    }
     return;
   }
 

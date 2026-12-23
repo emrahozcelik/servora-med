@@ -9894,7 +9894,8 @@ export class JobCardService {
       const endsAt = canonicalScheduledEnd('SALES_MEETING', selectedAt);
       if (!endsAt) throw validation('selectedAt');
       try {
-        await tx.assertCalendarAvailability({ organizationId, jobCardId, assignedUserId: actor.id,
+        // A new follow-up does not move or release the source meeting.
+        await tx.assertCalendarAvailability({ organizationId, jobCardId: null, assignedUserId: actor.id,
           startsAt: selectedAt, endsAt, includeCalendarEvents: this.calendar.enabled });
       } catch (error) {
         if (error instanceof AppError) throw projectCalendarConflict(actor, error);
