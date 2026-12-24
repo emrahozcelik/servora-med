@@ -358,16 +358,34 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     const intents = async () => (await db.query(`SELECT id,job_card_id,client_action_id,reserved_at,expires_at,
       request_hash FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`, [keys])).rows;
     const permits = async () => (await db.query('SELECT intent_id FROM submission_schema_retries ORDER BY intent_id')).rows;
+    type Fixture = typeof cases[number];
+    // Sample the PostgreSQL clock on barrier entry, including while only a
+    // subset of the reservations has committed. Never log keys or payloads.
+    async function sampleBudget(stage: string, source: Pool | PoolClient, fixture?: Fixture) {
+      const { rows: [sample] } = await source.query(`SELECT clock_timestamp() AS sampled_at,
+        min(expires_at) AS earliest, max(expires_at) AS latest,
+        min(expires_at) FILTER (WHERE client_action_id=$2) AS own
+        FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1)`,
+      [keys, fixture?.submission.payload.clientActionId ?? null]);
+      const now = sample.sampled_at.valueOf();
+      const remaining = (fixture ? sample.own : sample.earliest).valueOf() - now;
+      const spread = sample.latest.valueOf() - sample.earliest.valueOf();
+      const scope = fixture ? (fixture.sale ? 'paired' : 'single') : 'earliest';
+      const label = `049 ${schema}/G${days} ${stage} ${scope} remainingMs=${remaining} spreadMs=${spread}`;
+      console.info(label);
+      return { now, remaining, label };
+    }
     let arrivals = 0;
     let promotion: Promise<void> | undefined;
     const attempts = all.map(async fixture => {
       let reserved = false;
-      return send(fixture.submission, async sql => {
+      return send(fixture.submission, async (sql, client) => {
         if (sql.startsWith('INSERT INTO job_card_lifecycle_intents')) reserved = true;
         if (!reserved || sql !== 'COMMIT') return;
         reserved = false;
+        const budget = await sampleBudget('reservation', client, fixture);
         arrivals++;
-        await waitFor(async () => arrivals === all.length, 10000, 'all catalog transition reservations');
+        await waitFor(async () => arrivals === all.length, 10000, budget.label);
         promotion ??= transition.promote();
         await promotion;
       });
@@ -380,7 +398,6 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     const retained = await intents();
     expect(retained).toHaveLength(expectedIntents);
     for (const row of retained) expect(row.expires_at.valueOf() - row.reserved_at.valueOf()).toBe(60_000);
-    type Fixture = typeof cases[number];
     const cards = async () => (await db.query<{ id: string; status: string; version: number }>(
       'SELECT id,status,version FROM job_cards ORDER BY id')).rows;
     // Read the complete rows in one observer statement, including timestamps
@@ -488,10 +505,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       // and failed preflight did not reserve quota again.
       expect(cost()).toEqual([1, 1]);
       let readers = 0;
-      const compete = () => send(retry, async sql => {
+      const compete = () => send(retry, async (sql, client) => {
         if (!sql.startsWith('SELECT 1 FROM submission_schema_retries')) return;
+        const budget = await sampleBudget('permit reader', client, fixture);
         readers++;
-        await waitFor(async () => readers === 2, 5000, 'two readers of the same committed permit');
+        await waitFor(async () => readers === 2, 5000, budget.label);
       }).then(async result => ({
         ...result,
         // Observe each 200 as it arrives, before waiting for the other caller.
@@ -519,28 +537,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         activities: prior.activities + (fixture.sale ? 2 : 1),
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
-    async function waitUntilDatabaseTime(target: number) {
-      const now = (await db.query('SELECT clock_timestamp() AS now')).rows[0].now;
-      await new Promise(resolve => setTimeout(resolve, Math.max(0, target - now.valueOf())));
-      await waitFor(async () => (await db.query('SELECT clock_timestamp() >= $1 AS reached',
-        [new Date(target)])).rows[0].reached, 5000, 'database clock');
-    }
-    const deadlines = retained.map(r => r.expires_at.valueOf());
-    const earliestExpiry = Math.min(...deadlines);
-    const latestExpiry = Math.max(...deadlines);
-    if (expiring.length) {
-      const pending = await db.query(`SELECT id, state, expires_at > clock_timestamp() AS live
-        FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`,
-      [[...expiring, ...crossing].map(f => f.submission.payload.clientActionId)]);
-      expect(pending.rows).toHaveLength(6);
-      for (const row of pending.rows) expect(row).toMatchObject({ state: 'PENDING', live: true });
-      // Staggered reservations must not reduce the earliest live retry's budget.
-      await waitUntilDatabaseTime(earliestExpiry - 10_000);
-      const now = (await db.query('SELECT clock_timestamp() AS now')).rows[0].now;
-      const remaining = earliestExpiry - now.valueOf();
-      expect(remaining, `Earliest expiry in ${remaining} ms, deadline spread ${latestExpiry - earliestExpiry} ms`)
-        .toBeGreaterThan(0);
-    }
+    // Finish successful submissions and their replays before the timed window.
     for (const fixture of plain) {
       // Positive control for the same single and paired permit paths.
       const lifecycleTrace: LifecycleTrace = { finalizers: [], work: [] };
@@ -563,6 +560,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(await intents()).toEqual(retained);
     if (crossing.length) {
       const unchanged = await effects(db, true);
+      const deadlines = retained.map(r => r.expires_at.valueOf());
+      const earliestExpiry = Math.min(...deadlines);
+      const latestExpiry = Math.max(...deadlines);
+      const pending = await db.query(`SELECT id, state, expires_at > clock_timestamp() AS live
+        FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`,
+      [[...expiring, ...crossing].map(f => f.submission.payload.clientActionId)]);
+      expect(pending.rows).toHaveLength(6);
+      for (const row of pending.rows) expect(row).toMatchObject({ state: 'PENDING', live: true });
+
+      async function waitUntilDatabaseTime(stage: string, target: number, fixture?: Fixture) {
+        const entry = await sampleBudget(stage, db, fixture);
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, target - entry.now)));
+        await waitFor(async () => (await db.query('SELECT clock_timestamp() >= $1 AS reached',
+          [new Date(target)])).rows[0].reached, 5000, entry.label);
+      }
       const timeout = { status: 409, body: { code: 'LIFECYCLE_INTENT_EXPIRED' } };
       async function verifyFailure(f: Fixture) {
         const retry = { ...f.submission, requireSnapshot: true };
@@ -579,11 +591,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           expect(row.intent).toMatchObject({ state: 'FAILED', failure_code: 'LIFECYCLE_INTENT_EXPIRED',
             completed_at: null, failed_at: first[0].intent.failed_at });
         }
-        await waitUntilDatabaseTime(Date.parse(first[0].intent.failed_at) + 2);
+        await waitUntilDatabaseTime('failure replay', Date.parse(first[0].intent.failed_at) + 2, f);
         expect(await send(retry)).toMatchObject(timeout);
         expect(await rows()).toEqual(first);
       }
 
+      await waitUntilDatabaseTime('before expiry window', earliestExpiry - 10_000);
+      const windowEntry = await sampleBudget('expiry window', db);
+      expect(windowEntry.remaining, windowEntry.label).toBeGreaterThan(0);
       // The fixtures share a customer lock. Pause the single finalizer at
       // receipt claim before that lock, and the pair at the last snapshot
       // fence. This exercises both expiry checks in one real TTL window.
@@ -591,18 +606,20 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         const anchor = retained.find(r => r.job_card_id === f.id)!;
         const stage = f.sale ? 'INSERT INTO job_card_meeting_submissions' : 'INSERT INTO processed_actions';
         let observed;
+        let timing = windowEntry.label;
         const lifecycleTrace: LifecycleTrace = { finalizers: [], work: [] };
         const response = await send({ ...f.submission, requireSnapshot: true, lifecycleTrace }, async (sql, client) => {
           if (!sql.startsWith(stage)) return;
+          timing = (await sampleBudget('finalizer entry', client, f)).label;
           const inside = await client.query(`SELECT clock_timestamp() < $1 AS live,
             EXISTS(SELECT 1 FROM job_card_meeting_submissions WHERE submit_intent_id=$2) AS snapshot,
             (SELECT status FROM processed_actions WHERE client_action_id=$3) AS receipt`,
           [anchor.expires_at, anchor.id, anchor.client_action_id]);
           observed = { ...inside.rows[0], permits: await permits(), effects: await effects(db, true) };
           // Both finalizers must resume after all original reservations expire.
-          await waitUntilDatabaseTime(latestExpiry);
+          await waitUntilDatabaseTime('await expiry', latestExpiry, f);
         });
-        expect(observed, stage).toMatchObject({ live: true, snapshot: !!f.sale,
+        expect(observed, `${stage}: ${timing}`).toMatchObject({ live: true, snapshot: !!f.sale,
           receipt: f.sale ? 'completed' : 'processing', effects: unchanged,
           permits: expect.not.arrayContaining([{ intent_id: anchor.id }]) });
         expect(lifecycleTrace.finalizers).toEqual([anchor.id]);
