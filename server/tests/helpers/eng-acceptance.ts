@@ -318,6 +318,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const saved = await counts();
       expect(saved.submissions).toBe(before.submissions + 1);
       expect(saved.versions).toBe(before.versions + (paired ? 2 : 1));
+      expect(saved.activities).toBe(before.activities + (paired ? 2 : 1));
       const replay = await ok(fixture.submission);
       expect(replay).toEqual(result);
       const replayed = await submissionState(fixture);
@@ -390,6 +391,9 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         d.open_submission_id, d.current_proposal_activity_id,
         (SELECT jsonb_agg(c ORDER BY c.id) FROM job_cards c WHERE c.id=ANY($1::uuid[])) AS cards,
         (SELECT jsonb_agg(s ORDER BY s.id) FROM job_card_meeting_submissions s WHERE s.job_card_id=$2) AS snapshots,
+        (SELECT jsonb_agg(a ORDER BY a.job_card_id, a.id) FROM job_card_activity_logs a
+          WHERE a.organization_id=$4 AND a.event_type='JOB_SUBMITTED_FOR_APPROVAL'
+            AND (a.job_card_id=ANY($1::uuid[]) OR a.client_action_id=$3)) AS submit_activities,
         (SELECT jsonb_agg(p ORDER BY p.id) FROM processed_actions p WHERE p.client_action_id=$3) AS receipts,
         (SELECT jsonb_agg(i ORDER BY i.id) FROM job_card_lifecycle_intents i WHERE i.client_action_id=$3) AS intents
         FROM job_card_meeting_details d WHERE d.job_card_id=$2 AND d.organization_id=$4`,
@@ -404,6 +408,20 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(canonical[15]).toBe(days);
       expect(state.open_submission_id).toBe(state.snapshots[0].id);
       expect(state.current_proposal_activity_id).toBe(state.snapshots[0].submit_activity_id);
+      // These fresh cards have no earlier submissions. Observe by card OR key
+      // so an extra event with the wrong card or a different key also fails.
+      const activity = { actor_id: f.submission.actor, client_action_id: f.submission.payload.clientActionId };
+      expect(state.submit_activities).toHaveLength(f.sale ? 2 : 1);
+      expect(state.submit_activities).toContainEqual(expect.objectContaining({
+        ...activity, job_card_id: f.id, id: state.snapshots[0].submit_activity_id,
+      }));
+      if (f.sale) {
+        expect(state.submit_activities).toContainEqual(expect.objectContaining({
+          ...activity, job_card_id: f.sale.id, id: expect.any(String),
+          metadata: expect.objectContaining({ pair: true, linkedJobCardId: f.id }),
+        }));
+        expect(state.submit_activities[0].id).not.toBe(state.submit_activities[1].id);
+      }
       expect(state.receipts).toHaveLength(1);
       // The HTTP projection applies current visibility. Compare only the links.
       for (const body of [state.receipts[0].response_body, response]) {
@@ -498,6 +516,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         [fixture.id])).rows).toEqual([{ geocoding_status: 'RESOLVED' }]);
       expect(await verifySubmission(fixture, priorCards, replay)).toStrictEqual(winner!.state);
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
+        activities: prior.activities + (fixture.sale ? 2 : 1),
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
     async function waitUntilDatabaseTime(target: number) {
@@ -506,14 +525,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       await waitFor(async () => (await db.query('SELECT clock_timestamp() >= $1 AS reached',
         [new Date(target)])).rows[0].reached, 5000, 'database clock');
     }
+    const deadlines = retained.map(r => r.expires_at.valueOf());
+    const earliestExpiry = Math.min(...deadlines);
+    const latestExpiry = Math.max(...deadlines);
     if (expiring.length) {
       const pending = await db.query(`SELECT id, state, expires_at > clock_timestamp() AS live
         FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`,
       [[...expiring, ...crossing].map(f => f.submission.payload.clientActionId)]);
       expect(pending.rows).toHaveLength(6);
       for (const row of pending.rows) expect(row).toMatchObject({ state: 'PENDING', live: true });
-      // Exercise the last ten seconds without relying on sub-second scheduling.
-      await waitUntilDatabaseTime(Math.max(...retained.map(r => r.expires_at.valueOf())) - 10_000);
+      // Staggered reservations must not reduce the earliest live retry's budget.
+      await waitUntilDatabaseTime(earliestExpiry - 10_000);
+      const now = (await db.query('SELECT clock_timestamp() AS now')).rows[0].now;
+      const remaining = earliestExpiry - now.valueOf();
+      expect(remaining, `Earliest expiry in ${remaining} ms, deadline spread ${latestExpiry - earliestExpiry} ms`)
+        .toBeGreaterThan(0);
     }
     for (const fixture of plain) {
       // Positive control for the same single and paired permit paths.
@@ -530,13 +556,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(await verifySubmission(fixture, priorCards, replay)).toStrictEqual(committed);
       expect(lifecycleTrace).toEqual({ finalizers: [anchor.id], work: [anchor.id] });
       expect(await counts()).toMatchObject({ intents: prior.intents, receipts: prior.receipts + 1,
+        activities: prior.activities + (fixture.sale ? 2 : 1),
         submissions: prior.submissions + 1, versions: prior.versions + (fixture.sale ? 2 : 1) });
     }
     expect([debits.length, lookups.length]).toEqual([4, 4]);
     expect(await intents()).toEqual(retained);
     if (crossing.length) {
       const unchanged = await effects(db, true);
-      const deadline = Math.max(...retained.map(r => r.expires_at.valueOf()));
       const timeout = { status: 409, body: { code: 'LIFECYCLE_INTENT_EXPIRED' } };
       async function verifyFailure(f: Fixture) {
         const retry = { ...f.submission, requireSnapshot: true };
@@ -573,7 +599,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
             (SELECT status FROM processed_actions WHERE client_action_id=$3) AS receipt`,
           [anchor.expires_at, anchor.id, anchor.client_action_id]);
           observed = { ...inside.rows[0], permits: await permits(), effects: await effects(db, true) };
-          await waitUntilDatabaseTime(deadline);
+          // Both finalizers must resume after all original reservations expire.
+          await waitUntilDatabaseTime(latestExpiry);
         });
         expect(observed, stage).toMatchObject({ live: true, snapshot: !!f.sale,
           receipt: f.sale ? 'completed' : 'processing', effects: unchanged,
