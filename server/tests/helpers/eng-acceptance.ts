@@ -1210,6 +1210,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       if (restored) {
         const copy = await restoreLedger();
         // Keep the extra routine roots out of the copy's single-marker corruption checks.
+        await checkManualEventApproval();
         for (const enabled of [false, true]) await checkEarlyStart(enabled);
         db = copy;
       }
@@ -1289,6 +1290,42 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(await effects(db, true)).toEqual(baseline);
       expect(await chain()).toEqual(both);
     }
+    async function checkManualEventApproval() {
+      const visit = await prepare('approve', 'approve', false, 'typed', undefined, 'adjusted', 14);
+      const staff = visit.details.actor;
+      const start = new Date('2099-01-15T12:00:00.000Z');
+      const end = new Date('2099-01-15T13:00:00.000Z');
+      expect(visit.preference!.selectedAt).toBe(start.toISOString());
+      // Only this manual event is added after SUBMIT. No other job can block this staff member.
+      expect((await db.query('SELECT id FROM job_cards WHERE assigned_to=$1', [staff])).rows)
+        .toEqual([{ id: visit.id }]);
+      const { rows: [event] } = await db.query(`INSERT INTO calendar_events
+        (organization_id,assigned_user_id,title,starts_at,ends_at,timezone,created_by,updated_by)
+        VALUES ($1,$2,'Manual appointment',$3,$4,'UTC',$5,$5) RETURNING *`,
+      [organizationId, staff, start, end, manager]);
+      expect(event.status).toBe('ACTIVE');
+      const events = async () => (await db.query('SELECT * FROM calendar_events WHERE assigned_user_id=$1', [staff])).rows;
+      const enabled = { ...visit.first, calendarEnabled: true };
+      const disabled = { ...visit.second, calendarEnabled: false };
+      const before = await effects(db, true);
+      expect(await send(enabled)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+      expect(await effects(db, true)).toEqual(before);
+      expect(await events()).toEqual([event]);
+
+      // Use a fresh key because the rejected reservation is terminal. Keep the event and clock fixed.
+      const approved = await ok(disabled);
+      expect(approved.meetingSubmissionId).toBe(visit.sent.meetingSubmissionId);
+      const after = await effects(db, true);
+      expect(await ok(disabled)).toEqual(approved);
+      expect(await send(enabled)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+      expect(await effects(db, true)).toEqual(after);
+      expect(await events()).toEqual([event]);
+      expect((await db.query(`SELECT id, assigned_to, scheduled_at, scheduled_ends_at FROM job_cards
+        WHERE source_job_card_id=$1`, [visit.id])).rows).toEqual([{
+        id: approved.followUpJobCardId, assigned_to: staff, scheduled_at: start, scheduled_ends_at: end,
+      }]);
+    }
+
     async function checkEarlyStart(calendarEnabled: boolean) {
       const staff = await user('STAFF');
       const startsAt = '2099-01-12T10:00:00.000Z';
