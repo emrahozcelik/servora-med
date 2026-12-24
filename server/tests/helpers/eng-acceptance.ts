@@ -248,7 +248,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           const chosen = await ok({ actor: staff, path: 'job-cards/' + job.id + timingPath, version: '', payload: {
             expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(), contextId: suggested.contextId,
             ...(selection === 'suggested' ? { selectedAt: suggested.scheduledAt }
-              : { selectedAt: '2099-01-15T12:00:00.000Z', reason: 'OTHER', explanation: 'Clinic hours' }),
+              : { selectedAt: activeId && days === 14 ? '2099-01-16T12:00:00.000Z' : '2099-01-15T12:00:00.000Z',
+                reason: 'OTHER', explanation: 'Clinic hours' }),
           } });
           preference = chosen.preference;
           read = await ok(details);
@@ -736,6 +737,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       reasonCode: 'DUPLICATE', note: null } };
     expect(await send(invalidate)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
     const second = await prepare('approve', 'approve', true, 'typed', undefined, 'suggested');
+    async function occupySelection(fixture: Awaited<ReturnType<typeof prepare>>) {
+      expect((await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [fixture.id])).rows).toEqual([]);
+      await db.query(`INSERT INTO job_cards
+        (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+        SELECT organization_id,'SALES_MEETING','Approval blocker',customer_id,assigned_to,$2,'CUSTOMER_VISIT',
+          $3::timestamptz,$3::timestamptz + interval '1 hour' FROM job_cards WHERE id=$1`,
+      [fixture.id, manager, fixture.preference!.selectedAt]);
+    }
+    await occupySelection(second);
     await attachDelivery(second.first, second.sale, second.details.actor);
     second.second.payload = { ...second.first.payload, clientActionId: randomUUID() };
     const results = await Promise.all([send(second.first), send(second.second)]);
@@ -830,12 +840,34 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect((await ok(plans)).items).toContainEqual({ ...plan, version: moved.jobCardVersion,
       scheduledAt: earlier, scheduledEndsAt: moved.scheduledEndsAt });
     expect((await chain()).filter(r => r.root_id === first.id)).toEqual(history);
-    const next = await prepare('approve', 'approve', false, 'follow-up-root', child);
+    const next = await prepare('approve', 'approve', false, 'follow-up-root', child, 'adjusted', 14);
     Object.assign(next.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
       scheduledAt: new Date(Date.now() + 14 * 86400000).toISOString(), type: 'SALES_MEETING',
       assignedTo: next.details.actor, followUpInstructions: 'Next visit' } });
     const shown = (await ok({ ...next.details, actor: manager })).visitCycle;
     expect(shown).toEqual(approved.visitCycle);
+    // A human selection cannot silently shift, even when the slot fills after SUBMIT.
+    await occupySelection(next);
+    const beforeConflict = await effects(db, true);
+    const approvalConflict = { ...next.second, calendarEnabled: true,
+      payload: { ...next.second.payload, expectedVisitCycle: shown } };
+    const rejectedKey = next.second.payload!.clientActionId;
+    const correctedKey = next.first.payload!.clientActionId;
+    expect(correctedKey).not.toBe(rejectedKey);
+    const approvalIntents = async () => (await db.query(`SELECT i.*,
+      (SELECT count(*)::int FROM processed_actions p WHERE p.client_action_id=i.client_action_id) AS receipts
+      FROM job_card_lifecycle_intents i WHERE i.client_action_id IN ($1,$2)
+      ORDER BY i.client_action_id=$2`, [rejectedKey, correctedKey])).rows;
+    expect(await approvalIntents()).toEqual([]);
+    expect(await send(approvalConflict)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+    const failed = await approvalIntents();
+    expect(failed).toMatchObject([{ job_card_id: next.id, user_id: manager, command: 'APPROVE',
+      client_action_id: rejectedKey, state: 'FAILED', failure_code: 'CALENDAR_CONFLICT',
+      failed_at: expect.any(Date), completed_at: null, receipts: 0 }]);
+    expect(await effects(db, true)).toEqual(beforeConflict);
+    expect(await send(approvalConflict)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+    expect(await approvalIntents()).toEqual(failed);
+    expect(await effects(db, true)).toEqual(beforeConflict);
     expect((await send({ ...move, payload: { ...move.payload, expectedVersion: next.first.payload!.expectedVersion,
       clientActionId: randomUUID() } })).status).toBe(409);
     const before = await effects(db, true);
@@ -894,7 +926,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     // commits a real approval. Both readers must retain their old snapshots.
     const priorPlans = await ok(plans);
     const untouched = priorPlans.items.find((item: { id: string }) => item.id === pairedResult.followUpJobCardId);
-    expect(untouched).toMatchObject({ visitCycle: pairedResult.visitCycle });
+    // Monday UTC. The selected hour is occupied, the next contiguous hour is free.
+    expect(second.preference!.selectedAt).toBe('2099-01-12T10:15:00.000Z');
+    expect(untouched).toMatchObject({ visitCycle: pairedResult.visitCycle,
+      scheduledAt: '2099-01-12T11:15:00.000Z', scheduledEndsAt: '2099-01-12T12:15:00.000Z' });
     expect(priorPlans.items).toContainEqual(expect.objectContaining({
       id: child, version: next.first.payload!.expectedVersion, status: 'WAITING_APPROVAL', visitCycle: shown,
     }));
@@ -958,6 +993,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(changedTime.preference.reason).toBeNull();
     await expect(db.query('UPDATE job_card_meeting_submissions SET time_preference=NULL WHERE id=$1',
       [latest.sent.meetingSubmissionId])).rejects.toMatchObject({ code: '42501' });
+    // Move the same preference-backed child. Its approval must retain the original hour.
+    const pairedMove = { ...move, actor: second.details.actor,
+      path: `job-cards/${pairedResult.followUpJobCardId}/bring-forward`,
+      payload: { ...move.payload, clientActionId: randomUUID(), expectedVersion: untouched.version,
+        expectedVisitCycle: pairedResult.visitCycle, scheduledAt: '2099-01-12T09:15:00.000Z' } };
+    const pairedMoved = await ok(pairedMove);
+    expect(pairedMoved).toMatchObject({ jobCardId: pairedResult.followUpJobCardId,
+      previousScheduledAt: untouched.scheduledAt, previousScheduledEndsAt: untouched.scheduledEndsAt,
+      scheduledAt: pairedMove.payload.scheduledAt, scheduledEndsAt: '2099-01-12T10:15:00.000Z' });
     // The unversioned card endpoint computes readiness separately from
     // meeting-details. Use another active chain and the real staff route.
     const card = await prepare(withdraw, withdraw, false, 'follow-up-root', pairedResult.followUpJobCardId);
@@ -1163,10 +1207,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(await chain()).toEqual(both);
       const baseline = await effects(db, true);
       await verifyTransfer();
+      expect(await ok(pairedMove)).toEqual(pairedMoved);
+      expect((await db.query(`SELECT scheduled_at,scheduled_ends_at FROM job_cards WHERE id=$1`,
+        [pairedResult.followUpJobCardId])).rows).toEqual([{
+        scheduled_at: new Date(pairedMoved.scheduledAt), scheduled_ends_at: new Date(pairedMoved.scheduledEndsAt),
+      }]);
       expect(await ok({ actor: manager, version: '',
         path: `job-cards/${first.id}/meeting-submissions/${first.sent.meetingSubmissionId}` }))
         .not.toHaveProperty('timePreference');
-      for (const fixture of [second, latest]) {
+      for (const fixture of [second, next, latest]) {
         const detailPath = `job-cards/${fixture.id}/meeting-submissions/${fixture.sent.meetingSubmissionId}`;
         const snapshot = await ok({ actor: manager, version: '?includeSaleCapability=true', path: detailPath });
         expect(snapshot.timePreference).toEqual({ version: 1, ...fixture.preference });
@@ -1175,6 +1224,24 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expect((await ok({ actor: fixture.details.actor, version: '', path: detailPath })).timePreference)
           .toEqual(snapshot.timePreference);
         expect((await send({ actor: other, version: '', path: detailPath })).status).toBe(404);
+        if (fixture !== latest) {
+          const automatic = fixture === second;
+          const receipt = automatic ? pairedResult : advanced;
+          const created = automatic ? untouched : refreshed.items.find(
+            (item: { id: string }) => item.id === receipt.followUpJobCardId);
+          expect(created.scheduledAt).not.toBe(fixture.preference!.selectedAt);
+          if (!automatic) expect(created.scheduledAt).toBe(
+            (next.first.payload!.followUp as { scheduledAt: string }).scheduledAt);
+          expect(snapshot.resolution).toMatchObject({
+            resolutionKind: 'APPROVE', followUpJobCardId: receipt.followUpJobCardId,
+            decisionKind: automatic ? 'ROUTINE_CONTINUE' : 'ROUTINE_CONTINUE_RESCHEDULED',
+            bProposedAt: fixture.preference!.selectedAt, bOrigin: snapshot.aOrigin,
+            preapprovalOperationalChange: false, proposalPreserved: false,
+            managerAdjusted: !automatic, systemRescheduled: automatic,
+            cScheduledAt: created.scheduledAt, cScheduledEndsAt: created.scheduledEndsAt,
+            cAssigneeId: fixture.details.actor,
+          });
+        }
         if (fixture === second) expect(snapshot.saleJobCardId).toBe(second.sale.id);
         expect((await ok(fixture.submission)).meetingSubmissionId).toBe(fixture.sent.meetingSubmissionId);
       }
@@ -1192,6 +1259,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           followUpJobCardId: original.followUpJobCardId,
           ...(request === paired && { deliveryJobCardId: original.deliveryJobCardId, linkedSaleJobCardId: second.sale.id }) });
       }
+      expect(await approvalIntents()).toEqual([failed[0], expect.objectContaining({
+        job_card_id: next.id, user_id: manager, command: 'APPROVE', client_action_id: correctedKey,
+        state: 'COMPLETED', completed_at: expect.any(Date), failed_at: null, receipts: 1,
+      })]);
+      expect((await db.query(`SELECT id FROM job_cards WHERE source_job_card_id=$1`, [next.id])).rows)
+        .toEqual([{ id: advanced.followUpJobCardId }]);
       for (const version of ['', '?meetingContractVersion=1']) {
         const legacy = await ok({ ...first.first, version });
         expect(legacy.followUpJobCardId).toBe(child);

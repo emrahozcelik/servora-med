@@ -1911,6 +1911,49 @@ esac
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {
+        // Damage only the human decision. Even coordinated flags cannot
+        // turn an explicitly changed staff time into an automatic shift.
+        for (const damage of [
+          "c_scheduled_ends_at=c_scheduled_ends_at+interval '1 minute'",
+          `c_scheduled_at=c_scheduled_at+interval '1 minute',
+            c_scheduled_ends_at=c_scheduled_ends_at+interval '1 minute'`,
+          'system_rescheduled=true',
+          'manager_adjusted=false',
+          'proposal_preserved=true',
+          'preapproval_operational_change=true',
+          `decision_kind='ROUTINE_CONTINUE', system_rescheduled=true,
+            manager_adjusted=(b_proposed_type<>c_type OR b_proposed_assignee_id<>c_assignee_id
+              OR b_instructions<>c_instructions)`,
+        ]) {
+          await c.query('BEGIN');
+          try {
+            await c.query('ALTER TABLE job_card_meeting_submission_resolutions DISABLE TRIGGER USER');
+            const changed = await c.query(`UPDATE job_card_meeting_submission_resolutions r SET ${damage}
+              WHERE r.b_origin='STAFF_ADJUSTED' AND r.decision_kind='ROUTINE_CONTINUE_RESCHEDULED'
+                AND EXISTS (SELECT 1 FROM job_card_meeting_submissions s
+                  WHERE s.id=r.submission_id AND s.time_preference IS NOT NULL)`);
+            expect(changed.rowCount).toBe(1);
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1'))
+              .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+          } finally { await c.query('ROLLBACK'); }
+        }
+        // A later revision cannot replace the original creation evidence.
+        for (const damage of [
+          'DELETE FROM job_card_schedule_revisions',
+          "UPDATE job_card_schedule_revisions SET source='CREATE'",
+        ]) {
+          await c.query('BEGIN');
+          try {
+            const changed = await c.query(`${damage}
+              WHERE revision_no=1 AND job_card_id IN (
+                SELECT r.follow_up_job_card_id FROM job_card_meeting_submission_resolutions r
+                JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+                WHERE s.time_preference IS NOT NULL AND r.system_rescheduled)`);
+            expect(changed.rowCount).toBe(1);
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1'))
+              .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+          } finally { await c.query('ROLLBACK'); }
+        }
         // Loss of the entire extension also nulls the generated FK. The
         // independently restored manifest still identifies the submission.
         for (const damage of [

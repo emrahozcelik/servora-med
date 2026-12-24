@@ -148,6 +148,31 @@ export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, s
           OR p.explanation IS DISTINCT FROM s.time_preference->>'explanation'))
       LIMIT 1`);
     if (mismatch.rowCount !== 0) invalid();
+
+    // Compare the frozen submission (A), approval input (B) and created plan (C).
+    // The live child may already have been brought forward or reassigned.
+    const inconsistentApproval = await db.query(`SELECT 1 FROM job_card_meeting_submissions s
+      JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
+      WHERE s.time_preference IS NOT NULL AND r.resolution_kind='APPROVE' AND (
+        EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
+          WHERE initial.organization_id=r.organization_id AND initial.job_card_id=r.follow_up_job_card_id
+            AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+            AND initial.scheduled_at IS NOT DISTINCT FROM r.c_scheduled_at
+            AND initial.scheduled_ends_at IS NOT DISTINCT FROM r.c_scheduled_ends_at)
+        AND r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED')
+        AND r.preapproval_operational_change = (jsonb_array_length(r.proposal_change_evidence)>0)
+        AND (r.preapproval_operational_change OR
+          (r.b_proposed_at=s.a_proposed_at AND r.b_origin=s.a_origin))
+        AND (r.decision_kind <> 'ROUTINE_CONTINUE_RESCHEDULED' OR r.b_proposed_at <> r.c_scheduled_at)
+        AND r.system_rescheduled = (r.decision_kind='ROUTINE_CONTINUE' AND r.b_proposed_at <> r.c_scheduled_at)
+        AND (NOT r.system_rescheduled OR r.b_origin='SYSTEM')
+        AND r.manager_adjusted = (r.decision_kind='ROUTINE_CONTINUE_RESCHEDULED'
+          OR r.b_proposed_type IS DISTINCT FROM r.c_type
+          OR r.b_proposed_assignee_id IS DISTINCT FROM r.c_assignee_id
+          OR r.b_instructions IS DISTINCT FROM r.c_instructions)
+        AND r.proposal_preserved = (NOT r.manager_adjusted AND NOT r.system_rescheduled)
+      ) IS NOT TRUE LIMIT 1`);
+    if (inconsistentApproval.rowCount !== 0) invalid();
   }
   const result = await db.query(`SELECT 1 WHERE
     EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
