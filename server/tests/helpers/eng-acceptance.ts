@@ -1319,29 +1319,43 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       [organizationId, staff, start, end, manager]);
       expect(event.status).toBe('ACTIVE');
       const events = async () => (await db.query('SELECT * FROM calendar_events WHERE assigned_user_id=$1', [staff])).rows;
-      const enabled = { ...visit.first, calendarEnabled: true };
-      const disabled = { ...visit.second, calendarEnabled: false };
-      const intents = approvalIntentReader(enabled, disabled);
+      const lifecycleTrace: LifecycleTrace = { finalizers: [], work: [] };
+      const blocked = { ...visit.first, calendarEnabled: true, lifecycleTrace };
+      const allowed = { ...visit.second, calendarEnabled: false, lifecycleTrace };
+      const intents = approvalIntentReader(blocked, allowed);
+      const conflict = { status: 409, body: { code: 'CALENDAR_CONFLICT' } };
       expect(await intents()).toEqual([]);
       const before = await effects(db, true);
-      expect(await send(enabled)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+      expect(await send(blocked)).toMatchObject(conflict);
       const rejected = await intents();
       expect(rejected).toMatchObject([{
-        job_card_id: visit.id, user_id: manager, command: 'APPROVE', client_action_id: enabled.payload!.clientActionId,
+        job_card_id: visit.id, user_id: manager, command: 'APPROVE', client_action_id: blocked.payload!.clientActionId,
         state: 'FAILED', failure_code: 'CALENDAR_CONFLICT', failed_at: expect.any(Date), completed_at: null, receipts: 0,
       }]);
-      expect(await effects(db, true)).toEqual(before);
-      expect(await events()).toEqual([event]);
+      async function verifyRejection() {
+        expect(lifecycleTrace).toEqual({ finalizers: [rejected[0].id], work: [rejected[0].id] });
+        expect(await intents()).toEqual(rejected);
+        expect(await effects(db, true)).toEqual(before);
+        expect(await events()).toEqual([event]);
+        expect((await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [visit.id])).rows).toEqual([]);
+      }
+      await verifyRejection();
+      // A fresh approval would now succeed. The failed key must still return its original conflict.
+      expect(await send({ ...blocked, calendarEnabled: false })).toMatchObject(conflict);
+      await verifyRejection();
 
       // Use a fresh key because the rejected reservation is terminal. Keep the event and clock fixed.
-      const approved = await ok(disabled);
+      const approved = await ok(allowed);
       expect(approved.meetingSubmissionId).toBe(visit.sent.meetingSubmissionId);
       const terminal = await intents();
       expect(terminal).toEqual([rejected[0], expect.objectContaining({
-        job_card_id: visit.id, user_id: manager, command: 'APPROVE', client_action_id: disabled.payload!.clientActionId,
+        job_card_id: visit.id, user_id: manager, command: 'APPROVE', client_action_id: allowed.payload!.clientActionId,
         state: 'COMPLETED', failure_code: null, completed_at: expect.any(Date), failed_at: null, receipts: 1,
       })]);
+      // Only the two original requests may enter finalization and invoke business work.
+      const executed = [rejected[0].id, terminal[1].id];
       async function verifyState() {
+        expect(lifecycleTrace).toEqual({ finalizers: executed, work: executed });
         expect(await intents()).toEqual(terminal);
         expect(await events()).toEqual([event]);
         expect((await db.query(`SELECT id, assigned_to, scheduled_at, scheduled_ends_at FROM job_cards
@@ -1353,12 +1367,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       return { rootId: visit.id, childId: approved.followUpJobCardId, async verifyReplays() {
         const baseline = await effects(db, true);
         await verifyState();
-        expect(await ok(disabled)).toEqual(approved);
-        await verifyState();
-        expect(await effects(db, true)).toEqual(baseline);
-        expect(await send(enabled)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
-        await verifyState();
-        expect(await effects(db, true)).toEqual(baseline);
+        for (const calendarEnabled of [true, false]) {
+          expect(await ok({ ...allowed, calendarEnabled })).toEqual(approved);
+          await verifyState();
+          expect(await effects(db, true)).toEqual(baseline);
+          expect(await send({ ...blocked, calendarEnabled })).toMatchObject(conflict);
+          await verifyState();
+          expect(await effects(db, true)).toEqual(baseline);
+        }
       } };
     }
 
