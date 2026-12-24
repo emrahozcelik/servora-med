@@ -563,11 +563,24 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const deadlines = retained.map(r => r.expires_at.valueOf());
       const earliestExpiry = Math.min(...deadlines);
       const latestExpiry = Math.max(...deadlines);
-      const pending = await db.query(`SELECT id, state, expires_at > clock_timestamp() AS live
-        FROM job_card_lifecycle_intents WHERE client_action_id=ANY($1) ORDER BY id`,
+      // Use one PostgreSQL instant for both the live check and its diagnostics.
+      // Include expired rows so a slow run reports the signed shortfall.
+      const pending = await db.query<{ state: string; live: boolean; remaining_ms: number }>(`
+        WITH sample AS (SELECT clock_timestamp() AS sampled_at)
+        SELECT state, expires_at > sampled_at AS live,
+          floor(extract(epoch FROM expires_at - sampled_at) * 1000)::int AS remaining_ms
+        FROM job_card_lifecycle_intents CROSS JOIN sample
+        WHERE client_action_id=ANY($1) ORDER BY expires_at, id`,
       [[...expiring, ...crossing].map(f => f.submission.payload.clientActionId)]);
-      expect(pending.rows).toHaveLength(6);
-      for (const row of pending.rows) expect(row).toMatchObject({ state: 'PENDING', live: true });
+      const first = pending.rows[0]?.remaining_ms;
+      const last = pending.rows.at(-1)?.remaining_ms;
+      const spread = first === undefined || last === undefined ? 'n/a' : last - first;
+      const precheck = `049 ${schema}/G${days} PENDING precheck earliest remainingMs=${first ?? 'n/a'} spreadMs=${spread}`;
+      console.info(precheck);
+      expect(pending.rows, precheck).toHaveLength(6);
+      for (const row of pending.rows) {
+        expect(row, `${precheck} rowRemainingMs=${row.remaining_ms}`).toMatchObject({ state: 'PENDING', live: true });
+      }
 
       async function waitUntilDatabaseTime(stage: string, target: number, fixture?: Fixture) {
         const entry = await sampleBudget(stage, db, fixture);
