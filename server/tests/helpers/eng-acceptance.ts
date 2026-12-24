@@ -858,11 +858,18 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       payload: { ...next.second.payload, expectedVisitCycle: shown } };
     const rejectedKey = next.second.payload!.clientActionId;
     const correctedKey = next.first.payload!.clientActionId;
-    expect(correctedKey).not.toBe(rejectedKey);
-    const approvalIntents = async () => (await db.query(`SELECT i.*,
-      (SELECT count(*)::int FROM processed_actions p WHERE p.client_action_id=i.client_action_id) AS receipts
-      FROM job_card_lifecycle_intents i WHERE i.client_action_id IN ($1,$2)
-      ORDER BY i.client_action_id=$2`, [rejectedKey, correctedKey])).rows;
+    // Resolve db on each read so the same keys are checked on the restored pool.
+    function approvalIntentReader(rejected: Request, accepted: Request) {
+      const keys = [rejected.payload!.clientActionId, accepted.payload!.clientActionId];
+      expect(keys[0]).not.toBe(keys[1]);
+      return async () => (await db.query(`SELECT i.*,
+        extract(epoch FROM i.failed_at)::text AS failed_epoch,
+        extract(epoch FROM i.completed_at)::text AS completed_epoch,
+        (SELECT count(*)::int FROM processed_actions p WHERE p.client_action_id=i.client_action_id) AS receipts
+        FROM job_card_lifecycle_intents i WHERE i.client_action_id IN ($1,$2)
+        ORDER BY i.client_action_id=$2`, keys)).rows;
+    }
+    const approvalIntents = approvalIntentReader(approvalConflict, next.first);
     expect(await approvalIntents()).toEqual([]);
     expect(await send(approvalConflict)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
     const failed = await approvalIntents();
@@ -1044,6 +1051,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       { cycle_id: history[0].cycle_id, version: 2, position: 2, previous_id: child,
         current_id: advanced.followUpJobCardId, resolution_id: advanced.meetingResolutionId },
     ]);
+    // Include the manual event and both terminal approvals in the real dump.
+    const manual = await prepareManualEventApproval();
+    const allChains = await chain();
+    expect(allChains.filter(r => r.root_id !== manual.rootId)).toEqual(both);
+    expect(allChains.filter(r => r.root_id === manual.rootId)).toMatchObject([
+      { position: 0, current_id: manual.childId }, { position: 1, current_id: manual.childId },
+    ]);
     // A far-future unmarked plan remains discoverable without creating membership.
     const otherOrg = await createFollowUpPlanReader(db)(
       { id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer, { limit: 25, offset: 0 });
@@ -1210,19 +1224,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       if (restored) {
         const copy = await restoreLedger();
         // Keep the extra routine roots out of the copy's single-marker corruption checks.
-        await checkManualEventApproval();
         for (const enabled of [false, true]) await checkEarlyStart(enabled);
         db = copy;
       }
       await assertRestoredMeetingHistory(db);
       await assertRestoredVisitCycles(db, 'snapshot-v1');
-      expect(await chain()).toEqual(both);
+      expect(await chain()).toEqual(allChains);
       const baseline = await effects(db, true);
       // A later successful approval must not replace the original failure with
       // a stale-version error or renew the failed intent, even after pg_restore.
       expect(await send(approvalConflict)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
       expect(await approvalIntents()).toEqual(correctedIntents);
       expect(await effects(db, true)).toEqual(baseline);
+      await manual.verifyReplays();
       await verifyTransfer();
       expect(await ok(pairedMove)).toEqual(pairedMoved);
       expect((await db.query(`SELECT scheduled_at,scheduled_ends_at FROM job_cards WHERE id=$1`,
@@ -1288,9 +1302,9 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
       }
       expect(await effects(db, true)).toEqual(baseline);
-      expect(await chain()).toEqual(both);
+      expect(await chain()).toEqual(allChains);
     }
-    async function checkManualEventApproval() {
+    async function prepareManualEventApproval() {
       const visit = await prepare('approve', 'approve', false, 'typed', undefined, 'adjusted', 14);
       const staff = visit.details.actor;
       const start = new Date('2099-01-15T12:00:00.000Z');
@@ -1307,23 +1321,45 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const events = async () => (await db.query('SELECT * FROM calendar_events WHERE assigned_user_id=$1', [staff])).rows;
       const enabled = { ...visit.first, calendarEnabled: true };
       const disabled = { ...visit.second, calendarEnabled: false };
+      const intents = approvalIntentReader(enabled, disabled);
+      expect(await intents()).toEqual([]);
       const before = await effects(db, true);
       expect(await send(enabled)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+      const rejected = await intents();
+      expect(rejected).toMatchObject([{
+        job_card_id: visit.id, user_id: manager, command: 'APPROVE', client_action_id: enabled.payload!.clientActionId,
+        state: 'FAILED', failure_code: 'CALENDAR_CONFLICT', failed_at: expect.any(Date), completed_at: null, receipts: 0,
+      }]);
       expect(await effects(db, true)).toEqual(before);
       expect(await events()).toEqual([event]);
 
       // Use a fresh key because the rejected reservation is terminal. Keep the event and clock fixed.
       const approved = await ok(disabled);
       expect(approved.meetingSubmissionId).toBe(visit.sent.meetingSubmissionId);
-      const after = await effects(db, true);
-      expect(await ok(disabled)).toEqual(approved);
-      expect(await send(enabled)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
-      expect(await effects(db, true)).toEqual(after);
-      expect(await events()).toEqual([event]);
-      expect((await db.query(`SELECT id, assigned_to, scheduled_at, scheduled_ends_at FROM job_cards
-        WHERE source_job_card_id=$1`, [visit.id])).rows).toEqual([{
-        id: approved.followUpJobCardId, assigned_to: staff, scheduled_at: start, scheduled_ends_at: end,
-      }]);
+      const terminal = await intents();
+      expect(terminal).toEqual([rejected[0], expect.objectContaining({
+        job_card_id: visit.id, user_id: manager, command: 'APPROVE', client_action_id: disabled.payload!.clientActionId,
+        state: 'COMPLETED', failure_code: null, completed_at: expect.any(Date), failed_at: null, receipts: 1,
+      })]);
+      async function verifyState() {
+        expect(await intents()).toEqual(terminal);
+        expect(await events()).toEqual([event]);
+        expect((await db.query(`SELECT id, assigned_to, scheduled_at, scheduled_ends_at FROM job_cards
+          WHERE source_job_card_id=$1`, [visit.id])).rows).toEqual([{
+          id: approved.followUpJobCardId, assigned_to: staff, scheduled_at: start, scheduled_ends_at: end,
+        }]);
+      }
+      await verifyState();
+      return { rootId: visit.id, childId: approved.followUpJobCardId, async verifyReplays() {
+        const baseline = await effects(db, true);
+        await verifyState();
+        expect(await ok(disabled)).toEqual(approved);
+        await verifyState();
+        expect(await effects(db, true)).toEqual(baseline);
+        expect(await send(enabled)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+        await verifyState();
+        expect(await effects(db, true)).toEqual(baseline);
+      } };
     }
 
     async function checkEarlyStart(calendarEnabled: boolean) {
@@ -1572,7 +1608,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect((await db.query(`SELECT schedule_revision_no, deadline_at FROM job_card_overdue_incidents
       WHERE job_card_id=$1 AND delay_type='LATE_START'`, [target.id])).rows)
       .toEqual([{ schedule_revision_no: 3, deadline_at: new Date(accepted.scheduledEndsAt) }]);
-    expect(await chain()).toEqual(both);
+    expect(await chain()).toEqual(allChains);
     await checkSlots({ ...timing, version: '?expectedVersion=' + priorChoice.jobCardVersion }, 7, '2099-01-12');
 
     const interested = {
