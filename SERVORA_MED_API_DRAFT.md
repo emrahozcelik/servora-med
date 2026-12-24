@@ -590,6 +590,26 @@ the scheduled start have passed. Started and historical cards retain `OPEN_JOB`.
 Discovery grants no new permissions and reserves no time. The current scheduled
 interval carries no inference about customer confirmation or D03-6 preferences.
 
+### ENG-B.1 controlled pending decision
+
+D03-1 applies to a typed `HELD` meeting with outcome `DECISION_PENDING` on a
+verified `ROUTINE_ROOT` or `ACTIVE_MEMBER`. The V2 draft uses the existing
+effect confirmation and submission contract. If only the intent is missing,
+the response includes a routine continuation preview while the draft stays
+in cell `T`. To accept that preview, PATCH the saved version with both
+`draft.followUpIntent = CONFIRM_ROUTINE_PLAN` and its `draft.confirmEffect`.
+Confirmation alone cannot select an intent.
+
+An explicit `REQUEST_FOLLOW_UP` or `CONFIRM_ROUTINE_PLAN` requires confirmation
+of the current effect. A flexible G7 plan targets seven organization-local
+calendar days under JOB-008. A fixed `customerConfirmedAt` is preserved.
+Phone requests remain blocked. V1 cannot submit this declaration. The stored
+legacy projection `NO_DECISION` alone creates no obligation.
+
+SUBMIT records the proposed plan. A routine continuation approval creates
+one successor and establishes or advances the cycle. Replays preserve the
+original submission, resolution, cycle and child identities.
+
 ### ENG-B.1 controlled draft follow-up time
 
 `GET /api/job-cards/:id/meeting-details/follow-up-time?expectedVersion=N`

@@ -193,9 +193,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(result.status, request.path + ' ' + result.body.code + ' ' + result.body.error).toBe(200);
     return result.body;
   }
-  async function prepare(first: string, second: string, paired = false,
-    mode: 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up' = 'typed', activeId?: string, selection?: 'suggested' | 'adjusted', days: 7 | 14 = 7) {
-    const legacySource = mode !== 'typed' && mode !== 'follow-up-root';
+  type VisitMode = 'typed' | 'follow-up-root' | 'legacy' | 'prewriter-root' | 'one-off' | 'legacy-follow-up';
+  async function startVisit(mode: VisitMode, activeId?: string) {
     const marked = mode !== 'legacy' && mode !== 'legacy-follow-up';
     const engagementKind = ['one-off', 'legacy-follow-up', 'follow-up-root'].includes(mode) ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
     const staff = activeId ? (await db.query('SELECT assigned_to FROM job_cards WHERE id=$1', [activeId])).rows[0].assigned_to
@@ -222,6 +221,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       [organizationId, job.id]);
     const path = `job-cards/${job.id}/`;
     const details = { actor: staff, path: path + patch };
+    return { job, staff, path, details };
+  }
+
+  async function prepare(first: string, second: string, paired = false, mode: VisitMode = 'typed',
+    activeId?: string, selection?: 'suggested' | 'adjusted', days: 7 | 14 = 7) {
+    const legacySource = mode !== 'typed' && mode !== 'follow-up-root';
+    const { job, staff, path, details } = await startVisit(mode, activeId);
     let preference: Record<string, unknown> | undefined;
     const ready = legacySource ? await ok({ ...details, version: '', payload: {
       clientActionId: randomUUID(), expectedVersion: 3, meetingSummary: 'Legacy result',
@@ -1053,10 +1059,18 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     ]);
     // Include the manual event and both terminal approvals in the real dump.
     const manual = await prepareManualEventApproval();
-    const allChains = await chain();
-    expect(allChains.filter(r => r.root_id !== manual.rootId)).toEqual(both);
-    expect(allChains.filter(r => r.root_id === manual.rootId)).toMatchObject([
+    const withManual = await chain();
+    expect(withManual.filter(r => r.root_id !== manual.rootId)).toEqual(both);
+    expect(withManual.filter(r => r.root_id === manual.rootId)).toMatchObject([
       { position: 0, current_id: manual.childId }, { position: 1, current_id: manual.childId },
+    ]);
+    const pendingRoot = await approvePending();
+    const pendingMember = await approvePending(pendingRoot.receipt);
+    const allChains = await chain();
+    expect(allChains.filter(r => r.root_id !== pendingRoot.id)).toEqual(withManual);
+    expect(allChains.filter(r => r.root_id === pendingRoot.id)).toMatchObject([
+      { position: 0, job_card_id: pendingRoot.id }, { position: 1, job_card_id: pendingMember.id },
+      { position: 2, job_card_id: pendingMember.receipt.followUpJobCardId },
     ]);
     // A far-future unmarked plan remains discoverable without creating membership.
     const otherOrg = await createFollowUpPlanReader(db)(
@@ -1237,6 +1251,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(await approvalIntents()).toEqual(correctedIntents);
       expect(await effects(db, true)).toEqual(baseline);
       await manual.verifyReplays();
+      await pendingRoot.verify();
+      await pendingMember.verify();
       await verifyTransfer();
       expect(await ok(pairedMove)).toEqual(pairedMoved);
       expect((await db.query(`SELECT scheduled_at,scheduled_ends_at FROM job_cards WHERE id=$1`,
@@ -1304,6 +1320,74 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(await effects(db, true)).toEqual(baseline);
       expect(await chain()).toEqual(allChains);
     }
+    // D03-1: first a flexible routine root, then an explicit appointment on its active child.
+    async function approvePending(previous?: { followUpJobCardId: string; visitCycle: { id: string; version: number } }) {
+      const { job, path, details } = await startVisit(previous ? 'follow-up-root' : 'typed', previous?.followUpJobCardId);
+      if (!previous) {
+        // Pin a working-hour source clock so only Sunday can advance the G7 date.
+        await db.query(`UPDATE job_cards SET scheduled_at='2026-01-05 10:15Z',
+          scheduled_ends_at='2026-01-05 11:15Z' WHERE id=$1`, [job.id]);
+        await meetingFixture(db, organizationId).recordSchedule([job.id]);
+      }
+      const fixed = previous ? '2099-01-20T12:00:00.000Z' : null;
+      const saved = await ok({ ...details, payload: {
+        expectedVersion: 3, clientActionId: randomUUID(), meetingSummary: 'Awaiting clinic decision',
+        meetingAt: new Date(Date.now() - 60000).toISOString(),
+        draft: { occurrence: 'HELD', typedOutcome: 'DECISION_PENDING', requestedChannel: 'ON_SITE',
+          ...(fixed && { followUpIntent: 'REQUEST_FOLLOW_UP', customerConfirmedAt: fixed }) },
+      } });
+      const read = await ok(details);
+      expect(read.draftReadiness).toMatchObject({ confirmed: false, ready: false,
+        preview: { plan: { fixedAt: fixed, flexibleDays: fixed ? null : 7 } } });
+      const submission = { actor: details.actor, path: path + submit, calendarEnabled: true, payload: {
+        expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(), note: 'Pending decision',
+      } };
+      expect(await send(submission)).toMatchObject({ status: 400, body: { code: 'MEETING_NOT_READY' } });
+      const confirmed = await ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
+        clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation,
+          ...(!fixed && { followUpIntent: 'CONFIRM_ROUTINE_PLAN' }) } } });
+      expect(confirmed.draftReadiness).toMatchObject({ cell: 'G7', confirmed: true, ready: true });
+      if (!fixed) expect(await ok({ actor: details.actor, path: 'job-cards/' + job.id + timingPath,
+        version: '?expectedVersion=' + confirmed.jobCardVersion })).toMatchObject({ targetDays: 7, scheduledAt: '2099-01-12T10:15:00.000Z' });
+      const ready = { ...submission, payload: { ...submission.payload,
+        clientActionId: randomUUID(), expectedVersion: confirmed.jobCardVersion } };
+      expect(await send({ ...ready, version: '?meetingContractVersion=1',
+        payload: { ...ready.payload, clientActionId: randomUUID() } }))
+        .toMatchObject({ status: 409, body: { code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' } });
+      const sent = await ok(ready);
+      // SUBMIT uses the real 049 reservation date, independent of the frozen preview.
+      const { rows: [snapshot] } = await db.query(`SELECT s.a_proposed_at, i.reserved_at
+        FROM job_card_meeting_submissions s JOIN job_card_lifecycle_intents i ON i.id=s.submit_intent_id
+        WHERE s.id=$1`, [sent.meetingSubmissionId]);
+      const target = new Date(snapshot.reserved_at);
+      target.setUTCDate(target.getUTCDate() + 7);
+      if (target.getUTCDay() === 0) target.setUTCDate(target.getUTCDate() + 1);
+      target.setUTCHours(10, 15, 0, 0);
+      const selected = fixed ?? target.toISOString();
+      expect(snapshot.a_proposed_at.toISOString()).toBe(selected);
+      const children = async () => (await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [job.id])).rows;
+      expect(await children()).toEqual([]);
+      const approval = { actor: manager, path: path + 'approve', calendarEnabled: true, payload: {
+        expectedVersion: confirmed.jobCardVersion + 1, clientActionId: randomUUID(),
+        meetingSubmissionId: sent.meetingSubmissionId, meetingDecision: 'ROUTINE_CONTINUE',
+        ...(previous && { expectedVisitCycle: previous.visitCycle }),
+      } };
+      const receipt = await ok(approval);
+      expect(receipt.visitCycle).toEqual({ id: previous?.visitCycle.id ?? expect.any(String), version: previous ? 2 : 1 });
+      return { id: job.id, receipt, async verify() {
+        // The card view advances after approval. Replay keeps the original receipt identities.
+        expect(await ok(ready)).toMatchObject({ meetingSubmissionId: sent.meetingSubmissionId, status: 'COMPLETED' });
+        expect(await ok(approval)).toMatchObject({ meetingSubmissionId: sent.meetingSubmissionId,
+          meetingResolutionId: receipt.meetingResolutionId, visitCycle: receipt.visitCycle,
+          followUpJobCardId: receipt.followUpJobCardId });
+        expect(await children()).toEqual([{ id: receipt.followUpJobCardId }]);
+        expect(await ok({ actor: manager, path: path + 'meeting-submissions/' + sent.meetingSubmissionId, version: '' }))
+          .toMatchObject({ typedOutcome: 'DECISION_PENDING', legacyOutcome: 'NO_DECISION',
+            customerConfirmedAt: fixed, aProposedAt: selected, aOrigin: fixed ? 'STAFF_ADJUSTED' : 'SYSTEM',
+            resolution: { bProposedAt: selected, cScheduledAt: selected, followUpJobCardId: receipt.followUpJobCardId } });
+      } };
+    }
+
     async function prepareManualEventApproval() {
       const visit = await prepare('approve', 'approve', false, 'typed', undefined, 'adjusted', 14);
       const staff = visit.details.actor;
