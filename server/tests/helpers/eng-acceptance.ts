@@ -841,8 +841,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       scheduledAt: earlier, scheduledEndsAt: moved.scheduledEndsAt });
     expect((await chain()).filter(r => r.root_id === first.id)).toEqual(history);
     const next = await prepare('approve', 'approve', false, 'follow-up-root', child, 'adjusted', 14);
+    // Both approval keys use Calendar and the same frozen previewNow clock.
+    // The original hour stays occupied while the manager selects the adjacent free hour.
+    expect(next.preference!.selectedAt).toBe('2099-01-16T12:00:00.000Z');
+    const correctedAt = '2099-01-16T13:00:00.000Z';
+    next.first.calendarEnabled = true;
     Object.assign(next.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
-      scheduledAt: new Date(Date.now() + 14 * 86400000).toISOString(), type: 'SALES_MEETING',
+      scheduledAt: correctedAt, type: 'SALES_MEETING',
       assignedTo: next.details.actor, followUpInstructions: 'Next visit' } });
     const shown = (await ok({ ...next.details, actor: manager })).visitCycle;
     expect(shown).toEqual(approved.visitCycle);
@@ -956,6 +961,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(inFlight).toEqual({ status: 200, body: priorPlans });
     const { result: advanced, after: historical } = approval!;
     expect(advanced.followUpJobCardId).not.toBe(child);
+    const correctedIntents = await approvalIntents();
+    expect(correctedIntents).toEqual([failed[0], expect.objectContaining({
+      job_card_id: next.id, user_id: manager, command: 'APPROVE', client_action_id: correctedKey,
+      state: 'COMPLETED', completed_at: expect.any(Date), failed_at: null, receipts: 1,
+    })]);
     const scanner = new PostgresOverdueBreachScannerRepository(new PostgresJobCardRepository(db, 'ledger'));
     expect(await scanner.scanCandidate({ delayType: 'LATE_START',
       candidate: { organizationId, jobCardId: child }, scanTime: new Date(Date.parse(plan.scheduledEndsAt) + 60000) }))
@@ -965,6 +975,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(refreshed.items).toHaveLength(2);
     expect(refreshed.items).toEqual(expect.arrayContaining([untouched, expect.objectContaining({
       id: advanced.followUpJobCardId, version: 1, source: 'ACTIVE_MEMBER', visitCycle: advanced.visitCycle,
+      scheduledAt: correctedAt, scheduledEndsAt: '2099-01-16T14:00:00.000Z',
     })]));
     expect(historical).not.toHaveProperty('visitCycle');
     expect(advanced.visitCycle).toEqual({ id: shown.id, version: 2 });
@@ -1206,6 +1217,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       expect(await chain()).toEqual(both);
       const baseline = await effects(db, true);
+      // A later successful approval must not replace the original failure with
+      // a stale-version error or renew the failed intent, even after pg_restore.
+      expect(await send(approvalConflict)).toMatchObject({ status: 409, body: { code: 'CALENDAR_CONFLICT' } });
+      expect(await approvalIntents()).toEqual(correctedIntents);
+      expect(await effects(db, true)).toEqual(baseline);
       await verifyTransfer();
       expect(await ok(pairedMove)).toEqual(pairedMoved);
       expect((await db.query(`SELECT scheduled_at,scheduled_ends_at FROM job_cards WHERE id=$1`,
@@ -1230,8 +1246,6 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           const created = automatic ? untouched : refreshed.items.find(
             (item: { id: string }) => item.id === receipt.followUpJobCardId);
           expect(created.scheduledAt).not.toBe(fixture.preference!.selectedAt);
-          if (!automatic) expect(created.scheduledAt).toBe(
-            (next.first.payload!.followUp as { scheduledAt: string }).scheduledAt);
           expect(snapshot.resolution).toMatchObject({
             resolutionKind: 'APPROVE', followUpJobCardId: receipt.followUpJobCardId,
             decisionKind: automatic ? 'ROUTINE_CONTINUE' : 'ROUTINE_CONTINUE_RESCHEDULED',
@@ -1259,10 +1273,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           followUpJobCardId: original.followUpJobCardId,
           ...(request === paired && { deliveryJobCardId: original.deliveryJobCardId, linkedSaleJobCardId: second.sale.id }) });
       }
-      expect(await approvalIntents()).toEqual([failed[0], expect.objectContaining({
-        job_card_id: next.id, user_id: manager, command: 'APPROVE', client_action_id: correctedKey,
-        state: 'COMPLETED', completed_at: expect.any(Date), failed_at: null, receipts: 1,
-      })]);
+      expect(await approvalIntents()).toEqual(correctedIntents);
       expect((await db.query(`SELECT id FROM job_cards WHERE source_job_card_id=$1`, [next.id])).rows)
         .toEqual([{ id: advanced.followUpJobCardId }]);
       for (const version of ['', '?meetingContractVersion=1']) {
