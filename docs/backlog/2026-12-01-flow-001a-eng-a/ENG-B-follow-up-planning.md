@@ -233,10 +233,17 @@ saklanır. Gönderilen plan ayrı alanlarda kalır.
 D03-6 kapsamında izole kabul testi, gönderimden sonra dolan SYSTEM saatinin
 yeniden hesaplanmasını ve personelin seçtiği saatin çakışma halinde açık
 yönetici kararı gerektirmesini sınar. Yönetici geçmişinde gönderilen öneri
-(A), onay öncesi plan (B) ve onayla oluşan plan (C) ayrı okunur. İlk kart
-saatleriyle eşleşen C, sonradan kart öne alınsa da değişmez. snapshot-v1
-geri yükleme kontrolü, karar türü ve B/C farkıyla çelişen değişiklik
-bayraklarını reddeder. Arayüz, tam FP kabulü ve üretim açılışı bekliyor.
+(A), onay öncesi plan (B) ve onayla oluşan plan (C) ayrı okunur. G7 testi
+ilk uygun saati, bir saatlik süreyi ve aynı takip kartının öne alınmasını
+doğrular. G14 testinde reddedilen işlem anahtarı FAILED kalır, yeni anahtarla
+yapılan düzeltme tek makbuz ve tek takip kartı üretir.
+
+snapshot-v1 geri yüklemesinde tercihli onayların C başlangıç ve bitişi aynı
+kurum ve takip kartının FOLLOW_UP_CREATE kaynaklı 1. plan revizyonuyla
+eşleşmelidir. Kart sonradan öne alınsa da C ilk saatleri korur. Eksik veya
+farklı kaynaklı ilk revizyon, saat uyuşmazlığı ve karar türü ya da B/C
+farkıyla çelişen bayraklar reddedilir. Arayüz, tam FP kabulü ve üretim
+açılışı bekliyor.
 
 **Agent handoff.** Reconcile ENG-B.1, D03-6, JOB-010 and current main before coding. Design the server-side move, reminder invalidation and retry contract together. Check Calendar, Jobs, customer history, notifications, reporting and intervention views against FP-01a–c. Record exact revision, commands, expected and observed effects, unresolved permission or kind mappings and remaining risks. Capture tutorial media only after the real workflow ships to the isolated test environment. This document does not grant implementation or deployment authority.
 

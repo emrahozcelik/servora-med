@@ -154,7 +154,12 @@ export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, s
     const inconsistentApproval = await db.query(`SELECT 1 FROM job_card_meeting_submissions s
       JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
       WHERE s.time_preference IS NOT NULL AND r.resolution_kind='APPROVE' AND (
-        r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED')
+        EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
+          WHERE initial.organization_id=r.organization_id AND initial.job_card_id=r.follow_up_job_card_id
+            AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+            AND initial.scheduled_at IS NOT DISTINCT FROM r.c_scheduled_at
+            AND initial.scheduled_ends_at IS NOT DISTINCT FROM r.c_scheduled_ends_at)
+        AND r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED')
         AND r.preapproval_operational_change = (jsonb_array_length(r.proposal_change_evidence)>0)
         AND (r.preapproval_operational_change OR
           (r.b_proposed_at=s.a_proposed_at AND r.b_origin=s.a_origin))
