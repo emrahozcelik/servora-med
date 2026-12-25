@@ -610,6 +610,20 @@ SUBMIT records the proposed plan. A routine continuation approval creates
 one successor and establishes or advances the cycle. Replays preserve the
 original submission, resolution, cycle and child identities.
 
+### ENG-B.1 controlled interest preview
+
+For a verified `ROUTINE_ROOT` or `ACTIVE_MEMBER` with `HELD` and `INTERESTED`,
+V2 PATCH and GET expose the same `draftReadiness.preview` when only
+`followUpIntent` is missing. The flexible plan uses 14 local calendar days.
+A valid `customerConfirmedAt` produces a fixed plan. The draft stays in `T`
+with no intent, confirmation or outcome projection. A time proposal request
+returns 409 `FOLLOW_UP_PROPOSAL_INVALID` and SUBMIT returns 400 `MEETING_NOT_READY`.
+
+To accept the preview, PATCH the current version with
+`draft.followUpIntent = CONFIRM_ROUTINE_PLAN` and the matching
+`draft.confirmEffect`. Choosing a different intent requires its own preview.
+PHONE and explicit opt-out or termination requests do not receive this preview.
+
 ### ENG-B.1 controlled draft follow-up time
 
 `GET /api/job-cards/:id/meeting-details/follow-up-time?expectedVersion=N`
