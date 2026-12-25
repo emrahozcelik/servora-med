@@ -1065,9 +1065,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(withManual.filter(r => r.root_id === manual.rootId)).toMatchObject([
       { position: 0, current_id: manual.childId }, { position: 1, current_id: manual.childId },
     ]);
-    await checkInterestPreview();
+    const confirmRootInterest = await prepareInterestPreview();
     const pendingRoot = await approvePending();
     const pendingMember = await approvePending(pendingRoot.receipt);
+    const confirmMemberInterest = await prepareInterestPreview(pendingMember.receipt);
     const singles = await chain();
     expect(singles.filter(r => r.root_id !== pendingRoot.id)).toEqual(withManual);
     expect(singles.filter(r => r.root_id === pendingRoot.id)).toMatchObject([
@@ -1153,6 +1154,9 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect((await send({ ...move, actor: legacyStaff, path: `job-cards/${future.id}/bring-forward`,
       payload: { ...move.payload, clientActionId: randomUUID(), expectedVersion: 1, expectedVisitCycle: null } })).status).toBe(409);
     const review = await ok(plans);
+    expect(review.items).toContainEqual(expect.objectContaining({
+      id: pendingMember.receipt.followUpJobCardId, source: 'ACTIVE_MEMBER', visitCycle: pendingMember.receipt.visitCycle,
+    }));
     expect(review.items).toContainEqual(expect.objectContaining({ id: future.id, nextStep: 'REVIEW_ASSIGNMENT' }));
     // Both the start and the offer deadline have passed. JOB-010 owns
     // intervention for this NEW card, including on the assignee's page.
@@ -1252,7 +1256,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     }
     for (const restored of [false, true]) {
       if (restored) {
+        // Restore while both drafts are unconfirmed, then test the same choices independently.
         const copy = await restoreLedger();
+        await confirmRootInterest();
+        await confirmMemberInterest();
         // Keep the extra routine roots out of the copy's single-marker corruption checks.
         for (const enabled of [false, true]) await checkEarlyStart(enabled);
         db = copy;
@@ -1335,6 +1342,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
       }
       expect(await effects(db, true)).toEqual(baseline);
+      if (restored) {
+        // Confirm only after the restored read-only checks against the pre-PATCH versions.
+        await confirmRootInterest();
+        await confirmMemberInterest();
+      }
       expect(await chain()).toEqual(allChains);
     }
     // D03-1: first a flexible routine root, then an explicit appointment on its active child.
@@ -1412,35 +1424,96 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       } };
     }
 
-    async function checkInterestPreview() {
-      const { job, staff, details, path } = await startVisit('typed');
+    async function prepareInterestPreview(member?: { followUpJobCardId: string; visitCycle: { id: string; version: number } }) {
+      const { job, staff, details, path } = await startVisit(member ? 'follow-up-root' : 'typed', member?.followUpJobCardId);
+      const timing = { actor: staff, path: 'job-cards/' + job.id + timingPath };
+      const stored = async () => (await db.query(`SELECT j.version, d.follow_up_intent, d.outcome,
+        d.customer_confirmed_at, d.confirmed_effect_version, d.confirmed_effect_policy_version, d.confirmed_effect_signature
+        FROM job_cards j JOIN job_card_meeting_details d ON d.job_card_id=j.id WHERE j.id=$1`, [job.id])).rows;
+      // A missing intent fails reservation preflight, before 049 can persist even a FAILED row.
+      async function checkUnreserved(key: string) {
+        expect((await db.query(`SELECT client_action_id FROM job_card_lifecycle_intents WHERE client_action_id=$1
+          UNION ALL SELECT client_action_id FROM processed_actions WHERE client_action_id=$1`, [key])).rows).toEqual([]);
+      }
+      const choose = (expectedVersion: number, confirmEffect: object) => ({ ...details, payload: {
+        expectedVersion, clientActionId: randomUUID(), draft: { followUpIntent: 'CONFIRM_ROUTINE_PLAN', confirmEffect },
+      } });
+      async function checkBlank(expectedVersion: number, fixedAt: string | null) {
+        const read = await ok(details);
+        expect(read).toMatchObject({ jobCardVersion: expectedVersion, effectConfirmation: null,
+          draftReadiness: { cell: 'T', fields: ['followUpIntent'], ready: false, confirmed: false,
+            preview: { plan: { fixedAt, flexibleDays: fixedAt ? null : 14 }, confirmation: { version: expectedVersion } } } });
+        if (member) expect(read.visitCycle).toEqual(member.visitCycle);
+        expect(await stored()).toEqual([{ version: expectedVersion, follow_up_intent: null, outcome: null,
+          customer_confirmed_at: fixedAt ? new Date(fixedAt) : null, confirmed_effect_version: null,
+          confirmed_effect_policy_version: null, confirmed_effect_signature: null }]);
+        return read.draftReadiness.preview;
+      }
+      async function blocked(expectedVersion: number, fixedAt: string | null) {
+        const before = await effects(db, true);
+        const preview = await checkBlank(expectedVersion, fixedAt);
+        expect(await send({ ...timing, version: '?expectedVersion=' + expectedVersion }))
+          .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+        expect(await effects(db, true)).toEqual(before);
+        const key = randomUUID();
+        expect(await send({ actor: staff, path: path + submit, payload: {
+          expectedVersion, clientActionId: key, note: 'Missing intent',
+        } })).toMatchObject({ status: 400, body: { code: 'MEETING_NOT_READY' } });
+        expect(await checkBlank(expectedVersion, fixedAt)).toEqual(preview);
+        expect(await effects(db, true)).toEqual(before);
+        await checkUnreserved(key);
+        return { preview, key };
+      }
       const saved = await ok({ ...details, payload: {
         expectedVersion: 3, clientActionId: randomUUID(), meetingSummary: 'Interested in samples',
         meetingAt: new Date(Date.now() - 60000).toISOString(),
         draft: { occurrence: 'HELD', typedOutcome: 'INTERESTED', requestedChannel: 'ON_SITE' },
       } });
-      const expectedVersion = saved.jobCardVersion;
-      const before = await effects(db, true);
-      const read = await ok(details);
-      for (const result of [saved, read]) {
-        expect(result.draftReadiness).toMatchObject({ cell: 'T', fields: ['followUpIntent'],
-          ready: false, confirmed: false, preview: { plan: { flexibleDays: 14, fixedAt: null } } });
-      }
       expect(saved.draft.followUpIntent).toBeNull();
-      expect(read.draftReadiness.preview).toEqual(saved.draftReadiness.preview);
-      const timing = { actor: staff, path: 'job-cards/' + job.id + timingPath };
-      expect(await send({ ...timing, version: '?expectedVersion=' + expectedVersion }))
-        .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
-      expect(await effects(db, true)).toEqual(before);
-      expect(await send({ actor: staff, path: path + submit, payload: {
-        expectedVersion, clientActionId: randomUUID(), note: 'Missing intent',
-      } })).toMatchObject({ status: 400, body: { code: 'MEETING_NOT_READY' } });
-      const confirmed = await ok({ ...details, payload: { expectedVersion, clientActionId: randomUUID(),
-        draft: { followUpIntent: 'CONFIRM_ROUTINE_PLAN', confirmEffect: read.draftReadiness.preview.confirmation },
-      } });
+      expect(saved.draftReadiness).toMatchObject({ cell: 'T', fields: ['followUpIntent'], ready: false, confirmed: false });
+      const initial = await blocked(saved.jobCardVersion, null);
+      expect(initial.preview).toEqual(saved.draftReadiness.preview);
+      const old = initial.preview.confirmation;
+      const confirmed = await ok(choose(saved.jobCardVersion, old));
       expect(confirmed.draftReadiness).toMatchObject({ cell: 'G14', confirmed: true, ready: true });
+      expect(await stored()).toMatchObject([{ outcome: 'POSITIVE', confirmed_effect_signature: old.signature }]);
       expect(await ok({ ...timing, version: '?expectedVersion=' + confirmed.jobCardVersion }))
         .toMatchObject({ targetDays: 14 });
+      const fixedAt = member ? '2099-01-22T12:00:00.000Z' : null;
+      const cleared = await ok({ ...details, payload: {
+        expectedVersion: confirmed.jobCardVersion, clientActionId: randomUUID(),
+        draft: { followUpIntent: null, ...(fixedAt && { customerConfirmedAt: fixedAt }) },
+      } });
+      const version = cleared.jobCardVersion;
+      const clearedState = await blocked(version, fixedAt);
+      const fresh = clearedState.preview.confirmation;
+      expect(fresh.version).toBeGreaterThan(old.version);
+      // Isolate the version check on the root and the signature check on the active member.
+      if (member) expect(fresh.signature).not.toBe(old.signature);
+      else expect(fresh.signature).toBe(old.signature);
+      return async () => {
+        const before = await effects(db, true);
+        const { preview: current } = await blocked(version, fixedAt);
+        expect(current).toEqual(clearedState.preview);
+        const stale = member ? { ...fresh, signature: old.signature } : old;
+        expect(await send(choose(version, stale))).toMatchObject({ status: 400, body: {
+          code: 'VALIDATION_ERROR', details: { fieldErrors: { confirmEffect: expect.any(String) } },
+        } });
+        expect(await checkBlank(version, fixedAt)).toEqual(clearedState.preview);
+        expect(await effects(db, true)).toEqual(before);
+        const result = await ok(choose(version, current.confirmation));
+        expect(result.draftReadiness).toMatchObject({ cell: 'G14', ready: true, confirmed: true,
+          preview: { plan: clearedState.preview.plan } });
+        expect(await stored()).toEqual([{ version: version + 1, follow_up_intent: 'CONFIRM_ROUTINE_PLAN',
+          outcome: 'POSITIVE', customer_confirmed_at: fixedAt ? new Date(fixedAt) : null,
+          confirmed_effect_version: version, confirmed_effect_policy_version: fresh.policyVersion,
+          confirmed_effect_signature: fresh.signature }]);
+        const reread = await ok(details);
+        expect(reread.jobCardVersion).toBe(version + 1);
+        expect(reread.draftReadiness).toMatchObject({ cell: 'G14', confirmed: true, ready: true,
+          preview: { plan: current.plan } });
+        for (const attempt of [initial, clearedState]) await checkUnreserved(attempt.key);
+      };
     }
 
     async function approvePendingPair(timezone: 'Europe/Istanbul' | 'Europe/Berlin') {
