@@ -134,10 +134,10 @@ async function evaluateMeeting(
     meetingProof = { canonicalInput: null, fixedAt: null };
   }
   if (details?.draft) {
-    draftReadiness = evaluateDraft(jobCard, details, details.draft, details.timezone!,
+    const source = await reader.meetingSource?.(jobCard);
+    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source }, details, details.draft, details.timezone!,
       evaluatedAt, details.confirmation);
     const { cell, projection, confirmed } = draftReadiness;
-    const source = await reader.meetingSource?.(jobCard);
     const permitted = cell === 'G0'
       ? source === 'NON_ROUTINE' && !details.confirmation && k3LegacyProjection({
         ...details.draft, engagementKind: details.declarationEngagementKind ?? null,

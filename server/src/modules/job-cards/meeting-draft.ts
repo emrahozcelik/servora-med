@@ -1,6 +1,7 @@
 import { earliestFollowUpAllowedAt } from './follow-up-policy.js';
 import { CONFIRMATION_LABEL, confirmationDigest } from './meeting-history-restore.js';
 import { canonicalScheduledDurationMs } from './job-card-duration.js';
+import type { MeetingSource } from './meeting-submission.js';
 import type { MeetingTypedState } from './meeting-history-reader.js';
 import type { MeetingDetailsCandidate, PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode } from './types.js';
 import { validation } from './validation.js';
@@ -21,6 +22,7 @@ export const emptyDraft: Draft = {
   preferredAt: null, customerConfirmedAt: null,
 };
 type Context = {
+  meetingSource?: ReturnType<MeetingSource>;
   version: number; customerId: string | null; assignedTo: string | null;
   engagementKind?: string | null; retrospectiveRecordedAt?: string | null;
 };
@@ -102,17 +104,25 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
   if (routine && !job.assignedTo) fields.push('assignedTo');
   const mapped: MeetingDetailsCandidate['outcome'] = absent
     ? 'FOLLOW_UP_REQUIRED' : legacy[d.typedOutcome as keyof typeof legacy] ?? null;
+  // D03-1 is available only from server-verified routine membership.
+  const pending = routine && d.occurrence === 'HELD' && d.typedOutcome === 'DECISION_PENDING'
+    && (job.meetingSource === 'ROUTINE_ROOT' || job.meetingSource === 'ACTIVE_MEMBER');
   let cell: 'T' | 'G7' | 'G14' | 'G0' = 'T';
   if (!fields.length) {
-    if (routine && follow && (absent || d.typedOutcome === 'INTERESTED')) cell = absent ? 'G7' : 'G14';
+    if (routine && follow && (absent || pending)) cell = 'G7';
+    else if (routine && follow && d.typedOutcome === 'INTERESTED') cell = 'G14';
     else if (!routine && mapped && d.followUpIntent === 'NO_ADDITIONAL_FOLLOW_UP') cell = 'G0';
     else fields.push(mapped ? 'followUpIntent' : 'typedOutcome');
   }
   const preview = cell === 'G7' || cell === 'G14'
-    ? effectPreview(job, d, m.meetingAt, timezone, cell === 'G7' ? 7 : 14) : null;
-  const confirmed = !!preview && saved?.policyVersion === policyVersion
+    ? effectPreview(job, d, m.meetingAt, timezone, cell === 'G7' ? 7 : 14)
+    // Show the effect without silently selecting an intent or enabling submission.
+    : pending && fields.length === 1 && fields[0] === 'followUpIntent' && !d.followUpIntent
+      ? effectPreview(job, { ...d, followUpIntent: 'CONFIRM_ROUTINE_PLAN' }, m.meetingAt, timezone, 7)
+      : null;
+  const confirmed = cell !== 'T' && !!preview && saved?.policyVersion === policyVersion
     && saved.signature === preview.confirmation.signature;
-  if (preview && !confirmed) fields.push('confirmEffect');
+  if (cell !== 'T' && preview && !confirmed) fields.push('confirmEffect');
   // C owns final plan/source verification and the immutable submission snapshot.
   return {
     version: job.version, policyVersion, cell, fields, preview, confirmed, ready: false,
@@ -139,7 +149,7 @@ export function prepareDraft(job: Context, current: StoredMeeting, candidate: Me
   let confirmation = state.confirmed ? current.confirmation! : null;
   if (confirmEffect) {
     const prior = current.draft && evaluateDraft(job, current, current.draft, timezone, now).preview;
-    if (!prior || confirmEffect.version !== job.version || confirmEffect.policyVersion !== policyVersion
+    if (state.cell === 'T' || !prior || confirmEffect.version !== job.version || confirmEffect.policyVersion !== policyVersion
       || confirmEffect.signature !== prior.confirmation.signature
       || confirmEffect.signature !== state.preview?.confirmation.signature) throw validation('confirmEffect');
     confirmation ??= state.preview.confirmation;

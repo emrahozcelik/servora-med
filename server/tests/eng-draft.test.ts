@@ -1,3 +1,4 @@
+import { requiresMandatoryFollowUpProposal } from '../src/modules/job-cards/follow-up-policy.js';
 import { describe, expect, it } from 'vitest';
 import { UNSUCCESSFUL_VISIT_REASON_CODES } from '../src/modules/job-cards/types.js';
 import { effectPreview, emptyDraft, evaluateDraft, prepareDraft } from '../src/modules/job-cards/meeting-draft.js';
@@ -114,6 +115,39 @@ describe('ENG-A2.2-B', () => {
       parseMeetingDetailsPatch({ ...command, draft }, true));
     expect(hash(body.draft)).toBe(hash({ preferredAt: null, occurrence: 'HELD' }));
     expect(hash(body.draft)).not.toBe(hash({ occurrence: 'HELD' }));
+  });
+});
+
+describe('ENG-B.1 D03-1 pending decisions', () => {
+  const pending = { ...held, typedOutcome: 'DECISION_PENDING' };
+  const root = { ...job, meetingSource: 'ROUTINE_ROOT' as const };
+  it('previews a blank intent without selecting it and requires explicit confirmation', () => {
+    const draft = { ...pending, followUpIntent: null };
+    const state = evaluateDraft(root, meeting, draft, tz, now);
+    expect(state).toMatchObject({ cell: 'T', fields: ['followUpIntent'], confirmed: false,
+      projection: null, preview: { plan: { flexibleDays: 7 } } });
+    const confirmEffect = state.preview!.confirmation;
+    const current = { ...meeting, draft };
+    expect(() => prepareDraft(root, current, meeting, { ...command, draft: { confirmEffect } }, tz, now)).toThrow();
+    const result = prepareDraft(root, current, meeting, { ...command, draft: {
+      followUpIntent: 'CONFIRM_ROUTINE_PLAN', confirmEffect,
+    } }, tz, now);
+    expect(result).toMatchObject({ outcome: 'NO_DECISION', readiness: { cell: 'G7', confirmed: true } });
+    const visit = { type: 'SALES_MEETING' as const, engagementKind: 'FOLLOW_UP' as const, outcome: 'NO_DECISION' as const };
+    expect(requiresMandatoryFollowUpProposal(visit)).toBe(false);
+    expect(requiresMandatoryFollowUpProposal({ ...visit, draft: pending })).toBe(false);
+    expect(requiresMandatoryFollowUpProposal({ ...visit, draft: pending, confirmation: result.confirmation })).toBe(true);
+  });
+
+  it('keeps unsupported sources, phone and distinct decisions out of routine continuation', () => {
+    for (const meetingSource of ['UNKNOWN_LEGACY', 'NON_ROUTINE', 'HISTORICAL_MEMBER'] as const) {
+      expect(evaluateDraft({ ...job, meetingSource }, meeting, pending, tz, now).preview).toBeNull();
+    }
+    for (const change of [{ requestedChannel: 'PHONE' }, { typedOutcome: 'NOT_INTERESTED' },
+      { requestedChannel: null, followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' },
+      { requestedChannel: null, followUpIntent: 'REQUEST_ROUTINE_END', endRequestReason: 'Closed' }]) {
+      expect(evaluateDraft(root, meeting, { ...pending, ...change }, tz, now).preview).toBeNull();
+    }
   });
 });
 

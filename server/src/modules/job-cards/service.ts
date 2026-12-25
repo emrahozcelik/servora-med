@@ -3804,7 +3804,8 @@ export class JobCardService {
           );
         }
         assertCanEditMeetingResult(actor, job);
-        if (await transaction.meetingSource?.(job) === 'HISTORICAL_MEMBER') {
+        const meetingSource = await transaction.meetingSource?.(job);
+        if (meetingSource === 'HISTORICAL_MEMBER') {
           throw new AppError('VERSION_CONFLICT', 409, 'Geçmiş döngü üyesi değiştirilemez.');
         }
         const current = await transaction.getSubmissionMeetingDetails(
@@ -3844,7 +3845,7 @@ export class JobCardService {
             : input.nextFollowUpAt,
           metContactId,
         };
-        const typed = input.draft ? prepareDraft(job, current, candidate, input,
+        const typed = input.draft ? prepareDraft({ ...job, meetingSource }, current, candidate, input,
           current.timezone ?? await transaction.getOrganizationTimezone(actor.organizationId), requestTime) : null;
         if (typed) {
           candidate.outcome = typed.outcome;
@@ -4303,7 +4304,7 @@ export class JobCardService {
         if (meeting?.draft) {
           if (nextCustomerId !== job.customerId) throw validation('customerId');
           const next = { ...job, ...fields };
-          const state = evaluateDraft(next, meeting, meeting.draft, meeting.timezone!, this.now());
+          const state = evaluateDraft({ ...next, meetingSource: source }, meeting, meeting.draft, meeting.timezone!, this.now());
           if (meeting.confirmation || (!state.projection && meeting.outcome)) {
             await transaction.invalidateMeetingEffect(actor.organizationId, jobCardId);
           }
@@ -9870,7 +9871,8 @@ export class JobCardService {
     if (!details?.draft || !details.timezone || details.declarationEngagementKind !== job.engagementKind) {
       throw unavailable();
     }
-    const { preview, projection, policyVersion } = evaluateDraft(job, details, details.draft, details.timezone, now);
+    const { preview, projection, policyVersion } = evaluateDraft(
+      { ...job, meetingSource: source }, details, details.draft, details.timezone, now);
     if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
     // The persisted legacy outcome is provisional until Staff confirms.
     // Use the same typed projection that confirmation will persist.

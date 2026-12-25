@@ -57,6 +57,15 @@ Yeni tek seferlik FOLLOW_UP iptalinde geçerli yeni tarihle atomik ikame veya ge
 
 7/14 gün kuruluşun yerel takviminde değerlendirme tarihine eklenir. Otomatik planda kaynak saat, 15 dakika taban ve ızgara, 08–19 çalışma aralığı, pazar ve mevcut 30 günlük arama ufku korunur. Uzak hedef için JOB-008’in ayrı hedef ufku uygulanır. Rutin plan teyidi belirli bir saat için müşteri onayı sayılmaz. Geç onayda SYSTEM zamanı yeniden hesaplanabilir. İnsan seçimi doluluk ve geçerlilik denetiminden geçer. Uygun slot yoksa yönetici manuel geçerli plan seçer veya revizyon ister. Takipsiz rutin devam, tarihsiz atlama ve geçersiz planla başarılı ret üretilmez. [Zaman politikası](../../../server/src/modules/job-cards/follow-up-policy.ts#L212-L287)
 
+**D03-1 kontrollü sunucu uygulaması.** [V2 taslak ve onay akışında](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-pending-decision)
+kanıtlı rutin kök ve aktif üyede HELD / DECISION_PENDING desteklenir.
+Boş niyette gösterilen önizlemenin kabulü açık devam seçimi ve teyit gerektirir.
+Esnek G7 hedefi ile müşteriyle kesinleşmiş saat ayrı korunur. İzole kabulde
+ilk onay döngüyü başlatır, sonraki onay aynı UUID ile sürümü artırır.
+Gönderim ve onay makbuzlarının kimlikleri geri yüklemeden sonra da sınanır.
+Telefon, ek takip istememe ve döngü bitişi ayrı kararlardır. Bu değişiklik
+arayüzü veya üretim yazımını açmaz.
+
 **İki farklı rutin bitiş yolu.** D03-4, gönderimi inceleyen yönetimin kararıdır. JOB-009 ise kanıtlı rutin veya mevcut saf legacy FOLLOW_UP iptal komutudur. Yeni tek seferlik işin iptali §2’de ayrıdır. Kim mevcut politikaya göre iptal edebiliyorsa o kişi `RESCHEDULE` veya yapılandırılmış neden ve açıklamayla `END_CYCLE` seçer. Bu yola ek yönetici onayı konulmaz. JOB-010 bayrakları ve kart durumu iptal yetkisine uygulanır. Bekleyen gönderim varsa CANCEL aynı işlemde o çevrimi kapatır. Satışa iptal yayılmaz. Henüz üye olmamış yeni CUSTOMER_VISIT kökünün mevcut iptalinde UUID veya rutin bitiş kanıtı üretilmez. [İptal alanı](../../../server/src/db/migrations/062_follow_up_cycle_end_reason.sql) · [Komut yetkisi](../../../server/src/modules/job-cards/policy.ts#L156-L168)
 
 ## 4. Atomik devam veya sonlandırma
