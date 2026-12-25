@@ -3471,6 +3471,19 @@ slot or authorize SUBMIT. Accepting it requires an explicit routine choice and
 matching confirmation. The legacy JOB-008 obligation for `POSITIVE` is unchanged.
 Opt-out and cycle termination remain separate decisions.
 
+### JOB-008 · Controlled ENG-B.1 D03-3/4 manager decision
+
+The [D03 decisions](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B-D03-karar-paketi.md)
+and K3 footnote 4 apply to verified roots and active members in the controlled V2 ledger.
+A declaration of no additional follow-up and a reasoned termination request
+both enter manager review (GY). SUBMIT freezes the declaration without a staff
+proposal. Only explicit acceptance of the latter request ends the cycle.
+Revision leaves the cycle unchanged. Every continuation requires one valid successor.
+
+A confirmed routine plan for HELD/OTHER or NOT_INTERESTED uses G7. OTHER
+requires an explanation and never projects a fabricated commercial outcome.
+Legacy rules, JOB-009 cancellation and production activation are unchanged.
+
 ## SEC-2026-11-20 — picomatch GHSA exception retired
 
 Status: accepted by the owner on 2026-11-20 ("picomatch istisnasını kaldır").

@@ -508,6 +508,16 @@ Multiple rows of the same type are locked in stable UUID order. Customer/Contact
 lifecycle guards, JobCard relationship validation, and Staff-assignment cleanup reuse
 the caller-owned transaction so the eligibility check cannot interleave with the write.
 
+### Controlled ENG-B.1 visit cycles
+
+The [pending ledger](server/pending/eng-b1.sql) runs in the isolated
+installation on 088. An ACTIVE chain has version + 1 members. A terminal
+decision increments the version without adding a member. ENDED has exactly
+version members, no current card and a unique approval activity. The final
+member links the reasoned request, manager resolution, receipt and cycle
+transition. The first approval can create an ended one-member cycle.
+The deferred checks and restore verifier share this evidence.
+
 ## 6. Structured Sales Meeting
 
 Migration `007_sales_meeting.sql` adds the third type, the fifteenth canonical activity

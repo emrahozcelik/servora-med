@@ -12,7 +12,9 @@ import { defaultFollowUpInstructions, FOLLOW_UP_MIN_LEAD_MINUTES } from './follo
 export type MeetingSource = (job: JobCard) =>
   'NON_ROUTINE' | 'ROUTINE_ROOT' | 'ACTIVE_MEMBER' | 'HISTORICAL_MEMBER' | 'UNKNOWN_LEGACY';
 
-export type MeetingLookup = (job: JobCard) => ReturnType<MeetingSource> | Promise<ReturnType<MeetingSource>>;
+export type MeetingLookup = ((job: JobCard) => ReturnType<MeetingSource> | Promise<ReturnType<MeetingSource>>) & {
+  readonly routineReview?: boolean;
+};
 
 export type SubmissionProof = { canonicalInput: string | null; fixedAt: string | null };
 export type PendingSubmission = {

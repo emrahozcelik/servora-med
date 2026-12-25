@@ -135,10 +135,10 @@ async function evaluateMeeting(
   }
   if (details?.draft) {
     const source = await reader.meetingSource?.(jobCard);
-    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source }, details, details.draft, details.timezone!,
+    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source, routineReview: reader.meetingSource?.routineReview }, details, details.draft, details.timezone!,
       evaluatedAt, details.confirmation);
     const { cell, projection, confirmed } = draftReadiness;
-    const permitted = cell === 'G0'
+    const permitted = cell === 'GY' ? !details.confirmation : cell === 'G0'
       ? source === 'NON_ROUTINE' && !details.confirmation && k3LegacyProjection({
         ...details.draft, engagementKind: details.declarationEngagementKind ?? null,
         legacyOutcome: details.outcome, legacyUnsuccessfulReason: details.unsuccessfulReason ?? null,
@@ -171,6 +171,9 @@ async function evaluateMeeting(
     && (isRetrospective
       ? isRetrospectiveMeetingTimeValid(meetingAt, { acceptedAt, requestTime: evaluatedAt })
       : meetingAt.valueOf() <= evaluatedAt.valueOf() + 15 * 60_000);
+  // A V2 HELD/OTHER declaration has no legacy outcome. Never invent one for reports.
+  const typedOther = (draftReadiness?.cell === 'GY' || draftReadiness?.cell === 'G7')
+    && details?.draft?.typedOutcome === 'OTHER';
   const outcomeValid = details?.outcome !== null
     && details?.outcome !== undefined
     && MEETING_OUTCOMES.includes(details.outcome);
@@ -200,7 +203,7 @@ async function evaluateMeeting(
     { code: 'MEETING_TIME_VALID', state: notHeldVisit ? 'met'
       : details?.meetingAt === null || !details ? 'missing' : meetingAtValid ? 'met' : 'invalid',
     field: 'meetingAt' },
-    { code: 'MEETING_OUTCOME_VALID', state: details?.outcome === null || !details
+    { code: 'MEETING_OUTCOME_VALID', state: typedOther ? 'met' : details?.outcome === null || !details
       ? 'missing' : outcomeValid ? 'met' : 'invalid', field: 'outcome' },
     { code: 'MEETING_SUMMARY_PRESENT', state: summaryPresent ? 'met' : 'missing',
       field: 'meetingSummary' },
@@ -247,7 +250,7 @@ async function evaluateMeeting(
         fieldErrors.meetingAt = 'Görüşme zamanı izin verilen gelecek toleransını aşıyor.';
       }
     }
-    if (details.outcome === null || !MEETING_OUTCOMES.includes(details.outcome)) {
+    if (!typedOther && !outcomeValid) {
       fieldErrors.outcome = 'Görüşme sonucu zorunludur.';
     }
     if (details.meetingSummary === null || !details.meetingSummary.trim()) {

@@ -1777,7 +1777,7 @@ esac
       await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
       await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
         GRANT SELECT, INSERT, DELETE ON submission_schema_retries TO ${roles.runtime};
-        GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
+        GRANT UPDATE(current_id,version,state,end_activity_id) ON visit_cycles TO ${roles.runtime};
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });
   }
@@ -1912,6 +1912,18 @@ esac
         await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',target,dump],
           { env: postgresConnectionEnv(url(target)) });
         return pool;
+      });
+      // A real activity FK alone cannot prove a terminal decision.
+      await onDatabase(database + '_approved', undefined, async c => {
+        await c.query('BEGIN');
+        try {
+          await c.query('ALTER TABLE visit_cycles DISABLE TRIGGER USER');
+          const changed = await c.query(`UPDATE visit_cycles SET end_activity_id=founding_activity_id
+            WHERE id=(SELECT id FROM visit_cycles WHERE state='ENDED' AND version>1 LIMIT 1)`);
+          expect(changed.rowCount).toBe(1);
+          await expect(assertRestoredVisitCycles(c, 'snapshot-v1'))
+            .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+        } finally { await c.query('ROLLBACK'); }
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {

@@ -75,6 +75,16 @@ Ek takip istememe ve rutin bitişi ayrı kararlardır.
 
 **İki farklı rutin bitiş yolu.** D03-4, gönderimi inceleyen yönetimin kararıdır. JOB-009 ise kanıtlı rutin veya mevcut saf legacy FOLLOW_UP iptal komutudur. Yeni tek seferlik işin iptali §2’de ayrıdır. Kim mevcut politikaya göre iptal edebiliyorsa o kişi `RESCHEDULE` veya yapılandırılmış neden ve açıklamayla `END_CYCLE` seçer. Bu yola ek yönetici onayı konulmaz. JOB-010 bayrakları ve kart durumu iptal yetkisine uygulanır. Bekleyen gönderim varsa CANCEL aynı işlemde o çevrimi kapatır. Satışa iptal yayılmaz. Henüz üye olmamış yeni CUSTOMER_VISIT kökünün mevcut iptalinde UUID veya rutin bitiş kanıtı üretilmez. [İptal alanı](../../../server/src/db/migrations/062_follow_up_cycle_end_reason.sql) · [Komut yetkisi](../../../server/src/modules/job-cards/policy.ts#L156-L168)
 
+### D03-3/4 kontrollü sunucu uygulaması
+
+V2 ve izole döngü defteriyle GY beyanları, yöneticinin gerekçeli revizyonu,
+otomatik veya tarihli devamı ve ayrı bitiş talebini kabul ya da reddetmesi
+[API sözleşmesinde](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-manager-review)
+tanımlıdır. [Kabul senaryoları](../../../server/tests/helpers/eng-acceptance.ts)
+aynı müşteride bağımsız döngüleri, eş satışları, çakışan yönetici kararlarını,
+ilk kararda bitişi ve geri yüklemeden sonra tekrarı kapsar. JOB-009 ikame ve
+iptal yolu, rapor geçişi, arayüz ve genel aktivasyon ayrı çalışmalardır.
+
 ## 4. Atomik devam veya sonlandırma
 
 1. Yetkili özgün komut için önce kayıtlı tekli/çiftli kimlik ve özgün katılımcı aranır. Tam replay eski makbuzu döndürür. Bugünkü üye, eş satış veya döngü durumu tekrarın hedefini değiştirmez. Yeni tipli kararda görüntülenen snapshot, döngü ve beklenen sürümleri açıkça hedefle. İlk kökte henüz UUID yoksa hedef kart kimliği ve açık başlangıç niyetiyle doğrula. Legacy isteğin hash’ine sunucuda çözülen kimlik ekleme.
@@ -119,3 +129,16 @@ Eğitim/demo sonrası açık ihtiyaçla oluşan tek seferlik görüşme, olumlu 
 | En son adımda hata ve geçerli tekrar | Üyelik/çocuk, satış teslimatı veya makbuz hatasında eski kart ve döngü sürümleri korunur. Başarılı özgün komut restore sonrası tekrarlandığında aynı kimlikler döner. |
 
 **İnceleme kararları (2 Aralık 2026).** Sabit UUID + ayrı üyelik, ilk etki anında kurulum ve manuel yan işlerin otomatik devralmaması seçildi. P2-01 süreklilik sınıfları, P2-02 INVALIDATE, P2-03 karma istemci kapısı, P3-01 FK/kilit ve iki ürün kararı yukarıda netleştirildi. Ürün sahibi iki ayrı yönetim onaylı yeni kök yaklaşımını kabul etti; #580 merge’ü belge kabul kaydıdır. Fiziksel DDL, enum ve özel başlangıç/iptal komutu ayrıca incelenir. Manuel devir ilk sürüm dışıdır. Erişim, rollout ve geri alım #578/#579’daki sürümlü kapılara bağlıdır. Yeni yazıcı kapatılınca kanıtlı açık döngüler eski yazıcıdan atlanamaz. Uygulama yetkisi verildiğinde değişen JOB-008/009 politikaları testleriyle birlikte canonical kararlara işlenir. Bu belge yeni runtime veya PostgreSQL/restore kanıtı içermez.
+
+### D03-3/4 yerel doğrulama · 25 Aralık 2026
+
+`85e8a4e` tabanında server ve web için `npm run build`, strict TypeScript ve
+`git diff --check` geçti. İki izole PG17 kümesinde
+`vitest run tests/platform-db-access-postgres.test.ts` 44/44 geçti. Karar
+yarışı ve hasarlı kapanış kanıtı testleri bu pakete dahildir. İlgili 37
+dosyada 604/604 geçti. `npm test -- --run` ilk koşusunda 6.287 başarılı,
+5 başarısız, 53 atlanan test vardı. Ayrı SCRAM kümesinde DATABASE_URL ve
+TEST_DATABASE_URL ile yeniden çalıştırılan db-auth-contract ve
+web-push-lifecycle dosyaları 15/15 geçti. Atlanan 53 testten 44'ü yukarıdaki
+PG17 kabulünde koşuldu. Dört CRM performans, dört yedekleme ve bir karma
+sürüm testi bu doğrulamanın dışında kaldı.

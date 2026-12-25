@@ -70,6 +70,8 @@ export async function readOpenCycle(client: PoolClient, org: string, visit: stri
   const version = open.chain.at(-1)?.evidence.resultingJobVersion ?? Number(open.row.submitted_version);
   if (version > state.version || !sameJson(open.proposal, b)) throw corrupt();
   return { id: String(state.submission), version: Number(state.version), b,
+    intent: open.row.follow_up_intent, endReason: open.row.end_request_reason,
+    outcome: open.row.typed_outcome, meetingAt: (open.row.meeting_at as Date | null)?.toISOString() ?? null,
     typed: open.row.source === 'TYPED', tip: String(open.tip), changes: proposalChangeEvidenceProjection(open.chain) };
 }
 
@@ -82,6 +84,7 @@ export type StartVisitCycle = (client: PoolClient, input: {
 export type CycleWriter = StartVisitCycle | {
   plan(client: PoolClient, job: JobCard, first: boolean): Promise<CyclePlan>;
   write: StartVisitCycle;
+  end(client: PoolClient, job: JobCard, plan: CyclePlan, activityId: string): Promise<void>;
 };
 
 export async function prepareResolution(client: PoolClient, request: ResolutionRequest, source: MeetingLookup,
@@ -107,10 +110,20 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
     return;
   }
   if (open.version !== job.version || (open.typed ? target !== open.id : target !== undefined)) throw conflict();
+  const routine = membership === 'ROUTINE_ROOT' || membership === 'ACTIVE_MEMBER';
+  const endRequest = open.intent === 'REQUEST_ROUTINE_END';
+  const review = open.typed && routine && (endRequest || open.intent === 'NO_ADDITIONAL_FOLLOW_UP');
+  if (review && kind !== 'INVALIDATE' && (!ledger || !request.v2 || open.b || (endRequest && !String(open.endReason ?? '').trim()))) throw conflict();
   if (kind === 'APPROVE') {
     if (actor.role !== 'MANAGER' && actor.role !== 'ADMIN') throw conflict();
     if (open.typed) {
-      if (open.b) {
+      if (review) {
+        if (endRequest) {
+          if (decision !== 'ROUTINE_END_ACCEPTED' && decision !== 'ROUTINE_END_REJECTED') throw conflict();
+        } else if (decision !== (request.scheduledAt === undefined ? 'ROUTINE_CONTINUE' : 'ROUTINE_CONTINUE_RESCHEDULED')) {
+          throw conflict();
+        }
+      } else if (open.b) {
         if (membership !== 'ROUTINE_ROOT' && membership !== 'ACTIVE_MEMBER') throw conflict();
         const changed = request.scheduledAt !== undefined
           && Date.parse(request.scheduledAt) !== Date.parse(open.b.proposedAt);
@@ -132,7 +145,11 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
       throw conflict();
     }
   }
-  return { request, open, evidence, plan, startCycle: firstApproval || plan ? startCycle : undefined };
+  const routineDecision = review && kind === 'APPROVE' ? {
+    end: decision === 'ROUTINE_END_ACCEPTED', meetingAt: open.meetingAt,
+    days: !endRequest && open.outcome === 'INTERESTED' ? 14 : 7,
+  } : undefined;
+  return { request, open, evidence, plan, routineDecision, endCycle: ledger?.end, startCycle: firstApproval || plan ? startCycle : undefined };
 }
 
 export type PendingResolution = NonNullable<Awaited<ReturnType<typeof prepareResolution>>> & { activityId?: string };
@@ -151,11 +168,13 @@ export async function finishResolution(client: PoolClient, pending: PendingResol
     follow_up_instructions, priority, due_date::text FROM job_cards
     WHERE organization_id=$1 AND id=$2 AND source_job_card_id=$3`,
   [actor.organizationId, childId, job.id])).rows[0];
-  if (Boolean(childId) !== Boolean(child) || (approve && open.typed && Boolean(b) !== Boolean(child))) throw corrupt();
+  if (Boolean(childId) !== Boolean(child) || (approve && open.typed
+    && (pending.routineDecision ? !pending.routineDecision.end : Boolean(b)) !== Boolean(child))) throw corrupt();
   const timeChanged = child && child.scheduled_at.toISOString() !== b?.proposedAt;
-  const adjusted = !!child && (child.type !== b?.proposedType || child.assigned_to !== b?.proposedAssigneeId
+  const adjusted = !!child && (pending.routineDecision ? request.scheduledAt !== undefined
+    : child.type !== b?.proposedType || child.assigned_to !== b?.proposedAssigneeId
     || child.follow_up_instructions !== b?.instructions || (request.scheduledAt !== undefined && timeChanged));
-  const shifted = !!timeChanged && request.scheduledAt === undefined;
+  const shifted = !pending.routineDecision && !!timeChanged && request.scheduledAt === undefined;
   if (shifted && b?.origin !== 'SYSTEM') throw conflict();
   const saleVersion = sale && (await client.query(
     'SELECT version FROM job_cards WHERE organization_id=$1 AND id=$2 AND sale_source_visit_id=$3',
@@ -184,12 +203,15 @@ export async function finishResolution(client: PoolClient, pending: PendingResol
     job.version, job.version + 1, open.tip, activityId, receiptId, intents[0], request.reason,
     request.invalidationCode, request.correctionDueAt, approve ? request.decision ?? 'LEGACY_APPROVAL' : null,
     b?.proposedAt, b?.proposedType, b?.proposedAssigneeId, b?.instructions, b?.origin, b?.proposedBy,
-    approve ? JSON.stringify(open.changes) : null, approve ? !adjusted && !shifted : null,
+    approve ? JSON.stringify(open.changes) : null, approve ? !pending.routineDecision && !adjusted && !shifted : null,
     approve ? open.changes.length > 0 : null, approve ? adjusted : null, approve ? shifted : null,
     child?.scheduled_at, child?.scheduled_ends_at, child?.type, child?.assigned_to, child?.follow_up_instructions,
     child?.priority, child?.due_date, childId, sale?.id, sale?.version, saleVersion, intents[1], result.deliveryJobCardId]);
   if (await verifyCycle(client, actor.organizationId, job.id, open.id)) throw corrupt();
-  if (pending.startCycle) {
+  if (pending.routineDecision?.end) {
+    if (!pending.plan || !pending.endCycle) throw corrupt();
+    await pending.endCycle(client, job, pending.plan, activityId);
+  } else if (pending.startCycle) {
     if (!childId || child?.type !== 'SALES_MEETING') throw corrupt();
     await pending.startCycle(client, { organizationId: actor.organizationId, rootId: job.id,
       childId, resolutionId: evidence.resolutionId, plan: pending.plan });

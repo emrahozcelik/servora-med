@@ -118,6 +118,9 @@ export function requiresMandatoryFollowUpProposal(input: {
     || input.engagementKind === null
     || !LOOP_ENGAGEMENT_KINDS.includes(input.engagementKind)) return false;
   if (input.outcome === 'POSITIVE') return true;
+  if (input.draft?.followUpIntent === 'CONFIRM_ROUTINE_PLAN' && input.confirmation?.signature
+    && ((input.draft.typedOutcome === 'OTHER' && input.outcome === null)
+      || (input.draft.typedOutcome === 'NOT_INTERESTED' && input.outcome === 'NOT_INTERESTED'))) return true;
   // A legacy NO_DECISION alone never creates a follow-up obligation.
   if (input.outcome === 'NO_DECISION' && input.draft?.typedOutcome === 'DECISION_PENDING'
     && input.confirmation?.signature) {

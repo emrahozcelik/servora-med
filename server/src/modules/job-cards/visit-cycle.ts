@@ -66,7 +66,7 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   if (!first.cycle_id) {
     return { source: classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: null, cycle: null }) };
   }
-  if (rows.length !== first.version + 1 || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
+  if (rows.length !== first.version + (first.state === 'ENDED' ? 0 : 1) || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
   const members = rows.map(row => ({
     cycleId: row.cycle_id, previousId: row.previous_id,
     creation: { id: row.job_card_id, activityId: row.creation_activity_id, version: 1 as const,
@@ -77,8 +77,10 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   }));
   const source = classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: first.cycle_id, cycle: {
     id: first.cycle_id, rootId: first.root_id, organizationId: first.organization_id,
-    customerId: first.customer_id, version: first.version, members, state: 'ACTIVE',
-    currentId: first.current_id, currentStatus: rows.at(-1)!.status, endActivityId: null,
+    customerId: first.customer_id, version: first.version, members,
+    ...(first.state === 'ENDED'
+      ? { state: 'ENDED' as const, currentId: null, currentStatus: null, endActivityId: first.end_activity_id }
+      : { state: 'ACTIVE' as const, currentId: first.current_id, currentStatus: rows.at(-1)!.status, endActivityId: null }),
   } });
   return { source, target: source === 'ACTIVE_MEMBER' ? { id: first.cycle_id as string, version: Number(first.version) } : undefined };
 }
@@ -126,7 +128,27 @@ const writeVisitCycle: StartVisitCycle = async (client, input) => {
   [...scope, childId, plan.to, proof.child, previous, resolutionId]);
 };
 
-export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle };
+async function endVisitCycle(client: PoolClient, job: JobCard, plan: import('./meeting-resolution.js').CyclePlan,
+  activityId: string) {
+  const scope = [job.organizationId, plan.id, job.customerId, job.id, activityId];
+  if (plan.from === 0) {
+    await client.query(`INSERT INTO visit_cycles
+      (organization_id,id,customer_id,root_id,founding_activity_id,version,state,end_activity_id)
+      VALUES ($1,$2,$3,$4,$5,1,'ENDED',$5)`, scope);
+    const root = await client.query(`INSERT INTO visit_cycle_members
+      (organization_id,cycle_id,customer_id,job_card_id,position,entry_kind,creation_activity_id)
+      SELECT $1,$2,$3,$4,0,'ROUTINE_START',id FROM job_card_activity_logs
+      WHERE organization_id=$1 AND job_card_id=$4 AND event_type='JOB_CREATED'`, scope.slice(0, 4));
+    if (root.rowCount !== 1) invalid();
+  } else {
+    const ended = await client.query(`UPDATE visit_cycles SET state='ENDED',current_id=NULL,
+      end_activity_id=$5,version=version+1 WHERE organization_id=$1 AND id=$2 AND customer_id=$3
+      AND current_id=$4 AND version=$6 AND state='ACTIVE'`, [...scope, plan.from]);
+    if (ended.rowCount !== 1) invalid();
+  }
+}
+
+export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle, end: endVisitCycle };
 
 // pg_restore installs constraint triggers after COPY. Validate the entire
 // graph, including orphan evidence that reading only the active tips misses.
@@ -177,10 +199,15 @@ export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, s
   const result = await db.query(`SELECT 1 WHERE
     EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
-      GROUP BY c.id HAVING count(m.job_card_id)<>c.version+1)
+      GROUP BY c.id HAVING count(m.job_card_id)<>c.version+(c.state='ACTIVE')::int)
+    OR EXISTS (SELECT 1 FROM job_card_meeting_submission_resolutions r
+      WHERE (r.decision_kind='ROUTINE_END_ACCEPTED' AND NOT EXISTS (
+        SELECT 1 FROM visit_cycles c WHERE c.end_activity_id=r.resolution_activity_id))
+      OR (r.decision_kind='ROUTINE_END_REJECTED' AND NOT EXISTS (
+        SELECT 1 FROM visit_cycle_members m WHERE m.resolution_id=r.id)))
     OR EXISTS (SELECT 1 FROM visit_origin_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM job_card_activity_logs a
       WHERE a.metadata ? 'engCycle' AND NOT EXISTS (
-        SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=a.id))`);
+        SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=a.id OR end_activity_id=a.id))`);
   if (result.rowCount !== 0) invalid();
 }

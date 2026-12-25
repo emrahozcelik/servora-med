@@ -537,7 +537,8 @@ export type JobCard = {
 
 export type VisitCycleRef = { id: string; version: number };
 export type MeetingTarget = { meetingSubmissionId?: string };
-export type MeetingDecision = 'NON_ROUTINE_NO_FOLLOW_UP' | 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED';
+export type MeetingDecision = 'NON_ROUTINE_NO_FOLLOW_UP' | 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED'
+  | 'ROUTINE_END_ACCEPTED' | 'ROUTINE_END_REJECTED';
 
 export type JobCardInvalidationInput = MeetingTarget & {
   clientActionId: string;
