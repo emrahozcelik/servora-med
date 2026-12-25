@@ -1492,12 +1492,31 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         { id: job.id, version: version + 2, status: 'COMPLETED' },
         { id: sale.id, version: sale.version + 2, status: 'COMPLETED' },
       ]);
-      const evidence = async () => (await db.query(`SELECT s.id, s.sale_job_card_id,
+      const expectedStart = snapshot.expected;
+      const expectedEnd = new Date(expectedStart.getTime() + 60 * 60_000);
+      async function evidence() {
+        const { rows } = await db.query(`SELECT s.id, s.sale_job_card_id, s.a_proposed_at,
           s.submit_intent_id, s.sale_submit_intent_id, s.submit_receipt_id,
           r.id AS resolution_id, r.follow_up_job_card_id, r.sale_job_card_id AS approved_sale,
-          r.resolution_intent_id, r.sale_resolution_intent_id, r.resolution_receipt_id
-        FROM job_card_meeting_submissions s JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
-        WHERE s.job_card_id=$1`, [job.id])).rows;
+          r.resolution_intent_id, r.sale_resolution_intent_id, r.resolution_receipt_id,
+          r.b_proposed_at, r.c_scheduled_at, r.c_scheduled_ends_at, r.system_rescheduled,
+          child.scheduled_at AS child_start, child.scheduled_ends_at AS child_end,
+          rev.source AS initial_source, rev.scheduled_at AS initial_start, rev.scheduled_ends_at AS initial_end
+          FROM job_card_meeting_submissions s
+          JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
+          JOIN job_cards child ON child.organization_id=r.organization_id
+            AND child.id=r.follow_up_job_card_id AND child.source_job_card_id=s.job_card_id
+          JOIN job_card_schedule_revisions rev ON rev.organization_id=child.organization_id
+            AND rev.job_card_id=child.id AND rev.revision_no=1
+          WHERE s.job_card_id=$1`, [job.id]);
+        expect(rows).toMatchObject([{
+          a_proposed_at: expectedStart, b_proposed_at: expectedStart, system_rescheduled: false,
+          c_scheduled_at: expectedStart, c_scheduled_ends_at: expectedEnd,
+          child_start: expectedStart, child_end: expectedEnd,
+          initial_source: 'FOLLOW_UP_CREATE', initial_start: expectedStart, initial_end: expectedEnd,
+        }]);
+        return rows;
+      }
       const original = await evidence();
       expect(original).toMatchObject([{ id: sent.meetingSubmissionId, sale_job_card_id: sale.id,
         resolution_id: receipt.meetingResolutionId, approved_sale: sale.id, follow_up_job_card_id: receipt.followUpJobCardId }]);
