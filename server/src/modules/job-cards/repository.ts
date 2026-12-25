@@ -1,6 +1,6 @@
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
-import { readVisitSource, visitOrigin, visitCycleWriter } from './visit-cycle.js';
+import { readVisitSource, supportsRoutineReview, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
@@ -6088,7 +6088,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     this.ledger = readSource === 'ledger';
     if (readSource === 'ledger') {
       this.meetingSource = Object.assign(async (job: JobCard) => (await readVisitSource(pool, job, false)).source,
-        { routineReview: true });
+        { routineReview: () => supportsRoutineReview(pool) });
       this.withMeetingSnapshot = read => this.readMeetingSnapshot(read);
       this.startCycle = visitCycleWriter;
     } else if (readSource) this.meetingSource = meetingSourceFrom(readSource);
@@ -6125,7 +6125,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         }
       }
       const reader = new SnapshotReader(client, false, Object.assign(
-        async (job: JobCard) => (await sourceFor(job)).source, { routineReview: true }));
+        async (job: JobCard) => (await sourceFor(job)).source, { routineReview: () => supportsRoutineReview(client) }));
       return read(reader);
     });
   }
@@ -6134,7 +6134,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
 
   private lockedSource(client: PoolClient): MeetingLookup | undefined {
     return this.ledger ? Object.assign(async (job: JobCard) => (await readVisitSource(client, job, true)).source,
-      { routineReview: true }) : this.meetingSource;
+      { routineReview: () => supportsRoutineReview(client) }) : this.meetingSource;
   }
 
   /**

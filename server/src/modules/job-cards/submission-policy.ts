@@ -135,7 +135,7 @@ async function evaluateMeeting(
   }
   if (details?.draft) {
     const source = await reader.meetingSource?.(jobCard);
-    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source, routineReview: reader.meetingSource?.routineReview }, details, details.draft, details.timezone!,
+    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source, routineReview: await reader.meetingSource?.routineReview?.() }, details, details.draft, details.timezone!,
       evaluatedAt, details.confirmation);
     const { cell, projection, confirmed } = draftReadiness;
     const permitted = cell === 'GY' ? !details.confirmation : cell === 'G0'

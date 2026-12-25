@@ -630,6 +630,9 @@ For verified routine roots and active members, V2 accepts complete HELD and
 NOT_HELD declarations with either intent below. REQUEST_ROUTINE_END requires
 endRequestReason. An OTHER explanation is a separate required field. GY has
 no time preview. SUBMIT takes no follow-up proposal, including for linked sales.
+For open meetings that cannot be projected to V1, including GY and confirmed
+OTHER or NOT_INTERESTED routine plans, GET follow-up-suggestion returns
+409 MEETING_CONTRACT_UPGRADE_REQUIRED. Read draftReadiness via V2 instead.
 
 APPROVE targets the immutable meetingSubmissionId, current card and applicable
 sale versions, and the active member's expectedVisitCycle (id and version).

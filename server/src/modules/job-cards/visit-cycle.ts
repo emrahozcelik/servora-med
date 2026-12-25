@@ -10,6 +10,21 @@ function invalid(): never {
   throw new AppError('MEETING_SOURCE_INTEGRITY_VIOLATION', 500, 'Görüşme kaynağı doğrulanamadı.');
 }
 
+// The previous controlled ledger has the same table columns but an ACTIVE-only
+// constraint, a shorter evidence view and no permission to write a terminal tip.
+export async function supportsRoutineReview(db: Pick<PoolClient, 'query'>) {
+  const result = await db.query(`SELECT EXISTS (
+    SELECT FROM pg_constraint WHERE conrelid='visit_cycles'::regclass
+      AND conname='visit_cycles_review_end_unique' AND contype='u'
+  ) AND (SELECT count(*)=2 FROM pg_attribute WHERE attrelid=$1::regclass
+      AND attname IN ('state','end_activity_id') AND NOT attisdropped)
+    AND has_column_privilege('visit_cycles','state','UPDATE')
+    AND has_column_privilege('visit_cycles','end_activity_id','UPDATE')
+    AND has_column_privilege('visit_cycles','current_id','UPDATE')
+    AND has_column_privilege('visit_cycles','version','UPDATE') AS enabled`, ['visit_cycle_evidence']);
+  return result.rows[0]?.enabled === true;
+}
+
 // Only the server creation command may supply this part of JOB_CREATED.
 export function visitOrigin(kind: 'ROUTINE_START' | 'NON_ROUTINE' | 'APPROVAL_CHILD',
   customerId: string | null, engagementKind: JobCard['engagementKind']) {
@@ -198,6 +213,17 @@ export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, s
   }
   const result = await db.query(`SELECT 1 WHERE
     EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
+    -- An archive carries its own view definition. Recheck GY creation times
+    -- independently, including dumps made before the deferred check existed.
+    OR EXISTS (SELECT 1 FROM job_card_meeting_submission_resolutions r
+      JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+      WHERE r.resolution_kind='APPROVE'
+        AND s.follow_up_intent IN ('REQUEST_ROUTINE_END','NO_ADDITIONAL_FOLLOW_UP')
+        AND r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','ROUTINE_END_REJECTED')
+        AND NOT EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
+          WHERE initial.organization_id=r.organization_id AND initial.job_card_id=r.follow_up_job_card_id
+            AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+            AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at))
     OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
       GROUP BY c.id HAVING count(m.job_card_id)<>c.version+(c.state='ACTIVE')::int)
     OR EXISTS (SELECT 1 FROM job_card_meeting_submission_resolutions r
@@ -208,6 +234,7 @@ export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, s
     OR EXISTS (SELECT 1 FROM visit_origin_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM job_card_activity_logs a
       WHERE a.metadata ? 'engCycle' AND NOT EXISTS (
-        SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=a.id OR end_activity_id=a.id))`);
+        SELECT 1 FROM visit_cycle_evidence e WHERE e.resolution_activity_id=a.id
+          OR to_jsonb(e)->>'end_activity_id'=a.id::text))`);
   if (result.rowCount !== 0) invalid();
 }

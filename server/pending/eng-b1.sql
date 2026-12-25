@@ -17,7 +17,7 @@ CREATE TABLE visit_cycles (
     REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
   CHECK ((state='ACTIVE' AND current_id IS NOT NULL AND end_activity_id IS NULL)
       OR (state='ENDED' AND current_id IS NULL AND end_activity_id IS NOT NULL)),
-  UNIQUE (end_activity_id),
+  CONSTRAINT visit_cycles_review_end_unique UNIQUE (end_activity_id),
   FOREIGN KEY (end_activity_id) REFERENCES job_card_activity_logs(id)
 );
 CREATE INDEX visit_cycles_customer ON visit_cycles(organization_id,customer_id,state);
@@ -67,6 +67,11 @@ SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,c.state,c.en
       AND p.position=m.position-1 AND r.organization_id=m.organization_id
       AND r.job_card_id=m.previous_id AND r.follow_up_job_card_id=m.job_card_id
       AND r.resolution_kind='APPROVE' AND r.resolver_role IN ('ADMIN','MANAGER')
+      AND (source.follow_up_intent IS NULL OR source.follow_up_intent NOT IN ('REQUEST_ROUTINE_END','NO_ADDITIONAL_FOLLOW_UP')
+        OR EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
+          WHERE initial.organization_id=m.organization_id AND initial.job_card_id=m.job_card_id
+            AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+            AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at))
       AND CASE WHEN source.follow_up_intent='REQUEST_ROUTINE_END' THEN
         r.decision_kind='ROUTINE_END_REJECTED' AND length(btrim(source.end_request_reason))>0
         AND r.b_proposed_at IS NULL AND source.a_proposed_at IS NULL

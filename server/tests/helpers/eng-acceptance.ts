@@ -92,7 +92,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     days: 7 | 14;
     promote(): Promise<void>;
     damage(check: () => Promise<void>): Promise<void>;
-  }) {
+  }, previousLedger = false) {
   const ledger = !!restoreLedger || !!olderSchema;
   const schema = olderSchema ?? 'snapshot-v1';
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
@@ -734,6 +734,27 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         resolution_id: approved.meetingResolutionId, current_id: approved.followUpJobCardId },
     ]);
     const child = approved.followUpJobCardId;
+    if (previousLedger) {
+      db = await restoreLedger('copy');
+      await assertRestoredVisitCycles(db, 'snapshot-v1');
+      expect(await chain()).toEqual(history);
+      const { staff, path, details } = await startVisit('follow-up-root', child);
+      for (const followUpIntent of ['REQUEST_ROUTINE_END', 'NO_ADDITIONAL_FOLLOW_UP']) {
+        const current = await ok(details);
+        const saved = await ok({ ...details, payload: {
+          expectedVersion: current.jobCardVersion, clientActionId: randomUUID(), meetingSummary: 'Legacy ledger',
+          draft: { occurrence: 'NOT_HELD', notHeldReason: 'OTHER', otherExplanation: 'Closed', followUpIntent,
+            endRequestReason: followUpIntent === 'REQUEST_ROUTINE_END' ? 'Closed permanently' : null },
+        } });
+        expect(saved.draftReadiness).toMatchObject({ cell: 'T', ready: false });
+        const before = await effects(db, true);
+        expect(await send({ actor: staff, path: path + submit, payload: {
+          expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(), note: 'Legacy review' } }))
+          .toMatchObject({ status: 400, body: { code: 'MEETING_NOT_READY' } });
+        expect(await effects(db, true)).toEqual(before);
+      }
+      return;
+    }
     await expect(db.query("UPDATE job_cards SET status='CANCELLED' WHERE id=$1", [child])).rejects.toThrow();
     await expect(db.query('UPDATE visit_cycles SET version=version+2 WHERE root_id=$1', [first.id]))
       .rejects.toMatchObject({ code: '23514' });
@@ -1477,6 +1498,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       const reason = 'Clinic discontinued this product line';
       const manual = '2099-02-12T10:15:00.000Z';
       const replays: (() => Promise<void>)[] = [];
+      async function checkLegacySuggestion(actor: string, path: string) {
+        expect(await send({ actor, path: path + 'follow-up-suggestion', version: '' }))
+          .toMatchObject({ status: 409, body: { code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' } });
+      }
       async function decide(intent: string, decision: string, paired: boolean,
         member?: { followUpJobCardId: string; visitCycle: { id: string; version: number } },
         outcome?: 'OTHER' | 'INTERESTED' | 'NOT_INTERESTED' | 'DECISION_PENDING') {
@@ -1489,6 +1514,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
             ...((!outcome || outcome === 'OTHER') && { otherExplanation: 'Clinic relocating' }), followUpIntent: intent, ...(intent === end && { endRequestReason: reason }) },
         } });
         expect(saved.draftReadiness).toMatchObject({ cell: 'GY', ready: true, preview: null });
+        await checkLegacySuggestion(staff, path);
         const submitRequest = { actor: staff, path: path + submit, payload: {
           expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(), note: 'Review routine',
           ...(sale && { expectedSaleVersion: sale.version }),
@@ -1503,11 +1529,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         const target = { expectedVersion: saved.jobCardVersion + 1, meetingSubmissionId: sent.meetingSubmissionId,
           ...(sale && { expectedSaleVersion: sale.version + 1 }) };
         const revise = decision === 'REVISION';
-        const request = { actor: manager, path: path + (revise ? revision : 'approve'), payload: {
+        const fullCalendar = !!member && decision === 'ROUTINE_END_REJECTED';
+        const explicitDate = fullCalendar || decision === 'ROUTINE_CONTINUE_RESCHEDULED';
+        if (fullCalendar) {
+          await db.query(`INSERT INTO calendar_events
+            (organization_id,assigned_user_id,title,starts_at,ends_at,timezone,created_by,updated_by)
+            VALUES ($1,$2,'No automatic openings',now(),now()+interval '45 days','UTC',$3,$3)`,
+          [organizationId, staff, manager]);
+        }
+        const request = { actor: manager, ...(fullCalendar && { calendarEnabled: true }), path: path + (revise ? revision : 'approve'), payload: {
           ...target, clientActionId: randomUUID(),
           ...(revise ? { revisionReason: 'Please clarify scope' } : { meetingDecision: decision,
             ...(member && { expectedVisitCycle: member.visitCycle }),
-            ...(decision === 'ROUTINE_CONTINUE_RESCHEDULED' && { followUp: { type: 'SALES_MEETING',
+            ...(explicitDate && { followUp: { type: 'SALES_MEETING',
               scheduledAt: manual, assignedTo: staff, followUpInstructions: 'Manager date' } }) }),
         } };
         const wrong = intent === end ? 'ROUTINE_CONTINUE' : 'ROUTINE_END_ACCEPTED';
@@ -1536,6 +1570,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
           await checkUnreserved(contradictory);
           expect(await effects(db, true)).toEqual(before);
         }
+        if (fullCalendar) {
+          const { followUp, ...automatic } = request.payload;
+          expect(followUp?.scheduledAt).toBe(manual);
+          expect(await send({ ...request, payload: { ...automatic, clientActionId: randomUUID() } }))
+            .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+          expect(await effects(db, true)).toEqual(before);
+          expect(await children()).toEqual([]);
+        }
         const result = await ok(request);
         const ended = decision === 'ROUTINE_END_ACCEPTED';
         const child = !ended && !revise;
@@ -1547,7 +1589,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         const verify = async () => {
           const rows = await children();
           expect(rows).toEqual(child ? [{ id: result.followUpJobCardId,
-            scheduled_at: decision === 'ROUTINE_CONTINUE_RESCHEDULED' ? new Date(manual) : expect.any(Date) }] : []);
+            scheduled_at: explicitDate ? new Date(manual) : expect.any(Date) }] : []);
           const evidence = await db.query(`SELECT s.follow_up_intent,s.end_request_reason,s.a_proposed_at,
             s.other_explanation,r.decision_kind,r.follow_up_job_card_id,r.reason,r.sale_job_card_id
             FROM job_card_meeting_submissions s JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
@@ -1602,6 +1644,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         const ready = await ok({ ...details, payload: { expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(),
           draft: { confirmEffect: saved.draftReadiness.preview.confirmation } } });
         expect(ready.draftReadiness).toMatchObject({ ready: true, confirmed: true });
+        await checkLegacySuggestion(staff, path);
         const sent = await ok({ actor: staff, path: path + submit, payload: {
           expectedVersion: ready.jobCardVersion, clientActionId: randomUUID(), note: 'Regular plan' } });
         const receipt = await ok({ actor: manager, path: path + 'approve', payload: { expectedVersion: ready.jobCardVersion + 1,
@@ -1640,6 +1683,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       await decide(end, 'ROUTINE_END_ACCEPTED', true, active.receipt);
       await decide(end, 'ROUTINE_END_ACCEPTED', false);
       await decide(end, 'ROUTINE_END_REJECTED', true);
+      await decide(end, 'ROUTINE_END_REJECTED', true, (await approvePending()).receipt);
       await decide(noExtra, 'ROUTINE_CONTINUE', false);
       await decide(noExtra, 'ROUTINE_CONTINUE_RESCHEDULED', true);
       await decide(noExtra, 'ROUTINE_CONTINUE', false, undefined, 'INTERESTED');

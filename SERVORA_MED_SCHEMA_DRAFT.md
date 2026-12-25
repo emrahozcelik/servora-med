@@ -516,7 +516,12 @@ decision increments the version without adding a member. ENDED has exactly
 version members, no current card and a unique approval activity. The final
 member links the reasoned request, manager resolution, receipt and cycle
 transition. The first approval can create an ended one-member cycle.
-The deferred checks and restore verifier share this evidence.
+Both deferred checks and restore verification compare GY successor times
+with revision 1 (FOLLOW_UP_CREATE), even after later schedule changes.
+The previous ACTIVE-only ledger (#836) remains readable and restorable.
+GY requires the review schema (visit_cycles_review_end_unique and terminal
+evidence columns) and runtime UPDATE on current_id, version, state and
+end_activity_id. An old dump does not acquire this capability on restore.
 
 ## 6. Structured Sales Meeting
 

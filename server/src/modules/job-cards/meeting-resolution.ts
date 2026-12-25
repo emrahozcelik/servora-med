@@ -113,7 +113,8 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
   const routine = membership === 'ROUTINE_ROOT' || membership === 'ACTIVE_MEMBER';
   const endRequest = open.intent === 'REQUEST_ROUTINE_END';
   const review = open.typed && routine && (endRequest || open.intent === 'NO_ADDITIONAL_FOLLOW_UP');
-  if (review && kind !== 'INVALIDATE' && (!ledger || !request.v2 || open.b || (endRequest && !String(open.endReason ?? '').trim()))) throw conflict();
+  if (review && kind !== 'INVALIDATE' && (!ledger || !request.v2 || !(await source.routineReview?.())
+    || open.b || (endRequest && !String(open.endReason ?? '').trim()))) throw conflict();
   if (kind === 'APPROVE') {
     if (actor.role !== 'MANAGER' && actor.role !== 'ADMIN') throw conflict();
     if (open.typed) {

@@ -3846,7 +3846,7 @@ export class JobCardService {
           metContactId,
         };
         const typed = input.draft ? prepareDraft({ ...job, meetingSource,
-          routineReview: transaction.meetingSource?.routineReview }, current, candidate, input,
+          routineReview: await transaction.meetingSource?.routineReview?.() }, current, candidate, input,
           current.timezone ?? await transaction.getOrganizationTimezone(actor.organizationId), requestTime) : null;
         if (typed) {
           candidate.outcome = typed.outcome;
@@ -4305,7 +4305,7 @@ export class JobCardService {
         if (meeting?.draft) {
           if (nextCustomerId !== job.customerId) throw validation('customerId');
           const next = { ...job, ...fields };
-          const state = evaluateDraft({ ...next, meetingSource: source, routineReview: transaction.meetingSource?.routineReview }, meeting, meeting.draft, meeting.timezone!, this.now());
+          const state = evaluateDraft({ ...next, meetingSource: source, routineReview: await transaction.meetingSource?.routineReview?.() }, meeting, meeting.draft, meeting.timezone!, this.now());
           if (meeting.confirmation || (!state.projection && meeting.outcome)) {
             await transaction.invalidateMeetingEffect(actor.organizationId, jobCardId);
           }
@@ -9888,7 +9888,7 @@ export class JobCardService {
       throw unavailable();
     }
     const { preview, projection, policyVersion } = evaluateDraft(
-      { ...job, meetingSource: source, routineReview: reader.meetingSource?.routineReview }, details, details.draft, details.timezone, now);
+      { ...job, meetingSource: source, routineReview: await reader.meetingSource?.routineReview?.() }, details, details.draft, details.timezone, now);
     if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
     // The persisted legacy outcome is provisional until Staff confirms.
     // Use the same typed projection that confirmation will persist.
@@ -9998,6 +9998,9 @@ export class JobCardService {
     const meetingDetails = detail.type === 'SALES_MEETING'
       ? await this.repository.findMeetingDetails(actor.organizationId, detail.id)
       : null;
+    if (!completedPostHoc && meetingDetails) {
+      assertV1Representable(meetingDetails.typedState, meetingDetails, detail.engagementKind ?? null);
+    }
     if (at === undefined && !completedPostHoc && !requiresMandatoryFollowUpProposal({
       ...detail,
       ...meetingDetails,
