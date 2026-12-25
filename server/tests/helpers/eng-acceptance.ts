@@ -1463,6 +1463,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       } };
     }
 
+    // Missing intent and invalid sale versions fail reservation preflight, before 049 can persist even a FAILED row.
+    async function checkUnreserved(key: string) {
+      expect((await db.query(`SELECT client_action_id FROM job_card_lifecycle_intents WHERE client_action_id=$1
+        UNION ALL SELECT client_action_id FROM processed_actions WHERE client_action_id=$1`, [key])).rows).toEqual([]);
+    }
+
     async function prepareInterestPreview(
       member?: { followUpJobCardId: string; visitCycle: { id: string; version: number } }, paired = false,
     ) {
@@ -1473,11 +1479,6 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       const stored = async () => (await db.query(`SELECT j.version, d.follow_up_intent, d.outcome,
         d.customer_confirmed_at, d.confirmed_effect_version, d.confirmed_effect_policy_version, d.confirmed_effect_signature
         FROM job_cards j JOIN job_card_meeting_details d ON d.job_card_id=j.id WHERE j.id=$1`, [job.id])).rows;
-      // A missing intent fails reservation preflight, before 049 can persist even a FAILED row.
-      async function checkUnreserved(key: string) {
-        expect((await db.query(`SELECT client_action_id FROM job_card_lifecycle_intents WHERE client_action_id=$1
-          UNION ALL SELECT client_action_id FROM processed_actions WHERE client_action_id=$1`, [key])).rows).toEqual([]);
-      }
       const choose = (expectedVersion: number, confirmEffect: object) => ({ ...details, payload: {
         expectedVersion, clientActionId: randomUUID(), draft: { followUpIntent: 'CONFIRM_ROUTINE_PLAN', confirmEffect },
       } });
@@ -1597,10 +1598,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       async function rejectSaleVersions(request: Request, expected: number) {
         const before = await effects(db, true);
         for (const expectedSaleVersion of [undefined, expected - 1]) {
-          const response = await send({ ...request, payload: { ...request.payload, clientActionId: randomUUID(), expectedSaleVersion } });
+          const clientActionId = randomUUID();
+          const response = await send({ ...request, payload: { ...request.payload, clientActionId, expectedSaleVersion } });
           expect(response).toMatchObject(expectedSaleVersion === undefined
             ? { status: 400, body: { code: 'VALIDATION_ERROR', details: { fieldErrors: { expectedSaleVersion: expect.any(String) } } } }
             : { status: 409, body: { code: 'VERSION_CONFLICT' } });
+          await checkUnreserved(clientActionId);
           expect(await effects(db, true)).toEqual(before);
         }
       }
