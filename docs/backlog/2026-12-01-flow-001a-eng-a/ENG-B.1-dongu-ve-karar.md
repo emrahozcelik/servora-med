@@ -66,6 +66,13 @@ Gönderim ve onay makbuzlarının kimlikleri geri yüklemeden sonra da sınanır
 Telefon, ek takip istememe ve döngü bitişi ayrı kararlardır. Bu değişiklik
 arayüzü veya üretim yazımını açmaz.
 
+**D03-2 olumlu ilgi önizlemesi.** [V2 taslağında](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-interest-preview)
+kanıtlı rutin kök veya aktif üyede HELD / INTERESTED beyanının yalnızca niyeti
+eksikse rutin devam etkisi gösterilir. Esnek hedef 14 yerel takvim günüdür.
+Müşteriyle kesinleşmiş geçerli saat korunur. Önizleme niyet seçmez, saat ayırmaz
+ve gönderime izin vermez. Personel bu planı açık seçim ve teyitle kabul edebilir.
+Ek takip istememe ve rutin bitişi ayrı kararlardır.
+
 **İki farklı rutin bitiş yolu.** D03-4, gönderimi inceleyen yönetimin kararıdır. JOB-009 ise kanıtlı rutin veya mevcut saf legacy FOLLOW_UP iptal komutudur. Yeni tek seferlik işin iptali §2’de ayrıdır. Kim mevcut politikaya göre iptal edebiliyorsa o kişi `RESCHEDULE` veya yapılandırılmış neden ve açıklamayla `END_CYCLE` seçer. Bu yola ek yönetici onayı konulmaz. JOB-010 bayrakları ve kart durumu iptal yetkisine uygulanır. Bekleyen gönderim varsa CANCEL aynı işlemde o çevrimi kapatır. Satışa iptal yayılmaz. Henüz üye olmamış yeni CUSTOMER_VISIT kökünün mevcut iptalinde UUID veya rutin bitiş kanıtı üretilmez. [İptal alanı](../../../server/src/db/migrations/062_follow_up_cycle_end_reason.sql) · [Komut yetkisi](../../../server/src/modules/job-cards/policy.ts#L156-L168)
 
 ## 4. Atomik devam veya sonlandırma

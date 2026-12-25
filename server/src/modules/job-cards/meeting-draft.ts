@@ -104,9 +104,9 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
   if (routine && !job.assignedTo) fields.push('assignedTo');
   const mapped: MeetingDetailsCandidate['outcome'] = absent
     ? 'FOLLOW_UP_REQUIRED' : legacy[d.typedOutcome as keyof typeof legacy] ?? null;
-  // D03-1 is available only from server-verified routine membership.
-  const pending = routine && d.occurrence === 'HELD' && d.typedOutcome === 'DECISION_PENDING'
+  const verifiedHeld = routine && d.occurrence === 'HELD'
     && (job.meetingSource === 'ROUTINE_ROOT' || job.meetingSource === 'ACTIVE_MEMBER');
+  const pending = verifiedHeld && d.typedOutcome === 'DECISION_PENDING';
   let cell: 'T' | 'G7' | 'G14' | 'G0' = 'T';
   if (!fields.length) {
     if (routine && follow && (absent || pending)) cell = 'G7';
@@ -114,11 +114,13 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
     else if (!routine && mapped && d.followUpIntent === 'NO_ADDITIONAL_FOLLOW_UP') cell = 'G0';
     else fields.push(mapped ? 'followUpIntent' : 'typedOutcome');
   }
+  // D03-1/2: preview only the missing choice. Never project or persist that choice.
+  const previewOnly = verifiedHeld && (pending || d.typedOutcome === 'INTERESTED')
+    && fields.length === 1 && fields[0] === 'followUpIntent' && !d.followUpIntent;
   const preview = cell === 'G7' || cell === 'G14'
     ? effectPreview(job, d, m.meetingAt, timezone, cell === 'G7' ? 7 : 14)
-    // Show the effect without silently selecting an intent or enabling submission.
-    : pending && fields.length === 1 && fields[0] === 'followUpIntent' && !d.followUpIntent
-      ? effectPreview(job, { ...d, followUpIntent: 'CONFIRM_ROUTINE_PLAN' }, m.meetingAt, timezone, 7)
+    : previewOnly
+      ? effectPreview(job, { ...d, followUpIntent: 'CONFIRM_ROUTINE_PLAN' }, m.meetingAt, timezone, pending ? 7 : 14)
       : null;
   const confirmed = cell !== 'T' && !!preview && saved?.policyVersion === policyVersion
     && saved.signature === preview.confirmation.signature;

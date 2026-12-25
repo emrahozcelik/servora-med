@@ -3460,6 +3460,17 @@ visit with `DECISION_PENDING`, an explicit `REQUEST_FOLLOW_UP` or
 [HTTP, time zone and replay scenarios](server/tests/helpers/eng-acceptance.ts) ·
 [PostgreSQL restore acceptance](server/tests/platform-db-access-postgres.test.ts)
 
+### JOB-008 · Controlled ENG-B.1 D03-2 interest preview
+
+Under [D03-2](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B-D03-karar-paketi.md),
+interest alone does not establish a follow-up appointment. When only the intent
+is missing on a verified routine V2 visit, show the effect of continuing the
+routine. The default is 14 local calendar days. Preserve a valid customer-confirmed
+time. The preview leaves the intent empty and cannot project `POSITIVE`, obtain a
+slot or authorize SUBMIT. Accepting it requires an explicit routine choice and
+matching confirmation. The legacy JOB-008 obligation for `POSITIVE` is unchanged.
+Opt-out and cycle termination remain separate decisions.
+
 ## SEC-2026-11-20 — picomatch GHSA exception retired
 
 Status: accepted by the owner on 2026-11-20 ("picomatch istisnasını kaldır").

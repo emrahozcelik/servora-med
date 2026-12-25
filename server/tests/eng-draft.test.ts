@@ -1,7 +1,7 @@
 import { requiresMandatoryFollowUpProposal } from '../src/modules/job-cards/follow-up-policy.js';
 import { describe, expect, it } from 'vitest';
 import { UNSUCCESSFUL_VISIT_REASON_CODES } from '../src/modules/job-cards/types.js';
-import { effectPreview, emptyDraft, evaluateDraft, prepareDraft } from '../src/modules/job-cards/meeting-draft.js';
+import { type DraftPatch, effectPreview, emptyDraft, evaluateDraft, prepareDraft } from '../src/modules/job-cards/meeting-draft.js';
 import { parseMeetingDetailsPatch } from '../src/modules/job-cards/meeting-details-input.js';
 import { meetingDetailsUpdateRequestHash } from '../src/modules/job-cards/critical-action-request-hash.js';
 
@@ -147,6 +147,48 @@ describe('ENG-B.1 D03-1 pending decisions', () => {
       { requestedChannel: null, followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' },
       { requestedChannel: null, followUpIntent: 'REQUEST_ROUTINE_END', endRequestReason: 'Closed' }]) {
       expect(evaluateDraft(root, meeting, { ...pending, ...change }, tz, now).preview).toBeNull();
+    }
+  });
+});
+
+describe('ENG-B.1 D03-2 interest without a follow-up intent', () => {
+  const draft = { ...held, followUpIntent: null };
+  it.each([
+    { engagementKind: 'CUSTOMER_VISIT', meetingSource: 'ROUTINE_ROOT' as const },
+    { engagementKind: 'FOLLOW_UP', meetingSource: 'ACTIVE_MEMBER' as const },
+  ])('requires an explicit choice and matching confirmation on $meetingSource', context => {
+    const visit = { ...job, ...context };
+    const current = { ...meeting, draft };
+    const state = evaluateDraft(visit, meeting, draft, tz, now);
+    expect(state).toMatchObject({ cell: 'T', projection: null, confirmed: false, ready: false,
+      fields: ['followUpIntent'], preview: { plan: { flexibleDays: 14, fixedAt: null } } });
+    const confirmEffect = state.preview!.confirmation;
+    const patch = (changes: DraftPatch) =>
+      prepareDraft(visit, current, meeting, { ...command, draft: changes }, tz, now);
+    expect(() => patch({ confirmEffect })).toThrow();
+    expect(() => patch({ followUpIntent: 'REQUEST_FOLLOW_UP', confirmEffect })).toThrow();
+    expect(() => patch({ followUpIntent: 'CONFIRM_ROUTINE_PLAN', typedOutcome: 'DECISION_PENDING', confirmEffect })).toThrow();
+    expect(patch({ followUpIntent: 'CONFIRM_ROUTINE_PLAN' })).toMatchObject({
+      outcome: null, confirmation: null, readiness: { confirmed: false, fields: ['confirmEffect'] },
+    });
+    expect(patch({ followUpIntent: 'CONFIRM_ROUTINE_PLAN', confirmEffect })).toMatchObject({
+      outcome: 'POSITIVE', readiness: { cell: 'G14', confirmed: true },
+    });
+    const fixedAt = '2099-01-20T12:00:00.000Z';
+    expect(evaluateDraft(visit, meeting, { ...draft, customerConfirmedAt: fixedAt }, tz, now).preview?.plan)
+      .toMatchObject({ targetForm: 'FIXED', fixedAt, flexibleDays: null });
+  });
+
+  it('excludes unverified sources, incomplete details, phone and explicit alternative decisions', () => {
+    for (const meetingSource of [undefined, 'UNKNOWN_LEGACY', 'NON_ROUTINE', 'HISTORICAL_MEMBER'] as const) {
+      expect(evaluateDraft({ ...job, meetingSource }, meeting, draft, tz, now).preview).toBeNull();
+    }
+    const member = { ...job, meetingSource: 'ACTIVE_MEMBER' as const };
+    expect(evaluateDraft(member, { ...meeting, meetingAt: null }, draft, tz, now).preview).toBeNull();
+    for (const change of [{ requestedChannel: 'PHONE' },
+      { requestedChannel: null, followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' },
+      { requestedChannel: null, followUpIntent: 'REQUEST_ROUTINE_END', endRequestReason: 'Closed' }]) {
+      expect(evaluateDraft(member, meeting, { ...draft, ...change }, tz, now).preview).toBeNull();
     }
   });
 });

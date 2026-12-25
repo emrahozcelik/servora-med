@@ -1065,6 +1065,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     expect(withManual.filter(r => r.root_id === manual.rootId)).toMatchObject([
       { position: 0, current_id: manual.childId }, { position: 1, current_id: manual.childId },
     ]);
+    await checkInterestPreview();
     const pendingRoot = await approvePending();
     const pendingMember = await approvePending(pendingRoot.receipt);
     const singles = await chain();
@@ -1409,6 +1410,37 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
             customerConfirmedAt: fixed, aProposedAt: selected, aOrigin: fixed ? 'STAFF_ADJUSTED' : 'SYSTEM',
             resolution: { bProposedAt: selected, cScheduledAt: selected, followUpJobCardId: receipt.followUpJobCardId } });
       } };
+    }
+
+    async function checkInterestPreview() {
+      const { job, staff, details, path } = await startVisit('typed');
+      const saved = await ok({ ...details, payload: {
+        expectedVersion: 3, clientActionId: randomUUID(), meetingSummary: 'Interested in samples',
+        meetingAt: new Date(Date.now() - 60000).toISOString(),
+        draft: { occurrence: 'HELD', typedOutcome: 'INTERESTED', requestedChannel: 'ON_SITE' },
+      } });
+      const expectedVersion = saved.jobCardVersion;
+      const before = await effects(db, true);
+      const read = await ok(details);
+      for (const result of [saved, read]) {
+        expect(result.draftReadiness).toMatchObject({ cell: 'T', fields: ['followUpIntent'],
+          ready: false, confirmed: false, preview: { plan: { flexibleDays: 14, fixedAt: null } } });
+      }
+      expect(saved.draft.followUpIntent).toBeNull();
+      expect(read.draftReadiness.preview).toEqual(saved.draftReadiness.preview);
+      const timing = { actor: staff, path: 'job-cards/' + job.id + timingPath };
+      expect(await send({ ...timing, version: '?expectedVersion=' + expectedVersion }))
+        .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+      expect(await effects(db, true)).toEqual(before);
+      expect(await send({ actor: staff, path: path + submit, payload: {
+        expectedVersion, clientActionId: randomUUID(), note: 'Missing intent',
+      } })).toMatchObject({ status: 400, body: { code: 'MEETING_NOT_READY' } });
+      const confirmed = await ok({ ...details, payload: { expectedVersion, clientActionId: randomUUID(),
+        draft: { followUpIntent: 'CONFIRM_ROUTINE_PLAN', confirmEffect: read.draftReadiness.preview.confirmation },
+      } });
+      expect(confirmed.draftReadiness).toMatchObject({ cell: 'G14', confirmed: true, ready: true });
+      expect(await ok({ ...timing, version: '?expectedVersion=' + confirmed.jobCardVersion }))
+        .toMatchObject({ targetDays: 14 });
     }
 
     async function approvePendingPair(timezone: 'Europe/Istanbul' | 'Europe/Berlin') {
