@@ -87,7 +87,7 @@ async function effects(db: Pool | PoolClient, ledger = false) {
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
 }
 
-export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise<Pool>,
+export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy' | 'confirmed' | 'approved') => Promise<Pool>,
   olderSchema?: 'preview' | 'draft-v1', transition?: {
     days: 7 | 14;
     promote(): Promise<void>;
@@ -1258,9 +1258,27 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     for (const restored of [false, true]) {
       if (restored) {
         // Restore while both drafts are unconfirmed, then test the same choices independently.
-        const copy = await restoreLedger();
-        await confirmRootInterest();
-        await confirmMemberInterest();
+        const copy = await restoreLedger('copy');
+        const approveRoot = await confirmRootInterest();
+        const approveMember = await confirmMemberInterest();
+        // Both drafts are confirmed, but neither submission has an identity yet.
+        const confirmed = await restoreLedger('confirmed');
+        const replayRoot = await approveRoot();
+        const replayMember = await approveMember();
+        const approvedCopy = await restoreLedger('approved');
+        const source = db;
+        db = confirmed;
+        await assertRestoredMeetingHistory(db);
+        await assertRestoredVisitCycles(db, 'snapshot-v1');
+        await approveRoot();
+        await approveMember();
+        // Only the post-approval archive must retain the source receipts and child IDs.
+        db = approvedCopy;
+        await assertRestoredMeetingHistory(db);
+        await assertRestoredVisitCycles(db, 'snapshot-v1');
+        await replayRoot();
+        await replayMember();
+        db = source;
         // Keep the extra routine roots out of the copy's single-marker corruption checks.
         for (const enabled of [false, true]) await checkEarlyStart(enabled);
         db = copy;
@@ -1350,15 +1368,17 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       }
       expect(await chain()).toEqual(allChains);
     }
+    // A working-hour UTC source clock leaves only Sunday to advance G7/G14.
+    async function pinRoutineClock(id: string) {
+      await db.query(`UPDATE job_cards SET scheduled_at='2026-01-05 10:15Z',
+        scheduled_ends_at='2026-01-05 11:15Z' WHERE id=$1`, [id]);
+      await meetingFixture(db, organizationId).recordSchedule([id]);
+    }
+
     // D03-1: first a flexible routine root, then an explicit appointment on its active child.
     async function approvePending(previous?: { followUpJobCardId: string; visitCycle: { id: string; version: number } }) {
       const { job, path, details } = await startVisit(previous ? 'follow-up-root' : 'typed', previous?.followUpJobCardId);
-      if (!previous) {
-        // Pin a working-hour source clock so only Sunday can advance the G7 date.
-        await db.query(`UPDATE job_cards SET scheduled_at='2026-01-05 10:15Z',
-          scheduled_ends_at='2026-01-05 11:15Z' WHERE id=$1`, [job.id]);
-        await meetingFixture(db, organizationId).recordSchedule([job.id]);
-      }
+      if (!previous) await pinRoutineClock(job.id);
       const fixed = previous ? '2099-01-20T12:00:00.000Z' : null;
       const saved = await ok({ ...details, payload: {
         expectedVersion: 3, clientActionId: randomUUID(), meetingSummary: 'Awaiting clinic decision',
@@ -1427,6 +1447,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
 
     async function prepareInterestPreview(member?: { followUpJobCardId: string; visitCycle: { id: string; version: number } }) {
       const { job, staff, details, path } = await startVisit(member ? 'follow-up-root' : 'typed', member?.followUpJobCardId);
+      if (!member) await pinRoutineClock(job.id);
       const timing = { actor: staff, path: 'job-cards/' + job.id + timingPath };
       const stored = async () => (await db.query(`SELECT j.version, d.follow_up_intent, d.outcome,
         d.customer_confirmed_at, d.confirmed_effect_version, d.confirmed_effect_policy_version, d.confirmed_effect_signature
@@ -1519,7 +1540,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expect(result.draft.followUpIntent).toBe('CONFIRM_ROUTINE_PLAN');
         expect(result.draftReadiness).toMatchObject({ cell: 'G14', ready: true, confirmed: true,
           preview: { plan: clearedState.preview.plan } });
-        expect(await stored()).toEqual([{ version: version + 1, follow_up_intent: 'CONFIRM_ROUTINE_PLAN',
+        const confirmedRows = await stored();
+        expect(confirmedRows).toEqual([{ version: version + 1, follow_up_intent: 'CONFIRM_ROUTINE_PLAN',
           outcome: 'POSITIVE', customer_confirmed_at: fixedAt ? new Date(fixedAt) : null,
           confirmed_effect_version: version, confirmed_effect_policy_version: fresh.policyVersion,
           confirmed_effect_signature: fresh.signature }]);
@@ -1527,7 +1549,78 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expect(reread.draftReadiness).toMatchObject({ cell: 'G14', confirmed: true, ready: true,
           preview: { plan: current.plan } });
         for (const attempt of [initial, clearedState]) await checkUnreserved(attempt.key);
+        return async () => {
+          expect(await stored()).toEqual(confirmedRows);
+          const draft = await checkConfirmed(version, fresh);
+          expect(draft.draftReadiness).toEqual(reread.draftReadiness);
+          if (member) expect(draft.visitCycle).toEqual(member.visitCycle);
+          return approveInterest(job.id, staff, path, draft.jobCardVersion, fresh, fixedAt, member?.visitCycle);
+        };
       };
+    }
+
+    async function approveInterest(id: string, staff: string, path: string, version: number, confirmation: Confirmation,
+      fixedAt: string | null, cycle?: { id: string; version: number }) {
+      const children = async () => (await db.query(`SELECT id, engagement_kind, assigned_to, scheduled_at, scheduled_ends_at
+        FROM job_cards WHERE source_job_card_id=$1`, [id])).rows;
+      const snapshots = async () => (await db.query(`SELECT s.*, to_jsonb(p) AS receipt,
+          ((i.reserved_at AT TIME ZONE 'UTC')::date + 14)::timestamp AT TIME ZONE 'UTC' AS target_day
+        FROM job_card_meeting_submissions s JOIN processed_actions p ON p.id=s.submit_receipt_id
+        JOIN job_card_lifecycle_intents i ON i.id=s.submit_intent_id WHERE s.job_card_id=$1`, [id])).rows;
+      expect(await snapshots()).toEqual([]);
+      expect(await children()).toEqual([]);
+      const submission = { actor: staff, path: path + submit, payload: {
+        expectedVersion: version, clientActionId: randomUUID(), note: 'Confirmed sample interest',
+      } };
+      const sent = await ok(submission);
+      expect(sent.status).toBe('WAITING_APPROVAL');
+      const original = await snapshots();
+      expect(original).toMatchObject([{ id: sent.meetingSubmissionId, typed_outcome: 'INTERESTED',
+        legacy_outcome: 'POSITIVE', follow_up_intent: 'CONFIRM_ROUTINE_PLAN',
+        confirmed_effect_version: confirmation.version, confirmed_effect_policy_version: confirmation.policyVersion,
+        confirmed_effect_signature: confirmation.signature, customer_confirmed_at: fixedAt ? new Date(fixedAt) : null,
+        receipt: { status: 'completed', client_action_id: submission.payload.clientActionId } }]);
+      // The fixture uses UTC and a 10:15 source clock. Sunday rolls forward to Monday.
+      const start = new Date(original[0].target_day);
+      if (start.getUTCDay() === 0) start.setUTCDate(start.getUTCDate() + 1);
+      start.setUTCHours(10, 15, 0, 0);
+      const expected = fixedAt ? new Date(fixedAt) : start;
+      const end = new Date(expected.getTime() + 3_600_000);
+      expect(original[0].a_proposed_at).toEqual(expected);
+      expect(await children()).toEqual([]);
+      const approval = { actor: manager, path: path + 'approve', payload: {
+        expectedVersion: version + 1, clientActionId: randomUUID(), meetingSubmissionId: sent.meetingSubmissionId,
+        meetingDecision: 'ROUTINE_CONTINUE', ...(cycle && { expectedVisitCycle: cycle }),
+      } };
+      const receipt = await ok(approval);
+      expect(receipt.visitCycle).toEqual({ id: cycle?.id ?? expect.any(String), version: (cycle?.version ?? 0) + 1 });
+      const decisions = async () => (await db.query(`SELECT r.*, to_jsonb(p) AS receipt, v.cycle_id, v.current_id
+        FROM job_card_meeting_submission_resolutions r
+        JOIN processed_actions p ON p.id=r.resolution_receipt_id
+        JOIN visit_cycle_evidence v ON v.job_card_id=r.follow_up_job_card_id WHERE r.submission_id=$1`,
+      [sent.meetingSubmissionId])).rows;
+      const resolved = await decisions();
+      expect(resolved).toMatchObject([{ id: receipt.meetingResolutionId,
+        receipt: { status: 'completed', client_action_id: approval.payload.clientActionId },
+        b_proposed_at: expected, c_scheduled_at: expected, c_scheduled_ends_at: end, system_rescheduled: false,
+        follow_up_job_card_id: receipt.followUpJobCardId, cycle_id: receipt.visitCycle.id, current_id: receipt.followUpJobCardId }]);
+      async function verify() {
+        expect(await snapshots()).toEqual(original);
+        expect(await decisions()).toEqual(resolved);
+        expect(await children()).toEqual([{ id: receipt.followUpJobCardId, engagement_kind: 'FOLLOW_UP',
+          assigned_to: staff, scheduled_at: expected, scheduled_ends_at: end }]);
+      }
+      async function replay() {
+        await verify();
+        const before = await effects(db, true);
+        expect(await ok(submission)).toMatchObject({ status: 'COMPLETED', meetingSubmissionId: sent.meetingSubmissionId });
+        await verify();
+        expect(await ok(approval)).toEqual(receipt);
+        await verify();
+        expect(await effects(db, true)).toEqual(before);
+      }
+      await replay();
+      return replay;
     }
 
     async function approvePendingPair(timezone: 'Europe/Istanbul' | 'Europe/Berlin') {

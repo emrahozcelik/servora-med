@@ -1897,17 +1897,21 @@ esac
     await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
     const runtime = new Pool({ connectionString: url(database, roles.runtime) });
     const copy = new Pool({ connectionString: url(restored, roles.runtime) });
+    const copies = new Map([[restored, copy]]);
     try {
       await installVisitLedger(database);
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
-      await exerciseAcceptance(runtime, async () => {
-        const dump = path.join(root, 'cycles.dump');
+      await exerciseAcceptance(runtime, async stage => {
+        const target = database + '_' + stage;
+        const dump = path.join(root, target + '.dump');
         await exec(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc','--file',dump],
           { env: postgresConnectionEnv(url(database)) });
-        await cluster.query(`CREATE DATABASE ${restored} OWNER ${roles.owner}`);
-        await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',restored,dump],
-          { env: postgresConnectionEnv(url(restored)) });
-        return copy;
+        await cluster.query(`CREATE DATABASE ${target} OWNER ${roles.owner}`);
+        const pool = copies.get(target) ?? new Pool({ connectionString: url(target, roles.runtime) });
+        copies.set(target, pool);
+        await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',target,dump],
+          { env: postgresConnectionEnv(url(target)) });
+        return pool;
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {
@@ -2010,8 +2014,10 @@ esac
       )).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
     } finally {
       await runtime.end();
-      await copy.end();
-      await cluster.query(`DROP DATABASE IF EXISTS ${restored}`);
+      for (const [target, pool] of copies) {
+        await pool.end();
+        await cluster.query(`DROP DATABASE IF EXISTS ${target}`);
+      }
       await cluster.query(`DROP DATABASE ${database}`);
     }
   }, 120_000);
