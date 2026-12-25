@@ -1076,6 +1076,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       { position: 0, job_card_id: pendingRoot.id }, { position: 1, job_card_id: pendingMember.id },
       { position: 2, job_card_id: pendingMember.receipt.followUpJobCardId },
     ]);
+    const saleMemberParent = await approvePending();
+    const confirmSaleRoot = await prepareInterestPreview(undefined, true);
+    const confirmSaleMember = await prepareInterestPreview(saleMemberParent.receipt, true);
+    const withSaleRoot = await chain();
+    expect(withSaleRoot.filter(r => r.root_id !== saleMemberParent.id)).toEqual(singles);
+    expect(withSaleRoot.filter(r => r.root_id === saleMemberParent.id)).toMatchObject([
+      { position: 0, job_card_id: saleMemberParent.id }, { position: 1, job_card_id: saleMemberParent.receipt.followUpJobCardId },
+    ]);
     const pairs: Awaited<ReturnType<typeof approvePendingPair>>[] = [];
     try {
       for (const zone of ['Europe/Istanbul', 'Europe/Berlin'] as const) pairs.push(await approvePendingPair(zone));
@@ -1083,7 +1091,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       await db.query("UPDATE organizations SET timezone='UTC' WHERE id=$1", [organizationId]);
     }
     const allChains = await chain();
-    expect(allChains.filter(r => !pairs.some(pair => pair.id === r.root_id))).toEqual(singles);
+    expect(allChains.filter(r => !pairs.some(pair => pair.id === r.root_id))).toEqual(withSaleRoot);
     for (const pair of pairs) {
       expect(allChains.filter(r => r.root_id === pair.id)).toMatchObject([
         { position: 0, job_card_id: pair.id, cycle_id: pair.receipt.visitCycle.id },
@@ -1257,14 +1265,18 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     }
     for (const restored of [false, true]) {
       if (restored) {
-        // Restore while both drafts are unconfirmed, then test the same choices independently.
+        // Restore while all drafts are unconfirmed, then test the same choices independently.
         const copy = await restoreLedger('copy');
         const approveRoot = await confirmRootInterest();
         const approveMember = await confirmMemberInterest();
-        // Both drafts are confirmed, but neither submission has an identity yet.
+        const approveSaleRoot = await confirmSaleRoot();
+        const approveSaleMember = await confirmSaleMember();
+        // All drafts are confirmed, but no submission has an identity yet.
         const confirmed = await restoreLedger('confirmed');
         const replayRoot = await approveRoot();
         const replayMember = await approveMember();
+        const replaySaleRoot = await approveSaleRoot();
+        const replaySaleMember = await approveSaleMember();
         const approvedCopy = await restoreLedger('approved');
         const source = db;
         db = confirmed;
@@ -1272,12 +1284,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         await assertRestoredVisitCycles(db, 'snapshot-v1');
         await approveRoot();
         await approveMember();
+        await approveSaleRoot();
+        await approveSaleMember();
         // Only the post-approval archive must retain the source receipts and child IDs.
         db = approvedCopy;
         await assertRestoredMeetingHistory(db);
         await assertRestoredVisitCycles(db, 'snapshot-v1');
         await replayRoot();
         await replayMember();
+        await replaySaleRoot();
+        await replaySaleMember();
         db = source;
         // Keep the extra routine roots out of the copy's single-marker corruption checks.
         for (const enabled of [false, true]) await checkEarlyStart(enabled);
@@ -1365,6 +1381,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         // Confirm only after the restored read-only checks against the pre-PATCH versions.
         await confirmRootInterest();
         await confirmMemberInterest();
+        await confirmSaleRoot();
+        await confirmSaleMember();
       }
       expect(await chain()).toEqual(allChains);
     }
@@ -1445,9 +1463,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       } };
     }
 
-    async function prepareInterestPreview(member?: { followUpJobCardId: string; visitCycle: { id: string; version: number } }) {
+    async function prepareInterestPreview(
+      member?: { followUpJobCardId: string; visitCycle: { id: string; version: number } }, paired = false,
+    ) {
       const { job, staff, details, path } = await startVisit(member ? 'follow-up-root' : 'typed', member?.followUpJobCardId);
       if (!member) await pinRoutineClock(job.id);
+      const sale = paired ? await meetingFixture(db, organizationId).prepareSale(job, 3, 'IN_PROGRESS', true) : null;
       const timing = { actor: staff, path: 'job-cards/' + job.id + timingPath };
       const stored = async () => (await db.query(`SELECT j.version, d.follow_up_intent, d.outcome,
         d.customer_confirmed_at, d.confirmed_effect_version, d.confirmed_effect_policy_version, d.confirmed_effect_signature
@@ -1489,7 +1510,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         expect(await effects(db, true)).toEqual(before);
         const key = randomUUID();
         expect(await send({ actor: staff, path: path + submit, payload: {
-          expectedVersion, clientActionId: key, note: 'Missing intent',
+          expectedVersion, clientActionId: key, note: 'Missing intent', ...(sale && { expectedSaleVersion: sale.version }),
         } })).toMatchObject({ status: 400, body: { code: 'MEETING_NOT_READY' } });
         expect(await checkBlank(expectedVersion, fixedAt)).toEqual(preview);
         expect(await effects(db, true)).toEqual(before);
@@ -1554,13 +1575,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
           const draft = await checkConfirmed(version, fresh);
           expect(draft.draftReadiness).toEqual(reread.draftReadiness);
           if (member) expect(draft.visitCycle).toEqual(member.visitCycle);
-          return approveInterest(job.id, staff, path, draft.jobCardVersion, fresh, fixedAt, member?.visitCycle);
+          return approveInterest(job.id, staff, path, draft.jobCardVersion, fresh, fixedAt, member?.visitCycle, sale);
         };
       };
     }
 
     async function approveInterest(id: string, staff: string, path: string, version: number, confirmation: Confirmation,
-      fixedAt: string | null, cycle?: { id: string; version: number }) {
+      fixedAt: string | null, cycle?: { id: string; version: number }, sale?: { id: string; version: number } | null) {
       const children = async () => (await db.query(`SELECT id, engagement_kind, assigned_to, scheduled_at, scheduled_ends_at
         FROM job_cards WHERE source_job_card_id=$1`, [id])).rows;
       const snapshots = async () => (await db.query(`SELECT s.*, to_jsonb(p) AS receipt,
@@ -1571,15 +1592,45 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect(await children()).toEqual([]);
       const submission = { actor: staff, path: path + submit, payload: {
         expectedVersion: version, clientActionId: randomUUID(), note: 'Confirmed sample interest',
+        ...(sale && { expectedSaleVersion: sale.version }),
       } };
+      async function rejectSaleVersions(request: Request, expected: number) {
+        const before = await effects(db, true);
+        for (const expectedSaleVersion of [undefined, expected - 1]) {
+          const response = await send({ ...request, payload: { ...request.payload, clientActionId: randomUUID(), expectedSaleVersion } });
+          expect(response).toMatchObject(expectedSaleVersion === undefined
+            ? { status: 400, body: { code: 'VALIDATION_ERROR', details: { fieldErrors: { expectedSaleVersion: expect.any(String) } } } }
+            : { status: 409, body: { code: 'VERSION_CONFLICT' } });
+          expect(await effects(db, true)).toEqual(before);
+        }
+      }
+      async function checkPair(status: 'WAITING_APPROVAL' | 'COMPLETED') {
+        if (!sale) return;
+        const delta = status === 'COMPLETED' ? 2 : 1;
+        expect((await db.query(`SELECT id,status,version,follow_up_proposed_at FROM job_cards
+          WHERE id IN ($1,$2) ORDER BY id=$2`, [id, sale.id])).rows).toMatchObject([
+          { id, version: version + delta, status },
+          { id: sale.id, version: sale.version + delta, status, follow_up_proposed_at: null },
+        ]);
+        expect((await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [sale.id])).rows).toEqual([]);
+      }
+      if (sale) await rejectSaleVersions(submission, sale.version);
       const sent = await ok(submission);
       expect(sent.status).toBe('WAITING_APPROVAL');
+      await checkPair('WAITING_APPROVAL');
       const original = await snapshots();
       expect(original).toMatchObject([{ id: sent.meetingSubmissionId, typed_outcome: 'INTERESTED',
         legacy_outcome: 'POSITIVE', follow_up_intent: 'CONFIRM_ROUTINE_PLAN',
         confirmed_effect_version: confirmation.version, confirmed_effect_policy_version: confirmation.policyVersion,
         confirmed_effect_signature: confirmation.signature, customer_confirmed_at: fixedAt ? new Date(fixedAt) : null,
         receipt: { status: 'completed', client_action_id: submission.payload.clientActionId } }]);
+      const submitEvidence = () => sale && transactionEvidence(id, sale.id, submission.payload.clientActionId,
+        original[0].submit_intent_id, original[0].sale_submit_intent_id, original[0].submit_receipt_id);
+      const submitted = await submitEvidence();
+      if (sale) {
+        expect(sent).toMatchObject({ linkedSaleJobCardId: sale.id, meetingSaleId: sale.id });
+        expect(original[0].sale_job_card_id).toBe(sale.id);
+      }
       // The fixture uses UTC and a 10:15 source clock. Sunday rolls forward to Monday.
       const start = new Date(original[0].target_day);
       if (start.getUTCDay() === 0) start.setUTCDate(start.getUTCDate() + 1);
@@ -1591,7 +1642,9 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       const approval = { actor: manager, path: path + 'approve', payload: {
         expectedVersion: version + 1, clientActionId: randomUUID(), meetingSubmissionId: sent.meetingSubmissionId,
         meetingDecision: 'ROUTINE_CONTINUE', ...(cycle && { expectedVisitCycle: cycle }),
+        ...(sale && { expectedSaleVersion: sale.version + 1 }),
       } };
+      if (sale) await rejectSaleVersions(approval, sale.version + 1);
       const receipt = await ok(approval);
       expect(receipt.visitCycle).toEqual({ id: cycle?.id ?? expect.any(String), version: (cycle?.version ?? 0) + 1 });
       const decisions = async () => (await db.query(`SELECT r.*, to_jsonb(p) AS receipt, v.cycle_id, v.current_id
@@ -1604,7 +1657,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         receipt: { status: 'completed', client_action_id: approval.payload.clientActionId },
         b_proposed_at: expected, c_scheduled_at: expected, c_scheduled_ends_at: end, system_rescheduled: false,
         follow_up_job_card_id: receipt.followUpJobCardId, cycle_id: receipt.visitCycle.id, current_id: receipt.followUpJobCardId }]);
+      const approvalEvidence = () => sale && transactionEvidence(id, sale.id, approval.payload.clientActionId,
+        resolved[0].resolution_intent_id, resolved[0].sale_resolution_intent_id, resolved[0].resolution_receipt_id);
+      const approved = await approvalEvidence();
+      if (sale) {
+        expect(receipt.linkedSaleJobCardId).toBe(sale.id);
+        expect(resolved[0].sale_job_card_id).toBe(sale.id);
+      }
       async function verify() {
+        await checkPair('COMPLETED');
+        if (sale) {
+          expect(await submitEvidence()).toEqual(submitted);
+          expect(await approvalEvidence()).toEqual(approved);
+        }
         expect(await snapshots()).toEqual(original);
         expect(await decisions()).toEqual(resolved);
         expect(await children()).toEqual([{ id: receipt.followUpJobCardId, engagement_kind: 'FOLLOW_UP',
@@ -1613,7 +1678,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       async function replay() {
         await verify();
         const before = await effects(db, true);
-        expect(await ok(submission)).toMatchObject({ status: 'COMPLETED', meetingSubmissionId: sent.meetingSubmissionId });
+        expect(await ok(submission)).toMatchObject({ status: 'COMPLETED', meetingSubmissionId: sent.meetingSubmissionId,
+          ...(sale && { linkedSaleJobCardId: sale.id, meetingSaleId: sale.id }) });
         await verify();
         expect(await ok(approval)).toEqual(receipt);
         await verify();
@@ -1621,6 +1687,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       }
       await replay();
       return replay;
+    }
+
+    async function transactionEvidence(visitId: string, saleId: string, key: string,
+      visitIntent: string, saleIntent: string, receiptId: string) {
+      const intents = (await db.query(`SELECT * FROM job_card_lifecycle_intents
+        WHERE client_action_id=$1 ORDER BY job_card_id=$2`, [key, saleId])).rows;
+      expect(intents).toMatchObject([
+        { id: visitIntent, job_card_id: visitId, state: 'COMPLETED' },
+        { id: saleIntent, job_card_id: saleId, state: 'COMPLETED' },
+      ]);
+      const receipts = (await db.query('SELECT * FROM processed_actions WHERE client_action_id=$1', [key])).rows;
+      expect(receipts).toMatchObject([{ id: receiptId, status: 'completed' }]);
+      return { intents, receipts };
     }
 
     async function approvePendingPair(timezone: 'Europe/Istanbul' | 'Europe/Berlin') {
@@ -1674,18 +1753,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         FROM target`, [job.id, timezone, istanbul ? '10:15' : '08:15']);
       expect(snapshots).toMatchObject([{ id: sent.meetingSubmissionId, sale_job_card_id: sale.id }]);
       const [snapshot] = snapshots;
-      async function transactionEvidence(key: string, visitIntent: string, saleIntent: string, receiptId: string) {
-        const intents = (await db.query(`SELECT * FROM job_card_lifecycle_intents
-          WHERE client_action_id=$1 ORDER BY job_card_id=$2`, [key, sale.id])).rows;
-        expect(intents).toMatchObject([
-          { id: visitIntent, job_card_id: job.id, state: 'COMPLETED' },
-          { id: saleIntent, job_card_id: sale.id, state: 'COMPLETED' },
-        ]);
-        const receipts = (await db.query('SELECT * FROM processed_actions WHERE client_action_id=$1', [key])).rows;
-        expect(receipts).toMatchObject([{ id: receiptId, status: 'completed' }]);
-        return { intents, receipts };
-      }
-      const submitted = await transactionEvidence(submission.payload.clientActionId, snapshot.submit_intent_id,
+      const submitted = await transactionEvidence(job.id, sale.id, submission.payload.clientActionId, snapshot.submit_intent_id,
         snapshot.sale_submit_intent_id, snapshot.submit_receipt_id);
       expect(snapshot.a_proposed_at).toEqual(snapshot.expected);
       expect(await cards()).toMatchObject([
@@ -1732,14 +1800,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       const original = await evidence();
       expect(original).toMatchObject([{ id: sent.meetingSubmissionId, sale_job_card_id: sale.id,
         resolution_id: receipt.meetingResolutionId, approved_sale: sale.id, follow_up_job_card_id: receipt.followUpJobCardId }]);
-      const approved = await transactionEvidence(approval.payload.clientActionId, original[0].resolution_intent_id,
+      const approved = await transactionEvidence(job.id, sale.id, approval.payload.clientActionId, original[0].resolution_intent_id,
         original[0].sale_resolution_intent_id, original[0].resolution_receipt_id);
       async function verify() {
         expect(await evidence()).toEqual(original);
         expect(await children()).toEqual([{ id: receipt.followUpJobCardId }]);
-        expect(await transactionEvidence(submission.payload.clientActionId, snapshot.submit_intent_id,
+        expect(await transactionEvidence(job.id, sale.id, submission.payload.clientActionId, snapshot.submit_intent_id,
           snapshot.sale_submit_intent_id, snapshot.submit_receipt_id)).toEqual(submitted);
-        expect(await transactionEvidence(approval.payload.clientActionId, original[0].resolution_intent_id,
+        expect(await transactionEvidence(job.id, sale.id, approval.payload.clientActionId, original[0].resolution_intent_id,
           original[0].sale_resolution_intent_id, original[0].resolution_receipt_id)).toEqual(approved);
       }
       await verify();

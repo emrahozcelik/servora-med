@@ -27,7 +27,7 @@ export function meetingFixture(db: Pool, organizationId: string) {
       FROM job_cards WHERE id=ANY($1::uuid[])`, [ids]);
   }
 
-  async function prepareSale(visit: { id: string }, version: number, saleStatus: string | null) {
+  async function prepareSale(visit: { id: string }, version: number, saleStatus: string | null, visitScheduled = false) {
     const sale = saleStatus && (await db.query(`INSERT INTO job_cards
       (organization_id,type,title,customer_id,assigned_to,created_by,status,started_at,accepted_at,
         accepted_by,sale_source_visit_id,staff_completed_at,staff_completed_by,version)
@@ -43,7 +43,7 @@ export function meetingFixture(db: Pool, organizationId: string) {
         INSERT INTO job_card_sale_items(organization_id,job_card_id,product_id,quantity,product_name_snapshot,sort_order)
         SELECT $1,$2,id,1,'Product',0 FROM product`, [organizationId, sale.id]);
     }
-    await recordSchedule(sale ? [visit.id, sale.id] : [visit.id]);
+    await recordSchedule([...(visitScheduled ? [] : [visit.id]), ...(sale ? [sale.id] : [])]);
     return sale;
   }
 
