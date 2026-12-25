@@ -31,6 +31,7 @@ type Request = {
   version?: string;
   requireSnapshot?: boolean;
   calendarEnabled?: boolean;
+  previewAt?: Date;
   lifecycleTrace?: LifecycleTrace;
 };
 type Probe = (sql: string, client: PoolClient) => Promise<void>;
@@ -172,7 +173,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       }
       const timing = request.path.endsWith(timingPath) || request.calendarEnabled !== undefined;
       const service = timing || request.path.endsWith('/bring-forward')
-        ? new JobCardService(repo, timing ? () => previewNow : undefined, undefined, undefined, undefined,
+        ? new JobCardService(repo, timing ? () => request.previewAt ?? previewNow : undefined, undefined, undefined, undefined,
           { enabled: request.calendarEnabled ?? true, reminderLeadMinutes: 30 }, {}, { enabled: true })
         : new JobCardService(repo, undefined, undefined, request.payload?.locationCapture ? geolocation : undefined);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
@@ -1066,12 +1067,26 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
     ]);
     const pendingRoot = await approvePending();
     const pendingMember = await approvePending(pendingRoot.receipt);
-    const allChains = await chain();
-    expect(allChains.filter(r => r.root_id !== pendingRoot.id)).toEqual(withManual);
-    expect(allChains.filter(r => r.root_id === pendingRoot.id)).toMatchObject([
+    const singles = await chain();
+    expect(singles.filter(r => r.root_id !== pendingRoot.id)).toEqual(withManual);
+    expect(singles.filter(r => r.root_id === pendingRoot.id)).toMatchObject([
       { position: 0, job_card_id: pendingRoot.id }, { position: 1, job_card_id: pendingMember.id },
       { position: 2, job_card_id: pendingMember.receipt.followUpJobCardId },
     ]);
+    const pairs: Awaited<ReturnType<typeof approvePendingPair>>[] = [];
+    try {
+      for (const zone of ['Europe/Istanbul', 'Europe/Berlin'] as const) pairs.push(await approvePendingPair(zone));
+    } finally {
+      await db.query("UPDATE organizations SET timezone='UTC' WHERE id=$1", [organizationId]);
+    }
+    const allChains = await chain();
+    expect(allChains.filter(r => !pairs.some(pair => pair.id === r.root_id))).toEqual(singles);
+    for (const pair of pairs) {
+      expect(allChains.filter(r => r.root_id === pair.id)).toMatchObject([
+        { position: 0, job_card_id: pair.id, cycle_id: pair.receipt.visitCycle.id },
+        { position: 1, job_card_id: pair.receipt.followUpJobCardId, cycle_id: pair.receipt.visitCycle.id },
+      ]);
+    }
     // A far-future unmarked plan remains discoverable without creating membership.
     const otherOrg = await createFollowUpPlanReader(db)(
       { id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer, { limit: 25, offset: 0 });
@@ -1253,6 +1268,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       await manual.verifyReplays();
       await pendingRoot.verify();
       await pendingMember.verify();
+      for (const pair of pairs) await pair.verifyReplays();
       await verifyTransfer();
       expect(await ok(pairedMove)).toEqual(pairedMoved);
       expect((await db.query(`SELECT scheduled_at,scheduled_ends_at FROM job_cards WHERE id=$1`,
@@ -1339,6 +1355,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       const read = await ok(details);
       expect(read.draftReadiness).toMatchObject({ confirmed: false, ready: false,
         preview: { plan: { fixedAt: fixed, flexibleDays: fixed ? null : 7 } } });
+      if (!fixed) {
+        const beforePreview = await effects(db, true);
+        expect(await send({ actor: details.actor, path: 'job-cards/' + job.id + timingPath,
+          version: '?expectedVersion=' + saved.jobCardVersion }))
+          .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+        expect(await effects(db, true)).toEqual(beforePreview);
+      }
       const submission = { actor: details.actor, path: path + submit, calendarEnabled: true, payload: {
         expectedVersion: saved.jobCardVersion, clientActionId: randomUUID(), note: 'Pending decision',
       } };
@@ -1385,6 +1408,121 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           .toMatchObject({ typedOutcome: 'DECISION_PENDING', legacyOutcome: 'NO_DECISION',
             customerConfirmedAt: fixed, aProposedAt: selected, aOrigin: fixed ? 'STAFF_ADJUSTED' : 'SYSTEM',
             resolution: { bProposedAt: selected, cScheduledAt: selected, followUpJobCardId: receipt.followUpJobCardId } });
+      } };
+    }
+
+    async function approvePendingPair(timezone: 'Europe/Istanbul' | 'Europe/Berlin') {
+      const { job, staff, details, path } = await startVisit('typed');
+      const istanbul = timezone === 'Europe/Istanbul';
+      // Istanbul has crossed midnight. Berlin changes from CET to CEST during G7.
+      const at = istanbul ? '2099-01-05T22:07:00.000Z' : '2099-03-23T10:07:00.000Z';
+      const slot = istanbul ? '2099-01-13T07:15:00.000Z' : '2099-03-30T06:15:00.000Z';
+      await db.query('UPDATE organizations SET timezone=$2 WHERE id=$1', [organizationId, timezone]);
+      // 07:15 UTC is inside both local working windows but before the UTC opening time.
+      await db.query(`UPDATE job_cards SET scheduled_at='2026-01-05 07:15Z',
+        scheduled_ends_at='2026-01-05 08:15Z' WHERE id=$1`, [job.id]);
+      const saved = await ok({ ...details, payload: {
+        expectedVersion: 3, clientActionId: randomUUID(), meetingSummary: 'Pending with sale',
+        meetingAt: new Date(Date.now() - 60000).toISOString(),
+        draft: { occurrence: 'HELD', typedOutcome: 'DECISION_PENDING',
+          requestedChannel: 'ON_SITE', followUpIntent: 'REQUEST_FOLLOW_UP' },
+      } });
+      const read = await ok(details);
+      expect(read.draftReadiness).toMatchObject({ cell: 'G7', confirmed: false, ready: false,
+        preview: { plan: { timezone, flexibleDays: 7 } } });
+      const prior = await effects(db, true);
+      expect(await ok({ actor: staff, path: 'job-cards/' + job.id + timingPath, previewAt: new Date(at),
+        version: '?expectedVersion=' + saved.jobCardVersion })).toMatchObject({
+        targetDays: 7, timezone, evaluatedAt: at, scheduledAt: slot,
+      });
+      expect(await effects(db, true)).toEqual(prior);
+      const confirmed = await ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
+        clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
+      const version = confirmed.jobCardVersion;
+      const sale = await meetingFixture(db, organizationId).prepareSale(job, version, 'IN_PROGRESS');
+      const submission = { actor: staff, path: path + submit, payload: { clientActionId: randomUUID(),
+        expectedVersion: version, expectedSaleVersion: sale.version, note: 'Pending with sale' } };
+      const before = await effects(db, true);
+      expect(await send({ ...submission, version: '?meetingContractVersion=1',
+        payload: { ...submission.payload, clientActionId: randomUUID() } }))
+        .toMatchObject({ status: 409, body: { code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' } });
+      expect(await effects(db, true)).toEqual(before);
+      const sent = await ok(submission);
+      expect(sent).toMatchObject({ linkedSaleJobCardId: sale.id, meetingSaleId: sale.id });
+      const cards = async () => (await db.query(`SELECT id,status,version,follow_up_proposed_at
+        FROM job_cards WHERE id IN ($1,$2) ORDER BY id=$2`, [job.id, sale.id])).rows;
+      // PostgreSQL independently computes the organization-local target from the actual
+      // 049 instant and the winter source clock. Only Sunday can move this working hour.
+      const { rows: snapshots } = await db.query(`WITH target AS (
+          SELECT s.*, (i.reserved_at AT TIME ZONE $2)::date + 7 AS day
+          FROM job_card_meeting_submissions s JOIN job_card_lifecycle_intents i ON i.id=s.submit_intent_id
+          WHERE s.job_card_id=$1)
+        SELECT id, sale_job_card_id, submit_intent_id, sale_submit_intent_id, submit_receipt_id, a_proposed_at,
+          (day + (extract(isodow FROM day)=7)::int + $3::time) AT TIME ZONE $2 AS expected
+        FROM target`, [job.id, timezone, istanbul ? '10:15' : '08:15']);
+      expect(snapshots).toMatchObject([{ id: sent.meetingSubmissionId, sale_job_card_id: sale.id }]);
+      const [snapshot] = snapshots;
+      async function transactionEvidence(key: string, visitIntent: string, saleIntent: string, receiptId: string) {
+        const intents = (await db.query(`SELECT * FROM job_card_lifecycle_intents
+          WHERE client_action_id=$1 ORDER BY job_card_id=$2`, [key, sale.id])).rows;
+        expect(intents).toMatchObject([
+          { id: visitIntent, job_card_id: job.id, state: 'COMPLETED' },
+          { id: saleIntent, job_card_id: sale.id, state: 'COMPLETED' },
+        ]);
+        const receipts = (await db.query('SELECT * FROM processed_actions WHERE client_action_id=$1', [key])).rows;
+        expect(receipts).toMatchObject([{ id: receiptId, status: 'completed' }]);
+        return { intents, receipts };
+      }
+      const submitted = await transactionEvidence(submission.payload.clientActionId, snapshot.submit_intent_id,
+        snapshot.sale_submit_intent_id, snapshot.submit_receipt_id);
+      expect(snapshot.a_proposed_at).toEqual(snapshot.expected);
+      expect(await cards()).toMatchObject([
+        { id: job.id, version: version + 1, status: 'WAITING_APPROVAL', follow_up_proposed_at: snapshot.expected },
+        { id: sale.id, version: sale.version + 1, status: 'WAITING_APPROVAL', follow_up_proposed_at: null },
+      ]);
+      const children = async () => (await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [job.id])).rows;
+      expect(await children()).toEqual([]);
+      const approval = { actor: manager, path: path + 'approve', payload: {
+        expectedVersion: version + 1, clientActionId: randomUUID(), meetingDecision: 'ROUTINE_CONTINUE',
+        meetingSubmissionId: sent.meetingSubmissionId, expectedSaleVersion: sale.version + 1,
+      } };
+      const receipt = await ok(approval);
+      expect(receipt).toMatchObject({ linkedSaleJobCardId: sale.id, visitCycle: { id: expect.any(String), version: 1 } });
+      expect(await cards()).toMatchObject([
+        { id: job.id, version: version + 2, status: 'COMPLETED' },
+        { id: sale.id, version: sale.version + 2, status: 'COMPLETED' },
+      ]);
+      const evidence = async () => (await db.query(`SELECT s.id, s.sale_job_card_id,
+          s.submit_intent_id, s.sale_submit_intent_id, s.submit_receipt_id,
+          r.id AS resolution_id, r.follow_up_job_card_id, r.sale_job_card_id AS approved_sale,
+          r.resolution_intent_id, r.sale_resolution_intent_id, r.resolution_receipt_id
+        FROM job_card_meeting_submissions s JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
+        WHERE s.job_card_id=$1`, [job.id])).rows;
+      const original = await evidence();
+      expect(original).toMatchObject([{ id: sent.meetingSubmissionId, sale_job_card_id: sale.id,
+        resolution_id: receipt.meetingResolutionId, approved_sale: sale.id, follow_up_job_card_id: receipt.followUpJobCardId }]);
+      const approved = await transactionEvidence(approval.payload.clientActionId, original[0].resolution_intent_id,
+        original[0].sale_resolution_intent_id, original[0].resolution_receipt_id);
+      async function verify() {
+        expect(await evidence()).toEqual(original);
+        expect(await children()).toEqual([{ id: receipt.followUpJobCardId }]);
+        expect(await transactionEvidence(submission.payload.clientActionId, snapshot.submit_intent_id,
+          snapshot.sale_submit_intent_id, snapshot.submit_receipt_id)).toEqual(submitted);
+        expect(await transactionEvidence(approval.payload.clientActionId, original[0].resolution_intent_id,
+          original[0].sale_resolution_intent_id, original[0].resolution_receipt_id)).toEqual(approved);
+      }
+      await verify();
+      return { id: job.id, receipt, async verifyReplays() {
+        const baseline = await effects(db, true);
+        await verify();
+        expect(await ok(submission)).toMatchObject({ meetingSubmissionId: sent.meetingSubmissionId,
+          meetingSaleId: sale.id, linkedSaleJobCardId: sale.id });
+        await verify();
+        expect(await effects(db, true)).toEqual(baseline);
+        // The current card view uses the restored organization setting. Compare the stored receipt separately.
+        expect(await ok(approval)).toEqual({ ...receipt, organizationTimezone: 'UTC' });
+        await verify();
+        expect(await effects(db, true)).toEqual(baseline);
       } };
     }
 

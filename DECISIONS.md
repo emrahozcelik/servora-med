@@ -3433,6 +3433,33 @@ could place a visit in the evening or at night.
   a "move to now and start" shortcut are separate follow-up PRs.
 - No migration, vocabulary, report or calendar-display change.
 
+### 2026-12-25 · JOB-008 addendum for controlled ENG-B.1 V2
+
+The [accepted D03-1 decision](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B-D03-karar-paketi.md)
+extends points 1–3 above for the controlled server workflow in [#830](https://github.com/emrahozcelik/servora-med/pull/830).
+A legacy `NO_DECISION` alone still creates no mandatory proposal. This exception
+requires server evidence of a routine root or active member, a typed `HELD`
+visit with `DECISION_PENDING`, an explicit `REQUEST_FOLLOW_UP` or
+`CONFIRM_ROUTINE_PLAN`, and valid confirmation of the current effect.
+
+- A blank intent can show the routine effect. It cannot select an intent,
+  obtain a slot or authorize submission. An explicit flexible intent can
+  preview a slot before confirmation without reserving it.
+- G7 targets seven organization-local calendar days under the existing JOB-008
+  grid, working hours, Sunday and availability rules. A customer-confirmed
+  time stays fixed. A preference alone never establishes customer confirmation.
+- Single and sale-linked SUBMIT persist the 027 proposal and immutable
+  submission. Only APPROVE creates one follow-up and starts or advances the
+  same visit cycle. Repeating either command preserves its original identities.
+- V1 cannot submit this typed decision. PHONE, non-routine visits, additional
+  follow-up opt-out and cycle-end decisions remain outside this exception.
+  The existing web predicate, UI and production activation remain unchanged.
+
+[API contract](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-pending-decision) ·
+[Draft and legacy policy tests](server/tests/eng-draft.test.ts) ·
+[HTTP, time zone and replay scenarios](server/tests/helpers/eng-acceptance.ts) ·
+[PostgreSQL restore acceptance](server/tests/platform-db-access-postgres.test.ts)
+
 ## SEC-2026-11-20 — picomatch GHSA exception retired
 
 Status: accepted by the owner on 2026-11-20 ("picomatch istisnasını kaldır").
