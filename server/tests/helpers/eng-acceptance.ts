@@ -6,6 +6,7 @@ import { assertRestoredVisitCycles, visitOrigin } from '../../src/modules/job-ca
 import { startFixtureCycle } from './eng-cycle-fixture.js';
 import type { MeetingSourceReader, MeetingSourceEvidence } from '../../src/modules/job-cards/meeting-source.js';
 import { meetingFixture } from './eng-submit.js';
+import type { Confirmation } from '../../src/modules/job-cards/meeting-draft.js';
 import Fastify from 'fastify';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
@@ -1441,6 +1442,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       async function checkBlank(expectedVersion: number, fixedAt: string | null) {
         const read = await ok(details);
         expect(read).toMatchObject({ jobCardVersion: expectedVersion, effectConfirmation: null,
+          declaration: { followUpIntent: null },
           draftReadiness: { cell: 'T', fields: ['followUpIntent'], ready: false, confirmed: false,
             preview: { plan: { fixedAt, flexibleDays: fixedAt ? null : 14 }, confirmation: { version: expectedVersion } } } });
         if (member) expect(read.visitCycle).toEqual(member.visitCycle);
@@ -1448,6 +1450,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
           customer_confirmed_at: fixedAt ? new Date(fixedAt) : null, confirmed_effect_version: null,
           confirmed_effect_policy_version: null, confirmed_effect_signature: null }]);
         return read.draftReadiness.preview;
+      }
+      async function checkConfirmed(version: number, confirmation: Confirmation) {
+        const read = await ok(details);
+        expect(read.jobCardVersion).toBe(version + 1);
+        expect(read.declaration.followUpIntent).toBe('CONFIRM_ROUTINE_PLAN');
+        expect(read.effectConfirmation).toStrictEqual({
+          version, policyVersion: confirmation.policyVersion, signature: confirmation.signature,
+        });
+        return read;
       }
       async function blocked(expectedVersion: number, fixedAt: string | null) {
         const before = await effects(db, true);
@@ -1475,6 +1486,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
       expect(initial.preview).toEqual(saved.draftReadiness.preview);
       const old = initial.preview.confirmation;
       const confirmed = await ok(choose(saved.jobCardVersion, old));
+      expect(confirmed.draft.followUpIntent).toBe('CONFIRM_ROUTINE_PLAN');
+      await checkConfirmed(saved.jobCardVersion, old);
       expect(confirmed.draftReadiness).toMatchObject({ cell: 'G14', confirmed: true, ready: true });
       expect(await stored()).toMatchObject([{ outcome: 'POSITIVE', confirmed_effect_signature: old.signature }]);
       expect(await ok({ ...timing, version: '?expectedVersion=' + confirmed.jobCardVersion }))
@@ -1484,6 +1497,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expectedVersion: confirmed.jobCardVersion, clientActionId: randomUUID(),
         draft: { followUpIntent: null, ...(fixedAt && { customerConfirmedAt: fixedAt }) },
       } });
+      expect(cleared.draft.followUpIntent).toBeNull();
       const version = cleared.jobCardVersion;
       const clearedState = await blocked(version, fixedAt);
       const fresh = clearedState.preview.confirmation;
@@ -1502,14 +1516,14 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: () => Promise
         expect(await checkBlank(version, fixedAt)).toEqual(clearedState.preview);
         expect(await effects(db, true)).toEqual(before);
         const result = await ok(choose(version, current.confirmation));
+        expect(result.draft.followUpIntent).toBe('CONFIRM_ROUTINE_PLAN');
         expect(result.draftReadiness).toMatchObject({ cell: 'G14', ready: true, confirmed: true,
           preview: { plan: clearedState.preview.plan } });
         expect(await stored()).toEqual([{ version: version + 1, follow_up_intent: 'CONFIRM_ROUTINE_PLAN',
           outcome: 'POSITIVE', customer_confirmed_at: fixedAt ? new Date(fixedAt) : null,
           confirmed_effect_version: version, confirmed_effect_policy_version: fresh.policyVersion,
           confirmed_effect_signature: fresh.signature }]);
-        const reread = await ok(details);
-        expect(reread.jobCardVersion).toBe(version + 1);
+        const reread = await checkConfirmed(version, fresh);
         expect(reread.draftReadiness).toMatchObject({ cell: 'G14', confirmed: true, ready: true,
           preview: { plan: current.plan } });
         for (const attempt of [initial, clearedState]) await checkUnreserved(attempt.key);
