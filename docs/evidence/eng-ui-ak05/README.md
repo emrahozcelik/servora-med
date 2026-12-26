@@ -2,7 +2,24 @@
 
 26 Aralık 2026 · [İlk sürüm](https://github.com/emrahozcelik/servora-med/commit/f58de75ebef69a49ff3096270517991fd0ccb4ea) · [Ölçülen değişiklik](https://github.com/emrahozcelik/servora-med/commit/ca3051dd08c55daaa7613a11a7a648ebe1159ca8) · [Kalıcı arşiv](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-eng-ui-ak05-ca3051dd) · [ZIP](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-ca3051dd.zip)
 
-## #843 · İki P2 düzeltmesi
+## #843 · Kesin erişim reddi sonrası okuma kesintisi
+
+[Ölçülen kaynak](https://github.com/emrahozcelik/servora-med/commit/5694c37311663c6891600b08b39c7665304ffacf) · [Ölçümler](access-results.json) · [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-access-5694c373.zip)
+
+- **İş Detayı, P-07.** 320 px telefonda geçmiş okumasına 401 verildi ve kart okumasının bağlantısı kesildi. Tablette geçmiş okuması JOB_CARD_NOT_FOUND, kart okuması 503 döndürdü. İki durumda da yanıt beklerken ve hata sonrasında kart adı, müşteri, eski ve yeni özet, gerekçe ve kaydedilmemiş taslak görünmedi. Açık form ve düzenleme düğmesi kaldırıldı. Bekleme için LoadingSkeleton, tekrar için ResultState kullanıldı.
+- **Yeniden erişim.** Klavyeyle yalnız okuma tekrarlandı. Yetkili kart döndükten sonra geçmiş ayrıca istendi. Form kayıtlı özeti gösterdi. Kaydedilmemiş veri geri gelmedi, ek yazma olmadı. Masaüstünde ikinci kesin ret kartı kapattı. Sunucu yetkileri değiştirilmedi. Bu testler sentetik kimlik ve denetimli ağ yanıtları kullanır.
+- **Kalıcı kontroller.** Vitest iki ret türünün hem 503 hem bağlantı hatasıyla birleşimini, yanlış personele atanmış yanıtı ve oturum hatasından dönüşü sınar. Tekil gönderim yokluğu ile doğrudan geçmiş 503 hatasında düzenleme korunur. Yedi tarayıcı görünümü, 514 web ve 240 izole sunucu testi, derlemeler ve paket boyutu kontrolü geçti.
+- **Tekrar üretim.** Aşağıdaki komutlarda bu ölçümün kaynağını kullanın. Web ağacı `b003be4d4ab2c4eef00e1f80bbd90c4be0139c44`. GitHub'dan indirilen ZIP yerel paketle eşleşti. 21 sentetik görüntü ve dört doğrulama dosyasının SHA-256 değerleri ile ZIP CRC denetimi geçti.
+
+```sh
+set -eu
+out=$(mktemp -d)
+gh release download ui-009-k4-eng-ui-ak05-ca3051dd --pattern 'eng-ui-ak05-access-5694c373.zip' --dir "$out"
+(cd "$out" && echo 'a4bad13c75114e3d5cac983b339ebe2b483de55c9ad9b3f0bb4bc80c46ef32df  eng-ui-ak05-access-5694c373.zip' | sha256sum -c - && unzip -q eng-ui-ak05-access-5694c373.zip && sha256sum -c SHA256SUMS)
+cmp "$out/results.json" docs/evidence/eng-ui-ak05/access-results.json
+```
+
+## #843 · Önceki iki P2 düzeltmesinin ölçümü
 
 [Ölçülen kaynak](https://github.com/emrahozcelik/servora-med/commit/f16766a838ffa5f05bc6af4edd0bc1065a57b097) · [Ölçümler](p2-results.json) · [P2 arşivi](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-p2-f16766a8.zip)
 
