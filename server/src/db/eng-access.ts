@@ -7,8 +7,12 @@ type Connection = Pick<PoolClient, 'query'>;
 export const ENG_HEAD = '087_eng_meeting_history';
 
 export const ENG_V2_HEAD = '088_eng_declaration_guard';
-export function isEngHead(head?: string): head is typeof ENG_HEAD | typeof ENG_V2_HEAD {
-  return head === ENG_HEAD || head === ENG_V2_HEAD;
+export const CALLBACK_HEAD = '089_callback_source_evidence';
+export function hasEngDeclarationGuard(head?: string): head is typeof ENG_V2_HEAD | typeof CALLBACK_HEAD {
+  return head === ENG_V2_HEAD || head === CALLBACK_HEAD;
+}
+export function isEngHead(head?: string): head is typeof ENG_HEAD | typeof ENG_V2_HEAD | typeof CALLBACK_HEAD {
+  return head === ENG_HEAD || hasEngDeclarationGuard(head);
 }
 
 export const engTables = [
@@ -246,7 +250,7 @@ export async function verifyEngInventory(client: Connection, head: string): Prom
   if (!(engInventoryDigests as readonly string[]).includes(digest)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
   }
-  if (head !== ENG_V2_HEAD) return;
+  if (!hasEngDeclarationGuard(head)) return;
 
   // Check V11 card identity independently of the pinned V10 inventory. A disabled
   // internal trigger leaves the SQL constraint definition unchanged.

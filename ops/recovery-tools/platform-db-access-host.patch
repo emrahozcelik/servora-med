@@ -87,7 +87,7 @@ index 72dd0afd..e42727b1 100755
 +  release_has_platform_marker "$release" || return 0
 +  [[ -f "$marker" && ! -L "$marker" ]] || return 1
 +  version="$(cat -- "$marker")" || return 1
-+  [[ "$version" == servora-platform-db-access-v1 || "$version" == servora-platform-db-access-v2 || "$version" == servora-platform-db-access-v10 || "$version" == servora-platform-db-access-v11 ]] || return 1
++  [[ "$version" == servora-platform-db-access-v1 || "$version" == servora-platform-db-access-v2 || "$version" == servora-platform-db-access-v10 || "$version" == servora-platform-db-access-v11 || "$version" == servora-platform-db-access-v12 ]] || return 1
 +  run_release_node "$release" "$release/server/dist/db/platform-access-cli.js" verify >/dev/null
 +}
 +
@@ -453,7 +453,7 @@ index 652ed8ff..ff1f1049 100644
 -      'PATH='+COMMAND_ENV.PATH,'NODE_ENV=production','/usr/bin/node','--env-file='+ENV_FILE,
 -      release+'/server/dist/db/schema-check.js'],
 -      {env:COMMAND_ENV,timeout:120000,stdio:['ignore','ignore','ignore']});
-+    if (platformMarker && !['servora-platform-db-access-v1\n','servora-platform-db-access-v2\n','servora-platform-db-access-v10\n','servora-platform-db-access-v11\n']
++    if (platformMarker && !['servora-platform-db-access-v1\n','servora-platform-db-access-v2\n','servora-platform-db-access-v10\n','servora-platform-db-access-v11\n','servora-platform-db-access-v12\n']
 +      .includes(readFileSync(release+marker,'utf8'))) throw new Error('RECOVERY_PLATFORM_MARKER_UNSUPPORTED');
 +    // V5b OLD schema-check verifies its own active record, ACL and ledger.
 +    // The candidate's generic verify command expects the V5a grant set.

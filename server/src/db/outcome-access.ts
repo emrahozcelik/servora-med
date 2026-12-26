@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 
-import { ENG_HEAD, ENG_V2_HEAD, isEngHead, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
+import { ENG_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
 
 type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
@@ -43,9 +43,13 @@ const outcomeGuardHashes: Readonly<Record<string, readonly [string, string]>> = 
     '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
     '9626f4bdba22cb535146502bf8c4ba11fbcc8b389445607c56393d72d5ee11ac',
   ],
+  [CALLBACK_HEAD]: [
+    '3ba1d2bbcca1b3fe53edfb1b853e0412f5f27c1893ee72ad65216d1b55b5b95b',
+    'f65b3d18c8a4451f46e9ceb5ef3463c6689827ee5e25492d1d98ba50aa4e82f6',
+  ],
 };
 
-export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD | typeof ENG_HEAD | typeof ENG_V2_HEAD {
+export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD | typeof ENG_HEAD | typeof ENG_V2_HEAD | typeof CALLBACK_HEAD {
   return !!head && (head === ENG_V2_HEAD || Object.hasOwn(outcomeGuardHashes, head));
 }
 
@@ -132,7 +136,7 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
             )
           ) IS TRUE) FROM triggers) AS valid
     `, [owner, ...hashes, writeTables, commitTables,
-      engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, engOwner, head === ENG_V2_HEAD,
+      engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, engOwner, hasEngDeclarationGuard(head),
       '77812082f4f7b80bff7ea6299d9f083ae236e7c350d2c091329dfee03f8a8e6d']);
     if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
     return;
@@ -194,7 +198,7 @@ export async function resealRestoredGuards(client: Connection) {
     await verifyEngGuards(client, rows[0].owner);
     await verifyEngInventory(client, head);
     await verifyEngRestoreSlots(client);
-    if (head === ENG_V2_HEAD) {
+    if (hasEngDeclarationGuard(head)) {
       const result = await client.query(`
         SELECT FROM public.job_card_meeting_details d JOIN public.job_cards j ON j.id=d.job_card_id
         WHERE d.detail_format=1 AND (j.type<>'SALES_MEETING' OR d.declaration_customer_id IS DISTINCT FROM j.customer_id)

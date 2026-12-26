@@ -24,6 +24,7 @@ const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import
 const sourceRoot = fileURLToPath(new URL('../src', import.meta.url));
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
 const MIGRATION_087 = '087_eng_meeting_history';
+const MIGRATION_089 = '089_callback_source_evidence';
 const MIGRATION_088 = '088_eng_declaration_guard';
 
 const T = {
@@ -402,7 +403,7 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
       const applied = await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
       const versions = catalog.entries.map(({ version }) => version);
       expect(applied.appliedVersions).toEqual(versions);
-      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_088);
+      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_089);
       const ledger = await pool.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version');
       expect(ledger.rows.map(({ version }) => version)).toEqual(versions);
       expect(await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) }))
@@ -462,7 +463,7 @@ describe.skipIf(!databaseUrl)('ENG meeting history migration 087', () => {
         'SELECT *, xmin::text AS xmin FROM job_card_activity_logs WHERE id=$1', [source.submitActivityId],
       )).rows[0]!;
 
-      expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [MIGRATION_087, MIGRATION_088] });
+      expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [MIGRATION_087, MIGRATION_088, MIGRATION_089] });
       expect(await runMigrations({ migrationsDirectory, store })).toEqual({ appliedVersions: [] });
 
       const afterDetail = (await pool.query<Row>(

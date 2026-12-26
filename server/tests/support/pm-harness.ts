@@ -41,7 +41,9 @@ export const databaseUrl = process.env.TEST_DATABASE_URL;
 export const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 export { MINUTE_MS, readDbBaseline };
 
-export async function withPmSchema(prefix: string, run: (pool: Pool) => Promise<void>): Promise<void> {
+export async function withPmSchema(prefix: string, run: (pool: Pool) => Promise<void>,
+  migrationsDirectory = MIGRATIONS_DIRECTORY,
+): Promise<void> {
   const adminPool = new Pool({ connectionString: databaseUrl });
   const schema = `${prefix}_${randomUUID().replaceAll('-', '')}`.toLowerCase();
   let pool: Pool | null = null;
@@ -52,7 +54,7 @@ export async function withPmSchema(prefix: string, run: (pool: Pool) => Promise<
       options: `-c search_path=${schema},public`,
     });
     await runMigrations({
-      migrationsDirectory: MIGRATIONS_DIRECTORY,
+      migrationsDirectory,
       store: new PostgresMigrationStore(pool),
     });
     await run(pool);

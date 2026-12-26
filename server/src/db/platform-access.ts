@@ -1,7 +1,7 @@
 import { engAclDigest, engProfileV1, engProfileV2 } from './eng-acl-digest.js';
 import { type AccessProfile, guardReads, installEngProfile, verifyEngProfile } from './eng-profile.js';
 import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
-import { ENG_HEAD, ENG_V2_HEAD, isEngHead, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
+import { ENG_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
 import type { PoolClient } from 'pg';
 
 import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
@@ -27,6 +27,8 @@ export const PLATFORM_ACCESS_V10 = 'servora-platform-db-access-v10';
 export const PLATFORM_ACCESS_V10_HEAD = ENG_HEAD;
 export const PLATFORM_ACCESS_V11 = 'servora-platform-db-access-v11';
 export const PLATFORM_ACCESS_V11_HEAD = ENG_V2_HEAD;
+export const PLATFORM_ACCESS_V12 = 'servora-platform-db-access-v12';
+export const PLATFORM_ACCESS_V12_HEAD = CALLBACK_HEAD;
 export const PLATFORM_ACCESS_V5_HEAD = '082_past_meeting_recovery';
 
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
@@ -69,6 +71,7 @@ const platformContracts = [
   [PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V7_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V8_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V9_HEAD, [...applicationTables081, ...outcomeTables]],
+  [PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
   [PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
   [PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
 ] as const;
@@ -267,9 +270,9 @@ pgp_sym_encrypt_bytea(bytea, text)=pgp_sym_encrypt_bytea
 pgp_sym_encrypt_bytea(bytea, text, text)=pgp_sym_encrypt_bytea
 `.trim().split('\n');
 
-// V10 V5a retains its historical table grants. V11 restricts both profiles.
+// V10 V5a retains its historical table grants. V11 and later restrict both profiles.
 function usesDetailColumns(head: string | undefined, guard?: string) {
-  return guard !== undefined || head === ENG_V2_HEAD;
+  return guard !== undefined || hasEngDeclarationGuard(head);
 }
 
 async function verifyAuxiliaryInventory(client: QueryClient, head: string | undefined, owner: string, guard?: string) {
@@ -510,10 +513,10 @@ export async function transferEngGuardOwnership(client: QueryClient, input: {
     if (target.rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
     await assertReviewedLedger(client, expectedVersions);
     const preparing = phase === 'prepare';
-    // Only the explicit 087 -> 088 handoff may widen the old column ACL.
+    // Only the explicit 087 -> declaration guard handoff may widen the old column ACL.
     // Verify both the new physical guards and the exact v1 grants first.
     const upgrade = phase === 'upgrade-v2';
-    if (upgrade && expectedVersions.at(-1) !== ENG_V2_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    if (upgrade && !hasEngDeclarationGuard(expectedVersions.at(-1))) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
     await verifyAccessState(client, database, roles, 'active', profile, !preparing, upgrade);
     if (upgrade) {
       await installEngProfile(client, platformIdentifier(profile.guard), platformIdentifier(roles.runtime), false, true);
@@ -554,7 +557,7 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
   await verifyAuxiliaryInventory(client, head, roles.owner, migrationOwner ? roles.owner : guard);
   const detailColumns = usesDetailColumns(head, guard);
   if (detailColumns) {
-    await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', head === ENG_V2_HEAD && !upgrading);
+    await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', hasEngDeclarationGuard(head) && !upgrading);
   }
   await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
@@ -643,7 +646,7 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
   if (guard && !migrationOwner) {
     const measured = await engAclDigest(client, roles, guard);
-    const definition = head === ENG_V2_HEAD ? engProfileV2 : engProfileV1;
+    const definition = hasEngDeclarationGuard(head) ? engProfileV2 : engProfileV1;
     const expected = mode === 'active' ? definition.activeAclDigest : definition.fencedAclDigest;
     if (measured !== expected) throw new Error('PLATFORM_ACCESS_ACL_DIGEST_MISMATCH');
   }
@@ -732,7 +735,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await changeEngRoutineOwner(client, guard, roles.runtime);
     }
     if (usesDetailColumns(head, guard)) {
-      await installEngProfile(client, guard ? platformIdentifier(guard) : undefined, runtime, fenced, head === ENG_V2_HEAD);
+      await installEngProfile(client, guard ? platformIdentifier(guard) : undefined, runtime, fenced, hasEngDeclarationGuard(head));
     }
     await verifyPlatformAccess(client, database, roles, fenced ? 'restore-fenced' : 'active', profile);
     await client.query('COMMIT');

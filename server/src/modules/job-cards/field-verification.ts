@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AppError } from '../../errors/index.js';
-import { normalizeTurkishPhone } from '../crm/types.js';
+import { callbackRequirement, validateCallbackSource, type CallbackFacts } from './callback-source-policy.js';
 import type { JobCardActor } from './types.js';
 
 type Queryable = Pick<PoolClient, 'query'>;
@@ -12,6 +12,7 @@ export type FieldVerificationInput = {
   confirmedInPerson?: true;
   verifiedAt: string;
   findings: string;
+  source?: ReturnType<typeof validateCallbackSource>;
   proof: string;
 };
 
@@ -25,6 +26,7 @@ export function parseFieldVerification(value: unknown): FieldVerificationInput |
   const input = value as Record<string, unknown>;
   const keys = ['contactId', 'findings', 'method', 'proof', 'verifiedAt'];
   if ('confirmedInPerson' in input) keys.unshift('confirmedInPerson');
+  if ('source' in input) keys.splice(-1, 0, 'source');
   if (Object.keys(input).sort().join() !== keys.join()
     || ('confirmedInPerson' in input && input.confirmedInPerson !== true)
     || input.method !== 'CUSTOMER_CALLBACK'
@@ -41,10 +43,11 @@ export function parseFieldVerification(value: unknown): FieldVerificationInput |
     verifiedAt: input.verifiedAt,
     findings: input.findings.trim(),
     proof: input.proof,
+    ...('source' in input ? { source: validateCallbackSource('SOURCE_REQUIRED', input.source) } : {}),
   };
 }
 
-type SourceContact = { id: string; name: string; version: number; phone: string; auditId: string };
+type SourceContact = { id: string; name: string; version: number; phone: string; auditId: string; sourceRequired?: true };
 type DeliveryLine = { id: string; name: string; quantity: string; unit: string; at: string };
 type LinkedSale = { id: string; version: number; status: string };
 type PlanSummary = {
@@ -66,6 +69,7 @@ type HistorySummary = {
 type ApprovalSummary = {
   manager: string;
   managerName: string | null;
+  callbackSource?: NonNullable<FieldVerificationInput['source']> & { version: 1; createdBy: string };
   method: string;
   contactName: string;
   verifiedAt: string;
@@ -93,6 +97,7 @@ type Summary = {
   correction: CorrectionSummary;
   history: HistorySummary;
   contacts: SourceContact[];
+  callbackAction: 'ADD_CONTACT' | 'SELECT_CONTACT' | 'OTHER_APPROVER' | null;
   submitLocation: string | null;
   priorCards: number;
   priorByPath: { kind: string; status: string; count: number }[];
@@ -100,8 +105,9 @@ type Summary = {
   proof: string;
 };
 
-type JobRow = Omit<Summary, 'proof' | 'priorCards' | 'priorByPath' | 'contacts'> & {
+type JobRow = Omit<Summary, 'proof' | 'priorCards' | 'priorByPath' | 'contacts' | 'callbackAction'> & {
   historical: boolean;
+  status: CallbackFacts['status'];
 };
 
 const missing = () => new AppError('FIELD_VERIFICATION_REQUIRED', 409,
@@ -122,7 +128,7 @@ export async function readFieldVerification(
   }
 
   const { rows: [job] } = await db.query<JobRow>(
-    `SELECT (j.retrospective_recorded_at IS NOT NULL OR j.outcome_origin_id IS NOT NULL) AS historical,
+    `SELECT (j.retrospective_recorded_at IS NOT NULL OR j.outcome_origin_id IS NOT NULL) AS historical, j.status,
       j.version AS "jobVersion", j.assigned_to AS "assignedTo",
       j.outcome_origin_id AS "originId", pm.id AS "sourceId",
       coalesce(r.kind, 'PM') AS kind, j.customer_id AS "customerId",
@@ -149,7 +155,9 @@ export async function readFieldVerification(
         'manager', fv.manager_id, 'managerName', mu.name, 'method', fv.method,
         'contactName', fv.evidence->>'contactName',
         'verifiedAt', fv.verified_at, 'recordedAt', fv.recorded_at, 'findings', fv.findings
-      ) ELSE NULL END AS approval
+      ) || CASE WHEN fv.evidence ? 'callbackSource'
+        THEN jsonb_build_object('callbackSource', fv.evidence->'callbackSource') ELSE '{}'::jsonb END
+      ELSE NULL END AS approval
     FROM job_cards j
     LEFT JOIN job_field_verifications fv ON (fv.organization_id,fv.job_card_id)=(j.organization_id,j.id)
     LEFT JOIN users mu ON (mu.organization_id,mu.id)=(fv.organization_id,fv.manager_id)
@@ -222,27 +230,37 @@ export async function readFieldVerification(
   if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
   if (!job.historical) return null;
 
-  const { historical: _historical, ...core } = job;
-  // Staff enrichment can add contacts, so timestamps alone cannot establish independence.
-  const { rows: candidates } = await db.query<SourceContact>(
-    `SELECT c.id,c.name,c.version,c.phone,source.id AS "auditId"
+  const { historical: _historical, status, ...core } = job;
+  // Compare at PostgreSQL precision. Ambiguous creation history cannot
+  // establish who provided the phone number, even if one event looks valid.
+  type Candidate = SourceContact & Pick<CallbackFacts, 'creation' | 'createdAfterRecording' | 'updatedAfterRecording'>;
+  const { rows: candidates } = await db.query<Candidate>(
+    `SELECT c.id,c.name,c.version,c.phone,source.id AS "auditId",
+        c.created_at>$3::timestamptz AS "createdAfterRecording",
+        c.updated_at>$3::timestamptz AS "updatedAfterRecording",
+        jsonb_build_object('actorId',source.actor_user_id,'afterRecording',source.created_at>$3::timestamptz,
+          'staffEnrichment',source.metadata->>'action' IS NOT DISTINCT FROM 'STAFF_ENRICHMENT') AS creation
       FROM contacts c
       JOIN LATERAL (
-        SELECT a.id FROM audit_events a
+        SELECT a.id,a.actor_user_id,a.created_at,a.metadata,a.new_value,count(*) OVER () AS creations
+        FROM audit_events a
         WHERE a.organization_id=c.organization_id AND a.subject_type='CONTACT'
           AND a.subject_id=c.id AND a.event_type='CONTACT_CREATED'
-          AND a.new_value->>'customerId'=c.customer_id::text
-          AND a.metadata->>'action' IS DISTINCT FROM 'STAFF_ENRICHMENT'
-          AND a.actor_user_id<>$4
-          AND (c.updated_at<=$3::timestamptz AND a.created_at<=$3::timestamptz
-            OR (c.created_at>$3::timestamptz AND c.version=1 AND a.actor_user_id<>$5))
-        ORDER BY a.created_at,a.id LIMIT 1
-      ) source ON true
+      ) source ON source.creations=1 AND source.new_value->>'customerId'=c.customer_id::text
       WHERE c.organization_id=$1 AND c.customer_id=$2 AND c.is_active
       ORDER BY c.name,c.id` + (lock ? ' FOR SHARE OF c' : ''),
-    [actor.organizationId, core.customerId, core.recordedAt, core.declarant, actor.id],
+    [actor.organizationId, core.customerId, core.recordedAt],
   );
-  const sources = candidates.filter(contact => normalizeTurkishPhone(contact.phone) !== null);
+  const sources: SourceContact[] = [];
+  for (const { creation, createdAfterRecording, updatedAfterRecording, ...contact } of candidates) {
+    const requirement = callbackRequirement(actor, {
+      status, organizationId: actor.organizationId, declarantId: core.declarant,
+      contactActive: true, phone: contact.phone, version: contact.version,
+      creation, createdAfterRecording, updatedAfterRecording,
+    });
+    if (requirement === 'STANDARD') sources.push(contact);
+    if (requirement === 'SOURCE_REQUIRED') sources.push({ ...contact, sourceRequired: true });
+  }
   const { rows: priorByPath } = await db.query<Summary['priorByPath'][number]>(
     `WITH cards AS (
       SELECT j.id,coalesce(r.kind,'PM') AS kind,j.status::text AS status
@@ -274,6 +292,8 @@ export async function readFieldVerification(
   return {
     ...core,
     contacts: sources,
+    callbackAction: status !== 'WAITING_APPROVAL' ? null : actor.id === core.declarant ? 'OTHER_APPROVER'
+      : sources.length ? 'SELECT_CONTACT' : 'ADD_CONTACT',
     priorByPath,
     priorCards: priorByPath.reduce((total, row) => total + row.count, 0),
     proof: sha([actor.organizationId, id, actor.id, core, sources]),
@@ -305,6 +325,11 @@ export async function recordFieldVerification(db: Queryable, actor: JobCardActor
     || copiesDeclaration) {
     throw missing();
   }
+  if (contact.sourceRequired && !input.source) {
+    throw new AppError('FIELD_VERIFICATION_REQUIRED', 409,
+      'Ekranı yenileyin ve eklediğiniz irtibatın telefon numarasını nereden doğruladığınızı belirtin.');
+  }
+  const source = validateCallbackSource(contact.sourceRequired ? 'SOURCE_REQUIRED' : 'STANDARD', input.source);
   const written = await db.query(
     `INSERT INTO job_field_verifications (organization_id,job_card_id,customer_id,manager_id,declarant_id,
       contact_id,contact_version,origin_id,pm_activity_id,intent_id,job_version,verified_at,findings,proof,evidence)
@@ -318,6 +343,7 @@ export async function recordFieldVerification(db: Queryable, actor: JobCardActor
         actual: view.actual, firstActual: view.firstActual, submittedAt: view.submittedAt,
         kind: view.kind, channel: view.channel, lines: view.lines, contactName: contact.name,
         contactAuditId: contact.auditId,
+        ...(source ? { callbackSource: { version: 1, createdBy: actor.id, ...source } } : {}),
         ...(input.confirmedInPerson === true ? { confirmedInPerson: true } : {}),
         linkedSales: view.linkedSales, plan: view.plan, correction: view.correction,
       }, clientActionId, actor.role],

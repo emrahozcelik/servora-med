@@ -697,7 +697,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1C migration 079 preflight (PostgreSQL)'
         )).rows[0]!.version;
         expect(head).toBe('078_sale_delivery_attempt_foundation');
         const catalog = await loadMigrationCatalog(migrationsDirectory);
-        expect(catalog.head?.version).toBe('088_eng_declaration_guard');
+        expect(catalog.head?.version).toBe('089_callback_source_evidence');
       });
     } finally {
       await rm(previous, { recursive: true, force: true });

@@ -23,7 +23,7 @@ import {
  * and activity CHECKs, and the schema head. Contract §10 DB.
  */
 
-const SCHEMA_VERSION = '088_eng_declaration_guard';
+const SCHEMA_VERSION = '089_callback_source_evidence';
 
 /**
  * Complete `in_app_notifications_kind_check` vocabulary before 069 (065 is the

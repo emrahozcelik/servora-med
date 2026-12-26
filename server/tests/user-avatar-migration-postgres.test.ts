@@ -27,6 +27,7 @@ const MIGRATION_085 = '085_outcome_withdrawal_review';
 const MIGRATION_086 = '086_outcome_followup_withdrawal';
 const MIGRATION_087 = '087_eng_meeting_history';
 const MIGRATION_088 = '088_eng_declaration_guard';
+const MIGRATION_089 = '089_callback_source_evidence';
 
 async function withSchema(
   run: (pool: Pool, schema: string) => Promise<void>,
@@ -72,27 +73,27 @@ function sha256Hex(seed: string): string {
 describe.skipIf(!databaseUrl)('PEOPLE-001 migration 081', () => {
   it('follows 080 in the complete catalog and applies once', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(88);
+    expect(catalog.count).toBe(89);
     const versions = catalog.entries
-      .filter(entry => entry.number >= 80 && entry.number <= 88)
+      .filter(entry => entry.number >= 80 && entry.number <= 89)
       .map(entry => entry.version);
     expect(versions).toEqual([
       MIGRATION_080, MIGRATION_081, MIGRATION_082,
       MIGRATION_083, MIGRATION_084, MIGRATION_085,
-      MIGRATION_086, MIGRATION_087, MIGRATION_088,
+      MIGRATION_086, MIGRATION_087, MIGRATION_088, MIGRATION_089,
     ]);
-    expect(catalog.head?.version).toBe(MIGRATION_088);
-    expect(catalog.head?.number).toBe(88);
+    expect(catalog.head?.version).toBe(MIGRATION_089);
+    expect(catalog.head?.number).toBe(89);
 
     await withSchema(async (pool) => {
       const applied = await migrateToHead(pool);
-      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_088);
+      expect(applied.appliedVersions.at(-1)).toBe(MIGRATION_089);
       expect(await migrateToHead(pool)).toEqual({ appliedVersions: [] });
 
       const head = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(head.rows[0]!.version).toBe(MIGRATION_088);
+      expect(head.rows[0]!.version).toBe(MIGRATION_089);
     });
   });
 

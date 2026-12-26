@@ -55,5 +55,8 @@ export function validateCallbackSource(requirement: CallbackRequirement, value: 
   const input = value as Record<string, unknown>;
   const kind = CALLBACK_SOURCE_KINDS.find(candidate => candidate === input.kind);
   if (!kind) throw validation(field + '.kind');
-  return { kind, description: boundedTrimmedString(input.description, field + '.description', 1, 200) };
+  const description = boundedTrimmedString(input.description, field + '.description', 1, 200);
+  // PostgreSQL jsonb cannot represent NUL or unpaired UTF-16 surrogates.
+  if (/[\u0000\uD800-\uDFFF]/u.test(description)) throw validation(field + '.description');
+  return { kind, description };
 }
