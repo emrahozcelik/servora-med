@@ -1082,7 +1082,7 @@ export function JobDetailPanel({
   messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, pastMeetingRecord, onSaveSchedule, onSaveDeliveredAt,
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
-  meetingDetails = null, records, realtimeStaleNotice, realtimeStale = false, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
+  meetingDetails = null, records, realtimeStaleNotice, realtimeStale = false, revisionCurrent = true, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
   changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
@@ -1127,6 +1127,7 @@ export function JobDetailPanel({
   meetingAttemptNotice?: ReactNode;
   realtimeStaleNotice?: ReactNode;
   realtimeStale?: boolean;
+  revisionCurrent?: boolean;
   /** UI-FEEDBACK/A: committed mutation whose canonical re-read failed. */
   committedStaleNotice?: ReactNode;
   suggestionStale?: boolean;
@@ -1423,7 +1424,7 @@ export function JobDetailPanel({
           disabled={localMutationPending}
         />
       )}
-      {presentation.revisionLoop && (
+      {revisionCurrent && presentation.revisionLoop && (
         <div data-job-detail-section="revision">
           <RevisionLoopPanel
             loop={presentation.revisionLoop}
@@ -2499,6 +2500,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       runPendingAccessRecheck();
     }
   }
+
+  // History can lose access independently of realtime. A new generation
+  // prevents an already-running read from settling this denial. The page's
+  // serialized read owns session/epoch checks and terminal access cleanup.
+  const recheckRevisionAccess = useCallback(() => {
+    if (!sessionLifetime.current.active || accessLostRef.current || state.kind !== 'ready'
+      || state.detail.job.id !== jobId) return;
+    realtimeInvalidationGeneration.current += 1;
+    accessRecheckPending.current = true;
+    if (mutationOwner.current === null) runPendingAccessRecheck();
+  }, [jobId, state]);
 
   /**
    * A deferred 403/404 that no newer reconciled read superseded is rechecked
@@ -5084,6 +5096,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     || invalidationMutation.kind === 'retry-ready';
   const meetingEditorLocked = pending || uncertain || invalidationMutationLocked
     || saleCorrectionLocked || recoveryBusy || committedStale !== null;
+  // Do not present the previous return as active while a resubmission
+  // is unresolved or a confirmed receipt is awaiting its canonical read.
+  const revisionCurrent = detail.kind !== 'SALES_MEETING' || user.role !== 'STAFF'
+    || (viewMeeting && !uncertain && pendingCommand !== 'SUBMIT_FOR_APPROVAL'
+      && committedStale === null && realtimeStaleReason === null);
   const meetingWriteUncertain = meetingAttempt !== null;
   const invalidationLocked = meetingEditorLocked || meetingWriteUncertain;
   const meetingSubmitGate = meetingSubmitGateFor(detail);
@@ -5228,6 +5245,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       user={user}
       canEdit={editMeeting}
       hidden={editing}
+      revisionCurrent={revisionCurrent}
+      onRevisionAccessDenied={recheckRevisionAccess}
       mutationPending={meetingEditorLocked}
       retainedAttempt={meetingAttempt}
       onDraftChange={setMeetingDraftDirty}
@@ -5273,6 +5292,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
     feedbackRef={feedbackRef}
     realtimeStale={realtimeStaleReason !== null}
+    revisionCurrent={revisionCurrent}
     realtimeStaleNotice={!committedStale ? (
       realtimeStaleReason !== null ? (
         <div

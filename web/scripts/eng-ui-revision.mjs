@@ -72,6 +72,103 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
   await toggle.waitFor();
   await toggle.click();
   assert.deepEqual(await comparison.locator('dd').allTextContents(), [original, corrected]);
+  if (mode === 'phone-390') {
+    // Lose the committed response, then fail only the canonical read after replay.
+    let failedReads = 0;
+    await page.route('**/api/job-cards/**', route => {
+      const req = route.request();
+      if (new URL(req.url()).pathname === path && req.method() === 'GET'
+        && writes.length === 3 && failedReads === 0) {
+        failedReads++;
+        return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
+      }
+      return route.fallback();
+    });
+    await page.getByRole('button', { name: 'Yeniden kontrole gönder', exact: true }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox').first().fill('Düzeltme tamamlandı.');
+    await dialog.getByRole('button', { name: /[Kk]ontrole gönder/ }).click();
+    const retry = page.getByRole('button', { name: 'Özgün isteği tekrar dene' }).first();
+    await retry.waitFor();
+    assert.equal(await comparison.count(), 0);
+    const waiting = await ok(send(path));
+    assert.equal(waiting.status, 'WAITING_APPROVAL');
+    const nextId = (await ok(send(path + '/meeting-details?meetingContractVersion=2'))).history.openSubmissionId;
+    assert.ok(nextId && nextId !== sent.meetingSubmissionId);
+    await retry.click();
+    const receipt = page.locator('[data-job-detail-committed-refresh]');
+    await receipt.getByText(/Güncel kayıt henüz yüklenemedi/).waitFor();
+    assert.equal(failedReads, 1);
+    assert.equal(writes.length, 3);
+    assert.equal(writes[1].status, 200);
+    assert.deepEqual(writes[1], writes[2]);
+    assert.match(await receipt.innerText(), /İş yönetici kontrolüne gönderildi/);
+    assert.equal(await page.locator('[data-job-detail-section="revision"]').count(), 0);
+    await capture('replay');
+    assert.equal(await comparison.count(), 0);
+    assert.equal(await retry.count(), 0);
+    await receipt.getByRole('button', { name: 'Güncel durumu yenile' }).click();
+    await page.getByText('Yönetici kontrolünde', { exact: true }).first().waitFor();
+    assert.equal(await comparison.count(), 0);
+    assert.equal(writes.length, 3);
+    assert.equal((await ok(send(path))).version, waiting.version);
+    const nextReason = 'Sunum saatini de ekleyin.';
+    const returned = await ok(app.inject({ method: 'POST', url: path + '/request-revision?meetingContractVersion=2',
+      headers: { 'x-test-actor': manager }, payload: { ...command(waiting.version),
+        meetingSubmissionId: nextId, revisionReason: nextReason } }));
+    const nextFrozen = await ok(send(path + '/meeting-submissions/' + nextId));
+    assert.notEqual(nextFrozen.resolution.id, frozen.resolution.id);
+    const finalSummary = 'Klinik ekibi perşembe 14.00 için sunum istedi.';
+    assert.equal(returned.status, 'REVISION_REQUESTED');
+    await load();
+    await comparison.getByText(nextReason, { exact: true }).waitFor();
+    await entry.click();
+    assert.equal(await summary.inputValue(), corrected);
+    await summary.fill(finalSummary);
+    await page.getByRole('button', { name: 'Taslağı kaydet' }).click();
+    await toggle.click();
+    assert.equal(writes.length, 4);
+    assert.equal(writes[3].body.expectedVersion, returned.version);
+    assert.deepEqual(await comparison.locator('dd').allTextContents(), [corrected, finalSummary]);
+    assert.ok((await comparison.innerText()).includes(nextReason));
+    assert.ok(!(await comparison.innerText()).includes(reason));
+    assert.deepEqual(await snapshot(), frozen);
+    await comparison.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await capture('next-revision');
+    return { comparison: true, heightPx: height, lineEm, changedFields: 1, frozen: true,
+      resubmitted: waiting.status, replay: true, failedReads, nextRevision: true };
+  }
+  if (mode === 'desktop') {
+    // Simulate reassignment after the card was read, while the editor is dirty.
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    let denied = false;
+    const deny = async route => {
+      const req = route.request();
+      const pathname = new URL(req.url()).pathname;
+      if (req.method() !== 'GET') return route.fallback();
+      if (pathname === path + '/meeting-submissions/' + sent.meetingSubmissionId) {
+        await gate;
+        denied = true;
+      } else if (!denied || pathname !== path) return route.fallback();
+      return route.fulfill({ status: 404, json: { code: 'JOB_CARD_NOT_FOUND', error: 'İş bulunamadı.' } });
+    };
+    await page.route('**/api/job-cards/**', deny);
+    const historyRead = page.waitForRequest(req => req.url().endsWith('/meeting-submissions/' + sent.meetingSubmissionId));
+    await load();
+    await historyRead;
+    await entry.click();
+    await summary.fill('Özel taslak');
+    release();
+    await page.getByText('İş yüklenemedi', { exact: true }).waitFor();
+    assert.equal(await summary.count(), 0);
+    assert.equal(await comparison.count(), 0);
+    const body = await page.locator('body').innerText();
+    for (const text of [reason, original, corrected, 'Özel taslak']) assert.ok(!body.includes(text));
+    assert.equal(writes.length, 1);
+    await capture('access-lost');
+    await page.unroute('**/api/job-cards/**', deny);
+  }
   const again = await ok(send(submitUrl, 'POST', { ...command(resumed.version), note: 'Düzeltme tamamlandı.' }));
   assert.equal(again.status, 'WAITING_APPROVAL');
   assert.ok(again.meetingSubmissionId);
@@ -81,5 +178,6 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
   await page.getByText('Yönetici kontrolünde', { exact: true }).first().waitFor();
   assert.equal(await comparison.count(), 0);
   assert.equal(writes.length, 1);
-  return { comparison: true, heightPx: height, lineEm, changedFields: 1, frozen: true, resubmitted: again.status };
+  return { comparison: true, heightPx: height, lineEm, changedFields: 1, frozen: true, resubmitted: again.status,
+    ...(mode === 'desktop' ? { accessLost: true } : {}) };
 }

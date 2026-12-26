@@ -111,7 +111,9 @@ try {
         if (method !== 'GET') {
           writes.push({ url: pathname + search, body, status: response.statusCode });
           const loseSave = !revision && mode === 'phone-390' && writes.length === 1;
-          const loseSubmit = mode === 'reduced-motion' && method === 'POST' && writes.length === 3;
+          const loseSubmit = method === 'POST' && (revision
+            ? mode === 'phone-390' && writes.length === 2
+            : mode === 'reduced-motion' && writes.length === 3);
           if ((loseSave || loseSubmit) && response.statusCode === 200) return route.abort('connectionfailed');
         }
         if (response.statusCode !== 200) console.error(method, pathname, response.body.slice(0,250));

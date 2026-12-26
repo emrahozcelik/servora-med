@@ -189,6 +189,8 @@ type MeetingDetailsProps = {
   job: JobCard; details: MeetingDetails; user: CurrentUser; mutationPending: boolean;
   canEdit?: boolean;
   hidden?: boolean;
+  revisionCurrent?: boolean;
+  onRevisionAccessDenied?: () => void;
   submissionError?: ApiError | null;
   onSave: (input: PatchMeetingDetailsInput) => Promise<MeetingDetails>;
   pageOwnsReceipt?: boolean;
@@ -221,7 +223,7 @@ export function MeetingDetailsSection(props: MeetingDetailsProps) {
 function MeetingDetailsForm({
   job, details, user, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt,
   retainedAttempt, onDraftChange, openRequest, onOpenRequestHandled, conflictNotice,
-  conflictNoticeShownByPage,
+  conflictNoticeShownByPage, revisionCurrent = true, onRevisionAccessDenied,
 }: MeetingDetailsProps) {
   // Keep the editor mounted at the card scope, including while the drawer body is closed.
   const [open, setOpen] = useState(false);
@@ -268,7 +270,7 @@ function MeetingDetailsForm({
   });
   const { meetingAt, outcome, unsuccessfulReason, summary, metContactId, declaration } = form.draft;
   const lifecycle = job.workflowContext.lifecycle;
-  const revision = user.role === 'STAFF' && user.isActive && user.organizationId === job.organizationId
+  const revision = revisionCurrent && user.role === 'STAFF' && user.isActive && user.organizationId === job.organizationId
     && job.assignedTo === user.id && job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')
     && details.jobCardId === job.id && details.jobCardVersion === job.version && !!details.draft
     && (job.status === 'REVISION_REQUESTED' || job.status === 'IN_PROGRESS') && isRevisionActive(lifecycle);
@@ -578,7 +580,7 @@ function MeetingDetailsForm({
     {!open && !ambiguous && dirty && <p className="meeting-draft-status" role="status">
       Kaydedilmemiş değişiklikler var.
     </p>}
-    {revision && !hidden && <MeetingRevision key={job.version} job={job} details={details}
+    {revision && !hidden && <MeetingRevision key={job.version} job={job} details={details} onAccessDenied={onRevisionAccessDenied}
       pending={dirty || ambiguous || request === 'meeting'} />}
     {details.draft ? <SavedDeclaration job={job} details={details} dirty={dirty}
       locked={controlsLocked || ambiguous || hasConflictNotice || open}

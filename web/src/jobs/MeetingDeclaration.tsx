@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from '../services/api';
 import { getRevisionMeeting, type SubmittedMeeting } from './jobs-api';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import type { JobCard, MeetingDetails, MeetingDraft, PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode } from './jobs-api';
@@ -223,19 +224,26 @@ function revisionChanges(previous: SubmittedMeeting, current: MeetingDetails) {
   return rows;
 }
 
-export function MeetingRevision({ job, details, pending }: {
-  job: JobCard; details: MeetingDetails; pending: boolean;
+export function MeetingRevision({ job, details, pending, onAccessDenied }: {
+  job: JobCard; details: MeetingDetails; pending: boolean; onAccessDenied?: () => void;
 }) {
-  const [attempt, setAttempt] = useState(0);
   const [previous, setPrevious] = useState<SubmittedMeeting | 'loading' | 'failed' | null>('loading');
   useEffect(() => {
+    // Keyed by card scope and version. An authorized recheck of this
+    // version must not start another failed history read in a loop.
+    if (previous !== 'loading') return;
     const controller = new AbortController();
     getRevisionMeeting(job, controller.signal).then(
       value => { if (!controller.signal.aborted) setPrevious(value); },
-      () => { if (!controller.signal.aborted) setPrevious('failed'); },
+      error => {
+        if (controller.signal.aborted) return;
+        setPrevious('failed');
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403
+          || (error.status === 404 && error.code === 'JOB_CARD_NOT_FOUND'))) onAccessDenied?.();
+      },
     );
     return () => controller.abort();
-  }, [job, attempt]);
+  }, [job, previous, onAccessDenied]);
   const rows = previous && typeof previous === 'object' ? revisionChanges(previous, details) : [];
   const reason = job.workflowContext.lifecycle.revisionReason;
   return <section className="meeting-revision" aria-label="Düzeltme isteği">
@@ -245,10 +253,7 @@ export function MeetingRevision({ job, details, pending }: {
       : previous === 'loading' ? <p role="status">Son gönderim yükleniyor…</p>
       : previous === 'failed' ? <>
         <p role="status">Son gönderim karşılaştırılamadı.</p>
-        <button type="button" className="secondary-button" onClick={() => {
-          setPrevious('loading');
-          setAttempt(value => value + 1);
-        }}>Karşılaştırmayı tekrar dene</button>
+        <button type="button" className="secondary-button" onClick={() => setPrevious('loading')}>Karşılaştırmayı tekrar dene</button>
       </> : !previous ? <p>Karşılaştırılabilecek bir gönderim bulunamadı.</p>
       : rows.length === 0 ? <p>Görüşme bilgileri son gönderimle aynı.</p>
       : <details>
