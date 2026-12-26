@@ -2,6 +2,24 @@
 
 26 Aralık 2026 · [İlk sürüm](https://github.com/emrahozcelik/servora-med/commit/f58de75ebef69a49ff3096270517991fd0ccb4ea) · [Ölçülen değişiklik](https://github.com/emrahozcelik/servora-med/commit/ca3051dd08c55daaa7613a11a7a648ebe1159ca8) · [Kalıcı arşiv](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-eng-ui-ak05-ca3051dd) · [ZIP](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-ca3051dd.zip)
 
+## #843 · Aynı oturumda ikinci erişim kaybı
+
+[Ölçülen kaynak](https://github.com/emrahozcelik/servora-med/commit/a057f8e23c57bd2ce4613664b26a2c9a544034b2) · [Ölçümler](repeat-results.json) · [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-access-a057f8e2.zip)
+
+İki Vitest regresyonu aynı ekranda ilk kayıp ve yetkili okumadan sonra ikinci reddi sınar. Birinde canlı güncelleme işareti ve kart 404, diğerinde geçmiş 403 ve kart 401 kullanıldı. Geç gelen ilk yanıt yeni formu etkilemedi. İkinci kart erişimi reddinde kaydedilmemiş form kaldırıldı. Art arda iki 503 boyunca içerik gizli kaldı. Yeniden doğrulamada ek yazma olmadı.
+
+Yedi Playwright görünümü geçti. Tablette ikinci 503 sonrasında odak yeniden kontrol düğmesinde kaldı ve klavyeyle tekrar denendi. İki erişim kaybının aynı oturumda birleşmesi Vitest kapsamındadır. Tarayıcı kanıtı sentetik ağ yanıtları kullanır. Web derlemesi, paket boyutu ve 516 web testi geçti. Önceki 240 izole testin sunucu ağacı değişmedi.
+
+Aşağıdaki komutlarda bu ölçümün kaynağını kullanın. Web ağacı `c3fe969f929c4a63394a578b37133945fad73c28`. GitHub'dan indirilen ZIP yerel paketle eşleşti. 22 sentetik görüntü ve dört doğrulama dosyasının SHA-256 değerleri ile ZIP CRC denetimi geçti.
+
+```sh
+set -eu
+out=$(mktemp -d)
+gh release download ui-009-k4-eng-ui-ak05-ca3051dd --pattern 'eng-ui-ak05-access-a057f8e2.zip' --dir "$out"
+(cd "$out" && echo 'ac7fe6eefd74db7bfadd88413986f9dfd7571a4791b59d8ff93d565b7924324b  eng-ui-ak05-access-a057f8e2.zip' | sha256sum -c - && unzip -q eng-ui-ak05-access-a057f8e2.zip && sha256sum -c SHA256SUMS)
+cmp "$out/results.json" docs/evidence/eng-ui-ak05/repeat-results.json
+```
+
 ## #843 · Kesin erişim reddi sonrası okuma kesintisi
 
 [Ölçülen kaynak](https://github.com/emrahozcelik/servora-med/commit/5694c37311663c6891600b08b39c7665304ffacf) · [Ölçümler](access-results.json) · [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-access-5694c373.zip)
