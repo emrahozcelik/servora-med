@@ -923,7 +923,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       });
 
       // Project persisted facts, not a caller-supplied creator, clock or customer.
-      const { rows: [facts] } = await pool.query<CallbackFacts>(
+      const { rows: facts } = await pool.query<CallbackFacts>(
         `SELECT j.status, j.organization_id AS "organizationId", e.actor_id AS "declarantId",
           c.is_active AS "contactActive", c.phone, c.version,
           c.created_at > o.applied_at AS "createdAfterRecording",
@@ -938,10 +938,24 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
           AND a.subject_type='CONTACT' AND a.event_type='CONTACT_CREATED' AND a.new_value->>'customerId'=c.customer_id::text
         WHERE j.organization_id=$1 AND j.id=$2`, [organizationId, id, contact.id],
       );
-      expect(callbackRequirement(manager, facts)).toBe('SOURCE_REQUIRED');
+      expect(facts).toHaveLength(1);
+      expect(callbackRequirement(manager, facts[0]!)).toBe('SOURCE_REQUIRED');
 
       // The old evidence shape must never authorize this new path, even after rollout.
       const current = (await service.fieldVerification(manager, id)).review!;
+      // Compare every stored column, including all proposal fields. PostgreSQL
+      // text keeps timestamp microseconds that a JavaScript Date would lose.
+      const snapshot = async () => (await pool.query(
+        `SELECT to_jsonb(j)::text AS card, j.status, j.version, j.follow_up_proposed_at IS NOT NULL AS proposed,
+          EXISTS (SELECT FROM job_cards WHERE source_job_card_id=j.id) AS child,
+          EXISTS (SELECT FROM job_field_verifications WHERE job_card_id=j.id) AS verified
+         FROM job_cards j WHERE j.organization_id=$1 AND j.id=$2`, [organizationId, id],
+      )).rows;
+      const pending = await snapshot();
+      expect(pending).toEqual([{
+        card: expect.any(String), status: 'WAITING_APPROVAL', version: submitted.version,
+        proposed: true, child: false, verified: false,
+      }]);
       const response = await callJobRoute(manager, {
         method: 'POST', url: '/api/job-cards/' + id + '/approve',
         payload: { clientActionId: randomUUID(), expectedVersion: submitted.version, fieldVerification: {
@@ -951,15 +965,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       }, service, { pool, outcomes: active });
       expect(response.statusCode).toBe(409);
       expect(response.json()).toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
-      const result = await pool.query(
-        `SELECT status, version, follow_up_proposed_at IS NOT NULL AS proposed,
-          EXISTS (SELECT FROM job_cards WHERE source_job_card_id=$1) AS child,
-          EXISTS (SELECT FROM job_field_verifications WHERE job_card_id=$1) AS verified
-         FROM job_cards WHERE id=$1`, [id],
-      );
-      expect(result.rows).toEqual([{
-        status: 'WAITING_APPROVAL', version: submitted.version, proposed: true, child: false, verified: false,
-      }]);
+      expect(await snapshot()).toEqual(pending);
     });
   });
 
