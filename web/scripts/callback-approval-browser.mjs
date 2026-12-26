@@ -117,6 +117,25 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       const body = JSON.parse(posts[0]);
       assert.equal(body.expectedSaleVersion, saleVersion);
       assert(body.delivery && body.followUp);
+      await page.route('**/field-verification?*', route =>
+        route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 1 });
+      await page.reload();
+      const history = page.getByRole('region', { name: 'Müşteri teyidi geçmişi' });
+      await history.getByRole('alert').waitFor();
+      const reload = history.getByRole('button', { name: 'Teyit geçmişini yeniden yükle' });
+      assert.equal(await history.getByRole('button').count(), 1);
+      assert.equal(await page.locator('#callback-add, #callback-contact, [data-field-verification-audit]').count(), 0);
+      await reload.scrollIntoViewIfNeeded();
+      assert((await reload.boundingBox()).height >= 44);
+      await photo('history-error');
+      await reload.click();
+      const recovered = page.locator('[data-field-verification-audit="true"]');
+      await recovered.waitFor();
+      assert.match(await recovered.innerText(), /Klinik görüşmeyi ve ürünleri doğruladı/);
+      assert.equal(await history.count(), 0);
+      assert.equal(posts.length, 1);
+      await recovered.scrollIntoViewIfNeeded();
+      await photo('history-restored');
       assert.deepEqual(errors, []);
       console.log('screen:', engine, k, 'passed');
       return;

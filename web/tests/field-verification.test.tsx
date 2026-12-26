@@ -290,6 +290,30 @@ describe('FieldVerification UI and audit view', () => {
     expect(latest.blocked).toBe(true);
   });
 
+  it('separates failed read-only history from an absent review and discards a late retry', async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi.fn().mockResolvedValueOnce(jsonResponse({}, 503))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(jsonResponse({ review: null }));
+    vi.stubGlobal('fetch', fetch);
+    const show = (version: number) => act(async () => {
+      root.render(<FieldVerificationAudit job={{ id: 'job-1', version }} enabled />);
+      await flush();
+    });
+    await show(4);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('teyidi geçmişi yüklenemedi');
+    expect(host.querySelectorAll('button')).toHaveLength(1);
+    const retry = host.querySelector('button')!;
+    expect(retry.textContent).toContain('Teyit geçmişini yeniden yükle');
+    await act(async () => { retry.click(); await flush(); });
+    expect(retry.disabled).toBe(true);
+    await show(5);
+    await act(async () => { finish(jsonResponse({}, 503)); await flush(); });
+    expect(host.textContent).toBe('');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    for (const [, init] of fetch.mock.calls) expect(init?.method ?? 'GET').toBe('GET');
+  });
+
   it('renders FieldVerificationAudit only for verified jobs and never for legacy unverified completed jobs', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({
       review: baseReview({
