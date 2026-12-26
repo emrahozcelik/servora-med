@@ -70,6 +70,7 @@ function describedBy(...ids: Array<string | false | undefined>) {
 
 type MeetingFormValues = {
   declaration: MeetingDraft;
+  clearLegacyTime: boolean;
   meetingAt: string;
   outcome: MeetingOutcome | '';
   unsuccessfulReason: UnsuccessfulVisitReasonCode | '';
@@ -80,6 +81,7 @@ type MeetingFormValues = {
 function meetingFormValues(details: MeetingDetails): MeetingFormValues {
   return {
     declaration: initialDeclaration(details),
+    clearLegacyTime: false,
     meetingAt: localValue(details.meetingAt),
     outcome: details.outcome ?? '',
     unsuccessfulReason: details.unsuccessfulReason ?? '',
@@ -95,6 +97,7 @@ function initialForm(saved: MeetingFormValues) {
 function hasDraftChanges(draft: MeetingFormValues, saved: MeetingFormValues) {
   return Object.keys(draft.declaration).some(key =>
     draft.declaration[key as keyof MeetingDraft] !== saved.declaration[key as keyof MeetingDraft])
+    || draft.clearLegacyTime !== saved.clearLegacyTime
     || draft.meetingAt !== saved.meetingAt || draft.summary !== saved.summary
     || draft.metContactId !== saved.metContactId || draft.outcome !== saved.outcome
     || draft.unsuccessfulReason !== saved.unsuccessfulReason;
@@ -112,6 +115,7 @@ function reconcileForm(form: ReturnType<typeof initialForm>, saved: MeetingFormV
   }
   const draft = {
     declaration,
+    clearLegacyTime: false, // A new card version may carry a different legacy time.
     meetingAt: local.meetingAt === previous.meetingAt ? saved.meetingAt : local.meetingAt,
     summary: local.summary === previous.summary ? saved.summary : local.summary,
     metContactId: local.metContactId === previous.metContactId ? saved.metContactId : local.metContactId,
@@ -491,7 +495,7 @@ function MeetingDetailsForm({
       await sendAttempt({
         clientActionId: crypto.randomUUID(), expectedVersion: details.jobCardVersion,
         meetingAt: held ? meetingAtValue : null, metContactId: held ? metContactId || null : null,
-        meetingSummary: normalizedSummary || null, nextFollowUpAt: held ? details.nextFollowUpAt : null,
+        meetingSummary: normalizedSummary || null, nextFollowUpAt: held && !form.draft.clearLegacyTime ? details.nextFollowUpAt : null,
         draft: declarationForSave(declaration),
       });
       return;
@@ -749,6 +753,18 @@ function MeetingDetailsForm({
           aria-describedby={fieldErrors.meetingSummary ? 'meeting-summary-error' : undefined}
           onChange={(event) => editFields({ summary: event.target.value })} />
         {fieldErrors.meetingSummary && <span id="meeting-summary-error" className="field-error">{fieldErrors.meetingSummary}</span>}</div>
+      {typed && showHeld && details.nextFollowUpAt && <div className="field-group">
+        <div className="form-checkbox-row">
+          <input id="meeting-clear-legacy-time" type="checkbox" checked={form.draft.clearLegacyTime}
+            aria-describedby="meeting-legacy-time-help"
+            onChange={event => editFields({ clearLegacyTime: event.currentTarget.checked })} />
+          <label htmlFor="meeting-clear-legacy-time">Önceki takip zamanını kaldır
+            {' '}(<time dateTime={details.nextFollowUpAt}>{formatInstant(details.nextFollowUpAt)}</time>)</label>
+        </div>
+        <p id="meeting-legacy-time-help" className="field-status">
+          Esnek plana geçmek veya farklı bir kesin zaman girmek için önceki zamanı kaldırın.
+        </p>
+      </div>}
       {typed && <IntentFields job={job} draft={declaration} change={changeDeclaration} />}
       </fieldset>
       <div className="meeting-result-preview">

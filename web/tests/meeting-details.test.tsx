@@ -55,6 +55,38 @@ describe('MeetingDetailsSection', () => {
   const saved = { ...details, meetingAt: '2026-07-15T09:00:00.000Z', meetingSummary: 'İlk kayıt',
     metContactId: 'c-123', draft: savedDeclaration };
 
+  it.each([
+    ['2026-07-12T09:00:00.000Z', ''], ['2030-07-20T09:00:00.000Z', ''],
+    ['2026-07-12T09:00:00.000Z', '2030-08-05T10:30'], ['2030-07-20T09:00:00.000Z', '2030-08-05T10:30'],
+  ])('explicitly retires a HELD legacy time %s before saving a flexible or fixed plan %s', async (old, fixed) => {
+    const onSave = vi.fn().mockResolvedValue(saved);
+    await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={{ ...saved, nextFollowUpAt: old }}
+      user={user} mutationPending={false} onSave={onSave} />));
+    await openMeetingDrawer(container);
+    const clear = container.querySelector<HTMLInputElement>('#meeting-clear-legacy-time')!;
+    expect(clear.checked).toBe(false);
+    expect(clear.labels?.[0].querySelector('time')?.dateTime).toBe(old);
+    await act(async () => clear.click());
+    expect(container.querySelector('.meeting-result-preview button')).toBeNull();
+    if (fixed) await act(async () => change(container.querySelector<HTMLInputElement>('#meeting-fixed')!, fixed));
+    await act(async () => container.querySelector('form')!.requestSubmit());
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0]).toMatchObject({ nextFollowUpAt: null, expectedVersion: 3 });
+    expect(onSave.mock.calls[0][0].draft).toEqual({ ...savedDeclaration,
+      customerConfirmedAt: fixed ? new Date(fixed).toISOString() : null });
+  });
+
+  it('keeps an unremoved legacy time without promoting it to a customer commitment', async () => {
+    const old = '2030-07-20T09:00:00.000Z';
+    const onSave = vi.fn().mockResolvedValue(saved);
+    await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={{ ...saved, nextFollowUpAt: old }}
+      user={user} mutationPending={false} onSave={onSave} />));
+    await openMeetingDrawer(container);
+    await act(async () => change(container.querySelector<HTMLTextAreaElement>('#meeting-summary')!, 'Yeni özet'));
+    await act(async () => container.querySelector('form')!.requestSubmit());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ nextFollowUpAt: old, draft: { customerConfirmedAt: null } });
+  });
+
   it('focuses the required declaration and associates conditional guidance without a write', async () => {
     const onSave = vi.fn();
     await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={details}

@@ -10535,6 +10535,10 @@ export class JobCardService {
       },
       openChangeRequest,
     });
+    // Before the first declaration there is no V2 row to signal a paused
+    // writer. Do not advertise an editor whose only valid PATCH is disabled.
+    const typedMeeting = evaluation?.readiness.draftReadiness
+      || evaluation?.readiness.items.some(item => item.code === 'TYPED_SUBMISSION_DISABLED');
     return {
       ...job,
       retrospectiveRecordedAt,
@@ -10552,7 +10556,7 @@ export class JobCardService {
           // The offer fact only widens lifecycle commands.
           assignmentOffer: null,
           hasOpenChangeRequest: (persistedJob.changeRequest ?? null) !== null,
-        }),
+        }).filter(action => action !== 'EDIT_MEETING_RESULT' || !typedMeeting || this.repository.draftWritesEnabled),
         startLocationCaptureEnabled: this.geolocation.enabled
           && actor.role === 'STAFF'
           && allowedCommands.includes('START'),

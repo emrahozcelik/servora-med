@@ -751,6 +751,8 @@ export type MeetingDetails = {
   metContactId: string | null; metContact: MeetingDetailsContact | null;
   jobCardVersion: number;
   draft?: MeetingDraft;
+  /** V2 returns draft readiness only while the typed writer is available. */
+  draftWritesEnabled?: boolean;
 };
 export type PatchMeetingDetailsInput = {
   draft?: Partial<MeetingDraft> & { confirmEffect?: MeetingConfirmation };
@@ -2229,10 +2231,20 @@ export const patchJobCard = async (id: string, input: PatchJobCardInput): Promis
  * parsers) keep receiving the shape they understand. This bundle always opts
  * in on both meeting-details reads and writes.
  */
-export const getMeetingDetails = async (id: string) =>
-  parseMeetingDetails(await request(`${jobPath(id)}/meeting-details${query({
-    includeMetContactCapability: 'true',
-  })}`));
+export async function getMeetingDetails(id: string): Promise<MeetingDetails> {
+  try {
+    return parseMeetingDetails(await request(`${jobPath(id)}/meeting-details${query({
+      includeMetContactCapability: 'true',
+    })}`));
+  } catch (error) {
+    // Terminal cards have no submission readiness. Only the authorized V1
+    // reader's explicit upgrade response permits a second read.
+    if (error instanceof ApiError && error.status === 409 && error.code === 'MEETING_CONTRACT_UPGRADE_REQUIRED') {
+      return getDeclaredMeeting(id);
+    }
+    throw error;
+  }
+}
 function parseMeetingDraft(value: unknown): MeetingDraft {
   const v = object(value);
   return {
@@ -2254,10 +2266,11 @@ export async function getDeclaredMeeting(id: string): Promise<MeetingDetails> {
   const v = object(await request(`${jobPath(id)}/meeting-details?meetingContractVersion=2`));
   if (v.contractVersion !== 2 || v.jobCardId !== id || v.detailFormat !== 1
     || v.classification !== 'TYPED') invalid('meetingDetails');
-  return {
-    ...parseMeetingDetails({ ...object(v.legacy), jobCardId: id, jobCardVersion: v.jobCardVersion }),
-    draft: parseMeetingDraft(v.declaration),
-  };
+  const details = parseMeetingDetails({ ...object(v.legacy), jobCardId: id, jobCardVersion: v.jobCardVersion });
+  if (v.draftReadiness !== undefined) {
+    parseDraftReadiness(v.draftReadiness, details.jobCardVersion, boolean(object(v.draftReadiness).ready, 'ready'));
+  }
+  return { ...details, draft: parseMeetingDraft(v.declaration), draftWritesEnabled: v.draftReadiness !== undefined };
 }
 
 export async function patchMeetingDetails(id: string, input: PatchMeetingDetailsInput): Promise<MeetingDetails> {

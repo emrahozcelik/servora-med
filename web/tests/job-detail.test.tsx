@@ -4336,8 +4336,16 @@ describe('Staff JobCard detail', () => {
     expect(metItem?.querySelector('.workflow-requirement-state')?.textContent).toBe('Tamam');
   });
 
-  it.each([true, false])('reads the typed summary only with view permission (%s) and never opens V1', async (view) => {
+  it.each(['enabled', 'no-view', 'paused', 'paused-ready', 'completed', 'cancelled'] as const)(
+    'loads the saved declaration and respects the writer and reader capabilities (%s)', async mode => {
+    const view = mode !== 'no-view';
+    const terminal = mode === 'completed' || mode === 'cancelled';
+    const enabled = mode === 'enabled';
     const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+    if (terminal) {
+      card.status = mode === 'completed' ? 'COMPLETED' : 'CANCELLED';
+      card.workflowContext = staffContext(card.status);
+    }
     if (!view) card.workflowContext.allowedActions = [];
     const submissionReadiness = {
       evaluatedAt: '2026-07-17T12:00:00.000Z', ready: false,
@@ -4348,9 +4356,14 @@ describe('Staff JobCard detail', () => {
         projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null },
       },
     };
+    if (mode === 'paused-ready') {
+      Object.assign(submissionReadiness, { ready: true, items: [] });
+      Object.assign(submissionReadiness.draftReadiness, { confirmed: true, ready: true, fields: [], blocker: null });
+    }
     const reads: string[] = [];
     const writes: string[] = [];
     let cards = 0;
+    let declaredReads = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
       if (url === '/api/notifications/read-by-entity' && init?.method === 'POST') {
@@ -4359,20 +4372,28 @@ describe('Staff JobCard detail', () => {
       if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
       if (url.includes('/meeting-details')) {
         reads.push(url);
+        if (!url.includes('meetingContractVersion=2')) {
+          return Response.json({ code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' }, { status: 409 });
+        }
+        declaredReads++;
+        const version = declaredReads === 1 ? 2 : 3;
         return Response.json({
-          jobCardId: card.id, jobCardVersion: reads.length === 1 ? 2 : 3,
+          jobCardId: card.id, jobCardVersion: version,
+          ...(enabled ? { draftReadiness: { ...submissionReadiness.draftReadiness, version,
+            preview: meetingEffect(version, staffUser.id, 7) } } : {}),
           contractVersion: 2, classification: 'TYPED', detailFormat: 1,
-          legacy: { meetingSummary: reads.length === 1 ? 'Eski özet' : 'Teklif görüşüldü.',
+          legacy: { meetingSummary: declaredReads === 1 ? 'Eski özet' : 'Teklif görüşüldü.',
             metContact: null, metContactId: null, outcome: null, unsuccessfulReason: null, nextFollowUpAt: null,
             meetingAt: '2026-07-17T10:00:00.000Z' },
-          declaration: savedDeclaration,
+          declaration: mode === 'cancelled' ? { ...savedDeclaration, occurrence: 'NOT_HELD', typedOutcome: null,
+            notHeldReason: 'OTHER', otherExplanation: 'Klinik kapalıydı.' } : savedDeclaration,
         });
       }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         cards++;
-        return Response.json({ ...card, workflowContext: { ...card.workflowContext, submissionReadiness } });
+        return Response.json({ ...card, workflowContext: { ...card.workflowContext, submissionReadiness: terminal ? null : submissionReadiness } });
       }
       throw new Error(`Unexpected request: ${url}`);
     }));
@@ -4381,15 +4402,19 @@ describe('Staff JobCard detail', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(cards).toBe(view ? 2 : 1);
-    expect(reads).toHaveLength(view ? 2 : 0);
-    for (const url of reads) expect(url).toContain('/meeting-details?meetingContractVersion=2');
+    expect(reads.map(url => url.includes('meetingContractVersion=2'))).toEqual(
+      terminal ? [false, true, false, true] : view ? [true, true] : []);
+    if (mode === 'cancelled') expect(host.textContent).toContain('Klinik kapalıydı.');
     expect(host.textContent?.includes('Teklif görüşüldü.')).toBe(view);
     expect(host.textContent).not.toContain('Eski özet');
     expect(host.textContent).not.toContain('a'.repeat(64));
-    expect(host.textContent).toContain('Takip planı için teyit gerekiyor.');
-    expect(host.textContent?.includes('Rutin planı teyit et')).toBe(view);
-    expect(host.textContent?.includes('Yaklaşık 7 gün')).toBe(view);
-    expect(Boolean(host.querySelector('.meeting-summary-header button'))).toBe(view);
+    if (mode.startsWith('paused')) {
+      expect(host.textContent).toContain('Görüşme kaydı salt okunur');
+      expect(buttonByName(host, 'Kontrole gönder')?.disabled).toBe(true);
+    } else if (!terminal) expect(host.textContent).toContain('Takip planı için teyit gerekiyor.');
+    expect(host.textContent?.includes('Rutin planı teyit et')).toBe(enabled);
+    expect(host.textContent?.includes('Yaklaşık 7 gün')).toBe(view && !terminal);
+    expect(Boolean(host.querySelector('.meeting-summary-header button'))).toBe(enabled);
     expect(host.querySelector('.meeting-result-form')).toBeNull();
     expect(writes).toEqual([]);
   });

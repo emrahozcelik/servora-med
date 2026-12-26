@@ -137,6 +137,7 @@ const blockers: Record<string, string> = {
   followUpIntent: 'Bu görüşme için uygun bir takip kararı seçin.',
   requestedChannel: 'Telefon talebi taslakta kalır. Takip yöntemini yöneticinizle değerlendirin.',
   customerConfirmedAt: 'Müşteriyle kesinleşen zamanı kontrol edin.',
+  nextFollowUpAt: 'Önceki takip zamanını kaldırın veya müşteriyle kesinleşen zamanı kontrol edin.',
 };
 
 export function SavedDeclaration({ job, details, onConfirm, locked, dirty }: {

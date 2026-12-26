@@ -14,6 +14,7 @@ export type MeetingSubmitGateKind =
   | 'WRITE_UNCERTAIN'
   | 'DRAFT_DIRTY'
   | 'TYPED_FORM_REQUIRED'
+  | 'DRAFT_READ_ONLY'
   | 'READINESS_UNKNOWN'
   | 'MEETING_RESULT_MISSING'
   | 'REQUIREMENTS_MISSING';
@@ -43,6 +44,7 @@ export function deriveMeetingSubmitGate(input: {
   writeUncertain: boolean;
   canEditMeeting: boolean;
   savedDeclaration?: boolean;
+  draftReadOnly?: boolean;
 }): MeetingSubmitGate | null {
   if (input.type !== 'SALES_MEETING' || input.status !== 'IN_PROGRESS'
     || !input.allowedCommands.includes('SUBMIT_FOR_APPROVAL')) return null;
@@ -52,6 +54,13 @@ export function deriveMeetingSubmitGate(input: {
       kind: 'WRITE_UNCERTAIN',
       message: 'Görüşme kaydının sonucu doğrulanamadı. Kontrole göndermeden önce kaydı inceleyin.',
       action: action('Kaydı incele'),
+    };
+  }
+  if (input.draftReadOnly) {
+    return {
+      kind: 'DRAFT_READ_ONLY',
+      message: 'Görüşme kaydı salt okunur. Şu anda düzenleme, teyit ve kontrole gönderme yapılamıyor.',
+      action: null,
     };
   }
   if (input.draftDirty) {

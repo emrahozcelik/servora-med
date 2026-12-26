@@ -48,6 +48,8 @@ try {
   const organizationId = await id("INSERT INTO organizations(name,timezone) VALUES ('ENG UI','Europe/Istanbul')");
   const staff = await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
     VALUES ($1,'Ayşe Örnek','staff@eng.invalid','synthetic','STAFF')`, [organizationId]);
+  const manager = await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
+    VALUES ($1,'Yönetici Örnek','manager@eng.invalid','synthetic','MANAGER')`, [organizationId]);
   const customerId = await id(`INSERT INTO customers(organization_id,name,customer_type,status)
     VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]);
   const user = { id: staff, organizationId, name: 'Ayşe Örnek', email: 'staff@eng.invalid', isActive: true,
@@ -63,7 +65,9 @@ try {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
-    authenticate: async req => { req.currentUser = user; } });
+    authenticate: async req => {
+      req.currentUser = req.headers['x-test-actor'] === manager ? { ...user, id: manager, role: 'MANAGER' } : user;
+    } });
   web = await preview({ root, configFile: false, logLevel: 'error',
     build: { outDir: process.env.ENG_UI_BASELINE ?? 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
   browser = await chromium.launch({ headless: true, executablePath: process.env.JCID_BROWSER_EXECUTABLE });
@@ -76,6 +80,10 @@ try {
       VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, card, staff,
       visitOrigin('ROUTINE_START', customerId, 'CUSTOMER_VISIT'), randomUUID()]);
     await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)', [organizationId, card]);
+    if (mode === 'text-200' && !process.env.ENG_UI_BASELINE) {
+      await db.query(`UPDATE job_card_meeting_details SET meeting_at=now()-interval '1 hour',
+        next_follow_up_at=now()-interval '30 minutes' WHERE job_card_id=$1`, [card]);
+    }
     await db.query(`INSERT INTO job_card_schedule_revisions
       (organization_id,job_card_id,revision_no,scheduled_at,scheduled_ends_at,organization_timezone,source,created_by,created_at)
       SELECT organization_id,id,1,scheduled_at,scheduled_ends_at,'Europe/Istanbul','CREATE',created_by,created_at
@@ -141,6 +149,15 @@ try {
         continue;
       }
       const entry = page.locator('.meeting-summary-header button');
+      if (mode === 'desktop') {
+        // A routine root without a declaration still needs an enabled writer.
+        repo.draftWritesEnabled = false;
+        const actions = (await send(path)).json().workflowContext.allowedActions;
+        assert.ok(actions.includes('VIEW_MEETING_RESULT'));
+        assert.ok(!actions.includes('EDIT_MEETING_RESULT'));
+        repo.draftWritesEnabled = true;
+        await page.reload();
+      }
       if (mode === 'desktop') { await entry.focus(); await page.keyboard.press('Enter'); }
       else if (width <= 768) await entry.tap();
       else await entry.click();
@@ -156,6 +173,14 @@ try {
       if (held) {
         await page.getByRole('button', { name: 'Şimdi', exact: true }).click();
         await page.locator('#meeting-observation').selectOption('INTERESTED');
+        if (mode === 'text-200') {
+          const clear = page.getByRole('checkbox', { name: /Önceki takip zamanını kaldır/ });
+          assert.ok(!await clear.isChecked());
+          await clear.focus();
+          await page.keyboard.press('Space');
+          assert.ok(await clear.isChecked());
+          await capture('legacy-time');
+        }
       } else {
         await page.locator('#meeting-not-held').selectOption('OTHER');
         await page.locator('#meeting-other').fill('Hekim acil bir iş nedeniyle klinikten ayrılmış. Yeni ziyaret için haber bekliyor.');
@@ -185,6 +210,10 @@ try {
       }
       const confirm = page.getByRole('button', { name: 'Rutin planı teyit et' });
       await confirm.waitFor();
+      if (mode === 'text-200') {
+        assert.equal(writes[0].body.nextFollowUpAt, null);
+        assert.equal(writes[0].body.draft.customerConfirmedAt, null);
+      }
       await page.getByText(new RegExp('Yaklaşık ' + (held ? 14 : 7) + ' gün')).first().waitFor();
       if (mode === 'tablet') {
         assert.equal(writes[0].body.draft.followUpIntent, null);
@@ -210,6 +239,20 @@ try {
       else await confirm.click();
       await page.getByText('Rutin plan teyit edildi.', { exact: true }).first().waitFor();
       if (mode === 'tablet') assert.equal(writes.at(-1).body.draft.followUpIntent, 'CONFIRM_ROUTINE_PLAN');
+      if (mode === 'desktop') {
+        const count = writes.length;
+        repo.draftWritesEnabled = false;
+        await page.reload();
+        await page.getByText(/Görüşme kaydı salt okunur/).first().waitFor();
+        await page.getByText('Rutin plan teyit edildi.', { exact: true }).first().waitFor();
+        assert.equal(await entry.count(), 0);
+        assert.equal(await confirm.count(), 0);
+        assert.ok(await submit.isDisabled());
+        assert.equal(writes.length, count);
+        repo.draftWritesEnabled = true;
+        await page.reload();
+        await entry.waitFor();
+      }
       await submit.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('textbox').first().fill('Kontrole hazır.');
@@ -230,7 +273,25 @@ try {
       await page.getByText('Yönetici kontrolünde', { exact: true }).first().waitFor();
       assert.equal(await page.getByText('Geçersiz', { exact: true }).count(), 0);
       await capture('submitted');
+      const reopen = ['phone-390', 'tablet', 'desktop'].includes(mode);
+      if (reopen) {
+        const { openSubmissionId } = (await send(path + '/meeting-details?meetingContractVersion=2')).json().history;
+        const approved = await app.inject({ method: 'POST', url: path + '/approve?meetingContractVersion=2',
+          headers: { 'x-test-actor': manager }, payload: { expectedVersion: state.version, clientActionId: randomUUID(),
+            meetingSubmissionId: openSubmissionId, meetingDecision: 'ROUTINE_CONTINUE' } });
+        assert.equal(approved.statusCode, 200, approved.body);
+        assert.equal((await send(path)).json().status, 'COMPLETED');
+        const count = writes.length;
+        await page.reload();
+        await page.getByText('Ürün değerlendirmesi için yeniden görüşülecek.', { exact: true }).first().waitFor();
+        await page.getByText(held ? 'Görüşme gerçekleşti.' : 'Görüşme gerçekleşmedi.', { exact: true }).first().waitFor();
+        assert.equal(await entry.count(), 0);
+        assert.equal(writes.length, count);
+        assert.deepEqual(errors, []);
+        await capture('approved');
+      }
       measurements.push({ mode, width, height, saveHeight: size.height, confirmHeight: button.height,
+        ...(reopen ? { reopened: 'COMPLETED' } : {}),
         ...state, responses: writes.map(w => w.status) });
       console.log(measurements.at(-1));
     } catch (error) {

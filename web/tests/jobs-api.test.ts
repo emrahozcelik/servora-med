@@ -95,6 +95,16 @@ describe('meeting readiness contract', () => {
     });
   });
 
+  it.each([
+    [403, 'MEETING_CONTRACT_UPGRADE_REQUIRED'], [404, 'MEETING_CONTRACT_UPGRADE_REQUIRED'],
+    [409, 'VERSION_CONFLICT'], [409, 'MEETING_HISTORY_INTEGRITY_VIOLATION'],
+  ] as const)('never negotiates V2 on %s %s', async (status, code) => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ code }, { status }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(getMeetingDetails(job.id)).rejects.toMatchObject({ status, code });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('never displays a different card or an unrecognized declaration as the saved summary', async () => {
     const summary = {
       jobCardId: job.id, contractVersion: 2, jobCardVersion: 7, classification: 'TYPED', detailFormat: 1,
@@ -102,7 +112,8 @@ describe('meeting readiness contract', () => {
         outcome: null, nextFollowUpAt: null }, declaration: savedDeclaration,
     };
     for (const change of [{ jobCardId: 'other' }, { contractVersion: 1 }, { classification: 'UNKNOWN_LEGACY' },
-      { detailFormat: 2 }, { declaration: { occurrence: 'UNKNOWN' } }]) {
+      { detailFormat: 2 }, { declaration: { occurrence: 'UNKNOWN' } },
+      { draftReadiness: { ...draft, version: 6 } }, { draftReadiness: {} }]) {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ...summary, ...change })));
       await expect(getDeclaredMeeting(job.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
     }

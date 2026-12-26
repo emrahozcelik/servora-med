@@ -1837,6 +1837,10 @@ export type LoadedJobDetail =
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
   | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
 
+function isReadOnlyDeclaration(job: JobCard, details: MeetingDetails | null) {
+  return !!details?.draft && (!details.draftWritesEnabled || !job.workflowContext.submissionReadiness?.draftReadiness);
+}
+
 async function loadJobDetailOnce(jobId: string): Promise<LoadedJobDetail> {
   const job = await getJobCard(jobId, { includeSubmitLocationCapability: true });
   if (job.type === 'PRODUCT_DELIVERY') {
@@ -3240,6 +3244,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       draftDirty: meetingDraftDirty,
       writeUncertain: meetingAttemptRef.current !== null || meetingAttempt !== null,
       savedDeclaration: Boolean(detail.meetingDetails?.draft),
+      draftReadOnly: isReadOnlyDeclaration(detail.job, detail.meetingDetails),
       canEditMeeting: allowedActions.includes('VIEW_MEETING_RESULT')
         && allowedActions.includes('EDIT_MEETING_RESULT')
         && detail.meetingDetails !== null && !editing,
@@ -5057,11 +5062,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
   const actions = detail.job.workflowContext.allowedActions;
   const viewMeeting = actions.includes('VIEW_MEETING_RESULT');
-  const editMeeting = actions.includes('EDIT_MEETING_RESULT');
+  const editMeeting = actions.includes('EDIT_MEETING_RESULT') && detail.kind === 'SALES_MEETING'
+    && !isReadOnlyDeclaration(detail.job, detail.meetingDetails);
   const viewNotes = actions.includes('VIEW_NOTES');
   const addNote = actions.includes('ADD_NOTE');
   const hasMeetingResult = detail.kind === 'SALES_MEETING' && detail.meetingDetails !== null
     && Object.values({
+      declaration: detail.meetingDetails.draft ?? null,
       meetingAt: detail.meetingDetails.meetingAt,
       outcome: detail.meetingDetails.outcome,
       unsuccessfulReason: detail.meetingDetails.unsuccessfulReason,
