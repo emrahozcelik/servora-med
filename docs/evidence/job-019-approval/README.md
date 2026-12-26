@@ -1,5 +1,10 @@
 # JOB-019 · Approval with customer confirmation
 
+[Follow-up acceptance for the linked sale and confirmation history](sale-retry/README.md)
+covers the external review of `b9d3ee6`. The original run is preserved below.
+
+## Initial acceptance
+
 The tested application commit is `9e4644a4d19954f00c5a3dfbd43fe334135edffb` on
 `f58de75` (including #841 and #842). The evidence commit adds only this directory.
 Captured 26 December 2026 with Playwright 1.55.1, headless Chromium and WebKit on macOS.
@@ -84,5 +89,5 @@ and viewport resizing were exercised. Physical devices, installed Safari,
 a real on-screen keyboard, screen readers and native browser zoom were not
 tested. No new claim is made about #679 or full release readiness. No
 production data, migration, deployment or environment changes were needed.
-Only the five listed images are in this Git package. Other synthetic captures
+The initial run includes the five listed images. Other synthetic captures
 are in the local handoff archive, outside the repository.
