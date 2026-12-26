@@ -1,0 +1,233 @@
+// Isolated ENG-UI-A acceptance. Only the disposable cluster below is used.
+// Run after building server and web. No deployed flags, external database or real account.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { PostgresMigrationStore } from '../../server/dist/db/index.js';
+import { runMigrations } from '../../server/dist/db/migrate-runner.js';
+import { toErrorResponse } from '../../server/dist/errors/index.js';
+import { PostgresJobCardRepository } from '../../server/dist/modules/job-cards/repository.js';
+import { JobCardService } from '../../server/dist/modules/job-cards/service.js';
+import { jobCardRoutes } from '../../server/dist/modules/job-cards/routes.js';
+import { visitOrigin } from '../../server/dist/modules/job-cards/visit-cycle.js';
+
+const requireServer = createRequire(new URL('../../server/package.json', import.meta.url));
+const Fastify = requireServer('fastify');
+const { Pool } = requireServer('pg');
+const root = fileURLToPath(new URL('../', import.meta.url));
+const bin = process.env.JCID_POSTGRES_BIN;
+assert(bin && / 17\./.test(execFileSync(join(bin, 'postgres'), ['--version'], { encoding: 'utf8' })));
+const output = resolve(process.env.ENG_UI_OUTPUT ?? '.ui-evidence/eng-ui-a');
+await mkdir(output, { recursive: true });
+const dir = await mkdtemp(join(tmpdir(), 'eng-ui-a-'));
+const pg = (...args) => execFileSync(join(bin, 'pg_ctl'), ['-D', join(dir, 'data'), ...args]);
+const matrix = [
+  ['phone-390', 390, 844], ['phone-320', 320, 800], ['tablet', 768, 1024],
+  ['desktop', 1440, 900], ['text-200', 1280, 900], ['reflow-400', 320, 225],
+  ['reduced-motion', 390, 844],
+];
+const measurements = [];
+let db, app, browser, web, started;
+try {
+  execFileSync(join(bin, 'initdb'), ['-D', join(dir, 'data'), '--no-locale', '-E', 'UTF8',
+    '-U', 'eng_ui', '--auth-local=trust', '--auth-host=reject']);
+  pg('-l', join(dir, 'postgres.log'), '-o', `-h '' -k ${dir}`, '-w', 'start');
+  started = true;
+  db = new Pool({ host: dir, port: 5432, user: 'eng_ui', database: 'postgres' });
+  await runMigrations({ migrationsDirectory: resolve(root, '../server/dist/db/migrations'),
+    store: new PostgresMigrationStore(db), logger: { info() {}, error: console.error } });
+  await db.query(await readFile(resolve(root, '../server/pending/eng-b1.sql'), 'utf8'));
+  const id = async (sql, params) => (await db.query(sql + ' RETURNING id', params)).rows[0].id;
+  const organizationId = await id("INSERT INTO organizations(name,timezone) VALUES ('ENG UI','Europe/Istanbul')");
+  const staff = await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
+    VALUES ($1,'Ayşe Örnek','staff@eng.invalid','synthetic','STAFF')`, [organizationId]);
+  const customerId = await id(`INSERT INTO customers(organization_id,name,customer_type,status)
+    VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]);
+  const user = { id: staff, organizationId, name: 'Ayşe Örnek', email: 'staff@eng.invalid', isActive: true,
+    role: 'STAFF', version: 1, mustChangePassword: false,
+    capabilities: { calendar: false, messaging: false, overviewDashboard: false } };
+  app = Fastify();
+  app.setErrorHandler((error, _req, reply) => {
+    const { statusCode, body } = toErrorResponse(error);
+    if (statusCode >= 500) console.error(error);
+    return reply.code(statusCode).send(body);
+  });
+  const repo = new class extends PostgresJobCardRepository {
+    draftWritesEnabled = true;
+  }(db, 'ledger', undefined, 'snapshot-v1');
+  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
+    authenticate: async req => { req.currentUser = user; } });
+  web = await preview({ root, configFile: false, logLevel: 'error',
+    build: { outDir: process.env.ENG_UI_BASELINE ?? 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.JCID_BROWSER_EXECUTABLE });
+  for (const [mode, width, height] of matrix) {
+    const card = await id(`INSERT INTO job_cards(organization_id,type,title,customer_id,assigned_to,created_by,
+      engagement_kind,status,started_at,accepted_at,accepted_by,version) VALUES ($1,'SALES_MEETING',
+      'Klinik görüşmesi',$2,$3,$3,'CUSTOMER_VISIT','IN_PROGRESS',now()-interval '2 hours',now()-interval '3 hours',$3,3)`,
+    [organizationId, customerId, staff]);
+    await db.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
+      VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, card, staff,
+      visitOrigin('ROUTINE_START', customerId, 'CUSTOMER_VISIT'), randomUUID()]);
+    await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)', [organizationId, card]);
+    await db.query(`INSERT INTO job_card_schedule_revisions
+      (organization_id,job_card_id,revision_no,scheduled_at,scheduled_ends_at,organization_timezone,source,created_by,created_at)
+      SELECT organization_id,id,1,scheduled_at,scheduled_ends_at,'Europe/Istanbul','CREATE',created_by,created_at
+      FROM job_cards WHERE id=$1`, [card]);
+    const page = await browser.newPage({ viewport: { width, height }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul',
+      hasTouch: width <= 768, reducedMotion: mode === 'reduced-motion' ? 'reduce' : 'no-preference', serviceWorkers: 'block' });
+    page.setDefaultTimeout(15000);
+    const path = '/api/job-cards/' + card;
+    const writes = [], errors = [];
+    const send = (url, method = 'GET', payload) => app.inject({ url, method, payload });
+    const patchUrl = path + '/meeting-details?meetingContractVersion=2&meetingWriteCapability=true&includeMetContactCapability=true';
+    await page.addInitScript(() => Object.defineProperty(window, 'EventSource', { value: undefined }));
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/api/**', async route => {
+      const req = route.request();
+      const { pathname, search } = new URL(req.url());
+      const method = req.method();
+      const reply = json => route.fulfill({ json });
+      if (pathname === '/api/auth/me') return reply({ user });
+      if (pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval') {
+        const body = req.postDataJSON() ?? undefined;
+        const response = await send(pathname + search, method, body);
+        if (method !== 'GET') {
+          writes.push({ url: pathname + search, body, status: response.statusCode });
+          const loseSave = mode === 'phone-390' && writes.length === 1;
+          const loseSubmit = mode === 'reduced-motion' && method === 'POST' && writes.length === 3;
+          if ((loseSave || loseSubmit) && response.statusCode === 200) return route.abort('connectionfailed');
+        }
+        if (response.statusCode !== 200) console.error(method, pathname, response.body.slice(0,250));
+        return route.fulfill({ status: response.statusCode, json: response.json() });
+      }
+      if (pathname === '/api/notifications/read-by-entity') return reply({ markedCount: 0 });
+      if (pathname === '/api/notifications/unread-count') return reply({ unreadCount: 0 });
+      if (pathname === '/api/web-push/status') return reply({ enabled: false, subscribed: false, vapidPublicKey: null });
+      if (pathname.endsWith('/enrichment')) return reply({ canEnrich: false, canCreateContact: false });
+      if (pathname === '/api/customers/' + customerId) return reply({ id: customerId, organizationId, name: 'Anadolu Dental',
+        customerType: 'clinic', taxNumber: null, phone: '+905551112233', email: null, city: 'İstanbul', district: 'Kadıköy', address: null,
+        assignedStaffUserId: staff, assignedStaffName: user.name, version: 1, status: 'active', primaryContact: null,
+        contacts: [], hasOperationHistory: true, openJobCount: 1, completedJobCount: 0 });
+      if (pathname.endsWith('/sales')) return reply({ items: [], total: 0, limit: 20, offset: 0 });
+      if (pathname.endsWith('/submission-lateness')) return reply({ open: null });
+      if (pathname.endsWith('/sale-create-context')) return reply({ sourceVisitId: card, sourceVersion: 3,
+        eligible: false, blockedReason: 'SOURCE_NOT_ELIGIBLE', customer: { id: customerId, name: 'Anadolu Dental' },
+        assignee: { id: staff, name: user.name }, plannedContact: null, metContact: null, activeSale: null });
+      if (method !== 'GET' || pathname.includes('suggestion')) errors.push(method + pathname);
+      return reply({ items: [], total: 0, limit: 20, offset: 0, nextCursor: null });
+    });
+    const capture = async name => {
+      await page.evaluate(() => document.fonts.ready);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.equal(overflow, 0);
+      if (name === 'plan') await page.locator('.meeting-details .meeting-result-preview').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      if (name === 'submitted') await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.screenshot({ path: join(output, mode + '-' + name + '.png'), animations: 'disabled' });
+    };
+    try {
+      await page.goto('http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card);
+      if (mode === 'text-200') await page.addStyleTag({ content: 'html {font-size:200%!important}' });
+      if (process.env.ENG_UI_BASELINE) {
+        await page.getByText('İş yüklenemedi').first().waitFor();
+        await capture('before');
+        measurements.push({ mode, width, height, result: 'blocked before declaration' });
+        continue;
+      }
+      const entry = page.locator('.meeting-summary-header button');
+      if (mode === 'desktop') { await entry.focus(); await page.keyboard.press('Enter'); }
+      else if (width <= 768) await entry.tap();
+      else await entry.click();
+      const held = ['tablet', 'desktop', 'text-200'].includes(mode);
+      await page.locator('#meeting-occurrence').selectOption(held ? 'HELD' : 'NOT_HELD');
+      if (held) {
+        await page.getByRole('button', { name: 'Şimdi', exact: true }).click();
+        await page.locator('#meeting-observation').selectOption('INTERESTED');
+      } else {
+        await page.locator('#meeting-not-held').selectOption('OTHER');
+        await page.locator('#meeting-other').fill('Hekim acil bir iş nedeniyle klinikten ayrılmış. Yeni ziyaret için haber bekliyor.');
+      }
+      await page.locator('#meeting-summary').fill('Ürün değerlendirmesi için yeniden görüşülecek.');
+      if (mode !== 'tablet') await page.locator('#meeting-intent').selectOption('CONFIRM_ROUTINE_PLAN');
+      await capture('draft');
+      const saveButton = page.getByRole('button', { name: 'Taslağı kaydet' });
+      await saveButton.focus();
+      const size = await saveButton.boundingBox();
+      assert.ok(size && size.height >= 44 && size.x >= 0 && size.x + size.width <= width + 1);
+      await page.getByRole('button', { name: 'Taslağı kaydet' }).click();
+      if (mode === 'phone-390') {
+        await page.locator('[data-original-retry]').click();
+        await page.locator('[data-original-retry]').waitFor({ state: 'hidden' });
+        assert.deepEqual(writes[0], writes[1]);
+      }
+      const confirm = page.getByRole('button', { name: 'Rutin planı teyit et' });
+      await confirm.waitFor();
+      await page.getByText(new RegExp('Yaklaşık ' + (held ? 14 : 7) + ' gün')).first().waitFor();
+      if (mode === 'tablet') {
+        assert.equal(writes[0].body.draft.followUpIntent, null);
+        await page.getByText(/rutin ziyareti sürdürme kararınız/).waitFor();
+      }
+      await capture('plan');
+      const submit = page.getByRole('button', { name: 'Kontrole gönder', exact: true }).first();
+      assert.ok(await submit.isDisabled());
+      if (mode === 'desktop') {
+        const prior = (await send(path)).json().workflowContext.submissionReadiness.draftReadiness.preview.confirmation;
+        const changed = await send(patchUrl, 'PATCH', { clientActionId: randomUUID(), expectedVersion: 4,
+          draft: { typedOutcome: 'DECISION_PENDING' } });
+        assert.equal(changed.statusCode, 200);
+        await confirm.click();
+        await page.getByText(/Yaklaşık 7 gün/).first().waitFor();
+        assert.equal(writes.at(-1).status, 409);
+        assert.equal((await send(patchUrl, 'PATCH', { expectedVersion: 5, clientActionId: randomUUID(),
+          draft: { confirmEffect: prior } })).statusCode, 400);
+      }
+      const button = await confirm.boundingBox();
+      assert.ok(button && button.height >= 44 && button.x >= 0 && button.x + button.width <= width + 1);
+      if (mode === 'desktop') { await confirm.focus(); await page.keyboard.press('Enter'); }
+      else await confirm.click();
+      await page.getByText('Rutin plan teyit edildi.', { exact: true }).first().waitFor();
+      if (mode === 'tablet') assert.equal(writes.at(-1).body.draft.followUpIntent, 'CONFIRM_ROUTINE_PLAN');
+      await submit.click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').first().fill('Kontrole hazır.');
+      const submitButton = dialog.getByRole('button', { name: /Kontrole gönder/ });
+      if (mode === 'reduced-motion') await submitButton.click();
+      const retry = page.getByRole('button', { name: 'Özgün isteği tekrar dene' }).first();
+      await Promise.all([page.waitForResponse(r => r.url().includes('/submit-for-approval') && r.status() === 200),
+        (mode === 'reduced-motion' ? retry : submitButton).click()]);
+      if (mode === 'reduced-motion') assert.deepEqual(writes.at(-1), writes.at(-2));
+      const state = (await db.query(`SELECT status, version,
+        (SELECT count(*)::int FROM job_card_meeting_submissions WHERE job_card_id=$1) snapshots,
+        (SELECT count(*)::int FROM job_card_activity_logs WHERE job_card_id=$1 AND event_type='JOB_SUBMITTED_FOR_APPROVAL') submits
+        FROM job_cards WHERE id=$1`, [card])).rows[0];
+      assert.deepEqual(state, { status: 'WAITING_APPROVAL', version: mode === 'desktop' ? 7 : 6, snapshots: 1, submits: 1 });
+      assert.deepEqual(errors, []);
+      assert.ok(writes.at(-1).url.includes('meetingContractVersion=2'));
+      assert.ok(!('followUpProposal' in writes.at(-1).body));
+      await page.getByText('Yönetici kontrolünde', { exact: true }).first().waitFor();
+      assert.equal(await page.getByText('Geçersiz', { exact: true }).count(), 0);
+      await capture('submitted');
+      measurements.push({ mode, width, height, saveHeight: size.height, confirmHeight: button.height,
+        ...state, responses: writes.map(w => w.status) });
+      console.log(measurements.at(-1));
+    } catch (error) {
+      console.error(mode, errors, (await page.locator('body').innerText()).slice(-1280));
+      await page.screenshot({ path: join(output, 'error.png'), fullPage: true });
+      throw error;
+    } finally { await page.close(); }
+  }
+  await writeFile(join(output, 'results.json'), JSON.stringify(measurements, null, 2) + '\n');
+} finally {
+  await browser?.close();
+  await web?.close();
+  await app?.close();
+  await db?.end();
+  if (started) pg('-m', 'fast', '-w', 'stop');
+  await rm(dir, { recursive: true, force: true });
+}

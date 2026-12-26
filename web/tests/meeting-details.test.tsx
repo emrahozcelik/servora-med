@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
+import { meetingEffect, savedDeclaration } from './fixtures/meeting-declaration';
 import { openMeetingDrawer } from './helpers/meeting-drawer';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +42,57 @@ describe('MeetingDetailsSection', () => {
   beforeEach(() => { resizeTo(1024); container = document.createElement('div'); document.body.append(container); root = createRoot(container);
     uuidSeq = 0; Object.defineProperty(globalThis.crypto, 'randomUUID', { configurable: true, value: vi.fn(() => `save-${++uuidSeq}`) }); });
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); });
+
+  const preview = meetingEffect(3, user.id, 7);
+  const typedJob: JobCard = { ...job, engagementKind: 'CUSTOMER_VISIT', workflowContext: {
+    ...workflowContext, submissionReadiness: {
+      ready: false, evaluatedAt: '2026-07-15T09:00:00.000Z',
+      items: [{ code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'confirmEffect' }],
+      draftReadiness: { ready: false, version: 3, cell: 'G7', confirmed: false, fields: ['confirmEffect'],
+        preview, blocker: 'CONFIRMATION_REQUIRED' },
+    },
+  } };
+  const saved = { ...details, meetingAt: '2026-07-15T09:00:00.000Z', meetingSummary: 'İlk kayıt',
+    metContactId: 'c-123', draft: savedDeclaration };
+
+  it('only confirms the displayed proof on an explicit action and retries the same lost confirmation', async () => {
+    const onSave = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(saved);
+    await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={saved}
+      user={user} mutationPending={false} onSave={onSave} />));
+    expect(container.textContent).toContain('Yaklaşık 7 gün');
+    expect(onSave).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('.meeting-result-preview button')!.click());
+    expect(onSave.mock.calls[0][0]).toEqual({ clientActionId: expect.any(String), expectedVersion: 3,
+      draft: { confirmEffect: preview.confirmation } });
+    expect(container.querySelector('.meeting-result-preview button')).toBeNull();
+    await openMeetingDrawer(container);
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
+    expect(onSave.mock.calls[1][0]).toEqual(onSave.mock.calls[0][0]);
+  });
+
+  it('hides old effects while dirty, restores inactive answers and saves only the selected declaration', async () => {
+    const onSave = vi.fn().mockResolvedValue(saved);
+    await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={saved}
+      user={user} mutationPending={false} onSave={onSave} />));
+    await openMeetingDrawer(container);
+    const select = async (id: string, value: string) =>
+      act(async () => change(container.querySelector<HTMLSelectElement>('#meeting-' + id)!, value));
+    await select('occurrence', 'NOT_HELD');
+    expect(container.textContent).not.toContain('Yaklaşık 7 gün');
+    expect(container.textContent).not.toContain('Rutin planı teyit et');
+    expect(container.querySelector('#meeting-actual-at')).toBeNull();
+    expect(container.querySelector('#meeting-met-contact')).toBeNull();
+    await select('occurrence', 'HELD');
+    expect(container.querySelector<HTMLSelectElement>('#meeting-observation')?.value).toBe('DECISION_PENDING');
+    await select('occurrence', 'NOT_HELD');
+    await select('not-held', 'OTHER');
+    await act(async () => change(container.querySelector<HTMLTextAreaElement>('#meeting-other')!, 'Hekim ayrıldı.'));
+    await act(async () => container.querySelector('form')!.requestSubmit());
+    expect(onSave.mock.calls[0][0]).toEqual({ clientActionId: expect.any(String), expectedVersion: 3,
+      meetingAt: null, metContactId: null, nextFollowUpAt: null, meetingSummary: 'İlk kayıt',
+      draft: { ...savedDeclaration, occurrence: 'NOT_HELD', typedOutcome: null, notHeldReason: 'OTHER',
+        otherExplanation: 'Hekim ayrıldı.' } });
+  });
 
   it('renders and commits the compact wheel trigger for the meeting time', async () => {
     vi.useFakeTimers();

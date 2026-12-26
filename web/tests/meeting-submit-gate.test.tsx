@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { meetingEffect } from './fixtures/meeting-declaration';
 import { JobDecisionPanel } from '../src/jobs/JobDecisionPanel';
 import type { SubmissionReadiness } from '../src/jobs/jobs-api';
 import { deriveMeetingSubmitGate } from '../src/jobs/meeting-submit-gate';
@@ -33,6 +34,25 @@ const base = {
 };
 
 describe('VISIT-SUBMIT-001 meeting submit gate', () => {
+  it('requires the typed form both before a declaration and after a confirmed plan', () => {
+    const blocked: SubmissionReadiness = {
+      ...ready, ready: false, items: [{ code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'draft' }],
+    };
+    const confirmed: SubmissionReadiness = {
+      ...ready, draftReadiness: { version: 3, cell: 'G14', fields: [], ready: true, confirmed: true, blocker: null,
+        preview: meetingEffect(3, 'staff', 14) },
+    };
+    for (const readiness of [blocked, confirmed]) {
+      expect(deriveMeetingSubmitGate({ ...base, readiness })).toMatchObject({
+        kind: 'TYPED_FORM_REQUIRED', action: expect.anything(),
+      });
+    }
+    const loaded = { ...base, readiness: confirmed, savedDeclaration: true };
+    expect(deriveMeetingSubmitGate(loaded)).toBeNull();
+    expect(deriveMeetingSubmitGate({ ...loaded, draftDirty: true })?.kind).toBe('DRAFT_DIRTY');
+    expect(deriveMeetingSubmitGate({ ...loaded, writeUncertain: true })?.kind).toBe('WRITE_UNCERTAIN');
+  });
+
   it('is open only for a ready, clean, confirmed meeting', () => {
     expect(deriveMeetingSubmitGate(base)).toBeNull();
   });

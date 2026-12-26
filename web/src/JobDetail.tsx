@@ -47,7 +47,7 @@ import { markNotificationsReadByEntity } from './services/notifications-api';
 import {
   acceptJobCard, approveJobCard, cancelJobCard, declineAssignment, releaseAssignment,
   getFollowUpSuggestion, getJobCard,
-  getMeetingDetails, listDeliveryItems,
+  getMeetingDetails, getDeclaredMeeting, listDeliveryItems,
   invalidateJobCard,
   patchDeliveryItem, patchJobCard, patchMeetingDetails,
   pastStartAcknowledgementPayload,
@@ -1829,7 +1829,11 @@ export type LoadedJobDetail =
   | { kind: 'PRODUCT_DELIVERY'; job: JobCard & { type: 'PRODUCT_DELIVERY' }; deliveryItems: DeliveryItem[] }
   | { kind: 'GENERAL_TASK'; job: JobCard & { type: 'GENERAL_TASK' } }
   | { kind: 'WEEKLY_REPORT'; job: JobCard & { type: 'WEEKLY_REPORT' } }
-  | { kind: 'SALES_MEETING'; job: JobCard & { type: 'SALES_MEETING' }; meetingDetails: MeetingDetails | null };
+  | {
+    kind: 'SALES_MEETING';
+    job: JobCard & { type: 'SALES_MEETING' };
+    meetingDetails: MeetingDetails | null;
+  };
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
   | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
 
@@ -1855,7 +1859,8 @@ async function loadJobDetailOnce(jobId: string): Promise<LoadedJobDetail> {
   return {
     kind: job.type,
     job: { ...job, type: job.type },
-    meetingDetails: viewMeeting ? await getMeetingDetails(jobId) : null,
+    meetingDetails: !viewMeeting ? null : job.workflowContext.submissionReadiness?.draftReadiness
+      ? await getDeclaredMeeting(jobId) : await getMeetingDetails(jobId),
   };
 }
 async function loadJobDetail(jobId: string) {
@@ -1868,11 +1873,12 @@ async function loadJobDetail(jobId: string) {
     }
     return refreshed;
   }
-  if (detail.kind !== 'SALES_MEETING' || detail.meetingDetails === null
-    || detail.job.version === detail.meetingDetails.jobCardVersion) return detail;
+  if (detail.kind !== 'SALES_MEETING') return detail;
+  const meeting = detail.meetingDetails;
+  if (!meeting || detail.job.version === meeting.jobCardVersion) return detail;
   detail = await loadJobDetailOnce(jobId);
-  if (detail.kind !== 'SALES_MEETING' || detail.meetingDetails === null
-    || detail.job.version !== detail.meetingDetails.jobCardVersion) {
+  if (detail.kind !== 'SALES_MEETING'
+    || detail.job.version !== detail.meetingDetails?.jobCardVersion) {
     throw new ApiError(409, 'VERSION_CONFLICT', 'İş ve görüşme bilgileri eşleşmedi. Tekrar deneyin.', true);
   }
   return detail;
@@ -3233,6 +3239,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       readiness: detail.job.workflowContext.submissionReadiness,
       draftDirty: meetingDraftDirty,
       writeUncertain: meetingAttemptRef.current !== null || meetingAttempt !== null,
+      savedDeclaration: Boolean(detail.meetingDetails?.draft),
       canEditMeeting: allowedActions.includes('VIEW_MEETING_RESULT')
         && allowedActions.includes('EDIT_MEETING_RESULT')
         && detail.meetingDetails !== null && !editing,
@@ -3329,6 +3336,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         correctionDueAt?: string;
         meetingAt?: string;
         expectedSaleVersion?: number;
+        meetingContractVersion?: 2;
       } = input;
       if (!retained && command === 'START' && state.detail.job.workflowContext.startLocationCaptureEnabled) {
         if (startCapture.current?.clientActionId !== input.clientActionId) {
@@ -3356,7 +3364,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         commandInput = { ...input, locationCapture: submitCapture.current.capture };
       }
       if (!retained) {
-        if (extra?.followUpProposal) commandInput = { ...commandInput, followUpProposal: extra.followUpProposal };
+        if (command === 'SUBMIT_FOR_APPROVAL' && state.detail.kind === 'SALES_MEETING'
+          && state.detail.meetingDetails?.draft) {
+          // Freeze the query contract together with the original retry body and pair version.
+          commandInput = { ...commandInput, meetingContractVersion: 2 };
+        } else if (extra?.followUpProposal) commandInput = { ...commandInput, followUpProposal: extra.followUpProposal };
         if (extra?.followUp) commandInput = { ...commandInput, followUp: extra.followUp };
         // §5.4: the delivery is frozen with the attempt (body, key and all), so
         // an uncertain retry replays it byte-identically.
@@ -3835,7 +3847,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
     updateCommittedStale(null);
-    const receipt = 'Görüşme sonucu kaydedildi.';
+    const receipt = input.draft?.confirmEffect ? 'Rutin plan teyit edildi.'
+      : input.draft ? 'Görüşme taslağı kaydedildi.' : 'Görüşme sonucu kaydedildi.';
     try {
       const meetingDetails = await patchMeetingDetails(operationJobId, input);
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
@@ -4562,7 +4575,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   async function prepareSubmitFollowUp(job: JobCard, meetingDetails: MeetingDetails | null) {
     const token = ++followUpLoadTokenRef.current;
-    if (!requiresMandatoryFollowUpProposal(job, meetingDetails)) {
+    // For a declared meeting the server plans from the confirmed effect or routes to review.
+    if (meetingDetails?.draft || !requiresMandatoryFollowUpProposal(job, meetingDetails)) {
       setFollowUp(null);
       setFollowUpLoading(false);
       setFollowUpLoadError(null);
@@ -4816,6 +4830,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       const meetingDetails = state.kind === 'ready' && state.detail.kind === 'SALES_MEETING'
         ? state.detail.meetingDetails
         : null;
+      if (meetingDetails?.draft) return null;
       const followUpRequired = job !== null && requiresMandatoryFollowUpProposal(job, meetingDetails);
       if (followUpLoading) {
         return 'Takip önerisi yükleniyor. Lütfen bekleyin.';

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   acceptJobCard, addJobCardNote, approveJobCard, cancelJobCard, createFollowUp, createJobCard, getJobCard,
   createProductDelivery,
-  getJobCardBoard, getMeetingDetails, listActivity, listDeliveryItems, listJobCardNotes,
+  getJobCardBoard, getMeetingDetails, getDeclaredMeeting, listActivity, listDeliveryItems, listJobCardNotes,
   listFollowUps, listJobCards, findAvailableSlots, invalidateJobCard, patchJobCard, patchMeetingDetails,
   requestJobCardRevision, resumeJobCard, startJobCard, submitJobCardForApproval,
   withdrawJobCardFromApproval,
@@ -11,6 +11,7 @@ import {
   grantEarlyStartAuthorization,
 } from '../src/jobs/jobs-api';
 import { jobActivityLabel } from '../src/jobs/job-labels';
+import { meetingEffect, savedDeclaration } from './fixtures/meeting-declaration';
 import { workflowContext } from './fixtures/job-workflow';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -66,6 +67,60 @@ const note = {
   recordVersion: 1,
   createdAt: '2026-07-13T10:00:00.000Z',
 };
+
+describe('meeting readiness contract', () => {
+  const meeting = { ...job, type: 'SALES_MEETING', engagementKind: 'SALES_MEETING', status: 'IN_PROGRESS' };
+  const blocked = {
+    evaluatedAt: '2026-07-17T12:00:00.000Z', ready: false,
+    items: [{ code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'draft' }],
+  };
+  const draft = {
+    version: 7, policyVersion: 1, cell: 'G14', fields: [], ready: true, confirmed: true, blocker: null,
+    preview: meetingEffect(7, job.assignedTo, 14),
+    projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null },
+  };
+  function read(submissionReadiness: unknown, card: typeof meeting | typeof job = meeting) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({
+      ...card, workflowContext: { ...workflowContext, submissionReadiness },
+    })));
+    return getJobCard(card.id);
+  }
+
+  it('accepts the pre-draft blocker and binds the plan to the current assignee and version', async () => {
+    expect((await read(blocked)).workflowContext.submissionReadiness).toEqual(blocked);
+    const ready = await read({ ...blocked, items: [], ready: true, draftReadiness: draft });
+    expect(ready.workflowContext.submissionReadiness?.draftReadiness).toEqual({
+      version: 7, cell: 'G14', fields: [], ready: true, confirmed: true, blocker: null,
+      preview: draft.preview,
+    });
+  });
+
+  it('never displays a different card or an unrecognized declaration as the saved summary', async () => {
+    const summary = {
+      jobCardId: job.id, contractVersion: 2, jobCardVersion: 7, classification: 'TYPED', detailFormat: 1,
+      legacy: { meetingSummary: 'Görüşme bekleniyor.', meetingAt: null, metContact: null, metContactId: null,
+        outcome: null, nextFollowUpAt: null }, declaration: savedDeclaration,
+    };
+    for (const change of [{ jobCardId: 'other' }, { contractVersion: 1 }, { classification: 'UNKNOWN_LEGACY' },
+      { detailFormat: 2 }, { declaration: { occurrence: 'UNKNOWN' } }]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ...summary, ...change })));
+      await expect(getDeclaredMeeting(job.id)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+  });
+
+  it('rejects stale, unsupported, contradictory or misplaced readiness', async () => {
+    for (const change of [{ version: 6 }, { policyVersion: 2 }, { cell: 'UNKNOWN' }, { ready: false },
+      { preview: meetingEffect(6, job.assignedTo, 14) }, { preview: meetingEffect(7, 'other', 14) },
+      { preview: meetingEffect(7, job.assignedTo, 7) }, { preview: null },
+      { confirmed: false }, { fields: [42] }, { blocker: 'CONFIRMATION_REQUIRED' }]) {
+      await expect(read({ ...blocked, items: [], ready: true, draftReadiness: { ...draft, ...change } }))
+        .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+    await expect(read({ ...blocked, ready: true })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    await expect(read(blocked, job))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+});
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

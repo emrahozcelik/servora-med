@@ -1,4 +1,5 @@
 import { withoutSaleCapability } from './fixtures/job-workflow';
+import { meetingEffect, savedDeclaration } from './fixtures/meeting-declaration';
 import { openMeetingDrawer } from './helpers/meeting-drawer';
 /** @vitest-environment jsdom */
 import { readFileSync } from 'node:fs';
@@ -4333,6 +4334,64 @@ describe('Staff JobCard detail', () => {
       .find((el) => el.querySelector('.workflow-requirement-label')?.textContent
         === requirementLabel);
     expect(metItem?.querySelector('.workflow-requirement-state')?.textContent).toBe('Tamam');
+  });
+
+  it.each([true, false])('reads the typed summary only with view permission (%s) and never opens V1', async (view) => {
+    const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+    if (!view) card.workflowContext.allowedActions = [];
+    const submissionReadiness = {
+      evaluatedAt: '2026-07-17T12:00:00.000Z', ready: false,
+      items: [{ code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'confirmEffect' }],
+      draftReadiness: {
+        version: 3, policyVersion: 1, cell: 'G7', fields: ['confirmEffect'], confirmed: false,
+        blocker: 'CONFIRMATION_REQUIRED', ready: false, preview: meetingEffect(3, staffUser.id, 7),
+        projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null },
+      },
+    };
+    const reads: string[] = [];
+    const writes: string[] = [];
+    let cards = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      if (url === '/api/notifications/read-by-entity' && init?.method === 'POST') {
+        return Response.json({ markedCount: 0 });
+      }
+      if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+      if (url.includes('/meeting-details')) {
+        reads.push(url);
+        return Response.json({
+          jobCardId: card.id, jobCardVersion: reads.length === 1 ? 2 : 3,
+          contractVersion: 2, classification: 'TYPED', detailFormat: 1,
+          legacy: { meetingSummary: reads.length === 1 ? 'Eski özet' : 'Teklif görüşüldü.',
+            metContact: null, metContactId: null, outcome: null, unsuccessfulReason: null, nextFollowUpAt: null,
+            meetingAt: '2026-07-17T10:00:00.000Z' },
+          declaration: savedDeclaration,
+        });
+      }
+      if (url.includes('/notes?')) return Response.json(emptyPage);
+      if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
+      if (detailUrlMatches(url, card.id)) {
+        cards++;
+        return Response.json({ ...card, workflowContext: { ...card.workflowContext, submissionReadiness } });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+    await act(async () => {
+      root.render(<JobDetailScreen jobId={card.id} user={staffUser} onBack={() => {}} onChanged={() => {}} />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(cards).toBe(view ? 2 : 1);
+    expect(reads).toHaveLength(view ? 2 : 0);
+    for (const url of reads) expect(url).toContain('/meeting-details?meetingContractVersion=2');
+    expect(host.textContent?.includes('Teklif görüşüldü.')).toBe(view);
+    expect(host.textContent).not.toContain('Eski özet');
+    expect(host.textContent).not.toContain('a'.repeat(64));
+    expect(host.textContent).toContain('Takip planı için teyit gerekiyor.');
+    expect(host.textContent?.includes('Rutin planı teyit et')).toBe(view);
+    expect(host.textContent?.includes('Yaklaşık 7 gün')).toBe(view);
+    expect(Boolean(host.querySelector('.meeting-summary-header button'))).toBe(view);
+    expect(host.querySelector('.meeting-result-form')).toBeNull();
+    expect(writes).toEqual([]);
   });
 
   it('refreshes backend submission readiness after meeting result save', async () => {
