@@ -2,7 +2,19 @@
 
 26 Aralık 2026 · [#841](https://github.com/emrahozcelik/servora-med/pull/841) · [K-4 arşivi](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-eng-ui-a-841-6949aff) · [Görseller ve doğrulama dosyaları (ZIP)](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-a-841-6949aff/eng-ui-a-841-6949aff.zip)
 
-## Sonuç
+## Üç P2 düzeltmesinin doğrulaması
+
+[Ölçülen kod ve betik](https://github.com/emrahozcelik/servora-med/commit/8e598d1996ec0cf9aa8e3bae1d706fc0e319b61a) · [Ölçümler](p2-results.json) · [28 ekran görüntüsü, betik ve doğrulama dosyaları (ZIP)](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-a-841-6949aff/eng-ui-a-841-8e598d1.zip)
+
+Web ve sunucu derlemeleri, 397 web testi ve 180 sunucu testi geçti. Yedi tarayıcı ayarında gönderim başına tek etkinlik ve tek snapshot doğrulandı. Ölçümlerde `status` gönderim sonrasını, `reopened` yönetici onayından sonra personelin tekrar açtığı kartı gösterir.
+
+- Telefon, tablet ve masaüstünde yönetici onayı gerçek API üzerinden verildi. Personel tamamlanan kartta kaydedilen beyanı okuyabildi. Yalnızca 409 `MEETING_CONTRACT_UPGRADE_REQUIRED` yanıtı V2 okumayı başlatır.
+- %200 metin boyutunda eski takip zamanı boşluk tuşuyla kaldırıldı. Esnek plan yeniden hesaplandı ve açıkça teyit edildi. Geçmiş ve gelecek tarihten farklı kesin zamana geçişler bileşen testlerinde sınandı.
+- Masaüstünde ilk beyandan önce yazma kapalıyken düzenleme izni sunulmadı. Teyit sonrasında yazma durdurulduğunda kayıt okunabildi, düzenleme ve yeni gönderim engellendi. Yazma açılınca aynı kart gönderilebildi.
+
+İndirilen `eng-ui-a-841-8e598d1.zip` (1.909.504 bayt) yerel paketle birebir eşleşti. GitHub özeti, CRC ve 31 dosyanın SHA-256 doğrulaması geçti. ZIP SHA-256 değeri `611cfc7cc6e7f843baca401b004c5a2374eb923e4383ef4b8ec4973ee9c6f862`. Kaynak ağaçları ve ortam sürümleri arşivdeki `SOURCE.txt` dosyasında kayıtlıdır. Personel ve yönetici kimlikleri sentetiktir.
+
+## İlk ölçüm
 
 [Önce](before/results.json) kontrollü kart yedi ayarda da açılamadı. [Sonra](after/results.json) personel her ayarda taslağı kaydetti, kayıtlı takip etkisini teyit etti ve ayrı işlemle kontrole gönderdi. Her kartta tek gönderim etkinliği ve tek değişmez gönderim satırı doğrulandı. Web tarafında 384, sunucuda 180 odaklı test geçti.
 
@@ -14,7 +26,7 @@
 
 [K-4](../../backlog/2026-12-17-ui-009-consolidation-roadmap.md#L75) uyarınca 7 önce ve 24 sonra görüntüsü kalıcı arşivde tutulur. ZIP ayrıca iki ölçüm dosyası, iki test betiği, kaynak kaydı ve 36 dosyanın SHA-256 listesini içerir. Odak ve dar ekran örnekleri arşivdeki `after/phone-320-validation.png`, `after/phone-320-end-request.png` ve `after/text-200-end-request.png` dosyalarındadır.
 
-GitHub'dan indirilen `eng-ui-a-841-6949aff.zip` (1.812.916 bayt) yerel paketle birebir eşleşti. GitHub varlık özeti, ZIP'in CRC denetimi ve 36 dosyanın SHA-256 doğrulaması geçti. Depodaki `SHA256SUMS` yalnız iki ölçüm kaydını kapsar.
+GitHub'dan indirilen `eng-ui-a-841-6949aff.zip` (1.812.916 bayt) yerel paketle birebir eşleşti. GitHub varlık özeti, ZIP'in CRC denetimi ve 36 dosyanın SHA-256 doğrulaması geçti. Depodaki `SHA256SUMS` ilk iki ölçüm kaydını ve P2 koşusunu kapsar.
 
 Depo kökünden çalıştırın.
 
@@ -41,7 +53,7 @@ cmp "$out/files/runners/after.mjs" web/scripts/eng-ui-a.mjs
 
 ## Yeniden çalıştırma
 
-Adayın [test betiğini](../../../web/scripts/eng-ui-a.mjs) kullanın. Önceki çekimi aynen üretmek için arşivdeki `runners/before.mjs` sürümünü ayrı çalışma kopyasında aynı betik yoluna yerleştirin. `ENG_UI_BASELINE` için karşılaştırma kaynağının derlenmiş web dizinini belirtin. Sunucu testleri ayrı geçici test veritabanı gerektirir.
+P2 koşusu için [güncel test betiğini](../../../web/scripts/eng-ui-a.mjs) kullanın. İlk ölçümün betiği ilk arşivdeki `runners/after.mjs` dosyasıdır. Önceki çekimi aynen üretmek için arşivdeki `runners/before.mjs` sürümünü ayrı çalışma kopyasında aynı betik yoluna yerleştirin. `ENG_UI_BASELINE` için karşılaştırma kaynağının derlenmiş web dizinini belirtin. Sunucu testleri ayrı geçici test veritabanı gerektirir.
 
 ```sh
 (cd server && npm run build)
