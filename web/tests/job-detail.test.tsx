@@ -4430,6 +4430,11 @@ describe('Staff JobCard detail', () => {
       ['list', 404, 'JOB_CARD_NOT_FOUND', 404],
       ['detail', 403, 'FORBIDDEN', 403],
       ['detail', 401, 'SESSION_EXPIRED', 401],
+      ['list', 401, 'UNAUTHENTICATED', 503],
+      ['detail', 404, 'JOB_CARD_NOT_FOUND', 'other-assignee'],
+      ['detail', 401, 'UNAUTHENTICATED', 'offline'],
+      ['list', 404, 'JOB_CARD_NOT_FOUND', 'offline'],
+      ['detail', 404, 'JOB_CARD_NOT_FOUND', 503],
       ['detail', 404, 'MEETING_SUBMISSION_NOT_FOUND', 0],
       ['list', 503, 'UNAVAILABLE', 0],
       ['list', 403, 'FORBIDDEN', 200],
@@ -4446,6 +4451,9 @@ describe('Staff JobCard detail', () => {
       const draftReadiness = readyDraft(card.version);
       let cards = 0;
       let errors = 0;
+      const interrupted = access === 503 || access === 'offline' || access === 'other-assignee';
+      let finishRead!: () => void;
+      const pendingRead = new Promise<void>(resolve => { finishRead = resolve; });
       let deny!: () => void;
       const blocked = new Promise<Response>(resolve => {
         deny = () => resolve(Response.json({ code, error: 'Okuma reddedildi.' }, { status }));
@@ -4467,10 +4475,19 @@ describe('Staff JobCard detail', () => {
         });
         if (detailUrlMatches(url, card.id)) {
           cards++;
+          if (cards === 2 && interrupted) {
+            await pendingRead;
+            if (access === 'offline') throw new TypeError('offline');
+            if (access === 'other-assignee') return Response.json({
+              ...card, assignedTo: 's2', assignee: { id: 's2', name: 'Başka personel' },
+              workflowContext: { ...card.workflowContext, allowedActions: [] },
+            });
+            return Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
+          }
           if (cards > 1 && access === 'no-view') {
             return Response.json({ ...card, workflowContext: { ...card.workflowContext, allowedActions: [] } });
           }
-          if (cards > 1 && access && access !== 200) {
+          if (cards === 2 && !interrupted && access && access !== 200) {
             return Response.json({ code, error: 'Kart erişimi kaldırıldı.' }, { status: access });
           }
           return Response.json({ ...card, workflowContext: { ...card.workflowContext, submissionReadiness: {
@@ -4489,7 +4506,30 @@ describe('Staff JobCard detail', () => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
       await act(async () => { deny(); await new Promise(resolve => setTimeout(resolve, 0)); });
-      if (access && access !== 200) {
+      if (interrupted) {
+        const expectMasked = () => {
+          expect(host.querySelector('.meeting-details, #meeting-summary, [data-job-decision-panel]')).toBeNull();
+          for (const text of [card.title, reason, meetingDetails.meetingSummary!, 'Gizli taslak']) {
+            expect(host.textContent).not.toContain(text);
+          }
+          expect(buttonByName(host, 'Taslağı kaydet')).toBeNull();
+          expect(writes).toEqual([]);
+        };
+        expect(cards).toBe(2);
+        expectMasked();
+        expect(host.textContent).toContain('Erişim kontrol ediliyor');
+        await act(async () => { finishRead(); await new Promise(resolve => setTimeout(resolve, 0)); });
+        expectMasked();
+        expect(host.textContent).toContain('Erişim doğrulanamadı');
+        expect(cards).toBe(2);
+        await act(async () => { buttonByName(host, 'Erişimi tekrar kontrol et')!.click(); });
+        expect(host.textContent).toContain(card.title);
+        expect(host.textContent).toContain(meetingDetails.meetingSummary);
+        expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+        expect(buttonByName(host, 'Karşılaştırmayı tekrar dene')).not.toBeNull();
+        await openMeetingDrawer(host);
+        expect(host.querySelector<HTMLTextAreaElement>('#meeting-summary')?.value).toBe(meetingDetails.meetingSummary);
+      } else if (access && access !== 200) {
         expect(host.querySelector('.meeting-details')).toBeNull();
         expect(host.querySelector('#meeting-summary')).toBeNull();
         for (const text of [reason, meetingDetails.meetingSummary!, 'Gizli taslak']) {
@@ -4504,7 +4544,12 @@ describe('Staff JobCard detail', () => {
         expect(host.querySelector<HTMLTextAreaElement>('#meeting-summary')?.value).toBe('Gizli taslak');
         expect(host.textContent).toContain(reason);
       }
-      expect(cards).toBe(access ? 2 : 1);
+      if (access === 401) {
+        await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); });
+        expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+        expect(host.querySelector('#meeting-summary')).toBeNull();
+      }
+      expect(cards).toBe(interrupted || access === 401 ? 3 : access ? 2 : 1);
       expect(errors).toBe(1);
       expect(writes).toEqual([]);
     });

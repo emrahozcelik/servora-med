@@ -224,10 +224,13 @@ function revisionChanges(previous: SubmittedMeeting, current: MeetingDetails) {
   return rows;
 }
 
-export function MeetingRevision({ job, details, pending, onAccessDenied }: {
-  job: JobCard; details: MeetingDetails; pending: boolean; onAccessDenied?: () => void;
+export function MeetingRevision({ job, details, pending, onAccessDenied, retryRequired }: {
+  job: JobCard; details: MeetingDetails; pending: boolean;
+  onAccessDenied?: (error: ApiError) => void; retryRequired?: boolean;
 }) {
-  const [previous, setPrevious] = useState<SubmittedMeeting | 'loading' | 'failed' | null>('loading');
+  const [previous, setPrevious] = useState<SubmittedMeeting | 'loading' | 'failed' | null>(
+    retryRequired ? 'failed' : 'loading',
+  );
   useEffect(() => {
     // Keyed by card scope and version. An authorized recheck of this
     // version must not start another failed history read in a loop.
@@ -239,7 +242,7 @@ export function MeetingRevision({ job, details, pending, onAccessDenied }: {
         if (controller.signal.aborted) return;
         setPrevious('failed');
         if (error instanceof ApiError && (error.status === 401 || error.status === 403
-          || (error.status === 404 && error.code === 'JOB_CARD_NOT_FOUND'))) onAccessDenied?.();
+          || (error.status === 404 && error.code === 'JOB_CARD_NOT_FOUND'))) onAccessDenied?.(error);
       },
     );
     return () => controller.abort();

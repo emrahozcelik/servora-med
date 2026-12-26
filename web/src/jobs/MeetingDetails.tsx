@@ -190,7 +190,8 @@ type MeetingDetailsProps = {
   canEdit?: boolean;
   hidden?: boolean;
   revisionCurrent?: boolean;
-  onRevisionAccessDenied?: () => void;
+  onRevisionAccessDenied?: (error: ApiError) => void;
+  revisionRetryRequired?: boolean;
   submissionError?: ApiError | null;
   onSave: (input: PatchMeetingDetailsInput) => Promise<MeetingDetails>;
   pageOwnsReceipt?: boolean;
@@ -223,7 +224,7 @@ export function MeetingDetailsSection(props: MeetingDetailsProps) {
 function MeetingDetailsForm({
   job, details, user, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt,
   retainedAttempt, onDraftChange, openRequest, onOpenRequestHandled, conflictNotice,
-  conflictNoticeShownByPage, revisionCurrent = true, onRevisionAccessDenied,
+  conflictNoticeShownByPage, revisionCurrent = true, onRevisionAccessDenied, revisionRetryRequired,
 }: MeetingDetailsProps) {
   // Keep the editor mounted at the card scope, including while the drawer body is closed.
   const [open, setOpen] = useState(false);
@@ -581,7 +582,7 @@ function MeetingDetailsForm({
       Kaydedilmemiş değişiklikler var.
     </p>}
     {revision && !hidden && <MeetingRevision key={job.version} job={job} details={details} onAccessDenied={onRevisionAccessDenied}
-      pending={dirty || ambiguous || request === 'meeting'} />}
+      retryRequired={revisionRetryRequired} pending={dirty || ambiguous || request === 'meeting'} />}
     {details.draft ? <SavedDeclaration job={job} details={details} dirty={dirty}
       locked={controlsLocked || ambiguous || hasConflictNotice || open}
       onConfirm={canEdit && !ambiguous && !hasConflictNotice ? (draft) => {

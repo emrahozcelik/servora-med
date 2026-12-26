@@ -138,8 +138,11 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
     return { comparison: true, heightPx: height, lineEm, changedFields: 1, frozen: true,
       resubmitted: waiting.status, replay: true, failedReads, nextRevision: true };
   }
-  if (mode === 'desktop') {
-    // Simulate reassignment after the card was read, while the editor is dirty.
+  const interrupted = mode === 'phone-320' || mode === 'tablet';
+  if (mode === 'desktop' || interrupted) {
+    // Deny history while the editor is dirty, then control the card recheck separately.
+    let releaseRead;
+    const cardGate = new Promise(resolve => { releaseRead = resolve; });
     let release;
     const gate = new Promise(resolve => { release = resolve; });
     let denied = false;
@@ -150,7 +153,13 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
       if (pathname === path + '/meeting-submissions/' + sent.meetingSubmissionId) {
         await gate;
         denied = true;
+        if (mode === 'phone-320') return route.fulfill({ status: 401, json: { code: 'UNAUTHENTICATED' } });
       } else if (!denied || pathname !== path) return route.fallback();
+      else if (interrupted) {
+        await cardGate;
+        if (mode === 'phone-320') return route.abort('internetdisconnected');
+        return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } });
+      }
       return route.fulfill({ status: 404, json: { code: 'JOB_CARD_NOT_FOUND', error: 'İş bulunamadı.' } });
     };
     await page.route('**/api/job-cards/**', deny);
@@ -160,14 +169,38 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
     await entry.click();
     await summary.fill('Özel taslak');
     release();
-    await page.getByText('İş yüklenemedi', { exact: true }).waitFor();
-    assert.equal(await summary.count(), 0);
-    assert.equal(await comparison.count(), 0);
-    const body = await page.locator('body').innerText();
-    for (const text of [reason, original, corrected, 'Özel taslak']) assert.ok(!body.includes(text));
-    assert.equal(writes.length, 1);
-    await capture('access-lost');
+    const checkMasked = async () => {
+      assert.equal(await summary.count(), 0);
+      assert.equal(await comparison.count(), 0);
+      assert.equal(await entry.count(), 0);
+      const body = await page.locator('body').innerText();
+      for (const text of ['Klinik görüşmesi', 'Anadolu Dental', reason, original, corrected, 'Özel taslak']) {
+        assert.ok(!body.includes(text), 'Blocked record remains visible: ' + text);
+      }
+      assert.equal(writes.length, 1);
+    };
+    if (interrupted) {
+      try {
+        await page.getByText('Erişim kontrol ediliyor', { exact: true }).first().waitFor();
+        await checkMasked();
+        await capture('access-pending');
+      } finally { releaseRead(); }
+    }
+    await page.getByText(interrupted ? 'Erişim doğrulanamadı' : 'İş yüklenemedi', { exact: true }).waitFor();
+    await checkMasked();
+    await capture(interrupted ? 'access-blocked' : 'access-lost');
     await page.unroute('**/api/job-cards/**', deny);
+    if (interrupted) {
+      const retry = page.getByRole('button', { name: 'Erişimi tekrar kontrol et' });
+      await retry.focus();
+      await page.keyboard.press('Enter');
+      await comparison.getByRole('button', { name: 'Karşılaştırmayı tekrar dene' }).click();
+      await toggle.click();
+      assert.deepEqual(await comparison.locator('dd').allTextContents(), [original, corrected]);
+      await entry.click();
+      assert.equal(await summary.inputValue(), corrected);
+      assert.equal(writes.length, 1);
+    }
   }
   const again = await ok(send(submitUrl, 'POST', { ...command(resumed.version), note: 'Düzeltme tamamlandı.' }));
   assert.equal(again.status, 'WAITING_APPROVAL');
@@ -179,5 +212,7 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
   assert.equal(await comparison.count(), 0);
   assert.equal(writes.length, 1);
   return { comparison: true, heightPx: height, lineEm, changedFields: 1, frozen: true, resubmitted: again.status,
-    ...(mode === 'desktop' ? { accessLost: true } : {}) };
+    ...(mode === 'desktop' ? { accessLost: true } : {}),
+    ...(interrupted ? { denied: mode === 'phone-320' ? 401 : 404,
+      recheck: mode === 'phone-320' ? 'offline' : 503, masked: true, recovered: true } : {}) };
 }
