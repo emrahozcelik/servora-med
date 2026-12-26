@@ -1880,6 +1880,9 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
           expect((await pool.query('SELECT 1 FROM job_field_verifications WHERE job_card_id=$1', [sample.id])).rowCount).toBe(1);
         }
         if (callbacks && sample.k === 'visit') {
+          expect((await pool.query(`SELECT c.name, c.is_primary FROM contacts c JOIN job_cards j
+            ON j.customer_id=c.customer_id WHERE j.id=$1 AND c.is_active`, [sample.id])).rows)
+            .toEqual([{ name: 'Selin Akın', is_primary: true }]);
           expect((await pool.query('SELECT follow_up_instructions FROM job_cards WHERE source_job_card_id=$1', [sample.id])).rows)
             .toEqual([{ follow_up_instructions: 'Tanıtım için kliniği arayın.' }]);
           expect((await pool.query(`SELECT evidence->'callbackSource'->>'kind' AS source

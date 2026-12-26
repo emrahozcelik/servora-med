@@ -12,9 +12,10 @@ type Props = {
   onBusy: (busy: boolean) => void;
   onCancel: () => void;
   onRefresh: (message: string, selected?: string) => void;
+  onDenied: (status: number) => void;
 };
 
-export function CallbackContactForm({ customerId, customer, busy, onBusy, onCancel, onRefresh }: Props) {
+export function CallbackContactForm({ customerId, customer, busy, onBusy, onCancel, onRefresh, onDenied }: Props) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
@@ -52,7 +53,9 @@ export function CallbackContactForm({ customerId, customer, busy, onBusy, onCanc
       onRefresh('İrtibat kaydedildi. Telefonun kaynağını ve müşteri teyidini girin.', created.id);
     } catch (caught) {
       if (!active.current) return;
-      if (caught instanceof ApiError && caught.code === 'CONTACT_PHONE_EXISTS') {
+      if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) {
+        onDenied(caught.status);
+      } else if (caught instanceof ApiError && caught.code === 'CONTACT_PHONE_EXISTS') {
         onRefresh('Numara CRM’de kayıtlı. Uygunsa listeden seçin. Listede yoksa farklı bir irtibat kullanın.');
       } else if (isAmbiguousMutationError(caught)) {
         // Never repeat a CRM write on a lost response. Reconcile by reading.

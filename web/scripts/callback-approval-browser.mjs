@@ -40,6 +40,16 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
   const add = dialog.locator('#callback-add');
   const contact = dialog.locator('#callback-contact');
   const approve = dialog.getByRole('button', { name: /^İşi onayla/ });
+  const crmPath = '**/api/customers/*/contacts';
+  const crmWrites = [];
+  page.on('request', req => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/contacts')) crmWrites.push(req);
+  });
+  async function prepareContact(phone) {
+    await add.click();
+    await dialog.locator('#callback-name').fill('İkinci irtibat');
+    await dialog.locator('#callback-phone').fill(phone);
+  }
   async function check(name) {
     const metrics = await dialog.evaluate(el => {
       const targets = [...el.querySelectorAll('button, select, input, textarea, summary')].filter(node =>
@@ -70,6 +80,46 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
         route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 1 });
     }
     await page.goto(url + '/jobs/' + id);
+    if (k === 'session' || k === 'lost-card' || k === 'denied-card') {
+      await open();
+      await prepareContact('02120000008');
+      const save = dialog.locator('#callback-save');
+      const title = await page.locator('h1').first().innerText();
+      if (k === 'denied-card') {
+        await page.route(crmPath, route => route.fulfill({ status: 403, json: {} }), { times: 1 });
+        await page.route('**/api/job-cards/' + id + '?*', route =>
+          route.fulfill({ status: 403, json: {} }), { times: 1 });
+      } else {
+        // Use the real server with no session or a separate synthetic tenant.
+        await context.clearCookies();
+        if (k === 'lost-card') {
+          const other = cases.find(row => row.engine === engine && row.k === 'normal');
+          await context.addCookies([{ name: 'servora_session', value: other.manager, httpOnly: true, url }]);
+        }
+      }
+      const write = page.waitForResponse(res => res.request().method() === 'POST' &&
+        new URL(res.url()).pathname.endsWith('/contacts'));
+      const canonical = k !== 'session' && page.waitForResponse(res =>
+        new URL(res.url()).pathname === '/api/job-cards/' + id);
+      await save.click();
+      const status = (await write).status();
+      if (k === 'session') assert.equal(status, 401);
+      else assert([403, 404].includes(status));
+      if (canonical) {
+        assert([403, 404].includes((await canonical).status()));
+        await page.getByText('İşin güncel kaydına artık erişilemiyor.').waitFor();
+      }
+      await dialog.waitFor({ state: 'hidden' });
+      await page.getByText(title, { exact: true }).first().waitFor({ state: 'hidden' });
+      if (k === 'session') await page.getByText('Hesabınıza giriş yapın').waitFor();
+      assert.equal(await page.locator('#callback-name, #callback-contact, .approval-plan').count(), 0);
+      assert.equal(crmWrites.length, 1);
+      assert.equal(posts.length, 0);
+      assert.deepEqual(errors, []);
+      await photo('cleared');
+      console.log('screen:', engine, k, 'passed');
+      return;
+    }
     if (k === 'paired') {
       await open();
       const retry = dialog.getByRole('button', { name: 'Bağlı satış bilgisini yeniden dene' });
@@ -105,6 +155,7 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       await page.setViewportSize({ width: 390, height: 844 });
       await retry.press('Enter');
       await dialog.getByText(/Bu onay bağlı satış kaydını da tamamlar/).waitFor();
+      assert(await dialog.evaluate(el => el.contains(document.activeElement)));
       assert(await dialog.locator('a[href="/jobs/' + saleId + '"]').isVisible());
       assert.equal(await plan.locator('textarea').inputValue(), 'Klinik tanıtımını planlayın.');
       assert.equal(await note.inputValue(), 'Satışı kontrol ettim.');
@@ -141,6 +192,7 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       await page.keyboard.press('Enter');
       const recovered = page.locator('[data-field-verification-audit="true"]');
       await recovered.waitFor();
+      assert(await recovered.evaluate(el => el === document.activeElement));
       assert.match(await recovered.innerText(), /Klinik görüşmeyi ve ürünleri doğruladı/);
       assert.equal(await history.count(), 0);
       assert.equal(posts.length, 1);
@@ -263,6 +315,36 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       // Send an old-tab payload to the real API. A rejection must preserve the plan and note.
       await dialog.getByRole('button', { name: 'Onay notu ekle' }).click();
       await dialog.getByLabel('Onay notu').fill('Planı kontrol ettim.');
+      // A is fully confirmed. No attempted write of B may silently re-arm A.
+      const original = await contact.inputValue();
+      for (const reason of ['duplicate', 'lost', 'denied']) {
+        const before = crmWrites.length;
+        await prepareContact(reason === 'duplicate' ? '02120000006' : '02120000008');
+        if (reason === 'lost') await page.route(crmPath, route => route.abort(), { times: 1 });
+        if (reason === 'denied') await page.route(crmPath, route =>
+          route.fulfill({ status: 403, json: {} }), { times: 1 });
+        const canonical = reason === 'denied' && page.waitForResponse(res =>
+          new URL(res.url()).pathname === '/api/job-cards/' + id);
+        await dialog.locator('#callback-save').click();
+        if (canonical) assert.equal((await canonical).status(), 200);
+        await contact.waitFor();
+        const message = await dialog.locator('[data-callback-message]').innerText();
+        assert.match(message, reason === 'duplicate' ? /kayıtlı/ : reason === 'lost' ? /doğrulanamadı/ : /eklenemedi/);
+        assert.equal(crmWrites.length, before + 1);
+        assert.equal(await contact.inputValue(), '');
+        assert.equal(await dialog.locator('#callback-findings').inputValue(), '');
+        assert.equal(await dialog.getByLabel('Onay notu').inputValue(), 'Planı kontrol ettim.');
+        assert.equal(await dialog.locator('.approval-plan textarea').inputValue(), 'Tanıtım için kliniği arayın.');
+        await dialog.locator('form').evaluate(form => form.requestSubmit());
+        assert.equal(await approve.count(), 0);
+        assert.equal(posts.length, 0);
+        await contact.scrollIntoViewIfNeeded();
+        await photo('reselect-' + reason);
+        await contact.selectOption(original);
+        assert.equal(await dialog.locator('#callback-kind').inputValue(), 'SWITCHBOARD');
+        assert.equal(await dialog.locator('#callback-findings').inputValue(), 'Müşteri zamanı ve iş kapsamını telefonla doğruladı.');
+        assert(await approve.isEnabled());
+      }
       let rejection;
       await page.route('**/approve*', async route => {
         const postData = route.request().postDataJSON();
@@ -285,13 +367,18 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
     } else {
       // Response lost after commit. Only an explicit retry may replay this exact body.
       await page.route('**/approve*', async route => {
-        await route.fetch();
+        const committed = await route.fetch();
+        assert(committed.ok());
         await route.abort();
       }, { times: 1 });
       await approve.click();
       const retry = dialog.getByRole('button', { name: 'Özgün isteği tekrar dene' });
       await retry.waitFor();
       assert(await contact.isDisabled());
+      assert.equal(posts.length, 1);
+      const saved = await page.request.get(url + '/api/job-cards/' + id + '?includeSaleCapability=true');
+      assert(saved.ok());
+      assert.equal((await saved.json()).status, 'COMPLETED');
       assert.equal(posts.length, 1);
       await retry.click();
     }
@@ -314,7 +401,12 @@ try {
   for (const [name, type] of Object.entries({ chromium, webkit })) {
     const browser = await type.launch();
     try {
-      for (const sample of cases.filter(row => row.engine === name)) await run(browser, sample);
+      for (const sample of cases.filter(row => row.engine === name)) {
+        if (sample.k === 'paired') {
+          for (const k of ['session', 'lost-card', 'denied-card']) await run(browser, { ...sample, k });
+        }
+        await run(browser, sample);
+      }
     } finally { await browser.close(); }
   }
   await writeFile(dir + '/checks.json', JSON.stringify(checks, null, 2));

@@ -2091,7 +2091,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const fieldVerificationJob = state.kind === 'ready' && dialog?.kind === 'approve'
     && (state.detail.job.outcomeReader || state.detail.job.retrospectiveRecordedAt !== null)
     ? state.detail.job : null;
-  const fieldVerification = useFieldVerification(fieldVerificationJob, user.id);
+  const fieldVerification = useFieldVerification(fieldVerificationJob, user.id, onVerificationAccessLost);
   const fieldVerificationHeldPlan = fieldVerification.current?.status === 'historical'
     && fieldVerification.current.summary.plan?.kind === 'FOLLOW_UP_HOLD'
     && (fieldVerification.current.summary.plan.state === 'HELD'
@@ -2683,6 +2683,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    */
   function refreshAfterCommit(successMessage: string, operation?: CommittedStaleNoticeState['operation']) {
     return refreshAfterMutation({ kind: 'committed', message: successMessage, operation });
+  }
+
+  function onVerificationAccessLost(status: number) {
+    if (!sessionLifetime.current.active || accessLostRef.current) return;
+    if (status !== 401 && state.kind === 'ready' && latestCanonicalDetail.current
+      && latestCanonicalDetail.current.job.version !== state.detail.job.version) return;
+    settleAccessLostLifecycleAttempt('APPROVE');
+    enterTerminalAccessLostState('İşin güncel kaydına artık erişilemiyor.', status === 401);
   }
 
   function enterTerminalAccessLostState(errorMessage: string, sessionExpired = false) {
@@ -3680,7 +3688,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (command === 'APPROVE' && fieldVerificationJob && caught instanceof ApiError && isDefinitiveMutationError(caught)
           && (caught.code === 'FIELD_VERIFICATION_REQUIRED'
             || (caught.code === 'VALIDATION_ERROR' && JSON.stringify(caught.details)?.includes('fieldVerification')))) {
-          fieldVerification.reload('Onay kaydedilmedi. Güncel irtibatı seçip teyit bilgilerini kontrol edin.', undefined, true);
+          fieldVerification.reload('Onay kaydedilmedi. Güncel irtibatı seçip teyit bilgilerini kontrol edin.');
           return;
         }
         const pairRedirect = salePairRedirectFrom(caught);
@@ -5391,7 +5399,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     changeRequest={<>
       {isManagementUser(user) && detail.job.outcomeReader
         && (detail.job.status === 'COMPLETED' || detail.job.status === 'INVALIDATED') && (
-          <FieldVerificationAudit job={detail.job} enabled />
+          <FieldVerificationAudit job={detail.job} enabled onAccessLost={onVerificationAccessLost} />
         )}
       {!suggestionStale && !(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection

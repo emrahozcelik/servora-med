@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { boolean, items, nullableString, number, object, request, string } from '../services/api';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { ApiError, boolean, items, nullableString, number, object, request, string } from '../services/api';
+import { getJobCard } from './jobs-api';
 import { deliveryQuantityLabel } from './job-labels';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { isoInstantToLocalDateTime, localDateTimeToIso } from './scheduling';
@@ -139,7 +140,43 @@ function callbackEntry(summary: Summary, draft: Draft) {
   return { input, error: undefined, next: undefined };
 }
 
-export function useFieldVerification(job: { id: string; version: number; customerId?: string | null } | null, currentUserId?: string) {
+type AccessLost = (status: number) => void;
+
+// A child endpoint can be forbidden even when the job itself is still readable.
+// Remember an inconclusive canonical check across retries. Never repeat a CRM write.
+function useVerificationRead(onAccessLost?: AccessLost) {
+  const pendingCheck = useRef<string | null>(null);
+  return useEffectEvent(async (id: string, signal: AbortSignal, checkCard = false) => {
+    async function confirmAccess() {
+      pendingCheck.current = id;
+      try {
+        await getJobCard(id, { includeSubmitLocationCapability: true });
+        if (!signal.aborted) pendingCheck.current = null;
+      } catch (error) {
+        // Closing the child dialog must not suppress confirmed loss of the
+        // parent card. JobDetail checks the session and snapshot lifetime.
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          onAccessLost?.(error.status);
+        }
+        throw error;
+      }
+    }
+    if (checkCard || pendingCheck.current === id) await confirmAccess();
+    if (signal.aborted) return;
+    try {
+      return await request('/api/job-cards/' + id + '/field-verification?includeSaleCapability=true', { signal });
+    } catch (error) {
+      if (!signal.aborted && error instanceof ApiError) {
+        if (error.status === 401) onAccessLost?.(401);
+        else if (error.status === 403 || error.status === 404) await confirmAccess();
+      }
+      throw error;
+    }
+  });
+}
+
+export function useFieldVerification(job: { id: string; version: number; customerId?: string | null } | null, currentUserId?: string, onAccessLost?: AccessLost) {
+  const read = useVerificationRead(onAccessLost);
   const id = job?.id;
   const version = job?.version;
   const customerId = job?.customerId;
@@ -147,7 +184,7 @@ export function useFieldVerification(job: { id: string; version: number; custome
   const [state, setState] = useState<State>();
   const [retry, setRetry] = useState(0);
   const refresh = useRef<{
-    key: string; notice: string; selected?: string; requireReselection: boolean; retained?: { proof: string; draft: Draft };
+    key: string; notice: string; selected?: string; checkCard: boolean; retained?: { proof: string; draft: Draft };
   } | undefined>(undefined);
   const current = state?.key === key ? state : undefined;
   useEffect(() => {
@@ -159,7 +196,7 @@ export function useFieldVerification(job: { id: string; version: number; custome
     const abort = new AbortController();
     const previous = refresh.current?.key === key ? refresh.current : undefined;
     setState({ key, status: 'loading' });
-    void request('/api/job-cards/' + id + '/field-verification?includeSaleCapability=true', { signal: abort.signal })
+    void read(id, abort.signal, previous?.checkCard)
       .then(value => {
         if (abort.signal.aborted) return;
         const review = object(value).review;
@@ -180,10 +217,10 @@ export function useFieldVerification(job: { id: string; version: number; custome
         const draft = unchanged && previous?.retained ? previous.retained.draft : empty;
         setState({ key, status: 'historical', summary,
           selectedAfterSave: Boolean(selected),
-          // After a definitive rejection require an explicit, fresh choice.
-          // A different proof (including any contact change) discards all old evidence.
-          reselect: previous?.requireReselection ? draft : undefined,
-          draft: selected ? { ...empty, contactId: selected.id } : previous?.requireReselection ? empty : draft,
+          // Only a confirmed, eligible new contact may be preselected. A retained
+          // statement needs an explicit choice of the same contact and proof.
+          reselect: !selected && unchanged ? draft : undefined,
+          draft: selected ? { ...empty, contactId: selected.id } : empty,
           notice: previous?.selected && !selected
             ? 'İrtibat kaydedildi ancak teyit için uygun değil. Başka bir irtibat seçin.' : previous?.notice });
         refresh.current = undefined;
@@ -210,17 +247,24 @@ export function useFieldVerification(job: { id: string; version: number; custome
         draft: { ...(selecting ? prior ?? empty : existing.draft), ...patch } };
     });
   }
-  function reload(notice?: string, selected?: string, requireReselection = false) {
+  function reload(notice?: string, selected?: string, checkCard = false) {
     if (notice) refresh.current = {
-      key, notice, selected, requireReselection,
-      retained: historical ? { proof: historical.summary.proof, draft: historical.draft } : undefined,
+      key, notice, selected, checkCard,
+      retained: historical ? { proof: historical.summary.proof, draft: historical.reselect ?? historical.draft } : undefined,
     };
     setState({ key, status: 'loading' });
     setRetry(i => i + 1);
   }
   const missing = historical?.summary.contacts.length ? entry?.next : undefined;
   const next = missing && { ...missing, onNavigate: () => update({ checked: missing.id }) };
-  return { input, blocked, selfDeclarant, current, change, update, reload, next, error: entry?.error,
+  function denied(status: number) {
+    if (status === 401 && onAccessLost) {
+      onAccessLost(status);
+      return;
+    }
+    reload('İrtibat eklenemedi. Mevcut irtibatlardan uygun olanı seçin.', undefined, true);
+  }
+  return { input, blocked, denied, selfDeclarant, current, change, update, reload, next, error: entry?.error,
     saving: historical?.saving === true, notice: refresh.current?.key === key ? refresh.current.notice : undefined };
 }
 
@@ -340,7 +384,10 @@ export function FieldVerification({ value, disabled, customer }: {
         {!summary.contacts.length && addContact}
         {adding && summary.customerId && (
           <CallbackContactForm customer={customer} customerId={summary.customerId} busy={value.saving}
-            onBusy={saving => update({ saving })}
+            onBusy={saving => update(saving
+              ? { saving, reselect: current.reselect ?? draft, draft: empty, selectedAfterSave: false }
+              : { saving })}
+            onDenied={value.denied}
             onCancel={() => { focus.current = 'callback-add'; update({ adding: false }); }}
             onRefresh={(message, selected) => {
               retryKey.current = current.key;
@@ -475,9 +522,13 @@ export function CallbackSummary({ value, customer }: {
   );
 }
 
-export function FieldVerificationAudit({ job, enabled }: {
-  job: { id: string; version: number }; enabled: boolean;
+export function FieldVerificationAudit({ job, enabled, onAccessLost }: {
+  job: { id: string; version: number }; enabled: boolean; onAccessLost?: AccessLost;
 }) {
+  const read = useVerificationRead(onAccessLost);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const history = useRef<HTMLElement>(null);
+  const restoreFocus = useRef(false);
   const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<{
     id: string; version: number; attempt: number; result: Summary | 'failed' | 'invalid';
@@ -489,11 +540,12 @@ export function FieldVerificationAudit({ job, enabled }: {
     }
     const abort = new AbortController();
     const key = { id: job.id, version: job.version, attempt: retry };
-    void request('/api/job-cards/' + job.id + '/field-verification?includeSaleCapability=true', { signal: abort.signal })
+    void read(job.id, abort.signal)
       .then(value => {
         if (abort.signal.aborted) return;
         try {
           const review = object(value).review;
+          restoreFocus.current = document.activeElement === retryButton.current;
           setRecord(review === null ? null : { ...key, result: parseSummary(review) });
         } catch {
           setRecord({ ...key, result: 'invalid' });
@@ -504,6 +556,10 @@ export function FieldVerificationAudit({ job, enabled }: {
     return () => abort.abort();
   }, [enabled, job.id, job.version, retry]);
 
+  useLayoutEffect(() => {
+    if (restoreFocus.current && document.activeElement === document.body) history.current?.focus();
+    restoreFocus.current = false;
+  }, [record]);
   if (!enabled || record?.id !== job.id || record.version !== job.version) return null;
   const summary = record.result;
   if (summary === 'invalid' || (summary !== 'failed' && summary.jobVersion !== job.version)) {
@@ -515,7 +571,7 @@ export function FieldVerificationAudit({ job, enabled }: {
       <section className="card" aria-label="Müşteri teyidi geçmişi">
         {pending ? <p role="status">Teyit geçmişi yükleniyor…</p>
           : <p role="alert">Müşteri teyidi geçmişi yüklenemedi.</p>}
-        <button type="button" className="secondary-button" aria-disabled={pending}
+        <button ref={retryButton} type="button" className="secondary-button" aria-disabled={pending}
           onClick={() => { if (!pending) setRetry(n => n + 1); }}>
           Teyit geçmişini yeniden yükle
         </button>
@@ -525,7 +581,7 @@ export function FieldVerificationAudit({ job, enabled }: {
   if (!summary.approval) return null;
   const { approval } = summary;
   return (
-    <section className="card" aria-label="Yönetici tarafından kaydedilen müşteri teyidi" data-field-verification-audit="true">
+    <section ref={history} tabIndex={-1} className="card" aria-label="Yönetici tarafından kaydedilen müşteri teyidi" data-field-verification-audit="true">
       <h3>Yönetici tarafından kaydedilen müşteri teyidi</h3>
       <p className="form-help">Bu kayıt yöneticinin müşteri teyidi beyanıdır. Sistem {summary.lines.length ? 'fiziksel teslimatı' : 'görüşmenin gerçekleştiğini'} bağımsız olarak doğrulamaz.</p>
       <p><strong>Yöntem:</strong> Müşteri geri araması</p>

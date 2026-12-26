@@ -60,13 +60,15 @@ function Harness({
   userId,
   onState,
   onReview,
+  onAccessLost,
 }: {
   job: { id: string; version: number } | null;
   userId: string;
+  onAccessLost?: (status: number) => void;
   onReview?: (review: ReturnType<typeof useFieldVerification>) => void;
   onState?: (state: { blocked: boolean; hasInput: boolean; input?: FieldVerificationInput }) => void;
 }) {
-  const fv = useFieldVerification(job, userId);
+  const fv = useFieldVerification(job, userId, onAccessLost);
   onReview?.(fv);
   onState?.({ blocked: fv.blocked, hasInput: Boolean(fv.input), input: fv.input });
   return <FieldVerification value={fv} disabled={false} />;
@@ -211,7 +213,7 @@ describe('FieldVerification UI and audit view', () => {
       control('callback-in-person').click();
     });
     expect(review.input).toBeDefined();
-    await act(async () => { review.reload('Onay kaydedilmedi', undefined, true); await flush(); });
+    await act(async () => { review.reload('Onay kaydedilmedi'); await flush(); });
     expect(review.blocked).toBe(true);
     expect(control('callback-contact').value).toBe('');
     await act(async () => setField('callback-contact', change === 'proof' ? added.id : eligible.id));
@@ -221,6 +223,87 @@ describe('FieldVerification UI and audit view', () => {
     expect(control('callback-in-person').checked).toBe(false);
     if (change === 'proof') expect(control('callback-description').value).toBe('');
     else expect(control('callback-description')).toBeNull();
+  });
+
+  async function saveSecondContact() {
+    await act(async () => control('callback-add').click());
+    await act(async () => {
+      setField('callback-name', 'İkinci irtibat');
+      setField('callback-phone', '02120000006');
+    });
+    await act(async () => { control('callback-save').click(); await flush(); });
+  }
+
+  it.each(['duplicate', 'lost', 'ineligible', 'changed proof', 'different contact', 'rejected'])(
+    'requires a deliberate choice after adding B with A already confirmed (%s)', async scenario => {
+      const http = vi.fn().mockResolvedValueOnce(refreshed())
+        .mockResolvedValueOnce(scenario === 'lost' ? jsonResponse({}, 503)
+          : scenario === 'rejected' ? jsonResponse({}, 400)
+          : scenario === 'ineligible' ? jsonResponse({ ...added, id: 'ineligible', customerId: 'clinic',
+            organizationId: 'org', version: 1, title: null, email: null, isPrimary: false, isActive: true }, 201)
+          : jsonResponse({ code: 'CONTACT_PHONE_EXISTS' }, 409))
+        .mockResolvedValueOnce(scenario === 'changed proof' ? jsonResponse({ review: baseReview({
+          customerId: 'clinic', callbackAction: 'SELECT_CONTACT', contacts: [added, eligible], proof: 'c'.repeat(64),
+        }) }) : refreshed());
+      vi.stubGlobal('fetch', http);
+      let review!: ReturnType<typeof useFieldVerification>;
+      await act(async () => {
+        root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" onReview={v => { review = v; }} />);
+        await flush();
+      });
+      await act(async () => setField('callback-contact', eligible.id));
+      await act(async () => {
+        setField('field-verification-time', '2026-12-11T12:00');
+        setField('callback-findings', 'Müşteri ziyareti telefonla doğruladı.');
+        control('callback-in-person').click();
+      });
+      const before = review.input;
+      expect(before?.contactId).toBe(eligible.id);
+      await saveSecondContact();
+      if (scenario === 'rejected') {
+        await act(async () => host.querySelector<HTMLButtonElement>('.callback-editor .secondary-button')!.click());
+      }
+      expect(review.blocked).toBe(true);
+      expect(review.input).toBeUndefined();
+      expect(control('callback-contact').value).toBe('');
+      expect(control('callback-findings').value).toBe('');
+      await act(async () => setField('callback-contact', scenario === 'different contact' ? added.id : eligible.id));
+      if (scenario === 'changed proof' || scenario === 'different contact') {
+        expect(review.input).toBeUndefined();
+        expect(control('callback-findings').value).toBe('');
+      } else expect(review.input).toEqual(before);
+      expect(http.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+    });
+
+  it.each([401, 403, 404])('confirms card access on denied verification GET %i', async status => {
+    const denied = vi.fn();
+    const http = vi.fn().mockResolvedValueOnce(jsonResponse({}, status)).mockResolvedValueOnce(jsonResponse({}, 404));
+    vi.stubGlobal('fetch', http);
+    await act(async () => {
+      root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" onAccessLost={denied} />);
+      await flush();
+    });
+    expect(denied).toHaveBeenCalledWith(status === 401 ? 401 : 404);
+    expect(http).toHaveBeenCalledTimes(status === 401 ? 1 : 2);
+    if (status !== 401) expect(http.mock.calls[1][0]).toMatch(/^\/api\/job-cards\/job\?/);
+  });
+
+  it('retries an inconclusive canonical access check by GET without repeating the CRM write', async () => {
+    const denied = vi.fn();
+    const http = vi.fn().mockResolvedValueOnce(refreshed()).mockResolvedValueOnce(jsonResponse({}, 403))
+      .mockResolvedValueOnce(jsonResponse({}, 503)).mockResolvedValueOnce(jsonResponse({}, 403));
+    vi.stubGlobal('fetch', http);
+    await act(async () => {
+      root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" onAccessLost={denied} />);
+      await flush();
+    });
+    await saveSecondContact();
+    expect(denied).not.toHaveBeenCalled();
+    expect(control('callback-save')).toBeNull();
+    await act(async () => { host.querySelector('button')!.click(); await flush(); });
+    expect(denied).toHaveBeenCalledWith(403);
+    expect(http.mock.calls[2][0]).toBe(http.mock.calls[3][0]);
+    expect(http.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
   });
 
   it.each(['success', 'duplicate', 'lost', 'refresh error'])('reconciles CRM %s without replay or job resubmission', async scenario => {
