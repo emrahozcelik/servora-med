@@ -1921,52 +1921,59 @@ esac
       // A real activity FK alone cannot prove a terminal decision.
       await onDatabase(database + '_approved', undefined, async c => {
         await assertRestoredVisitCycles(c, 'snapshot-v1');
-        // A terminal approval has neither a proposal nor a child. For a rejected
-        // end request the manager may have supplied a time or used the default.
-        for (const decision of ['ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED',
-          'ROUTINE_CONTINUE', 'ROUTINE_CONTINUE_RESCHEDULED']) {
-          const flags = ['proposal_preserved', 'system_rescheduled', 'preapproval_operational_change'];
-          if (decision !== 'ROUTINE_END_REJECTED') flags.push('manager_adjusted');
-          for (const flag of flags) {
-            await c.query('BEGIN');
-            try {
-              // Simulate an archive whose evidence view still reports the original valid rows.
-              await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
-              await c.query('ALTER TABLE job_card_meeting_submission_resolutions DISABLE TRIGGER USER');
-              const changed = await c.query(`UPDATE job_card_meeting_submission_resolutions
-                SET ${flag}=NOT ${flag} WHERE id=(
-                  SELECT r.id FROM job_card_meeting_submission_resolutions r
-                  JOIN job_card_meeting_submissions s ON s.id=r.submission_id
-                  WHERE r.decision_kind=$1 AND r.b_proposed_at IS NULL
-                    AND s.follow_up_intent IN ('NO_ADDITIONAL_FOLLOW_UP','REQUEST_ROUTINE_END')
-                  ORDER BY r.id LIMIT 1) RETURNING resolution_activity_id`, [decision]);
-              expect(changed.rowCount, `${decision} ${flag}`).toBe(1);
-              const activity = changed.rows[0].resolution_activity_id;
-              const invalid = await c.query(`SELECT 1 FROM public.visit_cycle_evidence WHERE NOT valid
-                AND (resolution_activity_id=$1 OR end_activity_id=$1)`, [activity]);
-              expect(invalid.rowCount, `${decision} ${flag}`).toBe(1);
-              await expect(assertRestoredVisitCycles(c, 'snapshot-v1'), `${decision} ${flag}`)
+        // The public origin view follows the public cycle view for APPROVAL_CHILD.
+        // Freeze both so only the independent restore checks can reject the mutation.
+        await c.query('BEGIN');
+        try {
+          await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
+          await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+          await assertRestoredVisitCycles(c, 'snapshot-v1');
+          await c.query('ALTER TABLE job_card_meeting_submission_resolutions DISABLE TRIGGER USER');
+          for (const [decision, entry] of [
+            ['ROUTINE_END_ACCEPTED', 'ROUTINE_START'],
+            ['ROUTINE_END_ACCEPTED', 'APPROVAL_CHILD'],
+            ['ROUTINE_END_REJECTED', 'APPROVAL_CHILD'],
+            ['ROUTINE_CONTINUE', 'APPROVAL_CHILD'],
+            ['ROUTINE_CONTINUE_RESCHEDULED', 'APPROVAL_CHILD'],
+          ] as const) {
+            const terminal = decision === 'ROUTINE_END_ACCEPTED';
+            const target = await c.query(`SELECT r.id, e.job_card_id FROM job_card_meeting_submission_resolutions r
+              JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+              JOIN visit_cycle_evidence e ON e.organization_id=r.organization_id AND e.entry_kind=$2
+                AND CASE WHEN r.decision_kind='ROUTINE_END_ACCEPTED'
+                  THEN e.job_card_id=r.job_card_id AND e.end_activity_id=r.resolution_activity_id
+                  ELSE e.job_card_id=r.follow_up_job_card_id AND e.resolution_id=r.id END
+              WHERE r.decision_kind=$1 AND r.b_proposed_at IS NULL AND s.time_preference IS NULL
+                AND s.follow_up_intent IN ('NO_ADDITIONAL_FOLLOW_UP','REQUEST_ROUTINE_END')
+              ORDER BY r.id LIMIT 1`, [decision, entry]);
+            expect(target.rowCount, `${decision} ${entry}`).toBe(1);
+            const { id, job_card_id } = target.rows[0];
+            const mutations = ['proposal_preserved=NOT proposal_preserved', 'system_rescheduled=NOT system_rescheduled',
+              'preapproval_operational_change=NOT preapproval_operational_change'];
+            // Rejected end requests allow both automatic and manager-supplied times.
+            if (decision !== 'ROUTINE_END_REJECTED') mutations.push('manager_adjusted=NOT manager_adjusted');
+            if (!terminal) mutations.push("c_scheduled_at=c_scheduled_at+interval '1 minute'",
+              "c_scheduled_ends_at=c_scheduled_ends_at+interval '1 minute'");
+            for (const mutation of mutations) {
+              const label = `${decision} ${entry} ${mutation}`;
+              await c.query('SAVEPOINT damage');
+              const changed = await c.query(`UPDATE job_card_meeting_submission_resolutions SET ${mutation} WHERE id=$1`, [id]);
+              expect(changed.rowCount, label).toBe(1);
+              const evidence = await c.query(`SELECT e.valid AS frozen_cycle, o.valid AS frozen_origin,
+                  live.valid AS live_cycle, origin.valid AS live_origin
+                FROM visit_cycle_evidence e JOIN visit_origin_evidence o ON o.id=e.creation_activity_id
+                JOIN public.visit_cycle_evidence live ON live.job_card_id=e.job_card_id
+                JOIN public.visit_origin_evidence origin ON origin.id=o.id WHERE e.job_card_id=$1`, [job_card_id]);
+              expect(evidence.rows, label).toEqual([{ frozen_cycle: true, frozen_origin: true,
+                live_cycle: false, live_origin: entry === 'ROUTINE_START' }]);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1'), label)
                 .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
-            } finally { await c.query('ROLLBACK'); }
+              await c.query('ROLLBACK TO SAVEPOINT damage');
+              await c.query('RELEASE SAVEPOINT damage');
+            }
           }
-        }
-        for (const decision of ['ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','ROUTINE_END_REJECTED']) {
-          for (const column of ['c_scheduled_at','c_scheduled_ends_at']) {
-            await c.query('BEGIN');
-            try {
-              await c.query('ALTER TABLE job_card_meeting_submission_resolutions DISABLE TRIGGER USER');
-              const changed = await c.query(`UPDATE job_card_meeting_submission_resolutions
-                SET ${column}=${column}+interval '1 minute' WHERE id=(
-                  SELECT r.id FROM job_card_meeting_submission_resolutions r
-                  JOIN job_card_meeting_submissions s ON s.id=r.submission_id
-                  WHERE r.decision_kind=$1 AND s.time_preference IS NULL
-                    AND s.follow_up_intent IN ('NO_ADDITIONAL_FOLLOW_UP','REQUEST_ROUTINE_END') LIMIT 1)`, [decision]);
-              expect(changed.rowCount).toBe(1);
-              await expect(assertRestoredVisitCycles(c, 'snapshot-v1'))
-                .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
-            } finally { await c.query('ROLLBACK'); }
-          }
-        }
+        } finally { await c.query('ROLLBACK'); }
+        await assertRestoredVisitCycles(c, 'snapshot-v1');
         await c.query('BEGIN');
         try {
           await c.query('ALTER TABLE visit_cycles DISABLE TRIGGER USER');

@@ -1618,7 +1618,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
           }
           const history = await ok({ actor: manager, path: path + 'meeting-submissions/' + sent.meetingSubmissionId });
           expect(history).toMatchObject({ followUpIntent: intent, endRequestReason: intent === end ? reason : null,
-            resolution: { decisionKind: revise ? null : decision } });
+            resolution: {
+              decisionKind: revise ? null : decision,
+              proposalPreserved: revise ? null : false,
+              systemRescheduled: revise ? null : false,
+              managerAdjusted: revise ? null : explicitDate,
+              preapprovalOperationalChange: revise ? null : false,
+            } });
           if (ended) {
             const card = await new PostgresJobCardRepository(db, 'ledger').findJobCard(organizationId, job.id);
             expect((await readVisitSource(db, card!, false)).source).toBe('HISTORICAL_MEMBER');
