@@ -1,3 +1,4 @@
+import { callbackRequirement, type CallbackFacts } from '../src/modules/job-cards/callback-source-policy.js';
 import { gatePoolStatements } from './support/lifecycle-intent-harness.js';
 import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
@@ -895,6 +896,72 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       lines:[{ id:item, quantity:'1.000', deliveredAt:ago(80).toISOString() }] });
     return { ...sample, approval:{ clientActionId:randomUUID(), expectedVersion:receipt.jobVersion } };
   }
+
+  it('JOB-019 classifies a new contact on an already submitted visit without reopening the job', async () => {
+    await withPmSchema('callback_open', async pool => {
+      const { CrmService } = await import('../src/modules/crm/service.js');
+      const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+      const crm = new CrmService(new PostgresCrmRepository(pool));
+      const { staff, manager, admin, organizationId, customerId, active, id, service } = await meeting(pool, 'G');
+      await pool.query('UPDATE contacts SET is_active=false WHERE customer_id=$1', [customerId]);
+      await pool.query('UPDATE users SET is_active=false WHERE id=$1', [admin.id]);
+      const recorded = await active.execute(staff, id, {
+        ...command(await active.read(staff, id), 'DIRECT_REPORT'),
+        meetingAt: ago(120).toISOString(), channel: 'IN_PERSON', contact: 'Clinic reception',
+      });
+      const details = await service.patchMeetingDetails(staff, id, {
+        clientActionId: randomUUID(), expectedVersion: recorded.jobVersion,
+        outcome: 'POSITIVE', meetingSummary: 'Visited the clinic and discussed a follow-up',
+      });
+      const submitted = await service.submitForApproval(staff, id, {
+        clientActionId: randomUUID(), expectedVersion: details.jobCardVersion, note: 'Visit complete',
+      });
+      const before = (await service.fieldVerification(manager, id)).review!;
+      expect(before).toMatchObject({ kind: 'CURRENT_CYCLE', contacts: [], jobVersion: submitted.version });
+      const contact = await crm.createContact(manager, customerId, {
+        name: 'Clinic reception', title: null, phone: '+902120000006', email: null,
+      });
+
+      // Project persisted facts, not a caller-supplied creator, clock or customer.
+      const { rows: [facts] } = await pool.query<CallbackFacts>(
+        `SELECT j.status, j.organization_id AS "organizationId", e.actor_id AS "declarantId",
+          c.is_active AS "contactActive", c.phone, c.version,
+          c.created_at > o.applied_at AS "createdAfterRecording",
+          c.updated_at > o.applied_at AS "updatedAfterRecording",
+          jsonb_build_object('actorId', a.actor_user_id, 'afterRecording', a.created_at > o.applied_at,
+            'staffEnrichment', a.metadata->>'action' IS NOT DISTINCT FROM 'STAFF_ENRICHMENT') AS creation
+        FROM job_cards j
+        JOIN job_outcome_origins o ON (o.organization_id,o.job_card_id,o.review_id)=(j.organization_id,j.id,j.outcome_origin_id)
+        JOIN job_outcome_events e ON (e.organization_id,e.job_card_id,e.review_id,e.event_no)=(o.organization_id,o.job_card_id,o.review_id,o.event_no)
+        JOIN contacts c ON (c.organization_id,c.customer_id)=(j.organization_id,j.customer_id) AND c.id=$3
+        JOIN audit_events a ON a.organization_id=c.organization_id AND a.subject_id=c.id
+          AND a.subject_type='CONTACT' AND a.event_type='CONTACT_CREATED' AND a.new_value->>'customerId'=c.customer_id::text
+        WHERE j.organization_id=$1 AND j.id=$2`, [organizationId, id, contact.id],
+      );
+      expect(callbackRequirement(manager, facts)).toBe('SOURCE_REQUIRED');
+
+      // The old evidence shape must never authorize this new path, even after rollout.
+      const current = (await service.fieldVerification(manager, id)).review!;
+      const response = await callJobRoute(manager, {
+        method: 'POST', url: '/api/job-cards/' + id + '/approve',
+        payload: { clientActionId: randomUUID(), expectedVersion: submitted.version, fieldVerification: {
+          method: 'CUSTOMER_CALLBACK', contactId: contact.id, confirmedInPerson: true,
+          verifiedAt: new Date().toISOString(), findings: 'Customer confirmed the visit in person.', proof: current.proof,
+        } },
+      }, service, { pool, outcomes: active });
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+      const result = await pool.query(
+        `SELECT status, version, follow_up_proposed_at IS NOT NULL AS proposed,
+          EXISTS (SELECT FROM job_cards WHERE source_job_card_id=$1) AS child,
+          EXISTS (SELECT FROM job_field_verifications WHERE job_card_id=$1) AS verified
+         FROM job_cards WHERE id=$1`, [id],
+      );
+      expect(result.rows).toEqual([{
+        status: 'WAITING_APPROVAL', version: submitted.version, proposed: true, child: false, verified: false,
+      }]);
+    });
+  });
 
   it('K01 rejects note-only HTTP approval on all 11 historical paths (PM, T1, T2, E1, S1, G1-G6) and approves each with callback proof', async () => {
     await withPmSchema('field_k01_all11', async pool => {
