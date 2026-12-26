@@ -95,15 +95,16 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       assert(await dialog.getByRole('button', { name: 'Vazgeç', exact: true }).isEnabled());
       await approve.evaluate(button => button.click());
       await approve.evaluate(button => button.form.requestSubmit());
-      await note.press('Enter');
+      // Keyboard activation of the recovery button must only re-read the pair.
+      // requestSubmit above exercises the form guard independently of button state.
       assert.equal(posts.length, 0);
       await retry.scrollIntoViewIfNeeded();
       await check('error');
-      await retry.click();
+      await retry.press('Enter');
       await dialog.getByText(/Bu onay bağlı satış kaydını da tamamlar/).waitFor();
       assert(await dialog.locator('a[href="/jobs/' + saleId + '"]').isVisible());
       assert.equal(await plan.locator('textarea').inputValue(), 'Klinik tanıtımını planlayın.');
-      assert.equal((await note.inputValue()).trim(), 'Satışı kontrol ettim.');
+      assert.equal(await note.inputValue(), 'Satışı kontrol ettim.');
       assert.equal(await findings.inputValue(), 'Klinik görüşmeyi ve ürünleri doğruladı.');
       const delivery = dialog.getByLabel('Teslim işi aç', { exact: true });
       await delivery.check();
@@ -118,7 +119,7 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       assert.equal(body.expectedSaleVersion, saleVersion);
       assert(body.delivery && body.followUp);
       await page.route('**/field-verification?*', route =>
-        route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 1 });
+        route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 2 });
       await page.reload();
       const history = page.getByRole('region', { name: 'Müşteri teyidi geçmişi' });
       await history.getByRole('alert').waitFor();
@@ -128,7 +129,13 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       await reload.scrollIntoViewIfNeeded();
       assert((await reload.boundingBox()).height >= 44);
       await photo('history-error');
-      await reload.click();
+      const failedAgain = page.waitForResponse(response =>
+        response.url().includes('/field-verification?') && response.status() === 503);
+      await reload.press('Enter');
+      await failedAgain;
+      await history.getByRole('alert').waitFor();
+      assert(await reload.evaluate(button => button === document.activeElement));
+      await page.keyboard.press('Enter');
       const recovered = page.locator('[data-field-verification-audit="true"]');
       await recovered.waitFor();
       assert.match(await recovered.innerText(), /Klinik görüşmeyi ve ürünleri doğruladı/);

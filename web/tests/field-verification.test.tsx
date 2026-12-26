@@ -306,13 +306,26 @@ describe('FieldVerification UI and audit view', () => {
     const retry = host.querySelector('button')!;
     expect(retry.textContent).toContain('Teyit geçmişini yeniden yükle');
     await act(async () => { retry.click(); await flush(); });
-    expect(retry.disabled).toBe(true);
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { retry.click(); await flush(); });
+    expect(fetch).toHaveBeenCalledTimes(2);
     await show(5);
     await act(async () => { finish(jsonResponse({}, 503)); await flush(); });
     expect(host.textContent).toBe('');
     expect(fetch).toHaveBeenCalledTimes(3);
     for (const [, init] of fetch.mock.calls) expect(init?.method ?? 'GET').toBe('GET');
   });
+
+  it.each([baseReview({ jobVersion: 3 }), baseReview({ approval: { callbackSource: { version: 2 } } })])(
+    'does not present stale or invalid history as a transient failure', async review => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ review })));
+      await act(async () => {
+        root.render(<FieldVerificationAudit job={{ id: 'job-1', version: 4 }} enabled />);
+        await flush();
+      });
+      expect(host.textContent).toContain('teyidi geçmişi doğrulanamadı');
+      expect(host.querySelector('button, [data-field-verification-audit]')).toBeNull();
+    });
 
   it('renders FieldVerificationAudit only for verified jobs and never for legacy unverified completed jobs', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({
@@ -329,7 +342,7 @@ describe('FieldVerification UI and audit view', () => {
         },
       }),
     })).mockResolvedValueOnce(jsonResponse({
-      review: baseReview({ approval: null }),
+      review: baseReview({ jobVersion: 6, approval: null }),
     })));
 
     await act(async () => {

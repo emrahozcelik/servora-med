@@ -482,30 +482,40 @@ describe('SALE-002 S2 pair UI', () => {
 
   it.each(['restricted', 'none'] as const)('allows approval for a confirmed %s pair', async activeSale => {
     const pair = waitingPair();
-    await render(pair.visit.id, manager, { ...pair, activeSale });
+    const mock = await render(pair.visit.id, manager, {
+      ...pair, activeSale, onLifecycle: () => Response.json({}, { status: 409 }),
+    });
     await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
     expect(buttonByName(dialog(), 'İşi onayla')!.disabled).toBe(false);
     expect(dialog().querySelector('[data-sale-pair]')).toBeNull();
+    await act(async () => { buttonByName(dialog(), 'İşi onayla')!.click(); await flush(); });
+    const approvals = mock.posts.filter(post => post.path.endsWith('/approve'));
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0].body).not.toHaveProperty('expectedSaleVersion');
   });
 
-  it('preserves delivery edits after a failed read only for the original sale', async () => {
+  it.each([true, false])('binds recovered delivery edits to the sale (replacement=%s)', async replaced => {
     const pair = waitingPair();
     let fail = false;
     const scenario: Scenario = {
-      ...pair, deliveryStaff: true, readSale: () => fail ? Response.json({}, { status: 503 }) : null,
+      ...pair, deliveryStaff: true, onLifecycle: () => Response.json({}, { status: 409 }), readSale: () => fail ? Response.json({}, { status: 503 }) : null,
     };
-    await render(pair.visit.id, manager, scenario);
+    const mock = await render(pair.visit.id, manager, scenario);
     await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
     const note = () => dialog().querySelector<HTMLTextAreaElement>('.sale-delivery textarea')!;
     await typeInto(note(), 'İlk satışa ait not.');
     fail = true;
     await act(async () => { invalidatePair(); await flush(); });
     fail = false;
+    scenario.sale = { ...pair.sale, version: 8, id: replaced ? 'sale-2' : pair.sale.id };
     await act(async () => { buttonByName(dialog(), 'Bağlı satış bilgisini yeniden dene')!.click(); await flush(); });
-    expect(note().value).toBe('İlk satışa ait not.');
-    scenario.sale = { ...pair.sale, id: 'sale-2' };
-    await act(async () => { invalidatePair(); await flush(); });
-    expect(note().value).toBe('');
+    expect(note().value).toBe(replaced ? '' : 'İlk satışa ait not.');
+    await act(async () => { dialog().querySelector<HTMLButtonElement>('button[type=submit]')!.click(); await flush(); });
+    const approvals = mock.posts.filter(post => post.path.endsWith('/approve'));
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0].body.expectedSaleVersion).toBe(8);
+    if (replaced) expect(approvals[0].body.delivery).not.toHaveProperty('note');
+    else expect(approvals[0].body.delivery).toMatchObject({ note: 'İlk satışa ait not.' });
   });
 
   it('replays only the original uncertain approval during a failed or pending pair refresh', async () => {

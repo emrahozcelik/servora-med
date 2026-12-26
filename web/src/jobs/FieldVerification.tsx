@@ -480,7 +480,7 @@ export function FieldVerificationAudit({ job, enabled }: {
 }) {
   const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<{
-    id: string; version: number; attempt: number; result: Summary | 'failed';
+    id: string; version: number; attempt: number; result: Summary | 'failed' | 'invalid';
   } | null>(null);
   useEffect(() => {
     if (!enabled) {
@@ -492,8 +492,12 @@ export function FieldVerificationAudit({ job, enabled }: {
     void request('/api/job-cards/' + job.id + '/field-verification?includeSaleCapability=true', { signal: abort.signal })
       .then(value => {
         if (abort.signal.aborted) return;
-        const review = object(value).review;
-        setRecord(review === null ? null : { ...key, result: parseSummary(review) });
+        try {
+          const review = object(value).review;
+          setRecord(review === null ? null : { ...key, result: parseSummary(review) });
+        } catch {
+          setRecord({ ...key, result: 'invalid' });
+        }
       }).catch(() => {
         if (!abort.signal.aborted) setRecord({ ...key, result: 'failed' });
       });
@@ -502,19 +506,23 @@ export function FieldVerificationAudit({ job, enabled }: {
 
   if (!enabled || record?.id !== job.id || record.version !== job.version) return null;
   const summary = record.result;
+  if (summary === 'invalid' || (summary !== 'failed' && summary.jobVersion !== job.version)) {
+    return <p className="card" role="alert">Müşteri teyidi geçmişi doğrulanamadı. İş ayrıntısını yenileyin.</p>;
+  }
   if (summary === 'failed') {
     const pending = record.attempt !== retry;
     return (
       <section className="card" aria-label="Müşteri teyidi geçmişi">
         {pending ? <p role="status">Teyit geçmişi yükleniyor…</p>
           : <p role="alert">Müşteri teyidi geçmişi yüklenemedi.</p>}
-        <button type="button" className="secondary-button" disabled={pending} onClick={() => setRetry(n => n + 1)}>
+        <button type="button" className="secondary-button" aria-disabled={pending}
+          onClick={() => { if (!pending) setRetry(n => n + 1); }}>
           Teyit geçmişini yeniden yükle
         </button>
       </section>
     );
   }
-  if (!summary.approval || summary.jobVersion !== job.version) return null;
+  if (!summary.approval) return null;
   const { approval } = summary;
   return (
     <section className="card" aria-label="Yönetici tarafından kaydedilen müşteri teyidi" data-field-verification-audit="true">
