@@ -527,6 +527,15 @@ GY requires the review schema (visit_cycles_review_end_unique and terminal
 evidence columns) and runtime UPDATE on current_id, version, state and
 end_activity_id. An old dump does not acquire this capability on restore.
 
+Independent starts use the same controlled schema. The JOB_CREATED row
+records the actor and client action ID. Its protected metadata holds
+`engSource.kind = ROUTINE_START` and the normalized `independentRoutine`
+command, including the reason and review ID. The INDEPENDENT_ROUTINE_START
+receipt commits with that row. A successor's purpose comes from the creation
+activity of visit_cycles.root_id. Creation, draft and submission alone add
+no membership. The 088 installation follows retirement of managed demo
+datasets in 080. No new columns, grants or data migration are needed.
+
 ## 6. Structured Sales Meeting
 
 Migration `007_sales_meeting.sql` adds the third type, the fifteenth canonical activity

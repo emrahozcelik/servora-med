@@ -3484,6 +3484,29 @@ A confirmed routine plan for HELD/OTHER or NOT_INTERESTED uses G7. OTHER
 requires an explanation and never projects a fabricated commercial outcome.
 Legacy rules, JOB-009 cancellation and production activation are unchanged.
 
+### JOB-008 · Controlled ENG-B.1 independent routine start (D03-5)
+
+The [two owner decisions](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B.1-dongu-ve-karar.md)
+allow MANAGER and ADMIN to start a separate routine after reviewing open
+plans and legacy uncertainty. Require a distinct purpose, assignee, future
+appointment, reason and explicit confirmation that existing work remains
+independent. A customer can have multiple routines. Compare the normalized
+purpose against each open plan, using the original root purpose for successors
+and the displayed title when no structured purpose exists. The reviewer must
+resolve semantic overlap that wording alone cannot establish.
+
+This command creates a source-free CUSTOMER_VISIT. The controlled ledger
+also recognizes explicitly marked independent FOLLOW_UP roots in existing
+evidence. Neither an engagement kind nor an earlier demo, one-off appointment
+or legacy link grants membership. Only the first routine effect allocates
+the UUID. Preserve the original cards, snapshots, sales and chains.
+
+JOB-009 still owns cancellation and replacement. A replacement must preserve
+its own lineage and cannot use this command to start a new chain. The pending
+ledger supports approval children and manager termination. Typed JOB-009
+replacement and one-off cancellation remain separate work. No production
+activation or historical backfill is authorized.
+
 ## SEC-2026-11-20 — picomatch GHSA exception retired
 
 Status: accepted by the owner on 2026-11-20 ("picomatch istisnasını kaldır").

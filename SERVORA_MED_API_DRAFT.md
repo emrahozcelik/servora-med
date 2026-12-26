@@ -624,6 +624,41 @@ To accept the preview, PATCH the current version with
 `draft.confirmEffect`. Choosing a different intent requires its own preview.
 PHONE and explicit opt-out or termination requests do not receive this preview.
 
+### ENG-B.1 controlled independent routine start
+
+`GET /api/job-cards/customers/:customerId/routine-start` requires MANAGER or
+ADMIN in the customer's organization. With `independentRoutineEnabled` off
+(default) neither route is registered. Both require the review-capable ledger.
+The private, uncached response contains `hasLegacyHistory`, `plans` and
+`reviewId`. Show the uncertainty and all open meeting plans, including card
+identity, version, title, root purpose if recorded, status, current assignee,
+interval, source class and any cycle reference. The review is bound to the
+actor, organization, customer and plan state.
+
+POST to the same path accepts exactly these fields.
+
+| Field | Requirement |
+| --- | --- |
+| clientActionId, assignedTo | Command UUID and eligible assignee UUID |
+| purpose | 1–255 trimmed characters identifying the new scope |
+| reason | 1–1000 trimmed characters explaining the separation |
+| scheduledAt | Future ISO instant, standard meeting duration |
+| reviewId | Value from the reviewed GET response |
+| confirmIndependent | Literal true confirming no takeover or closure of previous work |
+
+The server rechecks open plans under lock and applies normal visit uniqueness,
+assignment and Calendar rules. Purpose comparison normalizes NFC, whitespace
+and Turkish case. A missing structured purpose falls back to the plan title.
+200 returns the creation receipt with jobCardId, customerId, actorId,
+source ROUTINE_ROOT and normalized input. Replay with the same key and payload
+returns that receipt even after approval. The first routine approval supplies
+the cycle reference.
+
+Invalid input returns 400, STAFF receives 403 and unknown customers return
+404. A stale review, busy plan, duplicate purpose, unavailable review schema
+or scheduling conflict returns 409. Refresh the review before changing the
+request and use a new command UUID. Corrupt modern evidence blocks the start.
+
 ### ENG-B.1 controlled manager review
 
 For verified routine roots and active members, V2 accepts complete HELD and

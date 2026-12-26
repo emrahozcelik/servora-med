@@ -92,7 +92,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     days: 7 | 14;
     promote(): Promise<void>;
     damage(check: () => Promise<void>): Promise<void>;
-  }, previousLedger = false) {
+  }, scenario: 'previous' | 'current' | 'independent' = 'current') {
   const ledger = !!restoreLedger || !!olderSchema;
   const schema = olderSchema ?? 'snapshot-v1';
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
@@ -179,6 +179,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         : new JobCardService(repo, undefined, undefined, request.payload?.locationCapture ? geolocation : undefined);
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
         bringForwardEnabled: ledger, draftFollowUpTimeEnabled: ledger,
+        independentRoutineEnabled: ledger && enabled,
         draftTimePreferenceEnabled: ledger && schema !== 'preview',
         followUpPlans: ledger ? createFollowUpPlanReader(pool) : undefined });
     }
@@ -300,6 +301,129 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     request.payload!.delivery = { assignedTo, scheduledAt: new Date(Date.now() + 864000000).toISOString(),
       items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
         [sale.id])).rows };
+  }
+
+  if (scenario === 'independent' && restoreLedger) {
+    const oneOff = await startVisit('one-off');
+    const legacy = await startVisit('legacy');
+    const customerId = oneOff.job.customer_id;
+    const read = { actor: manager, path: 'job-cards/customers/' + customerId + '/routine-start', version: '' };
+    const staff = await user('STAFF');
+    const other = await user('STAFF');
+    const initial = await ok(read);
+    expect(initial.hasLegacyHistory).toBe(true);
+    expect(initial.plans).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: oneOff.job.id, source: 'NON_ROUTINE' }),
+      expect.objectContaining({ id: legacy.job.id, source: 'UNKNOWN_LEGACY' }),
+    ]));
+    const oldCards = async () => (await db.query(`SELECT j.*,to_jsonb(d) AS details FROM job_cards j
+      JOIN job_card_meeting_details d ON d.job_card_id=j.id WHERE j.id IN ($1,$2) ORDER BY j.id`,
+    [oneOff.job.id, legacy.job.id])).rows;
+    const original = await oldCards();
+    const first = { ...read, payload: { clientActionId: randomUUID(), reviewId: initial.reviewId,
+      purpose: 'Implant samples', reason: 'New product line', confirmIndependent: true,
+      assignedTo: staff, scheduledAt: '2099-01-12T10:00:00.000Z' } };
+    const before = await effects(db, true);
+    expect((await send(read, undefined, false)).status).toBe(404);
+    expect((await send(first, undefined, false)).status).toBe(404);
+    expect((await send({ ...read, actor: staff })).status).toBe(403);
+    expect((await send({ ...first, actor: staff })).status).toBe(403);
+    for (const change of [{ reason: ' ' }, { purpose: '' }, { confirmIndependent: false },
+      { scheduledAt: '2001-01-01T10:00:00.000Z' }, { sourceJobCardId: oneOff.job.id }]) {
+      expect((await send({ ...first, payload: { ...first.payload, ...change } })).status).toBe(400);
+    }
+    const blocker = await db.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT id FROM job_cards WHERE id=$1 FOR UPDATE', [oneOff.job.id]);
+      expect(await ok(read)).toEqual(initial);
+      expect(await send(first)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+    }
+    expect(await effects(db, true)).toEqual(before);
+    const root = await ok(first);
+    expect(root).toMatchObject({ source: 'ROUTINE_ROOT', customerId, actorId: manager, ...first.payload });
+    expect(await ok(first)).toEqual(root);
+    expect(await send({ ...first, payload: { ...first.payload, reason: 'Changed' } }))
+      .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+    const secondRead = { ...read, actor: admin };
+    const review = await ok(secondRead);
+    expect(review.plans).toContainEqual(expect.objectContaining({ id: root.jobCardId, source: 'ROUTINE_ROOT', visitCycle: null }));
+    const second = { ...secondRead, payload: { ...first.payload, clientActionId: randomUUID(),
+      reviewId: review.reviewId, purpose: 'Prosthetics', assignedTo: other, scheduledAt: '2099-01-15T10:00:00.000Z' } };
+    expect(await send({ ...read, payload: { ...second.payload, reviewId: initial.reviewId } }))
+      .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    expect(await send({ ...second, payload: { ...second.payload, purpose: '  Implant   samples ' } }))
+      .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+    expect(await send({ ...second, payload: { ...second.payload, assignedTo: staff, scheduledAt: first.payload.scheduledAt } }))
+      .toMatchObject({ status: 409, body: { code: 'CUSTOMER_VISIT_DUPLICATE' } });
+    const competing = { ...second, payload: { ...second.payload, clientActionId: randomUUID(), assignedTo: staff } };
+    const attempts = [second, competing];
+    const results = await Promise.all(attempts.map(request => send(request)));
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    const won = results.findIndex(r => r.status === 200);
+    const next = results[won]!.body;
+    expect(next).toMatchObject({ actorId: admin, ...attempts[won]!.payload });
+    const chain = async () => (await db.query('SELECT * FROM visit_cycle_evidence ORDER BY cycle_id,position')).rows;
+    expect(await chain()).toEqual([]);
+    async function advance(id: string, actor: string) {
+      const path = 'job-cards/' + id + '/';
+      const action = (who: string, name: string, expectedVersion: number) => ok({ actor: who, path: path + name,
+        version: '', payload: { expectedVersion, clientActionId: randomUUID() } });
+      await action(actor, 'accept', 1);
+      await action(manager, 'early-start-authorization', 2);
+      await action(actor, 'start', 3);
+      const details = { actor, path: path + patch };
+      const saved = await ok({ ...details, payload: { expectedVersion: 4, clientActionId: randomUUID(),
+        meetingSummary: 'Contact unavailable', draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY',
+          followUpIntent: 'CONFIRM_ROUTINE_PLAN' } } });
+      const confirmed = await ok({ ...details, payload: { expectedVersion: saved.jobCardVersion,
+        clientActionId: randomUUID(), draft: { confirmEffect: saved.draftReadiness.preview.confirmation } } });
+      const sent = await ok({ actor, path: path + submit, payload: { expectedVersion: confirmed.jobCardVersion,
+        clientActionId: randomUUID(), note: 'Continue routine' } });
+      expect((await chain()).some(row => row.root_id === id)).toBe(false);
+      const approval = { actor: manager, path: path + 'approve', payload: { expectedVersion: confirmed.jobCardVersion + 1,
+        clientActionId: randomUUID(), meetingSubmissionId: sent.meetingSubmissionId, meetingDecision: 'ROUTINE_CONTINUE' } };
+      const receipt = await ok(approval);
+      expect(receipt.visitCycle).toEqual({ id: expect.any(String), version: 1 });
+      return { approval, receipt };
+    }
+    const a = await advance(root.jobCardId, staff);
+    const b = await advance(next.jobCardId, next.assignedTo);
+    expect(a.receipt.visitCycle.id).not.toBe(b.receipt.visitCycle.id);
+    const rows = await chain();
+    expect(rows).toHaveLength(4);
+    for (const [created, decision] of [[root, a], [next, b]] as const) {
+      expect(rows.filter(row => row.root_id === created.jobCardId)).toMatchObject([
+        { job_card_id: created.jobCardId, valid: true, cycle_id: decision.receipt.visitCycle.id },
+        { job_card_id: decision.receipt.followUpJobCardId, valid: true, previous_id: created.jobCardId },
+      ]);
+    }
+    for (const restored of [false, true]) {
+      if (restored) db = await restoreLedger('approved');
+      await assertRestoredVisitCycles(db, 'snapshot-v1');
+      await assertRestoredMeetingHistory(db);
+      const baseline = await effects(db, true);
+      const after = await ok(read);
+      expect(after.plans).toContainEqual(expect.objectContaining({ id: a.receipt.followUpJobCardId,
+        purpose: first.payload.purpose, source: 'ACTIVE_MEMBER', visitCycle: a.receipt.visitCycle }));
+      expect(await send({ ...first, payload: { ...first.payload, reviewId: after.reviewId,
+        clientActionId: randomUUID(), scheduledAt: '2099-02-21T10:00:00.000Z' } }))
+        .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      const creation = await db.query(`SELECT actor_id, client_action_id, metadata FROM job_card_activity_logs
+        WHERE job_card_id=$1 AND event_type='JOB_CREATED'`, [root.jobCardId]);
+      expect(creation.rows).toMatchObject([{ actor_id: manager, client_action_id: first.payload.clientActionId,
+        metadata: { independentRoutine: first.payload, engSource: { kind: 'ROUTINE_START', customerId } } }]);
+      expect(await ok(first)).toEqual(root);
+      expect(await ok(attempts[won]!)).toEqual(next);
+      for (const decision of [a, b]) expect(await ok(decision.approval)).toEqual(decision.receipt);
+      expect(await chain()).toEqual(rows);
+      expect(await oldCards()).toEqual(original);
+      expect(await effects(db, true)).toEqual(baseline);
+    }
+    return;
   }
 
   if (olderSchema) {
@@ -734,10 +858,17 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         resolution_id: approved.meetingResolutionId, current_id: approved.followUpJobCardId },
     ]);
     const child = approved.followUpJobCardId;
-    if (previousLedger) {
+    if (scenario === 'previous') {
       db = await restoreLedger('copy');
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       expect(await chain()).toEqual(history);
+      const customer = (await db.query('SELECT customer_id FROM job_cards WHERE id=$1', [child])).rows[0].customer_id;
+      const review = { actor: manager, path: 'job-cards/customers/' + customer + '/routine-start', version: '' };
+      expect(await send(review)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      expect(await send({ ...review, payload: { clientActionId: randomUUID(), reviewId: '0'.repeat(64),
+        purpose: 'New line', reason: 'Independent', assignedTo: await user('STAFF'),
+        confirmIndependent: true, scheduledAt: '2099-01-15T10:00:00.000Z' } }))
+        .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
       const { staff, path, details } = await startVisit('follow-up-root', child);
       for (const followUpIntent of ['REQUEST_ROUTINE_END', 'NO_ADDITIONAL_FOLLOW_UP']) {
         const current = await ok(details);

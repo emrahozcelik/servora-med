@@ -1,4 +1,6 @@
 import type { MeetingSource } from './meeting-submission.js';
+import { parseRoutineStart, unavailable as routineUnavailable, validateStart, type RoutineStart } from './routine-start.js';
+import { visitOrigin } from './visit-cycle.js';
 import { parseTimePreference, timeContextId, type DraftTimePreference } from './draft-time-preference.js';
 import { assertVisibleFollowUp, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
 import type { MeetingDecision, MeetingTarget } from './types.js';
@@ -2091,6 +2093,7 @@ export class JobCardService {
   async createInTransaction(
     transaction: JobCardTransaction, actor: JobCardActor, input: NormalizedJobCardCreateInput,
     canonicalEnd: string | null, requestTime: Date, replacingSlot: string | null,
+    routine?: RoutineStart,
   ) {
     const title = input.title.trim();
     const priority = input.priority;
@@ -2102,6 +2105,10 @@ export class JobCardService {
     const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
     assertCanCreateForAssignee(actor, assignee);
     await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
+    if (routine) {
+      if (!transaction.reviewRoutineStart || !input.customerId) return routineUnavailable();
+      validateStart(await transaction.reviewRoutineStart(actor, input.customerId), routine, this.now());
+    }
     // WORKING-DAY contract reconciliation: the organization-local Sunday is
     // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
     // choosing a Sunday time is honoured verbatim and never silently moved,
@@ -2176,9 +2183,11 @@ export class JobCardService {
       organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
       event: 'JOB_CREATED', clientActionId: input.clientActionId,
       newValue: createdValue,
-      metadata: frequencyAdvisory !== null
-        ? { customerFrequencyAdvisory: frequencyAdvisory }
-        : undefined,
+      metadata: routine || frequencyAdvisory ? {
+        ...(frequencyAdvisory && { customerFrequencyAdvisory: frequencyAdvisory }),
+        ...(routine && { ...visitOrigin('ROUTINE_START', input.customerId, engagementKind),
+          independentRoutine: routine }),
+      } : undefined,
     });
     const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
       activity,
@@ -2206,6 +2215,42 @@ export class JobCardService {
       response: { jobCardId: job.id },
       realtimeEvents,
     };
+  }
+
+  async reviewRoutineStart(actor: JobCardActor, id: string) {
+    assertCanCreateFollowUp(actor);
+    if (!this.repository.reviewRoutineStart) return routineUnavailable();
+    return this.repository.reviewRoutineStart(actor, uuidString(id, 'customerId').toLowerCase());
+  }
+
+  async startIndependentRoutine(actor: JobCardActor, id: string, body: unknown) {
+    assertCanCreateFollowUp(actor);
+    if (!this.repository.reviewRoutineStart) return routineUnavailable();
+    const customerId = uuidString(id, 'customerId').toLowerCase();
+    const start = parseRoutineStart(body);
+    const operationKey = 'INDEPENDENT_ROUTINE_START';
+    try {
+      const result = await this.repository.executeCriticalAction({
+        organizationId: actor.organizationId, userId: actor.id, clientActionId: start.clientActionId, operationKey,
+        requestHash: createHash('sha256').update(JSON.stringify([operationKey, customerId, start])).digest('hex'),
+      }, async tx => {
+        const end = canonicalScheduledEnd('SALES_MEETING', start.scheduledAt);
+        if (!end) throw validation('scheduledAt');
+        const created = await this.createInTransaction(tx, actor, {
+          type: 'SALES_MEETING', engagementKind: 'CUSTOMER_VISIT', customerId, assignedTo: start.assignedTo,
+          scheduledAt: start.scheduledAt, clientActionId: start.clientActionId, title: start.purpose,
+          description: null, priority: 'normal', contactId: null, dueDate: null,
+        }, end, this.now(), null, start);
+        return { ...created, response: { ...created.response, customerId, source: 'ROUTINE_ROOT',
+          actorId: actor.id, ...start } };
+      });
+      if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+      if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+      return result.response;
+    } catch (caught) {
+      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
+      throw caught;
+    }
   }
 
   async create(actor: JobCardActor, input: NormalizedJobCardCreateInput) {

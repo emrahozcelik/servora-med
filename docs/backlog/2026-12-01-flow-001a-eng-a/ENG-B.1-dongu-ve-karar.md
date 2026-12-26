@@ -100,6 +100,17 @@ iptal yolu, rapor geçişi, arayüz ve genel aktivasyon ayrı çalışmalardır.
 
 Eski kartlar ilgili JOB-008/009 komutlarını kullanmaya devam eder. Eski bir ilişkiyi göstermek ile D03’e o döngüyü kapatma yetkisi vermek ayrı işlemlerdir. Aynı kurum/müşteri, aynı atanan, yakın tarih veya aynı kaynak tek başına üyelik kanıtı değildir. Pozitif eski JOB_CREATED/APPROVE veya CANCEL/ikame bağı ilgili olayı kanıtlayabilir. Sabit kimlik ve bütün zincir tekil olarak doğrulanamıyorsa üye **UNKNOWN_LEGACY** okunur. Toplu geriye dönük üyelik yazılmaz. Birden çok aday, kopuk kaynak, sınıf/dataset farkı veya döngüsel eski soyda tipli devam/sonlandırma engellenir. Tarihsel veri kaybı olmadan yeni, açıkça bağımsız bir zincir başlatma aşağıdaki ürün kararıyla mümkündür. Okuyucu ve komut bu belirsizliği ayırt edemiyorsa ilgili tipli senaryo sahaya açılmaz.
 
+### Kontrollü sunucu uygulaması — bağımsız başlangıç
+
+İki ürün sahibi kararının [GET ve POST sözleşmesi](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-independent-routine-start)
+aynı müşteri için açık ziyaretleri ve eski kayıt belirsizliğini gösterir.
+MANAGER veya ADMIN güncel incelemeyi teyit ederek kaynaksız bir CUSTOMER_VISIT açar.
+Sunucu aynı kapsamı, açık kartın kök amacıyla veya bu kayıt yoksa başlığıyla karşılaştırır.
+Farklı sözcüklerle anlatılan aynı ihtiyacı ayırt etmek yöneticiye aittir.
+İlk rutin etkisine kadar UUID ayrılmaz. Tek seferlik takip, eski işler ve diğer zincirler korunur.
+[Karar kaydı](../../../DECISIONS.md#job-008--controlled-eng-b1-independent-routine-start-d03-5)
+fiziksel üyelik ve JOB-009 sınırlarını açıklar. Arayüz ve üretim açılışı bu dilimin dışındadır.
+
 ### Ürün sahibi kararı 1 — Belirsiz eski zincirden bağımsız rutin başlangıcı
 
 Yetkili MANAGER/ADMIN, üyeliği UNKNOWN_LEGACY olan müşteride yeni bağımsız rutin başlatabilir. Staff ihtiyaç bildirebilir; bu özel başlangıcı kendi başına onaylayamaz. Yetki kapsamındaki belirsizlik, açık ziyaretler ve planlar yöneticiye gösterilir. Yeni amaç/kapsam, sorumlu, geçerli ilk ziyaret planı ve gerekçe zorunludur; yönetici eski zinciri devralmadığını ve kapatmadığını açıkça teyit eder. Ayrı yeni kök kartı açılır; eski kart yeni üye/kök olarak kullanılmaz. Eski kayda yetkili bilgi referansı verilebilir, üyelik veya sahte bitiş üretilmez. Yeni kök işareti, aktör/gerekçe ve komut kimliği oluşturma makbuzuyla birlikte kaydedilir; UUID ilk geçerli rutin etkide oluşur.

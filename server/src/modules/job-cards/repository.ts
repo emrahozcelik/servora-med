@@ -1,6 +1,7 @@
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, supportsRoutineReview, visitOrigin, visitCycleWriter } from './visit-cycle.js';
+import { reviewRoutineStart, type RoutineReview } from './routine-start.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
@@ -1477,6 +1478,7 @@ export interface JobCardTransaction
     append(org: string, activity: string, choice: DraftTimePreference): Promise<void>;
   };
   lockVisitForMove?(job: JobCard): ReturnType<typeof readVisitSource>;
+  reviewRoutineStart?: RoutineReview;
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   submissionPreference?: (job: JobCard, signature: string) => Promise<DraftTimePreference | null>;
   pendingMeetingSubmission?: PendingSubmission;
@@ -2201,6 +2203,7 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
     jobCardId: string,
   ): Promise<MeetingDetailsView | null>;
   readonly withMeetingSnapshot?: <T>(read: (reader: MeetingSnapshotReader) => Promise<T>) => Promise<T>;
+  readonly reviewRoutineStart?: RoutineReview;
   /** ENG-2a V2: card version, detail and open submission in one statement. */
   findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
   listMeetingSubmissions(
@@ -3749,6 +3752,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
 
   preference?: JobCardTransaction['preference'];
   readonly lockVisitForMove?: JobCardTransaction['lockVisitForMove'];
+  reviewRoutineStart?: RoutineReview;
 
   constructor(private readonly client: PoolClient, private readonly preventReviewConflict = false,
     readonly meetingSource?: MeetingLookup, private readonly startCycle?: CycleWriter, allowMove = false) {
@@ -6081,6 +6085,7 @@ export class PostgresJobCardRepository
 implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly meetingSource?: MeetingLookup;
   readonly withMeetingSnapshot?: JobCardRepository['withMeetingSnapshot'];
+  readonly reviewRoutineStart?: RoutineReview;
   readonly saleReads: SaleReadPort;
   constructor(private readonly pool: Pool, readSource?: MeetingSourceReader | 'ledger', private readonly startCycle?: CycleWriter,
     private readonly preferenceSchema: PreferenceSchema = 'preview') {
@@ -6090,6 +6095,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
       this.meetingSource = Object.assign(async (job: JobCard) => (await readVisitSource(pool, job, false)).source,
         { routineReview: () => supportsRoutineReview(pool) });
       this.withMeetingSnapshot = read => this.readMeetingSnapshot(read);
+      this.reviewRoutineStart = (actor, customerId) => withJobCardReadSnapshot(pool,
+        client => reviewRoutineStart(client, actor, customerId, false));
       this.startCycle = visitCycleWriter;
     } else if (readSource) this.meetingSource = meetingSourceFrom(readSource);
   }
@@ -6323,6 +6330,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return runCriticalAction(this.pool, claim, async (client) => {
       const move = this.ledger && claim.operationKey === 'FOLLOW_UP_BRING_FORWARD';
       const tx = new PostgresJobCardTransaction(client, preventReviewConflict || move, this.lockedSource(client), undefined, move);
+      if (this.ledger && claim.operationKey === 'INDEPENDENT_ROUTINE_START') {
+        tx.reviewRoutineStart = (actor, customerId) => reviewRoutineStart(client, actor, customerId, true);
+      }
       if (this.ledger && claim.operationKey === 'DRAFT_TIME_PREFERENCE') {
         tx.preference = {
           lockVisit: job => readVisitSource(client, job, true),

@@ -1892,18 +1892,20 @@ esac
     }
   }, 120_000); // Includes a real 60-second 049 expiry.
 
-  it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore(true), 120_000);
-  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore(false), 120_000);
+  it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore('previous'), 120_000);
+  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 120_000);
+  it('ENG-B.1 starts independent routines through management HTTP and restores both chains',
+    () => checkLedgerRestore('independent'), 120_000);
 
-  async function checkLedgerRestore(previous: boolean) {
-    const database = engUpgrade + (previous ? '_cycles836' : '_cycles');
+  async function checkLedgerRestore(scenario: 'previous' | 'current' | 'independent') {
+    const database = engUpgrade + '_cycles_' + scenario;
     const restored = database + '_copy';
     await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
     const runtime = new Pool({ connectionString: url(database, roles.runtime) });
     const copy = new Pool({ connectionString: url(restored, roles.runtime) });
     const copies = new Map([[restored, copy]]);
     try {
-      await installVisitLedger(database, previous);
+      await installVisitLedger(database, scenario === 'previous');
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
       await exerciseAcceptance(runtime, async stage => {
         const target = database + '_' + stage;
@@ -1916,8 +1918,8 @@ esac
         await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',target,dump],
           { env: postgresConnectionEnv(url(target)) });
         return pool;
-      }, undefined, undefined, previous);
-      if (previous) return;
+      }, undefined, undefined, scenario);
+      if (scenario !== 'current') return;
       // A real activity FK alone cannot prove a terminal decision.
       await onDatabase(database + '_approved', undefined, async c => {
         await assertRestoredVisitCycles(c, 'snapshot-v1');
