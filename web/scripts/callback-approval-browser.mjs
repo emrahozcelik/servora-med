@@ -241,7 +241,7 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       await approve.click();
       assert(await pending.promise);
       const card = '**/api/job-cards/' + id + '?*';
-      const terminal = page.getByText('İş yüklenemedi', { exact: true });
+      const terminal = page.getByText('İşin güncel kaydına artık erişilemiyor.', { exact: true });
       if (k === 'race-receipt') {
         await page.route(card, next => next.fulfill({ status: 403, json: {} }));
         await page.evaluate(() => window.releaseOldVerification());

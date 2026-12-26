@@ -3064,7 +3064,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             message: committedReceiptPendingRef.current
               || committedStaleRef.current?.kind === 'committed'
               ? 'İşlem kaydedildi. İşin güncel kaydına artık erişilemiyor.'
-              : error.message,
+              : error.code === 'REQUEST_FAILED' ? 'İşin güncel kaydına artık erişilemiyor.' : error.message,
             retryable: false,
           });
           setRealtimeStaleReason(null);
