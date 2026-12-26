@@ -1591,12 +1591,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
           expect(rows).toEqual(child ? [{ id: result.followUpJobCardId,
             scheduled_at: explicitDate ? new Date(manual) : expect.any(Date) }] : []);
           const evidence = await db.query(`SELECT s.follow_up_intent,s.end_request_reason,s.a_proposed_at,
-            s.other_explanation,r.decision_kind,r.follow_up_job_card_id,r.reason,r.sale_job_card_id
+            s.other_explanation,r.decision_kind,r.follow_up_job_card_id,r.reason,r.sale_job_card_id,
+            r.proposal_preserved,r.system_rescheduled,r.manager_adjusted,r.preapproval_operational_change
             FROM job_card_meeting_submissions s JOIN job_card_meeting_submission_resolutions r ON r.submission_id=s.id
             WHERE s.id=$1`, [sent.meetingSubmissionId]);
           expect(evidence.rows).toMatchObject([{ follow_up_intent: intent, end_request_reason: intent === end ? reason : null,
             other_explanation: !outcome || outcome === 'OTHER' ? 'Clinic relocating' : null,
             a_proposed_at: null, decision_kind: revise ? null : decision,
+            proposal_preserved: revise ? null : false, system_rescheduled: revise ? null : false,
+            manager_adjusted: revise ? null : explicitDate, preapproval_operational_change: revise ? null : false,
             follow_up_job_card_id: result.followUpJobCardId ?? null, sale_job_card_id: sale?.id ?? null,
             ...(revise && { reason: 'Please clarify scope' }) }]);
           if (sale) {

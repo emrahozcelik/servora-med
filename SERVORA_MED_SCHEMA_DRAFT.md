@@ -518,6 +518,10 @@ member links the reasoned request, manager resolution, receipt and cycle
 transition. The first approval can create an ended one-member cycle.
 Both deferred checks and restore verification compare GY successor times
 with revision 1 (FOLLOW_UP_CREATE), even after later schedule changes.
+GY has no prior proposal to preserve or shift. Both flags must be false.
+Manager adjustment is false for an accepted end or automatic continuation,
+true for a rescheduled continuation, and can be either for a rejected end.
+The operational change flag must agree with the recorded change list.
 The previous ACTIVE-only ledger (#836) remains readable and restorable.
 GY requires the review schema (visit_cycles_review_end_unique and terminal
 evidence columns) and runtime UPDATE on current_id, version, state and

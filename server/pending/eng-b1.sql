@@ -68,10 +68,14 @@ SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,c.state,c.en
       AND r.job_card_id=m.previous_id AND r.follow_up_job_card_id=m.job_card_id
       AND r.resolution_kind='APPROVE' AND r.resolver_role IN ('ADMIN','MANAGER')
       AND (source.follow_up_intent IS NULL OR source.follow_up_intent NOT IN ('REQUEST_ROUTINE_END','NO_ADDITIONAL_FOLLOW_UP')
-        OR EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
-          WHERE initial.organization_id=m.organization_id AND initial.job_card_id=m.job_card_id
-            AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
-            AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at))
+        -- GY starts without a proposal to preserve or shift. An end rejection
+        -- can use either the automatic plan or a manager-supplied time.
+        OR (NOT r.proposal_preserved AND NOT r.system_rescheduled
+          AND r.preapproval_operational_change=(jsonb_array_length(r.proposal_change_evidence)>0)
+          AND EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
+            WHERE initial.organization_id=m.organization_id AND initial.job_card_id=m.job_card_id
+              AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+              AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at)))
       AND CASE WHEN source.follow_up_intent='REQUEST_ROUTINE_END' THEN
         r.decision_kind='ROUTINE_END_REJECTED' AND length(btrim(source.end_request_reason))>0
         AND r.b_proposed_at IS NULL AND source.a_proposed_at IS NULL
@@ -91,6 +95,8 @@ SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,c.state,c.en
         terminal.organization_id=c.organization_id AND terminal.job_card_id=m.job_card_id
         AND terminal.resolution_kind='APPROVE' AND terminal.decision_kind='ROUTINE_END_ACCEPTED'
         AND terminal.resolver_role IN ('MANAGER','ADMIN') AND terminal.follow_up_job_card_id IS NULL
+        AND NOT terminal.proposal_preserved AND NOT terminal.system_rescheduled AND NOT terminal.manager_adjusted
+        AND terminal.preapproval_operational_change=(jsonb_array_length(terminal.proposal_change_evidence)>0)
         AND terminal.b_proposed_at IS NULL AND (m.position<>0 OR c.founding_activity_id=c.end_activity_id)
         AND declaration.source='TYPED' AND declaration.follow_up_intent='REQUEST_ROUTINE_END'
         AND length(btrim(declaration.end_request_reason))>0 AND declaration.a_proposed_at IS NULL

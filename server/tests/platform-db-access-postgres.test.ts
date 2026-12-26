@@ -1920,6 +1920,36 @@ esac
       if (previous) return;
       // A real activity FK alone cannot prove a terminal decision.
       await onDatabase(database + '_approved', undefined, async c => {
+        await assertRestoredVisitCycles(c, 'snapshot-v1');
+        // A terminal approval has neither a proposal nor a child. For a rejected
+        // end request the manager may have supplied a time or used the default.
+        for (const decision of ['ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED',
+          'ROUTINE_CONTINUE', 'ROUTINE_CONTINUE_RESCHEDULED']) {
+          const flags = ['proposal_preserved', 'system_rescheduled', 'preapproval_operational_change'];
+          if (decision !== 'ROUTINE_END_REJECTED') flags.push('manager_adjusted');
+          for (const flag of flags) {
+            await c.query('BEGIN');
+            try {
+              // Simulate an archive whose evidence view still reports the original valid rows.
+              await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
+              await c.query('ALTER TABLE job_card_meeting_submission_resolutions DISABLE TRIGGER USER');
+              const changed = await c.query(`UPDATE job_card_meeting_submission_resolutions
+                SET ${flag}=NOT ${flag} WHERE id=(
+                  SELECT r.id FROM job_card_meeting_submission_resolutions r
+                  JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+                  WHERE r.decision_kind=$1 AND r.b_proposed_at IS NULL
+                    AND s.follow_up_intent IN ('NO_ADDITIONAL_FOLLOW_UP','REQUEST_ROUTINE_END')
+                  ORDER BY r.id LIMIT 1) RETURNING resolution_activity_id`, [decision]);
+              expect(changed.rowCount, `${decision} ${flag}`).toBe(1);
+              const activity = changed.rows[0].resolution_activity_id;
+              const invalid = await c.query(`SELECT 1 FROM public.visit_cycle_evidence WHERE NOT valid
+                AND (resolution_activity_id=$1 OR end_activity_id=$1)`, [activity]);
+              expect(invalid.rowCount, `${decision} ${flag}`).toBe(1);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1'), `${decision} ${flag}`)
+                .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
+        }
         for (const decision of ['ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','ROUTINE_END_REJECTED']) {
           for (const column of ['c_scheduled_at','c_scheduled_ends_at']) {
             await c.query('BEGIN');

@@ -213,17 +213,24 @@ export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, s
   }
   const result = await db.query(`SELECT 1 WHERE
     EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
-    -- An archive carries its own view definition. Recheck GY creation times
-    -- independently, including dumps made before the deferred check existed.
+    -- An archive carries its own view definition. Recheck GY flags and creation
+    -- times independently. A rejected end can use an automatic or manual plan.
     OR EXISTS (SELECT 1 FROM job_card_meeting_submission_resolutions r
       JOIN job_card_meeting_submissions s ON s.id=r.submission_id
       WHERE r.resolution_kind='APPROVE'
         AND s.follow_up_intent IN ('REQUEST_ROUTINE_END','NO_ADDITIONAL_FOLLOW_UP')
-        AND r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','ROUTINE_END_REJECTED')
-        AND NOT EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
-          WHERE initial.organization_id=r.organization_id AND initial.job_card_id=r.follow_up_job_card_id
-            AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
-            AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at))
+        AND r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','ROUTINE_END_REJECTED','ROUTINE_END_ACCEPTED')
+        AND (
+          r.b_proposed_at IS NULL AND NOT r.proposal_preserved AND NOT r.system_rescheduled
+          AND r.preapproval_operational_change=(jsonb_array_length(r.proposal_change_evidence)>0)
+          AND (r.decision_kind='ROUTINE_END_REJECTED'
+            OR r.manager_adjusted=(r.decision_kind='ROUTINE_CONTINUE_RESCHEDULED'))
+          AND (r.decision_kind='ROUTINE_END_ACCEPTED' OR EXISTS (
+            SELECT 1 FROM job_card_schedule_revisions initial
+            WHERE initial.organization_id=r.organization_id AND initial.job_card_id=r.follow_up_job_card_id
+              AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+              AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at))
+        ) IS NOT TRUE)
     OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
       GROUP BY c.id HAVING count(m.job_card_id)<>c.version+(c.state='ACTIVE')::int)
     OR EXISTS (SELECT 1 FROM job_card_meeting_submission_resolutions r
