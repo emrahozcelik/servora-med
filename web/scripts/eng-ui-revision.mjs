@@ -189,6 +189,18 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
     await page.getByText(interrupted ? 'Erişim doğrulanamadı' : 'İş yüklenemedi', { exact: true }).waitFor();
     await checkMasked();
     await capture(interrupted ? 'access-blocked' : 'access-lost');
+    if (mode === 'tablet') {
+      const retry = page.getByRole('button', { name: 'Erişimi tekrar kontrol et' });
+      await retry.focus();
+      await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === path && r.status() === 503),
+        page.keyboard.press('Enter'),
+      ]);
+      await retry.waitFor();
+      assert.ok(await retry.evaluate(el => el === document.activeElement));
+      await checkMasked();
+      await capture('access-retry');
+    }
     await page.unroute('**/api/job-cards/**', deny);
     if (interrupted) {
       const retry = page.getByRole('button', { name: 'Erişimi tekrar kontrol et' });
@@ -213,6 +225,7 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
   assert.equal(writes.length, 1);
   return { comparison: true, heightPx: height, lineEm, changedFields: 1, frozen: true, resubmitted: again.status,
     ...(mode === 'desktop' ? { accessLost: true } : {}),
+    ...(mode === 'tablet' ? { repeat503Focus: true } : {}),
     ...(interrupted ? { denied: mode === 'phone-320' ? 401 : 404,
       recheck: mode === 'phone-320' ? 'offline' : 503, masked: true, recovered: true } : {}) };
 }

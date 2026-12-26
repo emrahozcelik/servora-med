@@ -4426,6 +4426,79 @@ describe('Staff JobCard detail', () => {
   }
 
   describe('AK-05 revision access', () => {
+    it.each(['realtime', 'session'] as const)(
+      'blocks another history denial after a same-screen %s recovery', async recovery => {
+        const reason = 'Özel iade açıklaması';
+        const card = { ...revisionRequestedJob({ revisionReason: reason }), assignedTo: staffUser.id };
+        const source = new FakeRealtimeEventSource();
+        const fallback = mockDetailFetch(card);
+        const draftReadiness = readyDraft(card.version);
+        let reads = 0;
+        let histories = 0;
+        const writes: string[] = [];
+        let rejectOld!: (r: Response) => void;
+        let rejectCurrent!: (r: Response) => void;
+        const oldHistory = new Promise<Response>(resolve => { rejectOld = resolve; });
+        const currentHistory = new Promise<Response>(resolve => { rejectCurrent = resolve; });
+        const denied = () => Response.json({ code: 'JOB_CARD_NOT_FOUND' }, { status: 404 });
+        const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = withoutSaleCapability(String(input));
+          if (url.includes('/notifications/')) return Response.json({ markedCount: 0 });
+          if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+          if (url.includes('/meeting-submissions')) {
+            histories++;
+            if (histories === 1) return recovery === 'realtime' ? oldHistory
+              : Response.json({ code: 'FORBIDDEN' }, { status: 403 });
+            return currentHistory;
+          }
+          if (url.includes('/meeting-details')) return Response.json({
+            jobCardId: card.id, jobCardVersion: card.version, contractVersion: 2, classification: 'TYPED',
+            detailFormat: 1, legacy: meetingDetails, declaration: savedDeclaration, draftReadiness,
+          });
+          if (detailUrlMatches(url, card.id)) {
+            reads++;
+            if (reads === 2) return recovery === 'realtime' ? denied()
+              : Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
+            if (reads === 4 || reads === 5) return Response.json({}, { status: 503 });
+            return Response.json({ ...card, workflowContext: { ...card.workflowContext, submissionReadiness: {
+              evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness,
+            } } });
+          }
+          return fallback(input);
+        });
+        await renderRealtimeScreen(card, source, fetch);
+        if (recovery === 'realtime') await act(async () => source.emitJobUpdate('1'));
+        expect(host.textContent).toContain(recovery === 'realtime' ? 'İş yüklenemedi' : 'Oturum doğrulanamadı');
+        expect(host.textContent).not.toContain(reason);
+        await act(async () => {
+          if (recovery === 'realtime') source.emitJobUpdate('2');
+          else buttonByName(host, 'Tekrar dene')!.click();
+        });
+        expect(histories).toBe(2);
+        await openMeetingDrawer(host);
+        const input = host.querySelector<HTMLTextAreaElement>('#meeting-summary')!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Özel taslak');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          rejectOld(denied());
+        });
+        expect(host.querySelector('#meeting-summary')).toBe(input);
+        expect(reads).toBe(3);
+        await act(async () => rejectCurrent(denied()));
+        expect(host.textContent).toContain('Erişim doğrulanamadı');
+        expect(host.querySelector('.meeting-details, #meeting-summary')).toBeNull();
+        for (const text of [reason, card.title, meetingDetails.meetingSummary!]) expect(host.textContent).not.toContain(text);
+        const retry = buttonByName(host, 'Erişimi tekrar kontrol et')!;
+        retry.focus();
+        await act(async () => retry.click());
+        expect(host.querySelector('.meeting-details')).toBeNull();
+        expect(document.activeElement).toBe(buttonByName(host, 'Erişimi tekrar kontrol et'));
+        await act(async () => buttonByName(host, 'Erişimi tekrar kontrol et')!.click());
+        expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+        expect([reads, histories]).toEqual([6, 2]);
+        expect(writes).toEqual([]);
+      });
+
     it.each([
       ['list', 404, 'JOB_CARD_NOT_FOUND', 404],
       ['detail', 403, 'FORBIDDEN', 403],

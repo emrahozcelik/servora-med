@@ -2521,8 +2521,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // prevents an already-running read from settling this denial. The page's
   // serialized read owns session/epoch checks and terminal access cleanup.
   const recheckRevisionAccess = useCallback((error: ApiError) => {
-    if (!sessionLifetime.current.active || accessLostRef.current || state.kind !== 'ready'
-      || state.detail.job.id !== jobId) return;
+    // A previous operation's accessLostRef can outlive its terminal view.
+    // A fresh canonical read restores the record even without a new write.
+    if (!sessionLifetime.current.active || latestCanonicalDetail.current?.job.id !== jobId
+      || state.kind !== 'ready' || state.detail.job.id !== jobId) return;
     // A history-only 403 still needs a scope check. A lost session or
     // an inaccessible card must disappear before that read even starts.
     if (error.status === 401 || error.code === 'JOB_CARD_NOT_FOUND') {
@@ -5095,14 +5097,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     /></main>;
   }
   if (revisionAccessBlocked) {
-    const checking = !realtimeStaleReason || realtimeReloadPending || pending;
+    const checking = !realtimeStaleReason || pending;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
       {checking ? <LoadingSkeleton title="Erişim kontrol ediliyor" headingLevel={2} rows={3} />
         : <ResultState status="warning" title="Erişim doğrulanamadı"
           description={<span className="text-muted">İş bilgileri gizlendi. Bağlantınızı kontrol edip tekrar deneyin.</span>}
-          action={<button className="secondary-button" type="button"
-            onClick={() => { void reloadStaleTruth(); }}>Erişimi tekrar kontrol et</button>} />}
+          action={<button className="secondary-button" type="button" aria-disabled={realtimeReloadPending}
+            onClick={() => { if (!realtimeReloadPending) void reloadStaleTruth(); }}>
+            {realtimeReloadPending ? 'Erişim kontrol ediliyor…' : 'Erişimi tekrar kontrol et'}
+          </button>} />}
     </main>;
   }
   const { detail } = state;
