@@ -1807,22 +1807,24 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
         cases.push({ k: 'paired', engine, id: pm.id, manager: await issue(pm.manager.id),
           saleId, saleVersion: await version(saleId) });
 
-        const normal = await seedPmOrg(pool);
-        const regular = await seedVisitJob(pool, { organizationId: normal.organizationId, customerId: normal.customerId,
-          assignedTo: normal.staff.id, createdBy: normal.manager.id, status: 'ACCEPTED',
-          acceptedAt: ago(120), scheduledAt: ago(30), scheduledEndsAt: ago(-30) });
-        const started = await service.start(normal.staff, regular.id, {
-          clientActionId: randomUUID(), expectedVersion: 1,
-          locationCapture: { outcome: 'unavailable', reason: 'PERMISSION_DENIED' },
-        });
-        const meetingDetails = await service.patchMeetingDetails(normal.staff, regular.id, {
-          clientActionId: randomUUID(), expectedVersion: started.version, meetingAt: ago(15).toISOString(),
-          metContactId: normal.metContactId, outcome: 'NOT_INTERESTED', meetingSummary: 'Görüşme tamamlandı.',
-        });
-        await service.submitForApproval(normal.staff, regular.id, {
-          clientActionId: randomUUID(), expectedVersion: meetingDetails.jobCardVersion, note: 'Kontrole gönderildi.',
-        });
-        cases.push({ k: 'normal', engine, id: regular.id, manager: await issue(normal.manager.id) });
+        for (const k of ['normal', 'race-receipt', 'race-denied', 'race-allowed']) {
+          const normal = await seedPmOrg(pool);
+          const regular = await seedVisitJob(pool, { organizationId: normal.organizationId, customerId: normal.customerId,
+            assignedTo: normal.staff.id, createdBy: normal.manager.id, status: 'ACCEPTED',
+            acceptedAt: ago(120), scheduledAt: ago(30), scheduledEndsAt: ago(-30) });
+          const started = await service.start(normal.staff, regular.id, {
+            clientActionId: randomUUID(), expectedVersion: 1,
+            locationCapture: { outcome: 'unavailable', reason: 'PERMISSION_DENIED' },
+          });
+          const meetingDetails = await service.patchMeetingDetails(normal.staff, regular.id, {
+            clientActionId: randomUUID(), expectedVersion: started.version, meetingAt: ago(15).toISOString(),
+            metContactId: normal.metContactId, outcome: 'NOT_INTERESTED', meetingSummary: 'Görüşme tamamlandı.',
+          });
+          await service.submitForApproval(normal.staff, regular.id, {
+            clientActionId: randomUUID(), expectedVersion: meetingDetails.jobCardVersion, note: 'Kontrole gönderildi.',
+          });
+          cases.push({ k, engine, id: regular.id, manager: await issue(normal.manager.id) });
+        }
       }
     } else for(const k of ['T1','T2','E1','S1','G1','G2','G3','G4','G5','G6'] as const) {
       const sample=k==='T1'||k==='T2'?await delivery(pool,k):await meeting(pool,k==='E1'||k==='S1'?k:'G');
@@ -1870,7 +1872,7 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       await assertCoreBridgeReady(pool, true);
       for(const sample of cases) {
         const actual=await pool.query('SELECT status,started_at FROM job_cards WHERE id=$1',[sample.id]);
-        expect(actual.rows).toEqual([{ status: 'COMPLETED', started_at: sample.k === 'normal' ? expect.any(Date) : null }]);
+        expect(actual.rows).toEqual([{ status: 'COMPLETED', started_at: sample.k === 'normal' || sample.k.startsWith('race-') ? expect.any(Date) : null }]);
         if ('saleId' in sample) {
           expect((await pool.query('SELECT status FROM job_cards WHERE id=$1', [sample.saleId])).rows)
             .toEqual([{ status: 'COMPLETED' }]);

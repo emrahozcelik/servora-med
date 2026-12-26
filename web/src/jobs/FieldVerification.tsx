@@ -8,8 +8,9 @@ import { isoInstantToLocalDateTime, localDateTimeToIso } from './scheduling';
 import { SignalGlyph } from '../ui/signal-icons';
 import { formatTrPhone } from '../ui/phone';
 import { keepOutcomeFocusVisible } from './outcome-focus';
-import { CallbackContactForm } from './CallbackContactForm';
 import './approval.css';
+
+type ContactEditor = typeof import('./CallbackContactForm');
 
 const sourceLabels = {
   OFFICIAL_WEBSITE: 'Kurumun resmî sitesi',
@@ -140,14 +141,16 @@ function callbackEntry(summary: Summary, draft: Draft) {
   return { input, error: undefined, next: undefined };
 }
 
-type AccessLost = (status: number) => void;
+type AccessLost = (status: number, revision?: string) => void;
+type AccessRevision = () => string;
 
 // A child endpoint can be forbidden even when the job itself is still readable.
 // Remember an inconclusive canonical check across retries. Never repeat a CRM write.
-function useVerificationRead(onAccessLost?: AccessLost) {
+function useVerificationRead(onAccessLost?: AccessLost, accessRevision?: AccessRevision) {
   const pendingCheck = useRef<string | null>(null);
   return useEffectEvent(async (id: string, signal: AbortSignal, checkCard = false) => {
     async function confirmAccess() {
+      const revision = accessRevision?.();
       pendingCheck.current = id;
       try {
         await getJobCard(id, { includeSubmitLocationCapability: true });
@@ -156,7 +159,7 @@ function useVerificationRead(onAccessLost?: AccessLost) {
         // Closing the child dialog must not suppress confirmed loss of the
         // parent card. JobDetail checks the session and snapshot lifetime.
         if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-          onAccessLost?.(error.status);
+          onAccessLost?.(error.status, revision);
         }
         throw error;
       }
@@ -177,8 +180,8 @@ function useVerificationRead(onAccessLost?: AccessLost) {
   });
 }
 
-export function useFieldVerification(job: { id: string; version: number; customerId?: string | null } | null, currentUserId?: string, onAccessLost?: AccessLost) {
-  const read = useVerificationRead(onAccessLost);
+export function useFieldVerification(job: { id: string; version: number; customerId?: string | null } | null, currentUserId?: string, onAccessLost?: AccessLost, accessRevision?: AccessRevision) {
+  const read = useVerificationRead(onAccessLost, accessRevision);
   const id = job?.id;
   const version = job?.version;
   const customerId = job?.customerId;
@@ -307,12 +310,26 @@ export function FieldVerification({ value, disabled, customer }: {
     <p id="callback-error" className="field-error" role="status">{value.error ?? value.next?.label}</p>
   );
   const focus = useRef<string | null>(null);
+  const [editor, setEditor] = useState<ContactEditor>();
+  const key = current?.key;
+  useEffect(() => {
+    if (!adding || editor) return;
+    let active = true;
+    void import('./CallbackContactForm').then(module => {
+      if (active) setEditor(module);
+    }).catch(() => {
+      if (!active) return;
+      focus.current = 'callback-add';
+      update({ adding: false, notice: 'İrtibat formu yüklenemedi. Tekrar deneyin.' });
+    });
+    return () => { active = false; };
+  }, [adding, editor, key]);
   useLayoutEffect(() => {
-    if (!focus.current || current?.status !== 'historical') return;
+    if (!focus.current || current?.status !== 'historical' || (adding && !editor)) return;
     const target = document.getElementById(focus.current);
     focus.current = null;
     target?.focus();
-  }, [adding, current?.status]);
+  }, [adding, current?.status, editor]);
   // This node survives every retry render. Do not redirect focus if the user moved.
   const anchor = useRef<HTMLDivElement>(null);
   const retryKey = useRef<string | null>(null);
@@ -387,8 +404,9 @@ export function FieldVerification({ value, disabled, customer }: {
             {summary.customerId ? ' Numarayı bağımsız bir kaynaktan doğrulayın.' : ' İrtibatları CRM’de kontrol edin.'}</p>
         )}
         {!summary.contacts.length && addContact}
-        {adding && summary.customerId && (
-          <CallbackContactForm customer={customer} customerId={summary.customerId} busy={value.saving}
+        {adding && !editor && <p role="status">İrtibat formu yükleniyor…</p>}
+        {adding && summary.customerId && editor && (
+          <editor.CallbackContactForm customer={customer} customerId={summary.customerId} busy={value.saving}
             onBusy={saving => update(saving
               ? { saving, reselect: current.reselect ?? draft, draft: empty, selectedAfterSave: false }
               : { saving })}
@@ -526,10 +544,10 @@ export function CallbackSummary({ value, customer }: {
   );
 }
 
-export function FieldVerificationAudit({ job, enabled, onAccessLost }: {
-  job: { id: string; version: number }; enabled: boolean; onAccessLost?: AccessLost;
+export function FieldVerificationAudit({ job, enabled, onAccessLost, accessRevision }: {
+  job: { id: string; version: number }; enabled: boolean; onAccessLost?: AccessLost; accessRevision?: AccessRevision;
 }) {
-  const read = useVerificationRead(onAccessLost);
+  const read = useVerificationRead(onAccessLost, accessRevision);
   const retryButton = useRef<HTMLButtonElement>(null);
   const history = useRef<HTMLElement>(null);
   const restoreFocus = useRef(false);

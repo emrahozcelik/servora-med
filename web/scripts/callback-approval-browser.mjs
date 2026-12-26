@@ -27,6 +27,16 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
   await context.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
   await context.addCookies([{ name: 'servora_session', value: manager, httpOnly: true, url }]);
   const page = await context.newPage();
+  function gate() {
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    const timeout = setTimeout(() => resolve(undefined), 10000);
+    return { promise: promise.then(value => {
+      clearTimeout(timeout);
+      assert(value !== undefined, 'Timed out waiting for a controlled response');
+      return value;
+    }), resolve };
+  }
   const errors = [];
   page.on('pageerror', error => errors.push(error.name));
   page.setDefaultTimeout(6500);
@@ -198,6 +208,78 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       assert.equal(posts.length, 1);
       await recovered.scrollIntoViewIfNeeded();
       await photo('history-restored');
+      assert.deepEqual(errors, []);
+      console.log('screen:', engine, k, 'passed');
+      return;
+    }
+    if (k.startsWith('race-')) {
+      // Hold one old verification GET past dismissal. The second dialog
+      // approves a real normal visit. Control the order of the two replies.
+      await page.evaluate(() => {
+        const read = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          if (!String(input).includes('/field-verification?')) return read(input, init);
+          window.fetch = read;
+          return new Promise(resolve => {
+            window.releaseOldVerification = () => resolve(Response.json({}, { status: 403 }));
+          });
+        };
+      });
+      await open();
+      await page.waitForFunction(() => Boolean(window.releaseOldVerification));
+      await close();
+      await open();
+      await approve.waitFor();
+      const pending = gate();
+      const releaseReceipt = gate();
+      await page.route('**/approve*', async route => {
+        const response = await route.fetch();
+        pending.resolve(response.ok());
+        await releaseReceipt.promise;
+        await route.fulfill({ response });
+      }, { times: 1 });
+      await approve.click();
+      assert(await pending.promise);
+      const card = '**/api/job-cards/' + id + '?*';
+      const terminal = page.getByText('İş yüklenemedi', { exact: true });
+      if (k === 'race-receipt') {
+        await page.route(card, next => next.fulfill({ status: 403, json: {} }));
+        await page.evaluate(() => window.releaseOldVerification());
+        await terminal.waitFor();
+        const delivered = page.waitForResponse(res => res.request().method() === 'POST' &&
+          new URL(res.url()).pathname.endsWith('/approve'));
+        releaseReceipt.resolve(true);
+        await (await delivered).finished();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert(await terminal.isVisible());
+      } else {
+        releaseReceipt.resolve(true);
+        await dialog.waitFor({ state: 'hidden' });
+        const checked = gate();
+        let reads = 0;
+        await page.route(card, async next => {
+          reads++;
+          if (reads === 1) return next.fulfill({ status: 403, json: {} });
+          if (k === 'race-denied') await next.fulfill({ status: 404, json: {} });
+          else {
+            const current = await next.fetch();
+            assert.equal(current.status(), 200);
+            await next.fulfill({ response: current });
+          }
+          checked.resolve(true);
+        });
+        await page.evaluate(() => window.releaseOldVerification());
+        await checked.promise;
+        if (k === 'race-denied') await terminal.waitFor();
+        else {
+          await page.getByText('Tamamlandı', { exact: true }).first().waitFor();
+          assert.equal(await terminal.count(), 0);
+        }
+        assert.equal(reads, 2);
+      }
+      assert.equal(posts.length, 1);
+      assert.equal(await dialog.count(), 0);
+      await photo('settled');
       assert.deepEqual(errors, []);
       console.log('screen:', engine, k, 'passed');
       return;

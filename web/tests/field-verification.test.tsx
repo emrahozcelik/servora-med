@@ -227,6 +227,7 @@ describe('FieldVerification UI and audit view', () => {
 
   async function saveSecondContact() {
     await act(async () => control('callback-add').click());
+    await act(async () => vi.dynamicImportSettled());
     await act(async () => {
       setField('callback-name', 'İkinci irtibat');
       setField('callback-phone', '02120000006');
@@ -283,7 +284,7 @@ describe('FieldVerification UI and audit view', () => {
       root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" onAccessLost={denied} />);
       await flush();
     });
-    expect(denied).toHaveBeenCalledWith(status === 401 ? 401 : 404);
+    expect(denied.mock.calls[0]?.[0]).toBe(status === 401 ? 401 : 404);
     expect(http).toHaveBeenCalledTimes(status === 401 ? 1 : 2);
     if (status !== 401) expect(http.mock.calls[1][0]).toMatch(/^\/api\/job-cards\/job\?/);
   });
@@ -300,7 +301,7 @@ describe('FieldVerification UI and audit view', () => {
     });
     await act(async () => { root.render(<Harness job={null} userId="manager" onAccessLost={denied} />); });
     await act(async () => { finish(jsonResponse({}, status)); await flush(); });
-    expect(denied).toHaveBeenCalledWith(status === 401 ? 401 : 404);
+    expect(denied.mock.calls[0]?.[0]).toBe(status === 401 ? 401 : 404);
     expect(control('callback-add')).toBeNull();
   });
 
@@ -318,7 +319,7 @@ describe('FieldVerification UI and audit view', () => {
     expect(control('callback-save')).toBeNull();
     expect(document.activeElement).toBe(host.querySelector('button'));
     await act(async () => { host.querySelector('button')!.click(); await flush(); });
-    expect(denied).toHaveBeenCalledWith(403);
+    expect(denied.mock.calls[0]?.[0]).toBe(403);
     expect(http.mock.calls[2][0]).toBe(http.mock.calls[3][0]);
     expect(http.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
   });
@@ -337,6 +338,7 @@ describe('FieldVerification UI and audit view', () => {
       await flush();
     });
     await act(async () => control('callback-add').click());
+    await act(async () => vi.dynamicImportSettled());
     expect(document.activeElement).toBe(control('callback-name'));
     await act(async () => {
       setField('callback-name', 'Klinik');

@@ -159,7 +159,8 @@ type Scenario = {
   activeSale?: 'full' | 'restricted' | 'none';
   /** SALE-002: the sale's own origin projection. */
   saleOrigin?: 'visit' | 'standalone';
-  onLifecycle?: (path: string, body: Record<string, unknown>) => Response | null;
+  onLifecycle?: (path: string, body: Record<string, unknown>) => Response | Promise<Response> | null;
+  onRead?: (path: string) => Response | Promise<Response> | undefined;
   /** Holds the pair discovery requests until resolved, to observe the loading pair. */
   pairGate?: Promise<void>;
   readSale?: () => Response | null;
@@ -214,6 +215,8 @@ function mockFetch(s: Scenario) {
       if (handled) return handled;
       throw new Error(`Unexpected POST ${path}`);
     }
+    const read = s.onRead?.(path);
+    if (read) return read;
     if (path.endsWith('/sale-create-context')) {
       if (s.pairGate) await s.pairGate;
       return Response.json(saleCreateContextFor(s));
@@ -561,6 +564,77 @@ describe('SALE-002 S2 pair UI', () => {
     expect(approveDialog.textContent).toContain('Bağlı satış kaydı onaylanmadan kalacak');
     expect(approveDialog.textContent).not.toContain('Bu onay bağlı satış kaydını da tamamlar');
     expect(approveDialog.textContent).toContain('satış kaydı kendi kartından yürütülür');
+  });
+
+  // A callback GET can outlive its dialog. Drive a different command while
+  // that GET is pending, then control the order of the actual HTTP responses.
+  async function revisionRace() {
+    const { visit } = waitingPair();
+    const revised = { ...visit, title: 'Yeni sürüm', status: 'REVISION_REQUESTED' as const, version: 5,
+      workflowContext: workflowContext({ commands: [], lifecycle: { revisionRequestedAt: '2026-11-23T13:00:00.000Z' } }) };
+    let resolveChild!: (value: Response) => void;
+    let resolvePost!: (value: Response) => void;
+    const child = new Promise<Response>(resolve => { resolveChild = resolve; });
+    const post = new Promise<Response>(resolve => { resolvePost = resolve; });
+    const reads: Array<() => Response | Promise<Response>> = [];
+    const mock = await render(visit.id, manager, {
+      visit, sale: null,
+      onRead: path => {
+        if (path.endsWith('/field-verification')) return child;
+        if (path !== '/api/job-cards/' + visit.id) return;
+        return reads.shift()?.() ?? Response.json(visit, { headers: { 'x-job-outcome-review': '1' } });
+      },
+      onLifecycle: path => path.endsWith('/request-revision') ? post : null,
+    });
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    expect(dialog().textContent).toContain('doğrulama bilgileri yükleniyor');
+    await act(async () => { buttonByName(dialog(), 'Vazgeç')!.click(); await flush(); });
+    await act(async () => { buttonByName(host, 'Düzeltme için personele geri gönder')!.click(); await flush(); });
+    await typeInto(dialog().querySelector('textarea')!, 'Ürün miktarı düzeltilmeli');
+    await act(async () => { buttonByName(dialog(), 'Düzeltme için geri gönder')!.click(); await flush(); });
+    expect(mock.posts.filter(row => row.path.endsWith('/request-revision'))).toHaveLength(1);
+    return {
+      reads, revised,
+      receipt: () => act(async () => { resolvePost(Response.json(revised)); await flush(); await flush(); }),
+      deny: (status: number) => act(async () => {
+        resolveChild(Response.json({}, { status })); await flush(); await flush();
+      }),
+    };
+  }
+
+  it.each([401, 403, 404])('does not reopen the card on a late POST receipt after terminal %i', async status => {
+    const race = await revisionRace();
+    if (status !== 401) race.reads.push(() => Response.json({}, { status }));
+    await race.deny(status);
+    const terminal = status === 401 ? 'Oturum doğrulanamadı' : 'İş yüklenemedi';
+    expect(host.textContent).toContain(terminal);
+    await race.receipt();
+    expect(host.textContent).toContain(terminal);
+    expect(host.textContent).not.toMatch(/Yeni sürüm|ABC Klinik/);
+    expect(dialog()).toBeNull();
+  });
+
+  it.each([200, 404])('rechecks stale child denial after a newer receipt with current GET %i', async status => {
+    const race = await revisionRace();
+    await race.receipt();
+    expect(host.textContent).toContain('Yeni sürüm');
+    const latest = vi.fn(() => status === 200 ? Response.json(race.revised) : Response.json({}, { status }));
+    race.reads.push(() => Response.json({}, { status: 403 }), latest);
+    await race.deny(403);
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain(status === 200 ? 'Yeni sürüm' : 'İş yüklenemedi');
+  });
+
+  it('rechecks a denial that crossed a receipt and keeps the authorized current read', async () => {
+    const race = await revisionRace();
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    race.reads.push(() => pending, () => Response.json(race.revised));
+    await race.deny(403);
+    await race.receipt();
+    await act(async () => { finish(Response.json({}, { status: 404 })); await flush(); await flush(); });
+    expect(race.reads).toHaveLength(0);
+    expect(host.textContent).toContain('Yeni sürüm');
   });
 
   it('sends the pair version on a revision request and states the pair moves together', async () => {

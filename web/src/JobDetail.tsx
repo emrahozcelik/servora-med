@@ -2096,7 +2096,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const displayedVersion = state.kind === 'ready' ? state.detail.job.version : null;
   const displayedVersionRef = useRef(displayedVersion);
   useLayoutEffect(() => { displayedVersionRef.current = displayedVersion; }, [displayedVersion]);
-  const fieldVerification = useFieldVerification(fieldVerificationJob, user.id, onVerificationAccessLost);
+  const fieldVerification = useFieldVerification(fieldVerificationJob, user.id, onVerificationAccessLost, verificationAccessRevision);
   const fieldVerificationHeldPlan = fieldVerification.current?.status === 'historical'
     && fieldVerification.current.summary.plan?.kind === 'FOLLOW_UP_HOLD'
     && (fieldVerification.current.summary.plan.state === 'HELD'
@@ -2415,6 +2415,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       retainMeetingAttempt(null);
     }
     latestCanonicalDetail.current = detail;
+    accessLostRef.current = false;
     setState({ kind: 'ready', detail });
     // Every accepted canonical detail (initial load, realtime drain, reconnect
     // reconcile, explicit reload, mutation settle) advances this counter.
@@ -2690,9 +2691,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return refreshAfterMutation({ kind: 'committed', message: successMessage, operation });
   }
 
-  function onVerificationAccessLost(status: number) {
+  function verificationAccessRevision() {
+    return mutationEpoch.current + ':' + reconciledReadCount.current;
+  }
+
+  function onVerificationAccessLost(status: number, revision?: string) {
     if (!sessionLifetime.current.active || accessLostRef.current) return;
-    if (status !== 401 && displayedVersionRef.current !== displayedVersion) return;
+    if (status !== 401 && (displayedVersionRef.current !== displayedVersion
+      || revision !== verificationAccessRevision())) {
+      // A newer receipt or read crossed this denial. Queue a fresh canonical
+      // read, including when a drain was already running or a write owns it.
+      realtimeInvalidationGeneration.current += 1;
+      accessRecheckPending.current = true;
+      if (!mutationOwner.current) runPendingAccessRecheck();
+      return;
+    }
+    // Retire outstanding continuations before entering the terminal view.
+    // Only an authorized read started afterwards may restore the card.
+    sessionLifetime.current.token = nextSessionToken();
     settleAccessLostLifecycleAttempt('APPROVE');
     enterTerminalAccessLostState('İşin güncel kaydına artık erişilemiyor.', status === 401);
   }
@@ -5403,7 +5419,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     changeRequest={<>
       {isManagementUser(user) && detail.job.outcomeReader
         && (detail.job.status === 'COMPLETED' || detail.job.status === 'INVALIDATED') && (
-          <FieldVerificationAudit job={detail.job} enabled onAccessLost={onVerificationAccessLost} />
+          <FieldVerificationAudit job={detail.job} enabled onAccessLost={onVerificationAccessLost} accessRevision={verificationAccessRevision} />
         )}
       {!suggestionStale && !(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
