@@ -13,6 +13,8 @@ import type { JobCard, LifecycleCommand, SubmissionReadiness } from './jobs-api'
 export type MeetingSubmitGateKind =
   | 'WRITE_UNCERTAIN'
   | 'DRAFT_DIRTY'
+  | 'TYPED_FORM_REQUIRED'
+  | 'DRAFT_READ_ONLY'
   | 'READINESS_UNKNOWN'
   | 'MEETING_RESULT_MISSING'
   | 'REQUIREMENTS_MISSING';
@@ -28,6 +30,11 @@ const MEETING_FIELDS = new Set([
   'meetingAt', 'outcome', 'meetingSummary', 'unsuccessfulReason', 'nextFollowUpAt',
 ]);
 
+export function requiresTypedMeetingForm(readiness: SubmissionReadiness | null | undefined) {
+  return !!readiness?.draftReadiness
+    || !!readiness?.items.some((item) => item.code === 'TYPED_SUBMISSION_DISABLED');
+}
+
 export function deriveMeetingSubmitGate(input: {
   type: JobCard['type'];
   status: JobCard['status'];
@@ -36,6 +43,8 @@ export function deriveMeetingSubmitGate(input: {
   draftDirty: boolean;
   writeUncertain: boolean;
   canEditMeeting: boolean;
+  savedDeclaration?: boolean;
+  draftReadOnly?: boolean;
 }): MeetingSubmitGate | null {
   if (input.type !== 'SALES_MEETING' || input.status !== 'IN_PROGRESS'
     || !input.allowedCommands.includes('SUBMIT_FOR_APPROVAL')) return null;
@@ -45,6 +54,13 @@ export function deriveMeetingSubmitGate(input: {
       kind: 'WRITE_UNCERTAIN',
       message: 'Görüşme kaydının sonucu doğrulanamadı. Kontrole göndermeden önce kaydı inceleyin.',
       action: action('Kaydı incele'),
+    };
+  }
+  if (input.draftReadOnly) {
+    return {
+      kind: 'DRAFT_READ_ONLY',
+      message: 'Görüşme kaydı salt okunur. Şu anda düzenleme, teyit ve kontrole gönderme yapılamıyor.',
+      action: null,
     };
   }
   if (input.draftDirty) {
@@ -61,6 +77,25 @@ export function deriveMeetingSubmitGate(input: {
       message: 'Kontrole hazırlık durumu doğrulanamadı. Güncel bilgiler yüklendiğinde tekrar deneyin.',
       action: null,
     };
+  }
+  if (requiresTypedMeetingForm(readiness)) {
+    const draft = readiness.draftReadiness;
+    if (input.savedDeclaration && draft?.ready && readiness.ready) return null;
+    if (draft?.blocker === 'CONFIRMATION_REQUIRED' || (draft?.cell === 'T' && draft.preview
+      && draft.fields.length === 1 && draft.fields[0] === 'followUpIntent')) {
+      return {
+        kind: 'TYPED_FORM_REQUIRED',
+        message: 'Takip planı için teyit gerekiyor. Görüşme sonucundaki planı inceleyin.',
+        action: null,
+      };
+    }
+    if (!draft || draft.fields.length || !input.savedDeclaration) {
+      return {
+        kind: 'TYPED_FORM_REQUIRED',
+        message: 'Kontrole göndermek için görüşme sonucunu ve takip kararını kaydedin.',
+        action: action(draft ? 'Görüşme taslağını düzenle' : 'Görüşme sonucunu gir'),
+      };
+    }
   }
   if (readiness.ready === true) return null;
   const meetingMissing = readiness.items.some((item) => item.state !== 'met'

@@ -3824,19 +3824,27 @@ export class JobCardService {
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
       throw validation('expectedVersion');
     }
-    if (input.draft && !this.repository.draftWritesEnabled) throw validation('draft');
     if (!input.draft && !MEETING_DETAIL_FIELDS.some((field) => Object.hasOwn(input, field))) {
       throw validation('body');
     }
+    const claim = {
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      clientActionId,
+      operationKey: `MEETING_DETAILS_UPDATE:${jobCardId}`,
+      requestHash: meetingDetailsUpdateRequestHash(jobCardId, input),
+    };
+    if (input.draft && !this.repository.draftWritesEnabled) {
+      // A pause can follow a committed PATCH whose response was lost. Look
+      // up only the original receipt without claiming a new action.
+      const receipt = await this.repository.findCompletedCriticalAction<MeetingDetails>(claim);
+      if (receipt === null) throw validation('draft');
+      await this.findReadableMeetingJob(actor, jobCardId);
+      return projectMeetingDetailsResponse(receipt, options?.includeMetContactCapability === true);
+    }
     const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
-      {
-        organizationId: actor.organizationId,
-        userId: actor.id,
-        clientActionId,
-        operationKey: `MEETING_DETAILS_UPDATE:${jobCardId}`,
-        requestHash: meetingDetailsUpdateRequestHash(jobCardId, input),
-      },
+      claim,
       async (transaction) => {
         const refs = await transaction.lockMeetingReferences({
           organizationId: actor.organizationId, jobCardId, expectedVersion: input.expectedVersion,
@@ -10535,6 +10543,10 @@ export class JobCardService {
       },
       openChangeRequest,
     });
+    // Before the first declaration there is no V2 row to signal a paused
+    // writer. Do not advertise an editor whose only valid PATCH is disabled.
+    const typedMeeting = evaluation?.readiness.draftReadiness
+      || evaluation?.readiness.items.some(item => item.code === 'TYPED_SUBMISSION_DISABLED');
     return {
       ...job,
       retrospectiveRecordedAt,
@@ -10552,7 +10564,7 @@ export class JobCardService {
           // The offer fact only widens lifecycle commands.
           assignmentOffer: null,
           hasOpenChangeRequest: (persistedJob.changeRequest ?? null) !== null,
-        }),
+        }).filter(action => action !== 'EDIT_MEETING_RESULT' || !typedMeeting || this.repository.draftWritesEnabled),
         startLocationCaptureEnabled: this.geolocation.enabled
           && actor.role === 'STAFF'
           && allowedCommands.includes('START'),

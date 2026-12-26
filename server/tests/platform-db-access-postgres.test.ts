@@ -1544,8 +1544,8 @@ esac
       const actor = { organizationId: job.organization_id, id: job.assigned_to, role: 'STAFF' as const };
       const first = { clientActionId: randomUUID(), expectedVersion: job.version, meetingAt: null,
         draft: { occurrence: 'NOT_HELD', followUpIntent: 'CONFIRM_ROUTINE_PLAN' } };
-      await expect(new JobCardService(new PostgresJobCardRepository(runtime))
-        .patchMeetingDetails(actor, job.id, first)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      const paused = new JobCardService(new PostgresJobCardRepository(runtime));
+      await expect(paused.patchMeetingDetails(actor, job.id, first)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
       const patch = (input: Parameters<JobCardService['patchMeetingDetails']>[2]) =>
         service.patchMeetingDetails(actor, job.id, input);
       const saved = await patch(first);
@@ -1567,6 +1567,8 @@ esac
         .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
       const confirmed = await patch(confirm);
       expect(confirmed).toMatchObject({ draftReadiness: { confirmed: true, ready: false } });
+      await expect(paused.patchMeetingDetails(actor, job.id, first)).resolves.toEqual(saved);
+      await expect(paused.patchMeetingDetails(actor, job.id, confirm)).resolves.toEqual(confirmed);
       expect(await get()).toMatchObject({ draftReadiness: { confirmed: true, version: job.version + 3 } });
       await expect(patch({ ...confirm, expectedVersion: confirmed.jobCardVersion, clientActionId: randomUUID(),
         draft: { notHeldReason: 'CONTACT_BUSY' } })).rejects.toMatchObject({ code: 'MEETING_DETAILS_UNCHANGED' });

@@ -152,7 +152,7 @@ export const SUBMISSION_REQUIREMENT_CODES = [
   'CUSTOMER_ELIGIBLE', 'ASSIGNEE_ELIGIBLE', 'DELIVERY_ITEM_PRESENT',
   'DELIVERY_ITEMS_VALID', 'TASK_TITLE_VALID', 'MEETING_TIME_VALID',
   'MEETING_OUTCOME_VALID', 'MEETING_SUMMARY_PRESENT', 'UNSUCCESSFUL_REASON_PRESENT',
-  'FOLLOW_UP_TIME_VALID',
+  'FOLLOW_UP_TIME_VALID', 'TYPED_SUBMISSION_DISABLED',
   'WEEKLY_REPORT_FOUND', 'WEEKLY_DRAFT_VALID', 'WEEKLY_ANSWERS_COMPLETE',
   'WEEKLY_SOURCE_WORK_READY', 'SALE_ORIGIN_VALID', 'SALE_TIME_VALID', 'SALE_ITEM_PRESENT', 'SALE_ITEMS_VALID',
 ] as const;
@@ -175,10 +175,38 @@ export type SubmissionRequirement = {
   state: 'met' | 'missing' | 'invalid';
   field?: string;
 };
+export type MeetingConfirmation = { version: number; policyVersion: 1; signature: string };
+export type MeetingEffect = {
+  confirmation: MeetingConfirmation;
+  plan: {
+    type: 'SALES_MEETING'; assigneeId: string | null; targetForm: 'FIXED' | 'FLEXIBLE'; fixedAt: string | null;
+    flexibleDays: number | null; timezone: string; durationMinutes: number;
+  };
+};
+export type MeetingDraft = {
+  occurrence: 'HELD' | 'NOT_HELD' | null;
+  typedOutcome: 'INTERESTED' | 'DECISION_PENDING' | 'NOT_INTERESTED' | 'NONCOMMERCIAL_COMPLETED' | 'OTHER' | null;
+  notHeldReason: UnsuccessfulVisitReasonCode | null;
+  otherExplanation: string | null;
+  followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' | 'REQUEST_FOLLOW_UP' | 'CONFIRM_ROUTINE_PLAN' | 'REQUEST_ROUTINE_END' | null;
+  requestedChannel: 'ON_SITE' | 'PHONE' | null;
+  endRequestReason: string | null;
+  preferredAt: string | null;
+  customerConfirmedAt: string | null;
+};
 export type SubmissionReadiness = {
   evaluatedAt: string;
   ready: boolean;
   items: SubmissionRequirement[];
+  draftReadiness?: {
+    version: number;
+    cell: 'T' | 'G0' | 'G7' | 'G14' | 'GY';
+    fields: string[];
+    preview: MeetingEffect | null;
+    confirmed: boolean;
+    ready: boolean;
+    blocker: string | null;
+  };
 };
 export type JobLifecycleFacts = {
   createdAt: string;
@@ -722,8 +750,12 @@ export type MeetingDetails = {
   meetingSummary: string | null; nextFollowUpAt: string | null;
   metContactId: string | null; metContact: MeetingDetailsContact | null;
   jobCardVersion: number;
+  draft?: MeetingDraft;
+  /** V2 returns draft readiness only while the typed writer is available. */
+  draftWritesEnabled?: boolean;
 };
 export type PatchMeetingDetailsInput = {
+  draft?: Partial<MeetingDraft> & { confirmEffect?: MeetingConfirmation };
   clientActionId: string; expectedVersion: number; meetingAt?: string | null;
   outcome?: MeetingOutcome | null; unsuccessfulReason?: UnsuccessfulVisitReasonCode | null;
   meetingSummary?: string | null;
@@ -787,6 +819,7 @@ export type JobCardInvalidationInput = {
 };
 export type StartJobCardInput = LifecycleInput & { locationCapture?: StartLocationCapture };
 export type SubmitJobCardInput = PairLifecycleInput & {
+  meetingContractVersion?: 2;
   note: string;
   followUpProposal?: FollowUpProposalInput;
   locationCapture?: ActionLocationCapture;
@@ -989,18 +1022,64 @@ function parseRequirement(value: unknown): SubmissionRequirement {
   if ('field' in v) requirement.field = string(v.field, 'field');
   return requirement;
 }
-function parseReadiness(value: unknown): SubmissionReadiness {
-  const v = exactObject(value, 'submissionReadiness', ['evaluatedAt', 'ready', 'items']);
+function parseEffect(value: unknown, version: number, cell: string): MeetingEffect | null {
+  if (value === null) return null;
+  const preview = object(value);
+  const plan = object(preview.plan);
+  const proof = object(preview.confirmation);
+  const signature = string(proof.signature, 'signature');
+  if (proof.version !== version || proof.policyVersion !== 1 || !/^[a-f0-9]{64}$/.test(signature)
+    || plan.type !== 'SALES_MEETING') invalid('preview');
+  const targetForm = oneOf(plan.targetForm, 'targetForm', ['FIXED', 'FLEXIBLE'] as const);
+  const fixedAt = nullableCanonicalInstant(plan.fixedAt, 'fixedAt');
+  const flexibleDays = plan.flexibleDays === null ? null : positiveCount(plan.flexibleDays, 'flexibleDays');
+  if (targetForm === 'FIXED' ? !fixedAt || flexibleDays !== null
+    : fixedAt !== null || (flexibleDays !== 7 && flexibleDays !== 14)
+      || (cell === 'G7' && flexibleDays !== 7) || (cell === 'G14' && flexibleDays !== 14)) invalid('plan');
+  const timezone = string(plan.timezone, 'timezone');
+  try { new Intl.DateTimeFormat('tr-TR', { timeZone: timezone }); } catch { invalid('timezone'); }
+  return {
+    confirmation: { version, policyVersion: 1, signature },
+    plan: { type: 'SALES_MEETING', targetForm, fixedAt, flexibleDays, timezone, assigneeId: nullableString(plan.assigneeId, 'assigneeId'),
+      durationMinutes: positiveCount(plan.durationMinutes, 'durationMinutes') },
+  };
+}
+function parseDraftReadiness(value: unknown, version: number, ready: boolean) {
+  const v = exactObject(value, 'draftReadiness', [
+    'version', 'policyVersion', 'cell', 'fields', 'preview', 'confirmed', 'ready', 'blocker', 'projection',
+  ]);
+  if (v.version !== version || v.policyVersion !== 1 || v.ready !== ready) invalid('draftReadiness');
+  const cell = oneOf(v.cell, 'cell', ['T', 'G0', 'G7', 'G14', 'GY'] as const);
+  const confirmed = boolean(v.confirmed, 'confirmed');
+  const blocker = nullableString(v.blocker, 'blocker');
+  const fields = array(v.fields, 'fields').map((field) => string(field, 'fields'));
+  const preview = parseEffect(v.preview, version, cell);
+  const routine = cell === 'G7' || cell === 'G14';
+  if ((routine && !preview) || (!routine && confirmed) || (!routine && cell !== 'T' && preview)) invalid('preview');
+  if (v.projection !== null) object(v.projection);
+  if (blocker === 'CONFIRMATION_REQUIRED'
+    && (!routine || fields.length !== 1 || fields[0] !== 'confirmEffect')) invalid('confirmation');
+  if (ready !== (blocker === null) || (ready && (cell === 'T' || fields.length > 0))
+    || (ready && (cell === 'G7' || cell === 'G14') && !confirmed)
+    || (confirmed && (v.preview === null || blocker === 'CONFIRMATION_REQUIRED'))) invalid('draftReadiness');
+  return { version, cell, fields, preview, confirmed, ready, blocker };
+}
+function parseReadiness(value: unknown, type: JobCardType, version: number): SubmissionReadiness {
+  const v = exactObject(value, 'submissionReadiness', ['evaluatedAt', 'ready', 'items', 'draftReadiness']);
   if (typeof v.ready !== 'boolean') invalid('ready');
   const items = array(v.items, 'items').map(parseRequirement);
   uniqueValues(items.map((item) => item.code), 'items');
+  const disabled = items.find((item) => item.code === 'TYPED_SUBMISSION_DISABLED');
+  if (type !== 'SALES_MEETING' && (disabled || 'draftReadiness' in v)) invalid('submissionReadiness');
+  if (disabled && (v.ready || disabled.state !== 'invalid')) invalid('items');
   return {
+    ...('draftReadiness' in v ? { draftReadiness: parseDraftReadiness(v.draftReadiness, version, v.ready) } : {}),
     evaluatedAt: canonicalInstant(v.evaluatedAt, 'evaluatedAt'),
     ready: v.ready,
     items,
   };
 }
-function parseWorkflowContext(value: unknown): JobWorkflowContext {
+function parseWorkflowContext(value: unknown, type: JobCardType, version: number): JobWorkflowContext {
   const v = exactObject(value, 'workflowContext', [
     'allowedCommands', 'allowedActions', 'startLocationCaptureEnabled',
     'submitLocationCaptureEnabled', 'lifecycle', 'submissionReadiness',
@@ -1027,7 +1106,7 @@ function parseWorkflowContext(value: unknown): JobWorkflowContext {
     lifecycle: parseLifecycleFacts(v.lifecycle),
     submissionReadiness: v.submissionReadiness === null
       ? null
-      : parseReadiness(v.submissionReadiness),
+      : parseReadiness(v.submissionReadiness, type, version),
   };
 }
 /**
@@ -1731,13 +1810,14 @@ function parseJobCard(value: unknown): JobCard {
   if (!('followUpContext' in v)) invalid('followUpContext');
   const type = oneOf(v.type, 'type', JOB_CARD_TYPES);
   const recoveryTiming = parseRecoveryTiming(v.recoveryTiming);
+  const version = positiveCount(v.version, 'version');
   const job: JobCard = {
     id: string(v.id, 'id'), organizationId: string(v.organizationId, 'organizationId'),
     ...(v.organizationTimezone === undefined ? {} : {
       organizationTimezone: string(v.organizationTimezone, 'organizationTimezone'),
     }),
     type,
-    status: oneOf(v.status, 'status', JOB_CARD_STATUSES), version: positiveCount(v.version, 'version'),
+    status: oneOf(v.status, 'status', JOB_CARD_STATUSES), version,
     title: string(v.title, 'title'), description: nullableString(v.description, 'description'),
     customerId: nullableString(v.customerId, 'customerId'), contactId: nullableString(v.contactId, 'contactId'),
     assignedTo: string(v.assignedTo, 'assignedTo'), createdBy: string(v.createdBy, 'createdBy'),
@@ -1753,7 +1833,7 @@ function parseJobCard(value: unknown): JobCard {
       ? null : oneOf(v.invalidationReasonCode, 'invalidationReasonCode', JOB_CARD_INVALIDATION_REASON_CODES),
     assignee: jobAssignee(v.assignee), customer: nullableRelated(v.customer, 'customer'),
     contact: nullableRelated(v.contact, 'contact'),
-    workflowContext: parseWorkflowContext(v.workflowContext),
+    workflowContext: parseWorkflowContext(v.workflowContext, type, version),
     followUpContext: parseFollowUpContext(v.followUpContext),
     followUpProposal: 'followUpProposal' in v
       ? parseFollowUpProposal(v.followUpProposal)
@@ -1775,6 +1855,8 @@ function parseJobCard(value: unknown): JobCard {
       ? { deliverySourceSaleId: nullableString(v.deliverySourceSaleId, 'deliverySourceSaleId') }
       : {}),
   };
+  const preview = job.workflowContext.submissionReadiness?.draftReadiness?.preview;
+  if (preview && preview.plan.assigneeId !== job.assignedTo) invalid('plan.assigneeId');
   const recoveryRisk = parseRecoveryRisk(v.recoveryRisk);
   if (recoveryRisk !== undefined
     && isRecoveryRiskConsistentWithDetail(recoveryRisk, job, recoveryTiming)) {
@@ -2149,14 +2231,61 @@ export const patchJobCard = async (id: string, input: PatchJobCardInput): Promis
  * parsers) keep receiving the shape they understand. This bundle always opts
  * in on both meeting-details reads and writes.
  */
-export const getMeetingDetails = async (id: string) =>
-  parseMeetingDetails(await request(`${jobPath(id)}/meeting-details${query({
+export async function getMeetingDetails(id: string): Promise<MeetingDetails> {
+  try {
+    return parseMeetingDetails(await request(`${jobPath(id)}/meeting-details${query({
+      includeMetContactCapability: 'true',
+    })}`));
+  } catch (error) {
+    // Terminal cards have no submission readiness. Only the authorized V1
+    // reader's explicit upgrade response permits a second read.
+    if (error instanceof ApiError && error.status === 409 && error.code === 'MEETING_CONTRACT_UPGRADE_REQUIRED') {
+      return getDeclaredMeeting(id);
+    }
+    throw error;
+  }
+}
+function parseMeetingDraft(value: unknown): MeetingDraft {
+  const v = object(value);
+  return {
+    occurrence: v.occurrence === null ? null : oneOf(v.occurrence, 'occurrence', ['HELD', 'NOT_HELD'] as const),
+    typedOutcome: v.typedOutcome === null ? null : oneOf(v.typedOutcome, 'typedOutcome',
+      ['INTERESTED', 'DECISION_PENDING', 'NOT_INTERESTED', 'NONCOMMERCIAL_COMPLETED', 'OTHER'] as const),
+    notHeldReason: v.notHeldReason === null ? null : oneOf(v.notHeldReason, 'notHeldReason', UNSUCCESSFUL_VISIT_REASON_CODES),
+    otherExplanation: nullableString(v.otherExplanation, 'otherExplanation'),
+    followUpIntent: v.followUpIntent === null ? null : oneOf(v.followUpIntent, 'followUpIntent',
+      ['NO_ADDITIONAL_FOLLOW_UP', 'REQUEST_FOLLOW_UP', 'CONFIRM_ROUTINE_PLAN', 'REQUEST_ROUTINE_END'] as const),
+    requestedChannel: v.requestedChannel === null ? null : oneOf(v.requestedChannel, 'requestedChannel', ['ON_SITE', 'PHONE'] as const),
+    endRequestReason: nullableString(v.endRequestReason, 'endRequestReason'),
+    preferredAt: nullableCanonicalInstant(v.preferredAt, 'preferredAt'),
+    customerConfirmedAt: nullableCanonicalInstant(v.customerConfirmedAt, 'customerConfirmedAt'),
+  };
+}
+
+export async function getDeclaredMeeting(id: string): Promise<MeetingDetails> {
+  const v = object(await request(`${jobPath(id)}/meeting-details?meetingContractVersion=2`));
+  if (v.contractVersion !== 2 || v.jobCardId !== id || v.detailFormat !== 1
+    || v.classification !== 'TYPED') invalid('meetingDetails');
+  const details = parseMeetingDetails({ ...object(v.legacy), jobCardId: id, jobCardVersion: v.jobCardVersion });
+  if (v.draftReadiness !== undefined) {
+    parseDraftReadiness(v.draftReadiness, details.jobCardVersion, boolean(object(v.draftReadiness).ready, 'ready'));
+  }
+  return { ...details, draft: parseMeetingDraft(v.declaration), draftWritesEnabled: v.draftReadiness !== undefined };
+}
+
+export async function patchMeetingDetails(id: string, input: PatchMeetingDetailsInput): Promise<MeetingDetails> {
+  const raw = await request(`${jobPath(id)}/meeting-details${query({
     includeMetContactCapability: 'true',
-  })}`));
-export const patchMeetingDetails = async (id: string, input: PatchMeetingDetailsInput) =>
-  parseMeetingDetails(await request(`${jobPath(id)}/meeting-details${query({
-    includeMetContactCapability: 'true',
-  })}`, json('PATCH', input)));
+    ...(input.draft ? { meetingContractVersion: 2, meetingWriteCapability: 'true' } : {}),
+  })}`, json('PATCH', input));
+  if (!input.draft) return parseMeetingDetails(raw);
+  const { draft, draftReadiness, ...receipt } = object(raw);
+  const details = parseMeetingDetails(receipt);
+  if (details.jobCardId !== id || details.jobCardVersion !== input.expectedVersion + 1
+    || object(draftReadiness).version !== details.jobCardVersion) invalid('meetingDetails');
+  return { ...details, draft: parseMeetingDraft(draft) };
+}
+
 
 export const listJobCardNotes = async (
   id: string,
@@ -2658,8 +2787,10 @@ export async function removeDeliveryItem(id: string, itemId: string, expectedVer
   return { id: string(v.id, 'id'), jobCardVersion: positiveCount(v.jobCardVersion, 'jobCardVersion') };
 }
 
-const lifecycle = async (id: string, command: string, input: object, options: { includeSubmitLocationCapability?: boolean } = {}) => {
+const lifecycle = async (id: string, command: string, input: object,
+  options: { includeSubmitLocationCapability?: boolean; meetingContractVersion?: 2 } = {}) => {
   const raw = await request(`${jobPath(id)}/${command}${query({
+    meetingContractVersion: options.meetingContractVersion,
     includeSubmitLocationCapability: options.includeSubmitLocationCapability === true ? 'true' : undefined,
   })}`, json('POST', input));
   return { ...parseJobCard(raw), ...parseLifecycleReceipt(raw) };
@@ -2787,8 +2918,8 @@ export const startJobCard = (id: string, input: StartJobCardInput) =>
   // the reader-gated SUBMIT capability; otherwise a same-screen SUBMIT would
   // parse the flag as absent (false) and skip its location capture.
   lifecycle(id, 'start', input, { includeSubmitLocationCapability: true });
-export const submitJobCardForApproval = (id: string, input: SubmitJobCardInput) =>
-  lifecycle(id, 'submit-for-approval', input, { includeSubmitLocationCapability: true });
+export const submitJobCardForApproval = (id: string, { meetingContractVersion, ...input }: SubmitJobCardInput) =>
+  lifecycle(id, 'submit-for-approval', input, { includeSubmitLocationCapability: true, meetingContractVersion });
 export const approveJobCard = async (id: string, input: PairLifecycleInput & {
   fieldVerification?: import('./FieldVerification').FieldVerificationInput;
   releaseHeldSlot?: true;

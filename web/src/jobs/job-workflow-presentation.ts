@@ -114,6 +114,7 @@ export const requirementLabels: Record<SubmissionRequirement['code'], string> = 
   MEETING_OUTCOME_VALID: 'Görüşme sonucu',
   MEETING_SUMMARY_PRESENT: 'Görüşme özeti',
   UNSUCCESSFUL_REASON_PRESENT: 'Başarısız görüşme nedeni',
+  TYPED_SUBMISSION_DISABLED: 'Görüşme sonucu ve takip kararı',
   FOLLOW_UP_TIME_VALID: 'Takip zamanı (varsa görüşmeden sonra)',
   WEEKLY_REPORT_FOUND: 'Haftalık rapor kaydı',
   WEEKLY_DRAFT_VALID: 'Rapor bölümleri tamam',
@@ -900,7 +901,10 @@ export function deriveJobWorkflowPresentation(
   const isTerminal = job.status === 'COMPLETED'
     || job.status === 'CANCELLED'
     || job.status === 'INVALIDATED';
-  const requirements = isTerminal
+  // A waiting declaration cannot be submitted again. Its disabled submit
+  // requirement does not describe the already accepted submission.
+  const submittedDeclaration = job.status === 'WAITING_APPROVAL' && workflowContext.submissionReadiness?.draftReadiness;
+  const requirements = isTerminal || submittedDeclaration
     ? []
     : (workflowContext.submissionReadiness?.items ?? []).map((item) => ({
       ...item,

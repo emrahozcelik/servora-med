@@ -3197,6 +3197,61 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(await effects(db)).toEqual(after);
   }
 
+  // Lose the reply after the real COMMIT, then pause writes before the
+  // client repeats the frozen PATCH. Exercise both versions of the same card.
+  const { job, staff, details } = await startVisit('typed');
+  const version = '?meetingContractVersion=2&meetingWriteCapability=true&includeMetContactCapability=true';
+  const draftRequest = { ...details, version, payload: {
+    expectedVersion: 3, clientActionId: randomUUID(), meetingSummary: 'Clinic closed',
+    draft: { occurrence: 'NOT_HELD', notHeldReason: 'CONTACT_BUSY', followUpIntent: 'CONFIRM_ROUTINE_PLAN' },
+  } };
+  async function lostPatch(request: Request) {
+    let commits = 0;
+    const lost = await send(request, async sql => {
+      if (sql === 'COMMIT') {
+        commits++;
+        throw new Error('Lost meeting PATCH acknowledgement');
+      }
+    });
+    expect(commits).toBe(1);
+    expect(lost.status).toBe(500);
+    const receipts = await db.query(`SELECT response_body FROM processed_actions
+      WHERE organization_id=$1 AND user_id=$2 AND client_action_id=$3 AND operation_key=$4
+        AND status='completed' AND status_code=200`,
+    [organizationId, staff, request.payload!.clientActionId, 'MEETING_DETAILS_UPDATE:' + job.id]);
+    expect(receipts.rows).toHaveLength(1);
+    return receipts.rows[0].response_body;
+  }
+  async function pausedReplay(request: Request, receipt: unknown) {
+    const before = await effects(db);
+    expect(await send(request, undefined, false)).toEqual({ status: 200, body: receipt });
+    expect(await send({ ...request, payload: { ...request.payload, meetingSummary: 'Different' } }, undefined, false))
+      .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+    expect(await send({ ...request, payload: { ...request.payload, clientActionId: randomUUID() } }, undefined, false))
+      .toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+    expect(await send({ ...request, actor: manager }, undefined, false)).toMatchObject({ status: 400 });
+    expect(await effects(db)).toEqual(before);
+    expect((await db.query('SELECT id FROM job_card_lifecycle_intents WHERE job_card_id=$1', [job.id])).rows).toEqual([]);
+  }
+  const draftReceipt = await lostPatch(draftRequest);
+  expect(draftReceipt).toMatchObject({ jobCardVersion: 4, draftReadiness: { confirmed: false } });
+  await pausedReplay(draftRequest, draftReceipt);
+  const confirmRequest = { ...details, version, payload: { expectedVersion: 4, clientActionId: randomUUID(),
+    draft: { confirmEffect: draftReceipt.draftReadiness.preview.confirmation } } };
+  const confirmReceipt = await lostPatch(confirmRequest);
+  expect(confirmReceipt).toMatchObject({ jobCardVersion: 5, draftReadiness: { confirmed: true } });
+  await pausedReplay(confirmRequest, confirmReceipt);
+  // A newer confirmation must not replace the original draft receipt.
+  await pausedReplay(draftRequest, draftReceipt);
+  const projected = await send({ ...draftRequest, version: undefined }, undefined, false);
+  expect(projected.status).toBe(200);
+  expect(projected.body).not.toHaveProperty('metContactId');
+  expect(projected.body).not.toHaveProperty('metContact');
+  await db.query('UPDATE job_cards SET assigned_to=$1, version=version+1 WHERE id=$2', [await user('STAFF'), job.id]);
+  for (const request of [draftRequest, confirmRequest]) {
+    expect(await send(request, undefined, false)).toMatchObject({ status: 404, body: { code: 'JOB_CARD_NOT_FOUND' } });
+  }
+
   for (const paired of [false, true]) for (const legacySource of [false, true]) {
     const paused = await prepare(patch, submit, paired, legacySource ? 'legacy' : 'typed');
     const beforeStop = await effects(db);

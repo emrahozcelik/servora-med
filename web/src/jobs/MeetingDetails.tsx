@@ -11,25 +11,24 @@ import { SignalGlyph } from '../ui/signal-icons';
 
 import './meeting-details.css';
 import type {
-  JobCard, MeetingDetailField, MeetingDetails, MeetingHeldDeclaration, MeetingOutcome,
+  JobCard, MeetingDetailField, MeetingDetails, MeetingDraft, MeetingHeldDeclaration, MeetingOutcome,
   PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode,
 } from './jobs-api';
 
+import { isDefinitiveMutationError } from './mutation-attempt-error';
+import { isoInstantToLocalDateTime } from './scheduling';
+
+import {
+  declarationForSave, initialDeclaration, IntentFields, ObservationFields,
+  reasonLabels as unsuccessfulReasonLabels, SavedDeclaration,
+} from './MeetingDeclaration';
+import { requiresTypedMeetingForm } from './meeting-submit-gate';
 const outcomeLabels: Record<MeetingOutcome, string> = {
   POSITIVE: 'Olumlu', FOLLOW_UP_REQUIRED: 'Takip gerekli',
   NO_DECISION: 'Karar verilmedi', NOT_INTERESTED: 'İlgilenmiyor',
 };
-import { isDefinitiveMutationError } from './mutation-attempt-error';
-import { isoInstantToLocalDateTime } from './scheduling';
 
-const unsuccessfulReasonLabels: Record<UnsuccessfulVisitReasonCode, string> = {
-  CONTACT_NOT_AVAILABLE: 'İlgili kişi mevcut değil',
-  CONTACT_BUSY: 'İlgili kişi meşgul',
-  CUSTOMER_UNREACHABLE: 'Müşteriye ulaşılamadı',
-  REQUESTED_LATER: 'Daha sonra görüşülmesi istendi',
-  OTHER: 'Diğer',
-};
-type MeetingFieldErrors = Partial<Record<MeetingDetailField, string>>;
+type MeetingFieldErrors = Partial<Record<MeetingDetailField | 'occurrence', string>>;
 type MeetingAttempt = { input: PatchMeetingDetailsInput };
 type MeetingRequest = 'meeting' | 'contact';
 const emptyContact = { name: '', title: '', phone: '', email: '' };
@@ -70,6 +69,8 @@ function describedBy(...ids: Array<string | false | undefined>) {
 }
 
 type MeetingFormValues = {
+  declaration: MeetingDraft;
+  clearLegacyTime: boolean;
   meetingAt: string;
   outcome: MeetingOutcome | '';
   unsuccessfulReason: UnsuccessfulVisitReasonCode | '';
@@ -79,6 +80,8 @@ type MeetingFormValues = {
 
 function meetingFormValues(details: MeetingDetails): MeetingFormValues {
   return {
+    declaration: initialDeclaration(details),
+    clearLegacyTime: false,
     meetingAt: localValue(details.meetingAt),
     outcome: details.outcome ?? '',
     unsuccessfulReason: details.unsuccessfulReason ?? '',
@@ -92,7 +95,10 @@ function initialForm(saved: MeetingFormValues) {
 }
 
 function hasDraftChanges(draft: MeetingFormValues, saved: MeetingFormValues) {
-  return draft.meetingAt !== saved.meetingAt || draft.summary !== saved.summary
+  return Object.keys(draft.declaration).some(key =>
+    draft.declaration[key as keyof MeetingDraft] !== saved.declaration[key as keyof MeetingDraft])
+    || draft.clearLegacyTime !== saved.clearLegacyTime
+    || draft.meetingAt !== saved.meetingAt || draft.summary !== saved.summary
     || draft.metContactId !== saved.metContactId || draft.outcome !== saved.outcome
     || draft.unsuccessfulReason !== saved.unsuccessfulReason;
 }
@@ -103,7 +109,13 @@ function reconcileForm(form: ReturnType<typeof initialForm>, saved: MeetingFormV
   // A reason is meaningful only with its outcome. Refresh them as one choice.
   const keepOutcome = local.outcome !== previous.outcome
     || local.unsuccessfulReason !== previous.unsuccessfulReason;
+  const declaration = { ...saved.declaration };
+  for (const key of Object.keys(declaration) as (keyof MeetingDraft)[]) {
+    if (local.declaration[key] !== previous.declaration[key]) Object.assign(declaration, { [key]: local.declaration[key] });
+  }
   const draft = {
+    declaration,
+    clearLegacyTime: false, // A new card version may carry a different legacy time.
     meetingAt: local.meetingAt === previous.meetingAt ? saved.meetingAt : local.meetingAt,
     summary: local.summary === previous.summary ? saved.summary : local.summary,
     metContactId: local.metContactId === previous.metContactId ? saved.metContactId : local.metContactId,
@@ -221,6 +233,7 @@ function MeetingDetailsForm({
   const contactPickerRef = useRef<HTMLSelectElement>(null);
   const returnToContactPicker = useRef(false);
   const saveRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const hadConflictNotice = useRef(false);
   const requestRef = useRef<MeetingRequest | null>(null);
   const [request, setRequest] = useState<MeetingRequest | null>(null);
@@ -241,17 +254,22 @@ function MeetingDetailsForm({
     requestRef.current = null;
     setRequest(null);
   }
+  const typed = requiresTypedMeetingForm(job.workflowContext.submissionReadiness);
   const [form, setForm] = useState(() => {
     const saved = meetingFormValues(details);
     // Pre-fill only a new result. Reconciliation always uses the recorded time.
-    if (details.meetingAt === null && details.outcome === null && details.meetingSummary === null
+    if (!typed && details.meetingAt === null && details.outcome === null && details.meetingSummary === null
       && details.metContactId === null && details.nextFollowUpAt === null
       && (details.unsuccessfulReason ?? null) === null) {
       saved.meetingAt = meetingLocalValue(null);
     }
     return initialForm(saved);
   });
-  const { meetingAt, outcome, unsuccessfulReason, summary, metContactId } = form.draft;
+  const { meetingAt, outcome, unsuccessfulReason, summary, metContactId, declaration } = form.draft;
+  const showHeld = !typed || declaration.occurrence === 'HELD';
+  function changeDeclaration(changes: Partial<MeetingDraft>) {
+    editFields({ declaration: { ...declaration, ...changes } });
+  }
   function editFields(fields: Partial<MeetingFormValues>) {
     setForm((current) => {
       const draft = { ...current.draft, ...fields };
@@ -305,8 +323,11 @@ function MeetingDetailsForm({
     if (open && creatingContact) contactNameRef.current?.focus();
   }, [open, creatingContact]);
   useEffect(() => {
-    if (open && (feedback || error || showUnknown)) feedbackRef.current?.focus();
-  }, [feedback, error, open, showUnknown]);
+    if (!open || !(feedback || error || showUnknown)) return;
+    const invalid = typed && error && !showUnknown
+      ? formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)') : null;
+    (invalid ?? feedbackRef.current)?.focus();
+  }, [feedback, error, open, showUnknown, typed, fieldErrors]);
   useEffect(() => {
     if (open && !controlsLocked && returnToContactPicker.current) {
       returnToContactPicker.current = false;
@@ -448,6 +469,11 @@ function MeetingDetailsForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (controlsLocked || ambiguous || !canEdit) return; setError(''); setFeedback(''); setFieldErrors({});
+    if (typed && !declaration.occurrence && !creatingContact) {
+      setFieldErrors({ occurrence: 'Görüşmenin gerçekleşip gerçekleşmediğini belirtin.' });
+      setError('Taslağı kaydetmeden önce işaretli alanı doldurun.');
+      return;
+    }
     const normalizedSummary = summary.trim();
     if (Array.from(normalizedSummary).length > 4_000) {
       setFieldErrors({ meetingSummary: 'Görüşme özeti en fazla 4.000 karakter olabilir.' });
@@ -456,6 +482,24 @@ function MeetingDetailsForm({
     }
     const meetingAtValue = details.meetingAt !== null && meetingAt === localValue(details.meetingAt)
       ? details.meetingAt : instant(meetingAt);
+    if (typed) {
+      if (creatingContact) {
+        setError('Kişi ekleme işlemini tamamlayın veya iptal edin.');
+        return;
+      }
+      if (!dirty) {
+        setFeedback('Kaydedilecek bir değişiklik yok.');
+        return;
+      }
+      const held = declaration.occurrence === 'HELD';
+      await sendAttempt({
+        clientActionId: crypto.randomUUID(), expectedVersion: details.jobCardVersion,
+        meetingAt: held ? meetingAtValue : null, metContactId: held ? metContactId || null : null,
+        meetingSummary: normalizedSummary || null, nextFollowUpAt: held && !form.draft.clearLegacyTime ? details.nextFollowUpAt : null,
+        draft: declarationForSave(declaration),
+      });
+      return;
+    }
     const candidate = {
       meetingAt: meetingAtValue, outcome: outcome || null,
       unsuccessfulReason: outcome === 'FOLLOW_UP_REQUIRED' ? (unsuccessfulReason || null) : null,
@@ -528,13 +572,20 @@ function MeetingDetailsForm({
     {!open && !ambiguous && dirty && <p className="meeting-draft-status" role="status">
       Kaydedilmemiş değişiklikler var.
     </p>}
-    {hasMeetingOrDeclarationFacts
+    {details.draft ? <SavedDeclaration job={job} details={details} dirty={dirty}
+      locked={controlsLocked || ambiguous || hasConflictNotice || open}
+      onConfirm={canEdit && !ambiguous && !hasConflictNotice ? (draft) => {
+        if (dirty || open || draft.confirmEffect?.version !== details.jobCardVersion) return;
+        drawerReturnRef.current = triggerRef.current;
+        void sendAttempt({ expectedVersion: details.jobCardVersion, clientActionId: crypto.randomUUID(), draft });
+      } : undefined} /> : hasMeetingOrDeclarationFacts
       ? <MeetingResultFacts
           details={details}
           retrospectiveRecordedAt={job.retrospectiveRecordedAt ?? null}
           meetingHeldDeclaration={job.meetingHeldDeclaration ?? null}
         />
       : <p className="form-help">Henüz kaydedilmedi.</p>}
+    {typed && !open && showError && <p className="detail-feedback detail-feedback-error" role="alert">{showError}</p>}
     {savedHere && <p role="status" className="detail-feedback detail-feedback-confirmed">Görüşme sonucu kaydedildi.</p>}
     {!open && conflictNotice}
     {canEdit && <ResponsiveFormDrawer open={open && !hidden} title="Görüşme sonucu" onDismiss={dismissDrawer}
@@ -555,15 +606,38 @@ function MeetingDetailsForm({
     </div>}
     {form.refreshed && !conflictNotice && <div className="detail-feedback">
       <p role="status">Kayıt değişti. Düzenlemeleriniz korundu. Kaydetmeden önce güncel bilgileri inceleyin.</p>
-      <details><summary>Güncel görüşme bilgileri</summary><MeetingResultFacts
+      <details><summary>Güncel görüşme bilgileri</summary>
+        {details.draft ? <SavedDeclaration job={job} details={details} locked dirty /> : <MeetingResultFacts
         details={details}
         retrospectiveRecordedAt={job.retrospectiveRecordedAt ?? null}
         meetingHeldDeclaration={job.meetingHeldDeclaration ?? null}
-      /></details>
+      />}</details>
     </div>}
-    <form id="meeting-result-form" className="meeting-result-form" onSubmit={submit} noValidate>
+    <form ref={formRef} id="meeting-result-form" className="meeting-result-form" onSubmit={submit} noValidate>
       <fieldset disabled={controlsLocked || ambiguous}>
-      <div className="field-group">
+      {typed && <div className="field-group">
+        <label htmlFor="meeting-occurrence">Görüşme gerçekleşti mi? (zorunlu)</label>
+        <select id="meeting-occurrence" value={declaration.occurrence ?? ''} disabled={creatingContact}
+          required aria-invalid={fieldErrors.occurrence ? true : undefined}
+          aria-describedby={describedBy(fieldErrors.occurrence && 'meeting-occurrence-error',
+            declaration.occurrence === 'NOT_HELD' && Boolean(meetingAt || metContactId || declaration.typedOutcome || outcome)
+              && 'meeting-clear-result',
+            declaration.occurrence === 'HELD' && Boolean(declaration.notHeldReason) && 'meeting-clear-reason')}
+          onChange={e => {
+            if (fieldErrors.occurrence) { setFieldErrors({}); setError(''); }
+            changeDeclaration({ occurrence: (e.target.value || null) as MeetingDraft['occurrence'] });
+          }}>
+          <option value="">Seçin</option>
+          <option value="HELD">Evet</option>
+          {!job.retrospectiveRecordedAt && <option value="NOT_HELD">Hayır</option>}
+        </select>
+        {fieldErrors.occurrence && <span id="meeting-occurrence-error" className="field-error">{fieldErrors.occurrence}</span>}
+        {declaration.occurrence === 'NOT_HELD' && (meetingAt || metContactId || declaration.typedOutcome || outcome)
+          && <p id="meeting-clear-result" className="field-status">Kaydedince saat, görüşülen kişi ve sonuç kaldırılır. Geri almak için Evet’i seçin.</p>}
+        {declaration.occurrence === 'HELD' && declaration.notHeldReason
+          && <p id="meeting-clear-reason" className="field-status">Kaydedince gerçekleşmeme nedeni kaldırılır. Geri almak için Hayır’ı seçin.</p>}
+      </div>}
+      {showHeld && <div className="field-group">
         <label htmlFor="meeting-actual-at">
           Gerçekleşme zamanı{meetingOptional ? ' (isteğe bağlı)' : ''}
         </label>
@@ -595,7 +669,8 @@ function MeetingDetailsForm({
         {meetingOptional && <span id="meeting-time-optional-help" className="field-status">
           Görüşme gerçekleşmediyse bu alanı boş bırakabilirsiniz.
         </span>}
-        {fieldErrors.meetingAt && <span id="meeting-actual-at-error" className="field-error">{fieldErrors.meetingAt}</span>}</div>
+        {fieldErrors.meetingAt && <span id="meeting-actual-at-error" className="field-error">{fieldErrors.meetingAt}</span>}</div>}
+      {typed ? <ObservationFields job={job} draft={declaration} change={changeDeclaration} /> : <>
       <div className="field-group"><label htmlFor="meeting-outcome">Sonuç</label>
         <select id="meeting-outcome" value={outcome} aria-invalid={fieldErrors.outcome ? true : undefined}
           aria-describedby={fieldErrors.outcome ? 'meeting-outcome-error' : undefined}
@@ -619,7 +694,8 @@ function MeetingDetailsForm({
           {fieldErrors.unsuccessfulReason}
         </span>}
       </div>}
-      <div className="field-group">
+      </>}
+      {showHeld && <div className="field-group">
         <label htmlFor="meeting-met-contact">Görüşülen kişi</label>
         {contactsState.kind === 'loading' && <span className="field-status">İlgili kişiler yükleniyor…</span>}
         {contactsState.kind === 'error' && <div className="form-error" role="alert">İlgili kişiler yüklenemedi.
@@ -670,17 +746,31 @@ function MeetingDetailsForm({
           </div>
         </div>}
         {contactCreateError && <div className="form-error" role="alert">{contactCreateError}</div>}
-      </div>
+      </div>}
       <div className="field-group"><label htmlFor="meeting-summary">Görüşme özeti</label>
         <textarea id="meeting-summary" rows={5} value={summary}
           aria-invalid={fieldErrors.meetingSummary ? true : undefined}
           aria-describedby={fieldErrors.meetingSummary ? 'meeting-summary-error' : undefined}
           onChange={(event) => editFields({ summary: event.target.value })} />
         {fieldErrors.meetingSummary && <span id="meeting-summary-error" className="field-error">{fieldErrors.meetingSummary}</span>}</div>
+      {typed && showHeld && details.nextFollowUpAt && <div className="field-group">
+        <div className="form-checkbox-row">
+          <input id="meeting-clear-legacy-time" type="checkbox" checked={form.draft.clearLegacyTime}
+            aria-describedby="meeting-legacy-time-help"
+            onChange={event => editFields({ clearLegacyTime: event.currentTarget.checked })} />
+          <label htmlFor="meeting-clear-legacy-time">Önceki takip zamanını kaldır
+            {' '}(<time dateTime={details.nextFollowUpAt}>{formatInstant(details.nextFollowUpAt)}</time>)</label>
+        </div>
+        <p id="meeting-legacy-time-help" className="field-status">
+          Esnek plana geçmek veya farklı bir kesin zaman girmek için önceki zamanı kaldırın.
+        </p>
+      </div>}
+      {typed && <IntentFields job={job} draft={declaration} change={changeDeclaration} />}
       </fieldset>
       <div className="meeting-result-preview">
         <h3>İşlem sonucu</h3>
-        <p>Görüşme sonucu kayda geçer. Takip gerekiyorsa plan önerisi kontrole gönderirken hazırlanır.</p>
+        <p>{typed ? 'Taslak iş kartına kaydedilir. Takip planını kayıttan sonra inceleyebilirsiniz.'
+          : 'Görüşme sonucu kayda geçer. Takip gerekiyorsa plan önerisi kontrole gönderirken hazırlanır.'}</p>
       </div>
       <div className="form-actions meeting-result-actions">
         <button type="button" className="secondary-button" disabled={request !== null || ambiguous}
@@ -689,7 +779,7 @@ function MeetingDetailsForm({
           onClick={() => { const input = retainedAttempt ?? attemptRef.current?.input; if (input) void sendAttempt(input); }}>
           {request === 'meeting' ? 'Kaydediliyor…' : 'Özgün isteği tekrar dene'}
         </button> : <button ref={saveRef} className="primary-button" type="submit" disabled={controlsLocked}>
-          {request === 'meeting' ? 'Kaydediliyor…' : 'Görüşme sonucunu kaydet'}
+          {request === 'meeting' ? 'Kaydediliyor…' : typed ? 'Taslağı kaydet' : 'Görüşme sonucunu kaydet'}
         </button>}
       </div>
     </form>
