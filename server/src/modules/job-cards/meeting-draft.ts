@@ -22,6 +22,7 @@ export const emptyDraft: Draft = {
   preferredAt: null, customerConfirmedAt: null,
 };
 type Context = {
+  routineReview?: boolean;
   meetingSource?: ReturnType<MeetingSource>;
   version: number; customerId: string | null; assignedTo: string | null;
   engagementKind?: string | null; retrospectiveRecordedAt?: string | null;
@@ -92,9 +93,9 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
     if (!m.meetingAt || Date.parse(m.meetingAt) > now.getTime() + 900000) fields.push('meetingAt');
     if (!d.typedOutcome) fields.push('typedOutcome');
   }
-  if (other && !d.otherExplanation) fields.push('otherExplanation');
+  if (other && !d.otherExplanation?.trim()) fields.push('otherExplanation');
   if (!d.followUpIntent) fields.push('followUpIntent');
-  if (d.followUpIntent === 'REQUEST_ROUTINE_END' && !d.endRequestReason) fields.push('endRequestReason');
+  if (d.followUpIntent === 'REQUEST_ROUTINE_END' && !d.endRequestReason?.trim()) fields.push('endRequestReason');
   if (d.requestedChannel === 'PHONE') fields.push('requestedChannel');
   if (m.nextFollowUpAt && m.nextFollowUpAt !== d.customerConfirmedAt) fields.push('nextFollowUpAt');
   if (d.preferredAt && d.preferredAt !== d.customerConfirmedAt) fields.push('preferredAt');
@@ -107,9 +108,14 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
   const verifiedHeld = routine && d.occurrence === 'HELD'
     && (job.meetingSource === 'ROUTINE_ROOT' || job.meetingSource === 'ACTIVE_MEMBER');
   const pending = verifiedHeld && d.typedOutcome === 'DECISION_PENDING';
-  let cell: 'T' | 'G7' | 'G14' | 'G0' = 'T';
+  const review = job.routineReview && routine
+    && (job.meetingSource === 'ROUTINE_ROOT' || job.meetingSource === 'ACTIVE_MEMBER');
+  let cell: 'GY' | 'T' | 'G7' | 'G14' | 'G0' = 'T';
   if (!fields.length) {
-    if (routine && follow && (absent || pending)) cell = 'G7';
+    if (review && (d.followUpIntent === 'NO_ADDITIONAL_FOLLOW_UP' || d.followUpIntent === 'REQUEST_ROUTINE_END')) cell = 'GY';
+    else if (review && verifiedHeld && (d.typedOutcome === 'OTHER' || d.typedOutcome === 'NOT_INTERESTED')
+      && d.followUpIntent === 'CONFIRM_ROUTINE_PLAN') cell = 'G7';
+    else if (routine && follow && (absent || pending)) cell = 'G7';
     else if (routine && follow && d.typedOutcome === 'INTERESTED') cell = 'G14';
     else if (!routine && mapped && d.followUpIntent === 'NO_ADDITIONAL_FOLLOW_UP') cell = 'G0';
     else fields.push(mapped ? 'followUpIntent' : 'typedOutcome');

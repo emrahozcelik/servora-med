@@ -193,6 +193,33 @@ describe('ENG-B.1 D03-2 interest without a follow-up intent', () => {
   });
 });
 
+describe('D03-3/4 controlled manager decisions', () => {
+  const member = { ...job, meetingSource: 'ACTIVE_MEMBER' as const, routineReview: true };
+  const missing = { ...emptyDraft, occurrence: 'NOT_HELD', notHeldReason: 'OTHER', followUpIntent: 'REQUEST_ROUTINE_END' };
+  const absent = { ...meeting, meetingAt: null };
+  it('requires separate explanations for absence and termination', () => {
+    expect(evaluateDraft(member, absent, missing, tz, now)).toMatchObject({
+      cell: 'T', fields: ['otherExplanation', 'endRequestReason'], projection: null });
+    const explained = { ...missing, otherExplanation: 'Clinic closed' };
+    expect(evaluateDraft(member, absent, explained, tz, now).fields).toEqual(['endRequestReason']);
+    expect(evaluateDraft(member, absent, { ...explained, endRequestReason: 'No further visits' }, tz, now))
+      .toMatchObject({ cell: 'GY', preview: null, confirmed: false });
+    expect(() => evaluateDraft(member, absent, { ...explained, followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP',
+      endRequestReason: 'No further visits' }, tz, now)).toThrow();
+  });
+
+  it('keeps OTHER distinct from a terminal request and preserves the source gate', () => {
+    const draft = { ...emptyDraft, occurrence: 'HELD', typedOutcome: 'OTHER',
+      otherExplanation: 'Product line changed', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' };
+    expect(evaluateDraft(member, meeting, draft, tz, now)).toMatchObject({
+      cell: 'GY', preview: null, projection: { outcome: null } });
+    for (const meetingSource of ['UNKNOWN_LEGACY', 'NON_ROUTINE', 'HISTORICAL_MEMBER', undefined] as const) {
+      expect(evaluateDraft({ ...member, meetingSource }, meeting, draft, tz, now).cell).toBe('T');
+    }
+    expect(evaluateDraft({ ...member, routineReview: false }, meeting, draft, tz, now).cell).toBe('T');
+  });
+});
+
 describe('K3 intent columns across all six purposes', () => {
   const intents = ['NO_ADDITIONAL_FOLLOW_UP', 'REQUEST_FOLLOW_UP', 'CONFIRM_ROUTINE_PLAN', 'REQUEST_ROUTINE_END'];
   const outcomes = ['INTERESTED', 'DECISION_PENDING', 'NOT_INTERESTED', 'NONCOMMERCIAL_COMPLETED', 'OTHER', null];

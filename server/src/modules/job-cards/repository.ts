@@ -1,6 +1,6 @@
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
-import { readVisitSource, visitOrigin, visitCycleWriter } from './visit-cycle.js';
+import { readVisitSource, supportsRoutineReview, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
@@ -1480,6 +1480,7 @@ export interface JobCardTransaction
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   submissionPreference?: (job: JobCard, signature: string) => Promise<DraftTimePreference | null>;
   pendingMeetingSubmission?: PendingSubmission;
+  readonly routineDecision?: PendingResolution['routineDecision'];
   readonly resolutionReceipt?: Pick<JobCardMutationReceipt, 'meetingSubmissionId' | 'meetingResolutionId' | 'visitCycle'>;
   stageMeetingResolution?(request: ResolutionRequest): Promise<void>;
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
@@ -3698,6 +3699,8 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   submissionPreference?: (job: JobCard, signature: string) => Promise<DraftTimePreference | null>;
   pendingMeetingSubmission?: PendingSubmission;
   pendingResolution?: PendingResolution;
+
+  get routineDecision() { return this.pendingResolution?.routineDecision; }
 
   get resolutionReceipt() {
     const evidence = this.pendingResolution?.evidence;
@@ -6084,7 +6087,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     this.saleReads = new PostgresSaleReader(pool);
     this.ledger = readSource === 'ledger';
     if (readSource === 'ledger') {
-      this.meetingSource = async job => (await readVisitSource(pool, job, false)).source;
+      this.meetingSource = Object.assign(async (job: JobCard) => (await readVisitSource(pool, job, false)).source,
+        { routineReview: () => supportsRoutineReview(pool) });
       this.withMeetingSnapshot = read => this.readMeetingSnapshot(read);
       this.startCycle = visitCycleWriter;
     } else if (readSource) this.meetingSource = meetingSourceFrom(readSource);
@@ -6120,7 +6124,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
           return (await sourceFor(job)).target;
         }
       }
-      const reader = new SnapshotReader(client, false, async job => (await sourceFor(job)).source);
+      const reader = new SnapshotReader(client, false, Object.assign(
+        async (job: JobCard) => (await sourceFor(job)).source, { routineReview: () => supportsRoutineReview(client) }));
       return read(reader);
     });
   }
@@ -6128,7 +6133,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   private readonly ledger: boolean;
 
   private lockedSource(client: PoolClient): MeetingLookup | undefined {
-    return this.ledger ? async job => (await readVisitSource(client, job, true)).source : this.meetingSource;
+    return this.ledger ? Object.assign(async (job: JobCard) => (await readVisitSource(client, job, true)).source,
+      { routineReview: () => supportsRoutineReview(client) }) : this.meetingSource;
   }
 
   /**

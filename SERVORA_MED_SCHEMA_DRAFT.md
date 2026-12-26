@@ -508,6 +508,25 @@ Multiple rows of the same type are locked in stable UUID order. Customer/Contact
 lifecycle guards, JobCard relationship validation, and Staff-assignment cleanup reuse
 the caller-owned transaction so the eligibility check cannot interleave with the write.
 
+### Controlled ENG-B.1 visit cycles
+
+The [pending ledger](server/pending/eng-b1.sql) runs in the isolated
+installation on 088. An ACTIVE chain has version + 1 members. A terminal
+decision increments the version without adding a member. ENDED has exactly
+version members, no current card and a unique approval activity. The final
+member links the reasoned request, manager resolution, receipt and cycle
+transition. The first approval can create an ended one-member cycle.
+Both deferred checks and restore verification compare GY successor times
+with revision 1 (FOLLOW_UP_CREATE), even after later schedule changes.
+GY has no prior proposal to preserve or shift. Both flags must be false.
+Manager adjustment is false for an accepted end or automatic continuation,
+true for a rescheduled continuation, and can be either for a rejected end.
+The operational change flag must agree with the recorded change list.
+The previous ACTIVE-only ledger (#836) remains readable and restorable.
+GY requires the review schema (visit_cycles_review_end_unique and terminal
+evidence columns) and runtime UPDATE on current_id, version, state and
+end_activity_id. An old dump does not acquire this capability on restore.
+
 ## 6. Structured Sales Meeting
 
 Migration `007_sales_meeting.sql` adds the third type, the fifteenth canonical activity

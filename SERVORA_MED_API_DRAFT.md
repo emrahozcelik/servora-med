@@ -624,6 +624,31 @@ To accept the preview, PATCH the current version with
 `draft.confirmEffect`. Choosing a different intent requires its own preview.
 PHONE and explicit opt-out or termination requests do not receive this preview.
 
+### ENG-B.1 controlled manager review
+
+For verified routine roots and active members, V2 accepts complete HELD and
+NOT_HELD declarations with either intent below. REQUEST_ROUTINE_END requires
+endRequestReason. An OTHER explanation is a separate required field. GY has
+no time preview. SUBMIT takes no follow-up proposal, including for linked sales.
+For open meetings that cannot be projected to V1, including GY and confirmed
+OTHER or NOT_INTERESTED routine plans, GET follow-up-suggestion returns
+409 MEETING_CONTRACT_UPGRADE_REQUIRED. Read draftReadiness via V2 instead.
+
+APPROVE targets the immutable meetingSubmissionId, current card and applicable
+sale versions, and the active member's expectedVisitCycle (id and version).
+The first decision on a root omits the cycle reference.
+
+| Staff intent | Manager decision | Effect |
+| --- | --- | --- |
+| NO_ADDITIONAL_FOLLOW_UP | ROUTINE_CONTINUE | One automatic visit, 14 local days for INTERESTED and seven otherwise |
+| NO_ADDITIONAL_FOLLOW_UP | ROUTINE_CONTINUE_RESCHEDULED | One visit at the validated explicit followUp.scheduledAt |
+| REQUEST_ROUTINE_END | ROUTINE_END_ACCEPTED | No followUp payload or successor. Only this cycle ends |
+| REQUEST_ROUTINE_END | ROUTINE_END_REJECTED | One visit at a valid explicit time or the automatic seven-day target |
+
+A reasoned V2 request-revision leaves membership unchanged. A missing or
+incompatible decision, stale target or unavailable plan cannot close the
+visit. Read the original declaration and resolution through V2 history.
+
 ### ENG-B.1 controlled draft follow-up time
 
 `GET /api/job-cards/:id/meeting-details/follow-up-time?expectedVersion=N`

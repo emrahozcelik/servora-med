@@ -3845,7 +3845,8 @@ export class JobCardService {
             : input.nextFollowUpAt,
           metContactId,
         };
-        const typed = input.draft ? prepareDraft({ ...job, meetingSource }, current, candidate, input,
+        const typed = input.draft ? prepareDraft({ ...job, meetingSource,
+          routineReview: await transaction.meetingSource?.routineReview?.() }, current, candidate, input,
           current.timezone ?? await transaction.getOrganizationTimezone(actor.organizationId), requestTime) : null;
         if (typed) {
           candidate.outcome = typed.outcome;
@@ -4304,7 +4305,7 @@ export class JobCardService {
         if (meeting?.draft) {
           if (nextCustomerId !== job.customerId) throw validation('customerId');
           const next = { ...job, ...fields };
-          const state = evaluateDraft({ ...next, meetingSource: source }, meeting, meeting.draft, meeting.timezone!, this.now());
+          const state = evaluateDraft({ ...next, meetingSource: source, routineReview: await transaction.meetingSource?.routineReview?.() }, meeting, meeting.draft, meeting.timezone!, this.now());
           if (meeting.confirmation || (!state.projection && meeting.outcome)) {
             await transaction.invalidateMeetingEffect(actor.organizationId, jobCardId);
           }
@@ -6864,9 +6865,10 @@ export class JobCardService {
     parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
     if (input.meetingDecision !== undefined && !['NON_ROUTINE_NO_FOLLOW_UP', 'ROUTINE_CONTINUE',
-      'ROUTINE_CONTINUE_RESCHEDULED'].includes(input.meetingDecision)) throw validation('meetingDecision');
+      'ROUTINE_CONTINUE_RESCHEDULED', 'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED'].includes(input.meetingDecision)) throw validation('meetingDecision');
+    if (input.meetingDecision === 'ROUTINE_END_ACCEPTED' && input.followUp !== undefined) throw validation('followUp');
     if (input.expectedVisitCycle !== undefined && (presentation?.meetingContractVersion !== '2'
-      || !input.meetingSubmissionId || !input.meetingDecision?.startsWith('ROUTINE_CONTINUE'))) {
+      || !input.meetingSubmissionId || !input.meetingDecision?.startsWith('ROUTINE_'))) {
       throw validation('expectedVisitCycle');
     }
     if (input.releaseHeldSlot !== undefined && input.releaseHeldSlot !== true) throw validation('releaseHeldSlot');
@@ -6897,6 +6899,7 @@ export class JobCardService {
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
       meetingSubmissionId: meetingTarget(input),
+      meetingContractVersion: presentation?.meetingContractVersion,
       command: 'REQUEST_REVISION', operationKey: 'JOB_REQUEST_REVISION', target: 'REVISION_REQUESTED',
       event: 'JOB_REVISION_REQUESTED', note: null,
       revisionReason: lifecycleReason(input.revisionReason, 'revisionReason'), cancelReason: null,
@@ -6911,6 +6914,7 @@ export class JobCardService {
     const lifecycleInput = this.lifecycleInput(input);
     const definition: PairLifecycleDefinition = {
       meetingSubmissionId: meetingTarget(input),
+      meetingContractVersion: presentation?.meetingContractVersion,
       command: 'WITHDRAW_FROM_APPROVAL', operationKey: 'JOB_WITHDRAW_FROM_APPROVAL',
       target: 'IN_PROGRESS', event: 'JOB_APPROVAL_WITHDRAWN',
       note: null, revisionReason: null, cancelReason: null,
@@ -6933,6 +6937,7 @@ export class JobCardService {
     parseMeetingContractVersion(presentation?.meetingContractVersion);
     return this.runLifecycle(actor, jobCardId, this.lifecycleInput(input), {
       meetingSubmissionId: meetingTarget(input),
+      meetingContractVersion: presentation?.meetingContractVersion,
       command: 'CANCEL', operationKey: 'JOB_CANCEL', target: 'CANCELLED', event: 'JOB_CANCELLED',
       note: null, revisionReason: null,
       cancelReason: lifecycleReason(input.cancelReason, 'cancelReason'),
@@ -6970,7 +6975,7 @@ export class JobCardService {
         followUpInstructions: supplied?.followUpInstructions ?? defaultFollowUpInstructions(job.title),
       };
     }
-    const followUpRequired = requiresMandatoryFollowUpProposal({
+    const followUpRequired = submission.readiness.draftReadiness?.cell !== 'GY' && requiresMandatoryFollowUpProposal({
       ...job,
       ...submissionMeetingDetails,
     });
@@ -9567,10 +9572,21 @@ export class JobCardService {
     priority: JobCardPriority;
     dueDate: string | null;
   } | null> {
+    // GY has no staff proposal. Only the locked submission can authorize a manager plan.
+    const review = tx.routineDecision;
+    if (review?.end) return null;
+    if (review && input?.scheduledAt === undefined) {
+      if (input !== undefined) throw validation('followUp');
+      const proposal = await this.autoScheduleFollowUpProposal(tx, actor, job, requestTime,
+        review.meetingAt, true, undefined, undefined, lockedAssignees,
+        { outcome: review.days === 14 ? 'POSITIVE' : null, nextFollowUpAt: null });
+      return { proposal, priority: normalizePriority(undefined), dueDate: null };
+    }
+    if (review && input?.type !== 'SALES_MEETING') throw validation('followUp.type');
     const meetingDetails = job.type === 'SALES_MEETING'
       ? await tx.getSubmissionMeetingDetails(actor.organizationId, job.id)
       : null;
-    const followUpRequired = requiresMandatoryFollowUpProposal({
+    const followUpRequired = !!review || requiresMandatoryFollowUpProposal({
       ...job,
       ...meetingDetails,
     });
@@ -9872,7 +9888,7 @@ export class JobCardService {
       throw unavailable();
     }
     const { preview, projection, policyVersion } = evaluateDraft(
-      { ...job, meetingSource: source }, details, details.draft, details.timezone, now);
+      { ...job, meetingSource: source, routineReview: await reader.meetingSource?.routineReview?.() }, details, details.draft, details.timezone, now);
     if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
     // The persisted legacy outcome is provisional until Staff confirms.
     // Use the same typed projection that confirmation will persist.
@@ -9982,6 +9998,9 @@ export class JobCardService {
     const meetingDetails = detail.type === 'SALES_MEETING'
       ? await this.repository.findMeetingDetails(actor.organizationId, detail.id)
       : null;
+    if (!completedPostHoc && meetingDetails) {
+      assertV1Representable(meetingDetails.typedState, meetingDetails, detail.engagementKind ?? null);
+    }
     if (at === undefined && !completedPostHoc && !requiresMandatoryFollowUpProposal({
       ...detail,
       ...meetingDetails,

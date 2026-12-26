@@ -1770,14 +1770,15 @@ esac
     }
   }
 
-  async function installVisitLedger(database: string) {
+  async function installVisitLedger(database: string, previous = false) {
     await onDatabase(database, undefined, async c => {
       await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
         profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
-      await c.query(await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8'));
+      const script = previous ? './fixtures/eng-b1-836.sql' : '../pending/eng-b1.sql';
+      await c.query(await readFile(new URL(script, import.meta.url), 'utf8'));
       await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
         GRANT SELECT, INSERT, DELETE ON submission_schema_retries TO ${roles.runtime};
-        GRANT UPDATE(current_id,version) ON visit_cycles TO ${roles.runtime};
+        GRANT UPDATE(current_id,version${previous ? '' : ',state,end_activity_id'}) ON visit_cycles TO ${roles.runtime};
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });
   }
@@ -1891,15 +1892,18 @@ esac
     }
   }, 120_000); // Includes a real 60-second 049 expiry.
 
-  it('ENG-B.1 commits durable membership and replays after pg_restore', async () => {
-    const database = engUpgrade + '_cycles';
+  it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore(true), 120_000);
+  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore(false), 120_000);
+
+  async function checkLedgerRestore(previous: boolean) {
+    const database = engUpgrade + (previous ? '_cycles836' : '_cycles');
     const restored = database + '_copy';
     await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
     const runtime = new Pool({ connectionString: url(database, roles.runtime) });
     const copy = new Pool({ connectionString: url(restored, roles.runtime) });
     const copies = new Map([[restored, copy]]);
     try {
-      await installVisitLedger(database);
+      await installVisitLedger(database, previous);
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
       await exerciseAcceptance(runtime, async stage => {
         const target = database + '_' + stage;
@@ -1912,6 +1916,66 @@ esac
         await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',target,dump],
           { env: postgresConnectionEnv(url(target)) });
         return pool;
+      }, undefined, undefined, previous);
+      if (previous) return;
+      // A real activity FK alone cannot prove a terminal decision.
+      await onDatabase(database + '_approved', undefined, async c => {
+        await assertRestoredVisitCycles(c, 'snapshot-v1');
+        // A terminal approval has neither a proposal nor a child. For a rejected
+        // end request the manager may have supplied a time or used the default.
+        for (const decision of ['ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED',
+          'ROUTINE_CONTINUE', 'ROUTINE_CONTINUE_RESCHEDULED']) {
+          const flags = ['proposal_preserved', 'system_rescheduled', 'preapproval_operational_change'];
+          if (decision !== 'ROUTINE_END_REJECTED') flags.push('manager_adjusted');
+          for (const flag of flags) {
+            await c.query('BEGIN');
+            try {
+              // Simulate an archive whose evidence view still reports the original valid rows.
+              await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
+              await c.query('ALTER TABLE job_card_meeting_submission_resolutions DISABLE TRIGGER USER');
+              const changed = await c.query(`UPDATE job_card_meeting_submission_resolutions
+                SET ${flag}=NOT ${flag} WHERE id=(
+                  SELECT r.id FROM job_card_meeting_submission_resolutions r
+                  JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+                  WHERE r.decision_kind=$1 AND r.b_proposed_at IS NULL
+                    AND s.follow_up_intent IN ('NO_ADDITIONAL_FOLLOW_UP','REQUEST_ROUTINE_END')
+                  ORDER BY r.id LIMIT 1) RETURNING resolution_activity_id`, [decision]);
+              expect(changed.rowCount, `${decision} ${flag}`).toBe(1);
+              const activity = changed.rows[0].resolution_activity_id;
+              const invalid = await c.query(`SELECT 1 FROM public.visit_cycle_evidence WHERE NOT valid
+                AND (resolution_activity_id=$1 OR end_activity_id=$1)`, [activity]);
+              expect(invalid.rowCount, `${decision} ${flag}`).toBe(1);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1'), `${decision} ${flag}`)
+                .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
+        }
+        for (const decision of ['ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','ROUTINE_END_REJECTED']) {
+          for (const column of ['c_scheduled_at','c_scheduled_ends_at']) {
+            await c.query('BEGIN');
+            try {
+              await c.query('ALTER TABLE job_card_meeting_submission_resolutions DISABLE TRIGGER USER');
+              const changed = await c.query(`UPDATE job_card_meeting_submission_resolutions
+                SET ${column}=${column}+interval '1 minute' WHERE id=(
+                  SELECT r.id FROM job_card_meeting_submission_resolutions r
+                  JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+                  WHERE r.decision_kind=$1 AND s.time_preference IS NULL
+                    AND s.follow_up_intent IN ('NO_ADDITIONAL_FOLLOW_UP','REQUEST_ROUTINE_END') LIMIT 1)`, [decision]);
+              expect(changed.rowCount).toBe(1);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1'))
+                .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
+        }
+        await c.query('BEGIN');
+        try {
+          await c.query('ALTER TABLE visit_cycles DISABLE TRIGGER USER');
+          const changed = await c.query(`UPDATE visit_cycles SET end_activity_id=founding_activity_id
+            WHERE id=(SELECT id FROM visit_cycles WHERE state='ENDED' AND version>1 LIMIT 1)`);
+          expect(changed.rowCount).toBe(1);
+          await expect(assertRestoredVisitCycles(c, 'snapshot-v1'))
+            .rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+        } finally { await c.query('ROLLBACK'); }
       });
       // A data-only load can satisfy both FKs and still select the wrong tip.
       await onDatabase(restored, undefined, async c => {
@@ -2020,7 +2084,7 @@ esac
       }
       await cluster.query(`DROP DATABASE ${database}`);
     }
-  }, 120_000);
+  }
 
   it('ENG-A2.2-E verifies HTTP commands and restores history across clusters', async () => {
     const database = engUpgrade + '_accept';

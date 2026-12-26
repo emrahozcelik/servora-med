@@ -1,5 +1,5 @@
 -- Controlled ENG-B.1 installation on 088. Not part of the V11 release.
--- No legacy backfill. Only routine continuation has an authorized writer.
+-- No legacy backfill. Continuation and explicit manager-approved end only.
 CREATE TABLE visit_cycles (
   organization_id uuid NOT NULL,
   id uuid PRIMARY KEY,
@@ -17,8 +17,8 @@ CREATE TABLE visit_cycles (
     REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
   CHECK ((state='ACTIVE' AND current_id IS NOT NULL AND end_activity_id IS NULL)
       OR (state='ENDED' AND current_id IS NULL AND end_activity_id IS NOT NULL)),
-  -- Remove only with the authorized end command and its evidence verification.
-  CHECK (state='ACTIVE')
+  CONSTRAINT visit_cycles_review_end_unique UNIQUE (end_activity_id),
+  FOREIGN KEY (end_activity_id) REFERENCES job_card_activity_logs(id)
 );
 CREATE INDEX visit_cycles_customer ON visit_cycles(organization_id,customer_id,state);
 
@@ -56,7 +56,7 @@ ALTER TABLE visit_cycles
 -- One verifier for deferred writes and restored data. Bind both sides to
 -- the actual closure and JOB_CREATED, independently of mutable scheduling.
 CREATE VIEW visit_cycle_evidence WITH (security_invoker=true) AS
-SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,
+SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,c.state,c.end_activity_id,
   j.status,j.engagement_kind,j.source_job_card_id,r.resolution_activity_id,
   (a.event_type='JOB_CREATED' AND a.actor_id=j.created_by AND a.client_action_id IS NOT NULL
     AND a.metadata->'engSource'=jsonb_build_object('version',1,'kind',m.entry_kind,
@@ -67,12 +67,47 @@ SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,
       AND p.position=m.position-1 AND r.organization_id=m.organization_id
       AND r.job_card_id=m.previous_id AND r.follow_up_job_card_id=m.job_card_id
       AND r.resolution_kind='APPROVE' AND r.resolver_role IN ('ADMIN','MANAGER')
+      AND (source.follow_up_intent IS NULL OR source.follow_up_intent NOT IN ('REQUEST_ROUTINE_END','NO_ADDITIONAL_FOLLOW_UP')
+        -- GY starts without a proposal to preserve or shift. An end rejection
+        -- can use either the automatic plan or a manager-supplied time.
+        OR (NOT r.proposal_preserved AND NOT r.system_rescheduled
+          AND r.preapproval_operational_change=(jsonb_array_length(r.proposal_change_evidence)>0)
+          AND EXISTS (SELECT 1 FROM job_card_schedule_revisions initial
+            WHERE initial.organization_id=m.organization_id AND initial.job_card_id=m.job_card_id
+              AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+              AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at)))
+      AND CASE WHEN source.follow_up_intent='REQUEST_ROUTINE_END' THEN
+        r.decision_kind='ROUTINE_END_REJECTED' AND length(btrim(source.end_request_reason))>0
+        AND r.b_proposed_at IS NULL AND source.a_proposed_at IS NULL
+      WHEN source.follow_up_intent='NO_ADDITIONAL_FOLLOW_UP' THEN
+        r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED')
+        AND r.manager_adjusted=(r.decision_kind='ROUTINE_CONTINUE_RESCHEDULED')
+        AND r.b_proposed_at IS NULL AND source.a_proposed_at IS NULL
+      ELSE r.decision_kind NOT IN ('ROUTINE_END_ACCEPTED','ROUTINE_END_REJECTED') END
       AND r.resolved_by=a.actor_id AND (m.position<>1 OR r.resolution_activity_id=c.founding_activity_id)
       AND receipt.response_body->'visitCycle'=jsonb_build_object('id',c.id,'version',m.position)
       AND receipt.response_body->>'followUpJobCardId'=m.job_card_id::text
       AND receipt.response_body->>'meetingResolutionId'=r.id::text
       AND b.metadata->'engCycle'=jsonb_build_object('id',c.id,'from',m.position-1,'to',m.position)
-    END AND CASE WHEN m.position=c.version THEN j.id=c.current_id
+    END AND CASE WHEN c.state='ENDED' THEN
+      m.position<c.version AND j.status IN ('COMPLETED','INVALIDATED')
+      AND (m.position<>c.version-1 OR (
+        terminal.organization_id=c.organization_id AND terminal.job_card_id=m.job_card_id
+        AND terminal.resolution_kind='APPROVE' AND terminal.decision_kind='ROUTINE_END_ACCEPTED'
+        AND terminal.resolver_role IN ('MANAGER','ADMIN') AND terminal.follow_up_job_card_id IS NULL
+        AND NOT terminal.proposal_preserved AND NOT terminal.system_rescheduled AND NOT terminal.manager_adjusted
+        AND terminal.preapproval_operational_change=(jsonb_array_length(terminal.proposal_change_evidence)>0)
+        AND terminal.b_proposed_at IS NULL AND (m.position<>0 OR c.founding_activity_id=c.end_activity_id)
+        AND declaration.source='TYPED' AND declaration.follow_up_intent='REQUEST_ROUTINE_END'
+        AND length(btrim(declaration.end_request_reason))>0 AND declaration.a_proposed_at IS NULL
+        AND closure.organization_id=c.organization_id AND closure.job_card_id=m.job_card_id
+        AND closure.event_type='JOB_APPROVED' AND closure.actor_id=terminal.resolved_by
+        AND closure.metadata->'engCycle'=jsonb_build_object('id',c.id,'from',m.position,'to',c.version)
+        AND final_receipt.response_body->'visitCycle'=jsonb_build_object('id',c.id,'version',c.version)
+        AND final_receipt.response_body->>'meetingResolutionId'=terminal.id::text
+        AND final_receipt.response_body->>'meetingSubmissionId'=declaration.id::text
+        AND final_receipt.response_body->>'followUpJobCardId' IS NULL))
+    WHEN m.position=c.version THEN j.id=c.current_id
       AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
     ELSE m.position<c.version AND j.status IN ('COMPLETED','INVALIDATED') AND j.id<>c.current_id END
   ) IS TRUE AS valid
@@ -82,15 +117,20 @@ JOIN job_cards j ON j.id=m.job_card_id AND j.organization_id=m.organization_id
 JOIN job_card_activity_logs a ON a.id=m.creation_activity_id
 LEFT JOIN visit_cycle_members p ON p.organization_id=m.organization_id AND p.job_card_id=m.previous_id
 LEFT JOIN job_card_meeting_submission_resolutions r ON r.id=m.resolution_id
+LEFT JOIN job_card_meeting_submissions source ON source.id=r.submission_id
 LEFT JOIN processed_actions receipt ON receipt.id=r.resolution_receipt_id
-LEFT JOIN job_card_activity_logs b ON b.id=r.resolution_activity_id;
+LEFT JOIN job_card_activity_logs b ON b.id=r.resolution_activity_id
+LEFT JOIN job_card_activity_logs closure ON closure.id=c.end_activity_id
+LEFT JOIN job_card_meeting_submission_resolutions terminal ON terminal.resolution_activity_id=c.end_activity_id
+LEFT JOIN job_card_meeting_submissions declaration ON declaration.id=terminal.submission_id
+LEFT JOIN processed_actions final_receipt ON final_receipt.id=terminal.resolution_receipt_id;
 
 CREATE FUNCTION check_visit_cycle() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE target uuid;
 BEGIN
   IF TG_TABLE_NAME='visit_cycles' THEN
     target:=NEW.id;
-    IF TG_OP='UPDATE' AND NEW.version<>OLD.version+1 THEN
+    IF TG_OP='UPDATE' AND (OLD.state<>'ACTIVE' OR NEW.version<>OLD.version+1) THEN
       RAISE EXCEPTION 'Invalid cycle version' USING ERRCODE='23514';
     END IF;
   ELSIF TG_TABLE_NAME='visit_cycle_members' THEN
@@ -101,7 +141,7 @@ BEGIN
     IF NOT FOUND THEN RETURN NULL; END IF;
   END IF;
   IF EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE cycle_id=target AND NOT valid)
-    OR NOT EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE cycle_id=target AND position=version)
+    OR NOT EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE cycle_id=target AND position=version-(state='ENDED')::int)
   THEN RAISE EXCEPTION 'Invalid visit cycle' USING ERRCODE='23514'; END IF;
   RETURN NULL;
 END $$;
@@ -149,7 +189,7 @@ WHERE a.metadata ? 'engSource';
 CREATE FUNCTION verify_visit_activity() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   IF NEW.metadata ? 'engCycle' AND NOT EXISTS (
-    SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=NEW.id AND valid
+    SELECT 1 FROM visit_cycle_evidence WHERE (resolution_activity_id=NEW.id OR end_activity_id=NEW.id) AND valid
   ) THEN RAISE EXCEPTION 'Missing cycle transition' USING ERRCODE='23514'; END IF;
   IF NEW.metadata ? 'engSource' AND NOT EXISTS (
     SELECT 1 FROM visit_origin_evidence WHERE id=NEW.id AND valid

@@ -10,6 +10,21 @@ function invalid(): never {
   throw new AppError('MEETING_SOURCE_INTEGRITY_VIOLATION', 500, 'Görüşme kaynağı doğrulanamadı.');
 }
 
+// The previous controlled ledger has the same table columns but an ACTIVE-only
+// constraint, a shorter evidence view and no permission to write a terminal tip.
+export async function supportsRoutineReview(db: Pick<PoolClient, 'query'>) {
+  const result = await db.query(`SELECT EXISTS (
+    SELECT FROM pg_constraint WHERE conrelid='visit_cycles'::regclass
+      AND conname='visit_cycles_review_end_unique' AND contype='u'
+  ) AND (SELECT count(*)=2 FROM pg_attribute WHERE attrelid=$1::regclass
+      AND attname IN ('state','end_activity_id') AND NOT attisdropped)
+    AND has_column_privilege('visit_cycles','state','UPDATE')
+    AND has_column_privilege('visit_cycles','end_activity_id','UPDATE')
+    AND has_column_privilege('visit_cycles','current_id','UPDATE')
+    AND has_column_privilege('visit_cycles','version','UPDATE') AS enabled`, ['visit_cycle_evidence']);
+  return result.rows[0]?.enabled === true;
+}
+
 // Only the server creation command may supply this part of JOB_CREATED.
 export function visitOrigin(kind: 'ROUTINE_START' | 'NON_ROUTINE' | 'APPROVAL_CHILD',
   customerId: string | null, engagementKind: JobCard['engagementKind']) {
@@ -66,7 +81,7 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   if (!first.cycle_id) {
     return { source: classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: null, cycle: null }) };
   }
-  if (rows.length !== first.version + 1 || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
+  if (rows.length !== first.version + (first.state === 'ENDED' ? 0 : 1) || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
   const members = rows.map(row => ({
     cycleId: row.cycle_id, previousId: row.previous_id,
     creation: { id: row.job_card_id, activityId: row.creation_activity_id, version: 1 as const,
@@ -77,8 +92,10 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   }));
   const source = classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: first.cycle_id, cycle: {
     id: first.cycle_id, rootId: first.root_id, organizationId: first.organization_id,
-    customerId: first.customer_id, version: first.version, members, state: 'ACTIVE',
-    currentId: first.current_id, currentStatus: rows.at(-1)!.status, endActivityId: null,
+    customerId: first.customer_id, version: first.version, members,
+    ...(first.state === 'ENDED'
+      ? { state: 'ENDED' as const, currentId: null, currentStatus: null, endActivityId: first.end_activity_id }
+      : { state: 'ACTIVE' as const, currentId: first.current_id, currentStatus: rows.at(-1)!.status, endActivityId: null }),
   } });
   return { source, target: source === 'ACTIVE_MEMBER' ? { id: first.cycle_id as string, version: Number(first.version) } : undefined };
 }
@@ -126,7 +143,27 @@ const writeVisitCycle: StartVisitCycle = async (client, input) => {
   [...scope, childId, plan.to, proof.child, previous, resolutionId]);
 };
 
-export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle };
+async function endVisitCycle(client: PoolClient, job: JobCard, plan: import('./meeting-resolution.js').CyclePlan,
+  activityId: string) {
+  const scope = [job.organizationId, plan.id, job.customerId, job.id, activityId];
+  if (plan.from === 0) {
+    await client.query(`INSERT INTO visit_cycles
+      (organization_id,id,customer_id,root_id,founding_activity_id,version,state,end_activity_id)
+      VALUES ($1,$2,$3,$4,$5,1,'ENDED',$5)`, scope);
+    const root = await client.query(`INSERT INTO visit_cycle_members
+      (organization_id,cycle_id,customer_id,job_card_id,position,entry_kind,creation_activity_id)
+      SELECT $1,$2,$3,$4,0,'ROUTINE_START',id FROM job_card_activity_logs
+      WHERE organization_id=$1 AND job_card_id=$4 AND event_type='JOB_CREATED'`, scope.slice(0, 4));
+    if (root.rowCount !== 1) invalid();
+  } else {
+    const ended = await client.query(`UPDATE visit_cycles SET state='ENDED',current_id=NULL,
+      end_activity_id=$5,version=version+1 WHERE organization_id=$1 AND id=$2 AND customer_id=$3
+      AND current_id=$4 AND version=$6 AND state='ACTIVE'`, [...scope, plan.from]);
+    if (ended.rowCount !== 1) invalid();
+  }
+}
+
+export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle, end: endVisitCycle };
 
 // pg_restore installs constraint triggers after COPY. Validate the entire
 // graph, including orphan evidence that reading only the active tips misses.
@@ -176,11 +213,35 @@ export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, s
   }
   const result = await db.query(`SELECT 1 WHERE
     EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE NOT valid)
+    -- An archive carries its own view definition. Recheck GY flags and creation
+    -- times independently. A rejected end can use an automatic or manual plan.
+    OR EXISTS (SELECT 1 FROM job_card_meeting_submission_resolutions r
+      JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+      WHERE r.resolution_kind='APPROVE'
+        AND s.follow_up_intent IN ('REQUEST_ROUTINE_END','NO_ADDITIONAL_FOLLOW_UP')
+        AND r.decision_kind IN ('ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','ROUTINE_END_REJECTED','ROUTINE_END_ACCEPTED')
+        AND (
+          r.b_proposed_at IS NULL AND NOT r.proposal_preserved AND NOT r.system_rescheduled
+          AND r.preapproval_operational_change=(jsonb_array_length(r.proposal_change_evidence)>0)
+          AND (r.decision_kind='ROUTINE_END_REJECTED'
+            OR r.manager_adjusted=(r.decision_kind='ROUTINE_CONTINUE_RESCHEDULED'))
+          AND (r.decision_kind='ROUTINE_END_ACCEPTED' OR EXISTS (
+            SELECT 1 FROM job_card_schedule_revisions initial
+            WHERE initial.organization_id=r.organization_id AND initial.job_card_id=r.follow_up_job_card_id
+              AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+              AND initial.scheduled_at=r.c_scheduled_at AND initial.scheduled_ends_at=r.c_scheduled_ends_at))
+        ) IS NOT TRUE)
     OR EXISTS (SELECT 1 FROM visit_cycles c LEFT JOIN visit_cycle_members m ON m.cycle_id=c.id
-      GROUP BY c.id HAVING count(m.job_card_id)<>c.version+1)
+      GROUP BY c.id HAVING count(m.job_card_id)<>c.version+(c.state='ACTIVE')::int)
+    OR EXISTS (SELECT 1 FROM job_card_meeting_submission_resolutions r
+      WHERE (r.decision_kind='ROUTINE_END_ACCEPTED' AND NOT EXISTS (
+        SELECT 1 FROM visit_cycles c WHERE c.end_activity_id=r.resolution_activity_id))
+      OR (r.decision_kind='ROUTINE_END_REJECTED' AND NOT EXISTS (
+        SELECT 1 FROM visit_cycle_members m WHERE m.resolution_id=r.id)))
     OR EXISTS (SELECT 1 FROM visit_origin_evidence WHERE NOT valid)
     OR EXISTS (SELECT 1 FROM job_card_activity_logs a
       WHERE a.metadata ? 'engCycle' AND NOT EXISTS (
-        SELECT 1 FROM visit_cycle_evidence WHERE resolution_activity_id=a.id))`);
+        SELECT 1 FROM visit_cycle_evidence e WHERE e.resolution_activity_id=a.id
+          OR to_jsonb(e)->>'end_activity_id'=a.id::text))`);
   if (result.rowCount !== 0) invalid();
 }
