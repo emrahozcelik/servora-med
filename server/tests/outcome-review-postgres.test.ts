@@ -991,8 +991,12 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         expect((await pool.query(`SELECT event_type FROM job_card_activity_logs
           WHERE job_card_id=$1 AND event_type IN ('JOB_APPROVED','JOB_SUBMITTED_FOR_APPROVAL') ORDER BY event_type`, [id])).rows)
           .toEqual([{ event_type: 'JOB_APPROVED' }, { event_type: 'JOB_SUBMITTED_FOR_APPROVAL' }]);
-        expect((await service.fieldVerification(manager, id)).review?.approval).toMatchObject({
-          manager: manager.id, callbackSource: { version: 1, kind: 'SWITCHBOARD', description: 'Clinic directory', createdBy: manager.id },
+        expect((await service.fieldVerification(manager, id)).review).toMatchObject({
+          contacts: [], callbackAction: null,
+          approval: {
+            manager: manager.id, contactName: 'Clinic reception',
+            callbackSource: { version: 1, kind: 'SWITCHBOARD', description: 'Clinic directory', createdBy: manager.id },
+          },
         });
       };
       await checkHistory();

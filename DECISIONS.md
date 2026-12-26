@@ -5354,7 +5354,10 @@ without historical verification are unchanged.
 
 The management field-verification GET returns `callbackAction`. A pending
 review can direct the manager to `ADD_CONTACT`, `SELECT_CONTACT` or
-`OTHER_APPROVER` for a self-declaration. Other states return null.
+`OTHER_APPROVER` for a self-declaration. Outside `WAITING_APPROVAL`,
+`callbackAction` is null and `contacts` is empty. The list contains
+selectable contacts only. Read the saved contact name and any source
+declaration from `approval` even if the CRM contact has since changed.
 Only a contact with `sourceRequired: true` needs `fieldVerification.source`
 on APPROVE. Send exactly `kind` and `description`. The kinds are
 `OFFICIAL_WEBSITE`, `SWITCHBOARD`, `ORGANIZATION_DOCUMENT` and
