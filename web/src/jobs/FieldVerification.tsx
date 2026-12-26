@@ -309,6 +309,7 @@ export function FieldVerification({ value, disabled, customer }: {
   const feedback = (id: string) => invalid(id) && (
     <p id="callback-error" className="field-error" role="status">{value.error ?? value.next?.label}</p>
   );
+  const anchor = useRef<HTMLDivElement>(null);
   const focus = useRef<string | null>(null);
   const [editor, setEditor] = useState<ContactEditor>();
   const key = current?.key;
@@ -319,19 +320,19 @@ export function FieldVerification({ value, disabled, customer }: {
       if (active) setEditor(module);
     }).catch(() => {
       if (!active) return;
-      focus.current = 'callback-add';
+      focus.current = document.activeElement === anchor.current ? 'callback-add' : null;
       update({ adding: false, notice: 'İrtibat formu yüklenemedi. Tekrar deneyin.' });
     });
     return () => { active = false; };
   }, [adding, editor, key]);
   useLayoutEffect(() => {
     if (!focus.current || current?.status !== 'historical' || (adding && !editor)) return;
-    const target = document.getElementById(focus.current);
+    const target = anchor.current?.querySelector<HTMLElement>('#' + focus.current);
     focus.current = null;
-    target?.focus();
+    if (!adding || document.activeElement === anchor.current) target?.focus();
+    anchor.current?.removeAttribute('tabindex');
   }, [adding, current?.status, editor]);
   // This node survives every retry render. Do not redirect focus if the user moved.
-  const anchor = useRef<HTMLDivElement>(null);
   const retryKey = useRef<string | null>(null);
   useLayoutEffect(() => {
     const node = anchor.current;
@@ -385,7 +386,13 @@ export function FieldVerification({ value, disabled, customer }: {
   </p>;
   const addContact = summary.customerId && !adding && (
     <button id="callback-add" type="button" className="secondary-button"
-      onClick={() => { focus.current = 'callback-name'; update({ adding: true, notice: undefined }); }}>
+      onClick={() => {
+        // Keep a focus owner while the editor loads. Only hand off if the
+        // user has stayed there, including when the module was already cached.
+        if (anchor.current) { anchor.current.tabIndex = -1; anchor.current.focus({ preventScroll: true }); }
+        focus.current = 'callback-name';
+        update({ adding: true, notice: undefined });
+      }}>
       İrtibat ekle
     </button>
   );

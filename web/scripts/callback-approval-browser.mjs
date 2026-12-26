@@ -92,7 +92,28 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
     await page.goto(url + '/jobs/' + id);
     if (k === 'session' || k === 'lost-card' || k === 'denied-card') {
       await open();
-      await prepareContact('02120000008');
+      if (k === 'session' || k === 'lost-card') {
+        const chunk = gate();
+        const release = gate();
+        await page.route('**/assets/CallbackContactForm-*.js', async route => {
+          chunk.resolve(true);
+          await release.promise;
+          await route.continue();
+        }, { times: 1 });
+        await add.press('Enter');
+        await chunk.promise;
+        await dialog.getByText('İrtibat formu yükleniyor…').waitFor();
+        assert(await dialog.locator('[data-field-verification]').evaluate(el => document.activeElement === el));
+        const cancel = dialog.getByRole('button', { name: 'Vazgeç', exact: true });
+        if (k === 'session') await cancel.focus();
+        release.resolve(true);
+        const name = dialog.locator('#callback-name');
+        await name.waitFor();
+        assert(await (k === 'session' ? cancel : name).evaluate(el => document.activeElement === el),
+          'A slow editor must respect the current keyboard focus');
+        await name.fill('İkinci irtibat');
+        await dialog.locator('#callback-phone').fill('02120000008');
+      } else await prepareContact('02120000008');
       const save = dialog.locator('#callback-save');
       const title = await page.locator('h1').first().innerText();
       if (k === 'denied-card') {
