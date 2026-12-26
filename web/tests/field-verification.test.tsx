@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FieldVerification, FieldVerificationAudit, useFieldVerification } from '../src/jobs/FieldVerification';
+import { type FieldVerificationInput, FieldVerification, FieldVerificationAudit, useFieldVerification } from '../src/jobs/FieldVerification';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -62,10 +62,10 @@ function Harness({
 }: {
   job: { id: string; version: number } | null;
   userId: string;
-  onState?: (state: { blocked: boolean; hasInput: boolean }) => void;
+  onState?: (state: { blocked: boolean; hasInput: boolean; input?: FieldVerificationInput }) => void;
 }) {
   const fv = useFieldVerification(job, userId);
-  onState?.({ blocked: fv.blocked, hasInput: Boolean(fv.input) });
+  onState?.({ blocked: fv.blocked, hasInput: Boolean(fv.input), input: fv.input });
   return <FieldVerification value={fv} disabled={false} />;
 }
 
@@ -145,7 +145,99 @@ describe('FieldVerification UI and audit view', () => {
     expect(latest.hasInput).toBe(true);
   });
 
-  it('blocks self-approval when current user matches declarant and alerts when no contact is available', async () => {
+  const added = { id: 'added', name: 'Klinik', phone: '+902120000006', sourceRequired: true };
+  const eligible = { id: 'old', name: 'Hekim', phone: '+902120000007' };
+  const refreshed = () => jsonResponse({ review: baseReview({
+    customerId: 'clinic', callbackAction: 'SELECT_CONTACT', contacts: [added, eligible], proof: 'b'.repeat(64),
+  }) });
+  function setField(id: string, value: string) {
+    const field = host.querySelector<HTMLInputElement>('#' + id)!;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  }
+  const control = (id: string) => host.querySelector<HTMLInputElement>('#' + id)!;
+
+  it('binds evidence to one selection and requires the source only for a new own contact', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(refreshed()));
+    let latest: FieldVerificationInput | undefined;
+    await act(async () => {
+      root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" onState={s => { latest = s.input; }} />);
+      await flush();
+    });
+    const fillCallback = () => {
+      setField('field-verification-time', '2026-12-11T12:00');
+      setField('callback-findings', 'Müşteri ziyareti telefonla doğruladı.');
+      control('callback-in-person').click();
+    };
+    await act(async () => setField('callback-contact', added.id));
+    await act(async () => {
+      fillCallback();
+      setField('callback-kind', 'SWITCHBOARD');
+      setField('callback-description', 'x'.repeat(201));
+    });
+    expect(latest).toBeUndefined();
+    await act(async () => setField('callback-description', '  Klinik santrali  '));
+    expect(latest).toMatchObject({ proof: 'b'.repeat(64), contactId: added.id,
+      source: { kind: 'SWITCHBOARD', description: 'Klinik santrali' } });
+    await act(async () => setField('callback-contact', eligible.id));
+    expect(latest).toBeUndefined();
+    expect(control('callback-kind')).toBeNull();
+    expect(control('callback-findings').value).toBe('');
+    expect(control('callback-in-person').checked).toBe(false);
+    await act(async () => fillCallback());
+    expect(latest).toMatchObject({ contactId: eligible.id });
+    expect(latest).not.toHaveProperty('source');
+  });
+
+  it.each(['success', 'duplicate', 'lost', 'refresh error'])('reconciles CRM %s without replay or job resubmission', async scenario => {
+    let finish!: (response: Response) => void;
+    const write = new Promise<Response>(resolve => { finish = resolve; });
+    const http = vi.fn().mockResolvedValueOnce(jsonResponse({ review: baseReview({
+      customerId: 'clinic', callbackAction: 'ADD_CONTACT', contacts: [],
+    }) })).mockReturnValueOnce(write);
+    if (scenario === 'refresh error') http.mockResolvedValueOnce(jsonResponse({}, 503));
+    http.mockResolvedValueOnce(refreshed());
+    vi.stubGlobal('fetch', http);
+    await act(async () => {
+      root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" />);
+      await flush();
+    });
+    await act(async () => control('callback-add').click());
+    expect(document.activeElement).toBe(control('callback-name'));
+    await act(async () => {
+      setField('callback-name', 'Klinik');
+      setField('callback-phone', '02120000006');
+    });
+    await act(async () => {
+      control('callback-save').click();
+      control('callback-save').click();
+    });
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(control('callback-save').disabled).toBe(true);
+    expect(JSON.parse(http.mock.calls[1]![1].body)).toMatchObject({ rejectDuplicatePhone: true, name: 'Klinik' });
+    await act(async () => {
+      finish(scenario === 'lost' ? jsonResponse({}, 502) : scenario === 'duplicate'
+        ? jsonResponse({ code: 'CONTACT_PHONE_EXISTS' }, 409)
+        : jsonResponse({ ...added, customerId: 'clinic', organizationId: 'org', version: 1, title: null, email: null,
+          isPrimary: true, isActive: true }, 201));
+      await flush();
+    });
+    if (scenario === 'refresh error') {
+      expect(host.textContent).toContain('İrtibat kaydedildi');
+      expect(host.textContent).toContain('yüklenemedi');
+      expect(control('callback-add')).toBeNull();
+      await act(async () => { host.querySelector('button')!.click(); await flush(); });
+    }
+    expect(http.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+    expect(http.mock.calls.at(-1)![0]).toBe(http.mock.calls[0]![0]);
+    expect(control('callback-contact').value).toBe(['success', 'refresh error'].includes(scenario) ? added.id : '');
+    expect(control('callback-findings').value).toBe('');
+    expect(control('callback-in-person').checked).toBe(false);
+    if (scenario === 'lost') expect(host.textContent).toContain('sonucu doğrulanamadı');
+    if (scenario === 'duplicate') expect(host.textContent).toContain('CRM’de kayıtlı');
+  });
+
+  it('blocks self-approval when current user matches declarant without offering an unusable contact action', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
       review: baseReview({ declarant: 'manager-1', contacts: [], priorCards: 0, priorByPath: [], channel: null }),
     })));
@@ -158,7 +250,8 @@ describe('FieldVerification UI and audit view', () => {
 
     const text = host.textContent ?? '';
     expect(text).toContain('Kendi beyanınızı onaylayamazsınız');
-    expect(text).toContain('Teyit için uygun bir müşteri irtibatı bulunamadı');
+    expect(text).not.toContain('Teyit için uygun bir müşteri irtibatı bulunamadı');
+    expect(host.querySelector('#callback-add, #callback-contact')).toBeNull();
     expect(text).toContain('Görüşme kanalı kaydedilmemiş');
     expect(latest.blocked).toBe(true);
   });

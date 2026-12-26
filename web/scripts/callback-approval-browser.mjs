@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { chromium, webkit } from 'playwright';
+import { preview } from 'vite';
+const dir = process.env.OUTCOME_BROWSER_DIR;
+await mkdir(dir, { recursive: true, mode: 0o700 });
+let input = '';
+for await (const chunk of process.stdin) input += chunk;
+const { api, cases } = JSON.parse(input);
+assert.match(api, /^http:\/\/127\.0\.0\.1:\d+$/);
+const server = await preview({
+  configFile: false,
+  logLevel: 'error',
+  preview: {
+    host: '127.0.0.1',
+    port: 0,
+    proxy: { '/api': { target: api } },
+  },
+});
+const url = 'http://127.0.0.1:' + server.httpServer.address().port;
+const checks = [];
+async function run(browser, { k, engine, id, manager }) {
+  const visit = k === 'visit';
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'tr-TR', timezoneId: 'Europe/Istanbul',
+  });
+  await context.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+  await context.addCookies([{ name: 'servora_session', value: manager, httpOnly: true, url }]);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.name));
+  page.setDefaultTimeout(6500);
+  const dialog = page.locator('.reason-dialog');
+  const open = () => page.getByRole('button', { name: 'Kontrolü tamamla ve işi kapat', exact: true }).click();
+  const close = () => dialog.getByRole('button', { name: 'Vazgeç', exact: true }).click();
+  const photo = async name => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: dir + '/' + engine + '-' + k + '-' + name + '.png' });
+  };
+  const add = dialog.locator('#callback-add');
+  const contact = dialog.locator('#callback-contact');
+  const approve = dialog.getByRole('button', { name: /^İşi onayla/ });
+  async function check(name) {
+    const metrics = await dialog.evaluate(el => {
+      const targets = [...el.querySelectorAll('button, select, input, textarea, summary')].filter(node =>
+        !node.matches('.wheel-field-proxy[aria-hidden=true]') && node.getClientRects().length && !node.closest('[hidden]') &&
+        (node.tagName === 'SUMMARY' || !node.closest('details:not([open])'))).map(node => {
+          const { width, height } = (node.type === 'checkbox' ? node.closest('label') : node).getBoundingClientRect();
+          return { control: node.id || node.tagName, width, height };
+        });
+      const undersized = targets.filter(box => box.width < 44 || box.height < 44);
+      const r = el.getBoundingClientRect();
+      const b = el.querySelector('#callback-add')?.getBoundingClientRect();
+      return { width: innerWidth, height: innerHeight, targets: targets.length, undersized, overflow: Math.max(0, el.scrollWidth - el.clientWidth,
+        document.documentElement.scrollWidth - innerWidth), addVisible: !!b && b.bottom <= r.bottom && b.top >= r.top };
+    });
+    checks.push({ engine, k, name, ...metrics });
+    await photo(name);
+    assert.equal(metrics.undersized.length, 0, JSON.stringify(metrics));
+    assert(metrics.overflow <= 1, JSON.stringify(metrics));
+    if (name === '390' || name === '320') assert(metrics.addVisible, 'Action below fold');
+  }
+  try {
+    await page.goto(url + '/jobs/' + id);
+    if (k === 'normal') {
+      await open();
+      await approve.waitFor();
+      await page.waitForFunction(() => !document.querySelector('.reason-dialog button[type=submit]')?.disabled);
+      assert.equal(await dialog.locator('#callback-add, #callback-contact, .approval-plan').count(), 0);
+      await photo('ready');
+      await approve.click();
+      await dialog.waitFor({ state: 'hidden' });
+      assert.deepEqual(errors, []);
+      console.log('screen:', engine, k, 'passed');
+      return;
+    }
+    if (visit) {
+      await page.route('**/field-verification?*', route => route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 1 });
+      await open();
+      const retry = dialog.getByRole('button', { name: 'Yeniden yükle' });
+      await retry.waitFor();
+      assert.equal(await add.count(), 0);
+      await retry.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'callback-add');
+      await close();
+      // Aged hold renders a separate explicit release and a required reason.
+      await page.route('**/field-verification?*', async route => {
+        const result = await route.fetch();
+        const body = await result.json();
+        body.review.plan = { generation: 1, kind: 'FOLLOW_UP_HOLD', state: 'EXPIRED', startsAt: body.review.actual };
+        await route.fulfill({ response: result, json: body });
+      }, { times: 1 });
+      await open();
+      await dialog.getByText(/Ayrılan takip randevusunun süresi doldu/).waitFor();
+      await dialog.getByRole('checkbox', { name: /Süresi dolan/ }).check();
+      assert(await dialog.getByLabel(/Ayrılan saati bırakma gerekçesi/).evaluate(el => el.required));
+      await photo('expired');
+      await close();
+      await page.waitForFunction(() => document.activeElement?.textContent === 'Kontrolü tamamla ve işi kapat');
+      await open();
+      await add.waitFor();
+      await dialog.locator('.approval-plan').waitFor();
+      for (const [width, height] of [[390,844],[320,800],[320,568],[768,1024],[1024,768],[1440,900],[1440,960]]) {
+        await page.setViewportSize({ width, height });
+        await check(width === 320 && height === 568 || height === 960 ? width + 'x' + height : String(width));
+      }
+      await dialog.getByRole('button', { name: 'Vazgeç' }).scrollIntoViewIfNeeded();
+      await dialog.getByText(/İşi onaylamak için önce/).waitFor();
+      await photo('incomplete-footer');
+      await page.setViewportSize({ width: 390, height: 844 });
+      const scale = await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+      await check('text-200');
+      await scale.evaluate(el => el.remove());
+      const plan = dialog.locator('.approval-plan');
+      await plan.locator('summary').press('Enter');
+      await page.setViewportSize({ width: 320, height: 568 });
+      await plan.locator('textarea').fill('Uzun takip talimatı. '.repeat(30));
+      await check('long-plan');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await plan.locator('textarea').fill('Tanıtım için kliniği arayın.');
+      await plan.locator('summary').click();
+      await add.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'callback-name');
+      await dialog.locator('#callback-name').fill('Selin Akın');
+      await page.setViewportSize({ width: 390, height: 430 });
+      await dialog.locator('#callback-phone').fill('02120000006');
+      await page.waitForFunction(() => {
+        const el = document.activeElement;
+        if (el?.id !== 'callback-phone') return false;
+        const box = el.getBoundingClientRect();
+        const dialogBox = el.closest('[role=dialog]').getBoundingClientRect();
+        return box.top >= dialogBox.top && box.bottom <= dialogBox.bottom;
+      });
+      await check('short');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await check('add');
+      await dialog.locator('#callback-save').click();
+      await dialog.locator('[data-callback-message]').waitFor();
+      await check('receipt');
+      assert(await dialog.locator('#callback-kind').evaluate(el => el === document.activeElement));
+      const tree = await dialog.ariaSnapshot();
+      assert(tree.includes('İş onayı') && tree.includes('Telefon numarasını nereden doğruladınız?'));
+      await contact.waitFor();
+      assert(await contact.inputValue());
+      assert.equal(await dialog.locator('#callback-kind').inputValue(), '');
+      assert.equal(await dialog.locator('#callback-in-person').isChecked(), false);
+      assert.equal(await dialog.locator('#callback-findings').inputValue(), '');
+      assert.equal(await plan.locator('textarea').inputValue(), 'Tanıtım için kliniği arayın.');
+      await dialog.getByRole('button', { name: 'Numaranın kaynağını seç' }).click();
+      await page.waitForFunction(() => document.activeElement?.id === 'callback-kind');
+      assert.equal(await dialog.locator('#callback-kind').getAttribute('aria-invalid'), 'true');
+      await dialog.locator('#callback-findings').focus();
+      assert(await dialog.locator('#callback-error').isVisible());
+      await dialog.locator('#callback-kind').selectOption('SWITCHBOARD');
+      await dialog.locator('#callback-description').fill('Klinik santralinden dahili numarayı doğruladım.');
+      await dialog.locator('#callback-in-person').check();
+      assert(await dialog.locator('[data-field-verification]').evaluate(el => el !== document.activeElement));
+      await check('source');
+    } else {
+      await open();
+      await contact.selectOption({ index: 1 });
+      assert.equal(await dialog.locator('#callback-kind, #callback-in-person').count(), 0);
+      await photo('selected');
+    }
+    await dialog.locator('#field-verification-time').click();
+    await page.locator('.wheel-sheet-actions .primary-button').click();
+    await dialog.locator('#callback-findings').fill('Müşteri zamanı ve iş kapsamını telefonla doğruladı.');
+    await approve.waitFor();
+    await approve.scrollIntoViewIfNeeded();
+    await check('ready');
+    const posts = [];
+    page.on('request', req => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/approve')) posts.push(req.postData());
+    });
+    if (visit) {
+      // Send an old-tab payload to the real API. A rejection must preserve the plan and note.
+      await dialog.getByRole('button', { name: 'Onay notu ekle' }).click();
+      await dialog.getByLabel('Onay notu').fill('Planı kontrol ettim.');
+      let rejection;
+      await page.route('**/approve*', async route => {
+        const postData = route.request().postDataJSON();
+        delete postData.fieldVerification.source;
+        const response = await route.fetch({ postData });
+        rejection = response.status();
+        await route.fulfill({ response });
+      }, { times: 1 });
+      await approve.click();
+      await dialog.getByText(/Onay kaydedilmedi/).waitFor();
+      assert.equal(rejection, 409);
+      assert.equal(await contact.inputValue(), '');
+      assert.equal(await dialog.getByLabel('Onay notu').inputValue(), 'Planı kontrol ettim.');
+      assert.equal(await dialog.locator('.approval-plan textarea').inputValue(), 'Tanıtım için kliniği arayın.');
+      await contact.selectOption({ index: 1 });
+      assert.equal(await dialog.locator('#callback-kind').inputValue(), 'SWITCHBOARD');
+      assert(await dialog.locator('#callback-in-person').isChecked());
+      assert.equal(await dialog.locator('#callback-findings').inputValue(), 'Müşteri zamanı ve iş kapsamını telefonla doğruladı.');
+      await approve.click();
+    } else {
+      // Response lost after commit. Only an explicit retry may replay this exact body.
+      await page.route('**/approve*', async route => {
+        await route.fetch();
+        await route.abort();
+      }, { times: 1 });
+      await approve.click();
+      const retry = dialog.getByRole('button', { name: 'Özgün isteği tekrar dene' });
+      await retry.waitFor();
+      assert(await contact.isDisabled());
+      assert.equal(posts.length, 1);
+      await retry.click();
+    }
+    const audit = page.locator('[data-field-verification-audit="true"]');
+    await audit.waitFor();
+    assert.equal(posts.length, 2);
+    if (!visit) assert(posts[0] === posts[1], 'Original request was not preserved');
+    assert.equal((await audit.innerText()).includes('Kurum santrali'), visit);
+    await audit.scrollIntoViewIfNeeded();
+    await photo('audit');
+    assert.deepEqual(errors, []);
+    console.log('screen:', engine, k, 'passed');
+  } catch (error) {
+    await photo('failure');
+    console.error('screen:', engine, k, 'failed');
+    throw error;
+  } finally { await context.close(); }
+}
+try {
+  for (const [name, type] of Object.entries({ chromium, webkit })) {
+    const browser = await type.launch();
+    try {
+      for (const sample of cases.filter(row => row.engine === name)) await run(browser, sample);
+    } finally { await browser.close(); }
+  }
+  await writeFile(dir + '/checks.json', JSON.stringify(checks, null, 2));
+} finally { await server.close(); }

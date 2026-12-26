@@ -1,6 +1,6 @@
 import { InlineAvatar } from './ui/InlineAvatar';
 import { SessionReadError } from './ui/SessionReadError';
-import { FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
+import { CallbackSummary, FieldVerification, FieldVerificationAudit, useFieldVerification, type FieldVerificationInput } from './jobs/FieldVerification';
 import { canReadOutcome, OutcomeReview, useOutcomeReview, type OutcomeReviewProps } from './jobs/OutcomeReview';
 import { SaleCorrectionSection } from './jobs/SaleCorrection';
 import { getSaleDetails, type SaleDetails } from './jobs/sale-api';
@@ -3667,6 +3667,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (hasPendingRealtimeInvalidation()) {
           markRealtimeStale('deferred');
         }
+        if (command === 'APPROVE' && fieldVerificationJob && caught instanceof ApiError && isDefinitiveMutationError(caught)
+          && (caught.code === 'FIELD_VERIFICATION_REQUIRED'
+            || (caught.code === 'VALIDATION_ERROR' && JSON.stringify(caught.details)?.includes('fieldVerification')))) {
+          fieldVerification.reload('Onay kaydedilmedi. Güncel irtibatı seçip teyit bilgilerini kontrol edin.', undefined, true);
+          return;
+        }
         const pairRedirect = salePairRedirectFrom(caught);
         const pairConflict = pairRedirect === null ? salePairStateConflictFrom(caught) : null;
         const guidance = pairRedirect !== null
@@ -5526,10 +5532,19 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       uncertain={uncertain}
       loadingFollowUp={followUpLoading}
       followUpLoadError={followUpLoadError}
+      approvalContext={dialog.kind === 'approve' ? {
+        title: detail.job.title, customer: detail.job.customer?.name, assignee: detail.job.assignee.name,
+        next: fieldVerification.next, saving: fieldVerification.saving,
+        completesSale: Boolean(approveDeliverySource),
+        opensFollowUp: Boolean(detail.job.followUpProposal) || requiresMandatoryFollowUpProposal(
+          detail.job, detail.kind === 'SALES_MEETING' ? detail.meetingDetails : null),
+        recap: <CallbackSummary value={fieldVerification} customer={detail.job.customer?.name ?? detail.job.title} />,
+        waitingForContact: fieldVerification.current?.status === 'historical' && fieldVerification.blocked,
+      } : undefined}
       fieldVerification={fieldVerificationJob
-        ? <FieldVerification value={fieldVerification} disabled={pending || uncertain} /> : undefined}
+        ? <FieldVerification customer={detail.job.customer?.name} value={fieldVerification} disabled={pending || uncertain} /> : undefined}
       confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
-        && pairState.kind === 'loading')
+        && pairState.kind === 'loading') || (!uncertain && Boolean(approveDeliverySource) && !saleDelivery)
         || (!uncertain && dialog.kind === 'submit' && meetingSubmitGate !== null)}
       submitDraftWarning={!uncertain && meetingSubmitGate ? meetingSubmitGate.message : undefined}
       validatePrelude={validateDialogPrelude}

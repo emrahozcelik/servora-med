@@ -104,7 +104,7 @@ export function JobApprovalReviewPanel(props: {
             <summary>
               <span className="approval-review-requirements-summary">
                 <SignalGlyph name="check" className="workflow-requirements-ready-glyph" size={14} />
-                {requirements.length} / {requirements.length} koşul sağlandı
+                {requirements.length} / {requirements.length} {job.retrospectiveRecordedAt || (job.outcomeReader && !lifecycle.startedAt) ? 'gönderim koşulu' : 'koşul'} sağlandı
               </span>
             </summary>
             <RequirementsList

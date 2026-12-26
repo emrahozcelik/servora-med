@@ -108,6 +108,13 @@ export function JobWorkflowDialog(props: {
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
   submitDraftWarning?: string;
+  approvalContext?: {
+    title: string; customer?: string; assignee: string; saving: boolean; waitingForContact: boolean;
+    recap?: ReactNode;
+    opensFollowUp: boolean;
+    completesSale: boolean;
+    next?: { id: string; label: string; onNavigate: () => void };
+  };
   fieldVerification?: ReactNode;
   heldSlot?: { release: boolean; expired?: boolean; change: (value: boolean) => void };
   /**
@@ -202,7 +209,14 @@ export function JobWorkflowDialog(props: {
   const cancelSchedule = dialog.kind === 'cancel' && cancelTarget
     ? formatCancelSchedule(cancelTarget.scheduledAt, cancelTarget.scheduledEndsAt)
     : null;
-  const dialogContext = dialog.kind === 'cancel' && cancelTarget ? (
+  const approval = dialog.kind === 'approve' ? props.approvalContext : undefined;
+  const compact = Boolean(approval && !approval.completesSale && !saleDelivery);
+  const dialogContext = compact && approval ? (
+    <>
+      <strong className="workflow-dialog-subject">{approval.title}</strong>
+      <p className="workflow-dialog-meta">{[approval.customer, approval.assignee].filter(Boolean).join(' · ')}</p>
+    </>
+  ) : dialog.kind === 'cancel' && cancelTarget ? (
     <>
       <strong className="workflow-dialog-subject">{cancelTarget.title}</strong>
       {cancelSchedule && <p className="workflow-dialog-meta">{cancelSchedule}</p>}
@@ -211,7 +225,8 @@ export function JobWorkflowDialog(props: {
   const description: ReactNode = dialog.kind === 'submit'
     ? dialog.presentation.consequence
     : dialog.kind === 'approve'
-      ? dialog.presentation.consequence
+      ? compact ? (approval?.opensFollowUp ? 'İş kapanacak ve aşağıdaki takip işi açılacak.' : 'İş kapanacak ve aktif listeden kaldırılacak.')
+        : dialog.presentation.consequence
       : dialog.kind === 'revision'
         ? 'Personelin neyi düzeltmesi gerektiğini açıklayın.'
         : dialog.kind === 'decline' || dialog.kind === 'release'
@@ -325,10 +340,14 @@ export function JobWorkflowDialog(props: {
   return (
     <ReasonDialog
       open
-      title={title}
+      title={compact ? 'İş onayı' : title}
+      compactDecision={compact}
+      beforeActions={approval?.recap}
+      hideConfirm={!uncertain && !pending && approval?.waitingForContact}
+      nextAction={!uncertain && !pending && !approval?.saving ? approval?.next : undefined}
       context={dialogContext}
       description={uncertain ? 'İşlemin sonucu henüz doğrulanamadı. Alanlar kilitli; tekrar deneme özgün isteği gönderir.' : description}
-      details={dialogDetails}
+      details={compact ? [] : dialogDetails}
       reasonLabel={hold?.release ? 'Ayrılan saati bırakma gerekçesi' : reasonLabel}
       helperText={dialog.kind === 'submit'
         ? 'Bu açıklama, yönetici kontrolüne gönderilen iş kaydında saklanır.'
@@ -345,12 +364,12 @@ export function JobWorkflowDialog(props: {
       pendingLabel={pendingLabel}
       confirmSuspended={declineBlocked}
       confirmDisabled={loadingFollowUp || confirmBlocked || (!uncertain && hold?.expired === true && !hold.release)}
-      inputsDisabled={uncertain}
+      inputsDisabled={uncertain || approval?.saving}
       destructive={dialog.kind === 'cancel' || dialog.kind === 'decline' || dialog.kind === 'release'}
       prelude={prelude}
       validatePrelude={validatePrelude}
       initialFocusRef={hasPreludeFocus ? followUpInitialFocusRef : undefined}
-      initialFocusReady={hasPreludeFocus}
+      initialFocusReady={hasPreludeFocus && !approval}
       externalError={assignmentReason?.reasonTextError ?? null}
       returnFocusRef={returnFocusRef}
       restoreFocusEnabledRef={restoreFocusEnabledRef}

@@ -663,7 +663,7 @@ async function setupContextPage(mode, role, handlers) {
         const card = handlers.getJob();
         assert.ok(card.retrospectiveRecordedAt);
         return send({review:{
-          jobVersion:card.version, declarant:staff.id, proof:'a'.repeat(64),
+          jobVersion:card.version, customerId:card.customerId, callbackAction:'SELECT_CONTACT', declarant:staff.id, proof:'a'.repeat(64),
           actual:staffMeetingAt, firstActual:staffMeetingAt, recordedAt:card.retrospectiveRecordedAt,
           submittedAt, declaration:'Klinikte ürün tanıtımı yapıldı.', channel:'IN_PERSON', submitLocation:null,
           lines:[], contacts:[{id:'synthetic-contact',name:'Örnek klinik yetkilisi',phone:null}], priorCards:0,
@@ -1760,7 +1760,8 @@ try {
             await dialog.waitFor({ state: 'visible' });
             await dialog.locator('[data-sale-pair="approve"]').waitFor({ state: 'visible' });
             await dialog.getByLabel('Teyit alınan müşteri irtibatı').waitFor();
-            assert(await dialog.getByRole('button',{name:/^İşi onayla/}).isDisabled());
+            assert.equal(await dialog.getByRole('button',{name:/^İşi onayla/}).count(), 0);
+            await dialog.getByRole('button',{name:'İrtibat seç', exact:true}).waitFor();
             await s.capture({
               file: `d-approval-no-decl-pair-dialog-${mode.name}.png`,
               scenario: 'D-approval-no-decl-linked-sale',
@@ -1828,7 +1829,8 @@ try {
           await dialog.waitFor({ state: 'visible' });
           await dialog.locator('[data-sale-pair="approve"]').waitFor({ state: 'visible' });
             await dialog.getByLabel('Teyit alınan müşteri irtibatı').waitFor();
-            assert(await dialog.getByRole('button',{name:/^İşi onayla/}).isDisabled());
+            assert.equal(await dialog.getByRole('button',{name:/^İşi onayla/}).count(), 0);
+            await dialog.getByRole('button',{name:'İrtibat seç', exact:true}).waitFor();
           await s.capture({
             file: `d-approval-two-times-pair-dialog-${mode.name}.png`,
             scenario: 'D-approval-two-times-linked-sale',

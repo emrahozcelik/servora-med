@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { AppError } from '../../errors/index.js';
 import { JOB_CARD_TYPES } from '../job-cards/types.js';
-import type { CrmService } from './service.js';
+import type { CreateContactManagementInput, CrmService } from './service.js';
 import { CONTACT_CREATE_FIELDS, CUSTOMER_ENRICHMENT_FIELDS, CUSTOMER_STATUSES, CUSTOMER_TYPES, type CustomerEnrichmentFields, type CrmActor } from './types.js';
 
 const CUSTOMER_CREATE_FIELDS = ['name', 'customerType', 'status', 'taxNumber', 'phone', 'email',
@@ -10,6 +10,7 @@ const CUSTOMER_CREATE_FIELDS = ['name', 'customerType', 'status', 'taxNumber', '
 const CUSTOMER_PATCH_FIELDS = ['expectedVersion', 'name', 'customerType', 'taxNumber', 'phone',
   'email', 'city', 'district', 'address', 'assignedStaffUserId'] as const;
 const CONTACT_PATCH_FIELDS = ['expectedVersion', 'name', 'title', 'phone', 'email'] as const;
+const CONTACT_MANAGEMENT_CREATE_FIELDS = [...CONTACT_CREATE_FIELDS, 'rejectDuplicatePhone'] as const;
 
 function validation(message: string): never {
   throw new AppError('VALIDATION_ERROR', 400, message);
@@ -201,9 +202,15 @@ export function createCrmHandlers(service: CrmService) {
         offset: integerQuery(value.offset, 'offset', 0, 0),
       });
     },
-    createContact: async (request: FastifyRequest, reply: FastifyReply) =>
-      reply.code(201).send(await service.createContact(actor(request), params(request).customerId,
-        contactInput(body(request, CONTACT_CREATE_FIELDS)))),
+    createContact: async (request: FastifyRequest, reply: FastifyReply) => {
+      const value = body(request, CONTACT_MANAGEMENT_CREATE_FIELDS);
+      const input: CreateContactManagementInput = contactInput(value);
+      if (Object.hasOwn(value, 'rejectDuplicatePhone')) {
+        if (value.rejectDuplicatePhone !== true) validation('rejectDuplicatePhone yalnızca true olabilir.');
+        input.rejectDuplicatePhone = true;
+      }
+      return reply.code(201).send(await service.createContact(actor(request), params(request).customerId, input));
+    },
     getContact: (request: FastifyRequest) => {
       const value = params(request);
       return service.getContact(actor(request), value.customerId, value.contactId!);

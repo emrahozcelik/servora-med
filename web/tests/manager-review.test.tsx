@@ -254,8 +254,12 @@ describe('Manager review', () => {
       await act(async () => { approve.click(); await flush(); });
       const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dialog.getAttribute('aria-modal')).toBe('true');
-      expect(dialog.querySelector('h2')?.textContent).toBe('İşi tamamlamak üzeresiniz');
-      expect(dialog.textContent).toContain('İşi “Tamamlandı” durumuna geçirir');
+      expect(dialog.querySelector('h2')?.textContent).toBe('İş onayı');
+      expect(dialog.hasAttribute('data-compact-decision')).toBe(true);
+      expect(dialog.querySelector<HTMLDetailsElement>('.approval-plan')?.open).toBe(false);
+      expect(buttonByName(dialog, 'Onay notu ekle')).toBeTruthy();
+      expect(dialog.querySelector('.workflow-dialog-details')).toBeNull();
+      expect(dialog.textContent).toContain('İş kapanacak ve aşağıdaki takip işi açılacak.');
       expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).split('?')[0]!.endsWith('/approve')
         && (init as RequestInit | undefined)?.method === 'POST')).toBe(false);
       await act(async () => {

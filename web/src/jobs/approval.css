@@ -1,0 +1,69 @@
+/* The workflow dialog owns scrolling, including short and zoomed viewports. */
+.reason-dialog[data-compact-decision] {
+  width: min(100%, 34rem);
+  font-size: 1rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  overflow-wrap: anywhere;
+  scroll-padding-block: 1rem;
+}
+.reason-dialog[data-compact-decision] .workflow-dialog-context { margin-block: 0.75rem 0; }
+.reason-dialog[data-compact-decision] .workflow-dialog-meta { margin: 0.25rem 0; color: var(--muted); }
+.reason-dialog[data-compact-decision] > p { margin-block: 0.5rem 1rem; }
+.reason-dialog[data-compact-decision] .field-group[hidden] { display: none; }
+.reason-dialog[data-compact-decision] .follow-up-proposal-card {
+  background: var(--paper);
+  border-color: var(--rule);
+}
+.reason-dialog .field-verification .manager-recovery-fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+}
+.field-verification .manager-recovery-fieldset legend { font-size: 1.125rem; color: var(--ink); }
+.field-verification .field-group, .callback-fields, .callback-check {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.callback-fields:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
+.field-verification .callback-check { display: flex; align-items: center; gap: 0.75rem; min-height: var(--control-height); }
+.callback-check input[type="checkbox"] { flex: none; width: 1.25rem; height: 1.25rem; }
+.callback-editor { padding: 0.75rem; background: var(--accent-soft); border-radius: 0.5rem; }
+.callback-editor .form-actions { flex-wrap: wrap; margin-top: 0; padding-top: 0.5rem; }
+.approval-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.approval-heading h2 { margin: 0; }
+.approval-heading button, .reason-dialog .field-verification select { min-height: var(--control-height); }
+.approval-recap { margin-top: 0.75rem; padding-block: 0.75rem; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.approval-recap p { margin: 0.25rem 0 0; }
+.field-verification [data-callback-message]:focus { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+.reason-dialog[data-compact-decision] .approval-add-note { justify-self: start; }
+.reason-dialog[data-compact-decision] :is(button, .field-verification p, .reason-dialog-description) { font-size: 1rem; }
+.reason-dialog[data-compact-decision] .field-group { font-size: 0.95rem; }
+.reason-dialog[data-compact-decision] .field-group select { height: var(--control-height); }
+.reason-dialog[data-compact-decision] .field-group .field-hint { font-weight: 400; font-size: 0.875rem; }
+.field-verification #callback-add { justify-self: start; }
+.field-verification textarea { resize: vertical; }
+.field-verification .callback-notice {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--accent-soft);
+}
+.field-verification :is(input, textarea, select), .approval-plan :is(select, input, textarea) {
+  width: 100%; max-width: 100%; min-width: 0;
+}
+.field-verification input[type="checkbox"] { width: 1.25rem; }
+.callback-history summary, .approval-plan summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+  padding-block: 0.65rem;
+  min-height: var(--control-height);
+}
+.callback-history p + p { margin-top: 0.5rem; }
+.approval-plan { margin-top: 0.5rem; }
+.approval-plan .follow-up-proposal-fields { grid-template-columns: minmax(0, 1fr); }
+.reason-dialog[data-compact-decision] .product-dialog-actions button,
+.reason-dialog .field-verification button { white-space: normal; height: auto; overflow-wrap: anywhere; }
+.field-verification .callback-notice[data-saved] {
+  background: var(--success-soft);
+  color: var(--success);
+}
