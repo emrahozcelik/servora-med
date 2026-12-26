@@ -1,5 +1,6 @@
 import { createFollowUpPlanReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
+import { assertRoutineStartEvidence } from '../src/modules/job-cards/routine-start-command.js';
 import { assertRestoredVisitCycles } from '../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
@@ -1811,6 +1812,7 @@ esac
         await upgrade(head);
         expect(await read(), 'schema ' + head).toEqual(original);
       }
+      await exerciseAcceptance(runtime, undefined, undefined, undefined, 'missing');
       await installVisitLedger(database);
       expect(await read()).toEqual(original);
       expect(await read(true)).toEqual(original);
@@ -1892,19 +1894,117 @@ esac
     }
   }, 120_000); // Includes a real 60-second 049 expiry.
 
-  it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore(true), 120_000);
-  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore(false), 120_000);
+  it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore('previous'), 120_000);
+  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 120_000);
+  it('ENG-B.1 starts independent routines through management HTTP and restores both chains',
+    () => checkLedgerRestore('independent'), 120_000);
 
-  async function checkLedgerRestore(previous: boolean) {
-    const database = engUpgrade + (previous ? '_cycles836' : '_cycles');
+  // Simulate COPY before triggers. Change exactly one piece of evidence per
+  // savepoint, in the source and in the actual pg_restore database.
+  async function checkIndependentStartIntegrity(c: Client) {
+    await assertRestoredVisitCycles(c, 'snapshot-v1');
+    const roots = await c.query(`SELECT a.id, a.organization_id, j.customer_id, j.id AS card, p.id AS receipt,
+        j.assigned_to, a.metadata#>>'{independentRoutine,assignedTo}' AS initial_assignee,
+        j.scheduled_at, a.metadata#>>'{independentRoutine,scheduledAt}' AS initial
+      FROM job_card_activity_logs a JOIN job_cards j ON j.id=a.job_card_id
+      JOIN processed_actions p ON p.organization_id=a.organization_id AND p.user_id=a.actor_id
+        AND p.client_action_id=a.client_action_id AND p.operation_key='INDEPENDENT_ROUTINE_START'
+      WHERE a.metadata#>>'{independentRoutine,purpose}'='İmplant örneği'`);
+    expect(roots.rowCount).toBe(1);
+    const root = roots.rows[0];
+    expect(root.scheduled_at.toISOString()).not.toBe(root.initial);
+    expect(root.assigned_to).not.toBe(root.initial_assignee);
+    const scope = { organizationId: root.organization_id, customerId: root.customer_id };
+    await assertRoutineStartEvidence(c, scope);
+    await c.query('BEGIN');
+    try {
+      await c.query('ALTER TABLE job_card_activity_logs DISABLE TRIGGER USER');
+      await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
+      const schedule = 'job_card_schedule_revisions';
+      const assignment = 'job_card_assignment_history';
+      const currentAssignee = '(SELECT assigned_to FROM job_cards WHERE id=$1)';
+      const mutations = [
+        // Each mutation preserves the structural FKs and interval constraints.
+        // The live plan differs from CREATE, including the assigned user.
+        ...[
+          "scheduled_at=scheduled_at+interval '5 minutes', scheduled_ends_at=scheduled_ends_at+interval '5 minutes'",
+          "scheduled_at=scheduled_at+interval '1 microsecond'",
+          "scheduled_ends_at=scheduled_ends_at+interval '1 microsecond'",
+          'scheduled_ends_at=NULL',
+          'created_by=' + currentAssignee,
+          'created_by=NULL',
+          "source='BASELINE'",
+          'revision_no=99',
+        ].map(set => [`UPDATE ${schedule} SET ${set} WHERE job_card_id=$1 AND revision_no=1`, root.card]),
+        [`UPDATE ${schedule} SET source='CREATE' WHERE job_card_id=$1 AND revision_no=2`, root.card],
+        [`DELETE FROM ${schedule} WHERE job_card_id=$1 AND revision_no=1`, root.card],
+        ...[
+          'from_user_id=' + currentAssignee,
+          'to_user_id=' + currentAssignee,
+          'changed_by=' + currentAssignee,
+          'changed_by=NULL',
+          "source='BASELINE'",
+        ].map(set => [`UPDATE ${assignment} SET ${set} WHERE job_card_id=$1 AND source='CREATE'`, root.card]),
+        [`DELETE FROM ${assignment} WHERE job_card_id=$1 AND source='CREATE'`, root.card],
+        [`INSERT INTO ${assignment}(organization_id,job_card_id,from_user_id,to_user_id,changed_by,source,changed_at)
+          SELECT organization_id,job_card_id,from_user_id,to_user_id,changed_by,source,changed_at
+          FROM ${assignment} WHERE job_card_id=$1 AND source='CREATE'`, root.card],
+        ...[
+          `metadata=jsonb_set(metadata,'{independentRoutine,purpose}','"Prosthetics"')`,
+          "metadata=metadata #- '{independentRoutine,reason}'",
+          "metadata=metadata - 'independentRoutine'",
+          "metadata=metadata - 'engSource'",
+          "new_value=new_value - 'assignedTo'",
+          "client_action_id=gen_random_uuid()::text",
+        ].map(set => [`UPDATE job_card_activity_logs SET ${set} WHERE id=$1`, root.id]),
+        ...[
+          `response_body=jsonb_set(response_body,'{purpose}','"Prosthetics"')`,
+          "response_body=response_body - 'reason'",
+          "response_body=jsonb_set(response_body,'{jobCardId}',to_jsonb(gen_random_uuid()))",
+          "response_body=jsonb_set(response_body,'{customerId}',to_jsonb(gen_random_uuid()))",
+          "response_body=jsonb_set(response_body,'{actorId}',to_jsonb(gen_random_uuid()))",
+          "request_hash=repeat('0',64)",
+          "operation_key='JOB_CREATE'",
+        ].map(set => [`UPDATE processed_actions SET ${set} WHERE id=$1`, root.receipt]),
+        ['DELETE FROM processed_actions WHERE id=$1', root.receipt],
+        // A matching but rewritten pair must still fail the original request hash.
+        [`WITH rewritten AS (
+          UPDATE job_card_activity_logs SET metadata=jsonb_set(metadata,'{independentRoutine,purpose}','"Other"')
+          WHERE id=$1 RETURNING organization_id, actor_id, client_action_id
+        ) UPDATE processed_actions p SET response_body=jsonb_set(response_body,'{purpose}','"Other"')
+        FROM rewritten a WHERE p.organization_id=a.organization_id AND p.user_id=a.actor_id
+          AND p.client_action_id=a.client_action_id AND p.operation_key='INDEPENDENT_ROUTINE_START'`, root.id],
+      ];
+      for (const [sql, id] of mutations) {
+        await c.query('SAVEPOINT damage');
+        expect((await c.query(sql, [id])).rowCount, sql).toBe(1);
+        const error = { code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' };
+        await expect(assertRestoredVisitCycles(c, 'snapshot-v1'), sql).rejects.toMatchObject(error);
+        await expect(assertRoutineStartEvidence(c, scope), sql).rejects.toMatchObject(error);
+        await c.query('ROLLBACK TO SAVEPOINT damage');
+        await c.query('RELEASE SAVEPOINT damage');
+      }
+    } finally { await c.query('ROLLBACK'); }
+    await assertRestoredVisitCycles(c, 'snapshot-v1');
+  }
+
+  async function checkLedgerRestore(scenario: 'previous' | 'current' | 'independent') {
+    const database = engUpgrade + '_cycles_' + scenario;
     const restored = database + '_copy';
     await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
     const runtime = new Pool({ connectionString: url(database, roles.runtime) });
     const copy = new Pool({ connectionString: url(restored, roles.runtime) });
     const copies = new Map([[restored, copy]]);
     try {
-      await installVisitLedger(database, previous);
+      await installVisitLedger(database, scenario === 'previous');
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
+      if (scenario === 'independent') {
+        await onDatabase(database, undefined, async c => {
+          await c.query('ALTER TABLE job_cards DISABLE TRIGGER independent_routine_identity');
+          try { await exerciseAcceptance(runtime, undefined, undefined, undefined, 'unguarded'); }
+          finally { await c.query('ALTER TABLE job_cards ENABLE TRIGGER independent_routine_identity'); }
+        });
+      }
       await exerciseAcceptance(runtime, async stage => {
         const target = database + '_' + stage;
         const dump = path.join(root, target + '.dump');
@@ -1916,8 +2016,13 @@ esac
         await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error','--dbname',target,dump],
           { env: postgresConnectionEnv(url(target)) });
         return pool;
-      }, undefined, undefined, previous);
-      if (previous) return;
+      }, undefined, undefined, scenario);
+      if (scenario === 'independent') {
+        for (const target of [database, database + '_approved']) {
+          await onDatabase(target, undefined, checkIndependentStartIntegrity);
+        }
+      }
+      if (scenario !== 'current') return;
       // A real activity FK alone cannot prove a terminal decision.
       await onDatabase(database + '_approved', undefined, async c => {
         await assertRestoredVisitCycles(c, 'snapshot-v1');
