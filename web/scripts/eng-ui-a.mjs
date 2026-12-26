@@ -34,6 +34,7 @@ const matrix = [
   ['reduced-motion', 390, 844],
 ];
 const measurements = [];
+const revision = process.env.ENG_UI_REVISION === '1';
 let db, app, browser, web, started;
 try {
   execFileSync(join(bin, 'initdb'), ['-D', join(dir, 'data'), '--no-locale', '-E', 'UTF8',
@@ -80,7 +81,7 @@ try {
       VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, card, staff,
       visitOrigin('ROUTINE_START', customerId, 'CUSTOMER_VISIT'), randomUUID()]);
     await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)', [organizationId, card]);
-    if (mode === 'text-200' && !process.env.ENG_UI_BASELINE) {
+    if (mode === 'text-200' && !revision && !process.env.ENG_UI_BASELINE) {
       await db.query(`UPDATE job_card_meeting_details SET meeting_at=now()-interval '1 hour',
         next_follow_up_at=now()-interval '30 minutes' WHERE job_card_id=$1`, [card]);
     }
@@ -103,12 +104,13 @@ try {
       const method = req.method();
       const reply = json => route.fulfill({ json });
       if (pathname === '/api/auth/me') return reply({ user });
-      if (pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval') {
+      if (pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
+        || pathname === path + '/meeting-submissions' || pathname.startsWith(path + '/meeting-submissions/')) {
         const body = req.postDataJSON() ?? undefined;
         const response = await send(pathname + search, method, body);
         if (method !== 'GET') {
           writes.push({ url: pathname + search, body, status: response.statusCode });
-          const loseSave = mode === 'phone-390' && writes.length === 1;
+          const loseSave = !revision && mode === 'phone-390' && writes.length === 1;
           const loseSubmit = mode === 'reduced-motion' && method === 'POST' && writes.length === 3;
           if ((loseSave || loseSubmit) && response.statusCode === 200) return route.abort('connectionfailed');
         }
@@ -140,7 +142,16 @@ try {
       await page.screenshot({ path: join(output, mode + '-' + name + '.png'), animations: 'disabled' });
     };
     try {
-      await page.goto('http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card);
+      const url = 'http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card;
+      if (revision) {
+        const { checkRevision } = await import('./eng-ui-revision.mjs');
+        const result = await checkRevision({ page, url, mode, app, manager, send, path, patchUrl, capture, writes });
+        assert.deepEqual(errors, []);
+        measurements.push({ mode, width, height, ...result });
+        console.log(measurements.at(-1));
+        continue;
+      }
+      await page.goto(url);
       if (mode === 'text-200') await page.addStyleTag({ content: 'html {font-size:200%!important}' });
       if (process.env.ENG_UI_BASELINE) {
         await page.getByText('İş yüklenemedi').first().waitFor();

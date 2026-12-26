@@ -20,8 +20,9 @@ import { isoInstantToLocalDateTime } from './scheduling';
 
 import {
   declarationForSave, initialDeclaration, IntentFields, ObservationFields,
-  reasonLabels as unsuccessfulReasonLabels, SavedDeclaration,
+  reasonLabels as unsuccessfulReasonLabels, SavedDeclaration, MeetingRevision,
 } from './MeetingDeclaration';
+import { isRevisionActive } from './job-workflow-presentation';
 import { requiresTypedMeetingForm } from './meeting-submit-gate';
 const outcomeLabels: Record<MeetingOutcome, string> = {
   POSITIVE: 'Olumlu', FOLLOW_UP_REQUIRED: 'Takip gerekli',
@@ -218,7 +219,7 @@ export function MeetingDetailsSection(props: MeetingDetailsProps) {
 }
 
 function MeetingDetailsForm({
-  job, details, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt,
+  job, details, user, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt,
   retainedAttempt, onDraftChange, openRequest, onOpenRequestHandled, conflictNotice,
   conflictNoticeShownByPage,
 }: MeetingDetailsProps) {
@@ -266,6 +267,11 @@ function MeetingDetailsForm({
     return initialForm(saved);
   });
   const { meetingAt, outcome, unsuccessfulReason, summary, metContactId, declaration } = form.draft;
+  const lifecycle = job.workflowContext.lifecycle;
+  const revision = user.role === 'STAFF' && user.isActive && user.organizationId === job.organizationId
+    && job.assignedTo === user.id && job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')
+    && details.jobCardId === job.id && details.jobCardVersion === job.version && !!details.draft
+    && (job.status === 'REVISION_REQUESTED' || job.status === 'IN_PROGRESS') && isRevisionActive(lifecycle);
   const showHeld = !typed || declaration.occurrence === 'HELD';
   function changeDeclaration(changes: Partial<MeetingDraft>) {
     editFields({ declaration: { ...declaration, ...changes } });
@@ -572,6 +578,8 @@ function MeetingDetailsForm({
     {!open && !ambiguous && dirty && <p className="meeting-draft-status" role="status">
       Kaydedilmemiş değişiklikler var.
     </p>}
+    {revision && !hidden && <MeetingRevision key={job.version} job={job} details={details}
+      pending={dirty || ambiguous || request === 'meeting'} />}
     {details.draft ? <SavedDeclaration job={job} details={details} dirty={dirty}
       locked={controlsLocked || ambiguous || hasConflictNotice || open}
       onConfirm={canEdit && !ambiguous && !hasConflictNotice ? (draft) => {
@@ -593,6 +601,9 @@ function MeetingDetailsForm({
     <div className="meeting-result-context">
       <strong>{job.title}</strong>
       {job.customer && <span>{job.customer.name}</span>}
+      {revision && lifecycle.revisionReason && <p className="meeting-revision-request">
+        <strong>Düzeltme isteği</strong> {lifecycle.revisionReason}
+      </p>}
     </div>
     {conflictNotice}
     {showUnknown && <div ref={feedbackRef} className="detail-feedback meeting-result-unknown" role="status" tabIndex={-1}>

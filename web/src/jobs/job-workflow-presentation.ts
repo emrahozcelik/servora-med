@@ -213,7 +213,7 @@ export const followUpCycleEndReasonLabels: Record<FollowUpCycleEndReason, string
   OTHER: 'Diğer',
 };
 
-function isRevisionActive(lifecycle: JobLifecycleFacts): boolean {
+export function isRevisionActive(lifecycle: JobLifecycleFacts): boolean {
   return lifecycle.revisionRequestedAt !== null
     && (lifecycle.submittedAt === null || lifecycle.revisionRequestedAt > lifecycle.submittedAt);
 }

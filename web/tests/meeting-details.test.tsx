@@ -55,6 +55,131 @@ describe('MeetingDetailsSection', () => {
   const saved = { ...details, meetingAt: '2026-07-15T09:00:00.000Z', meetingSummary: 'İlk kayıt',
     metContactId: 'c-123', draft: savedDeclaration };
 
+  describe('AK-05 staff meeting revision', () => {
+    const submittedAt = '2026-07-15T09:30:00.000Z';
+    const reason = 'Görüşme özetini netleştirin.';
+    const context = { ...typedJob.workflowContext, allowedActions: ['VIEW_MEETING_RESULT', 'EDIT_MEETING_RESULT'] as const,
+      lifecycle: { ...workflowContext.lifecycle, submittedAt, submittedBy: { id: user.id, name: user.name },
+        revisionRequestedAt: '2026-07-15T10:00:00.000Z', revisionRequestedBy: { id: 'manager', name: 'Ece' },
+        revisionReason: reason } };
+    const revised: JobCard = { ...typedJob, version: 6, status: 'REVISION_REQUESTED',
+      workflowContext: { ...context, allowedActions: [...context.allowedActions] } };
+    const previous = { id: '741014bd-fc55-4226-b7cb-79674168a42b', source: 'TYPED', classification: 'TYPED',
+      validationBranch: 'TYPED_HELD', submittedAt, submittedBy: user.id, submittedVersion: 4,
+      resolution: { id: 'resolution-1', resolvedVersion: 5, resolutionKind: 'REQUEST_REVISION',
+        resolvedAt: '2026-07-15T10:00:01.000Z' } };
+    const snapshot = { ...previous, ...savedDeclaration, snapshotVersion: 1, jobCardId: job.id,
+      meetingAt: saved.meetingAt, metContactId: null, metContactName: null, legacyNextFollowUpAt: null,
+      meetingSummary: 'Gönderilen özet', resolution: { ...previous.resolution, reason, resolvedBy: 'manager' } };
+    const current = { ...saved, metContactId: null, jobCardVersion: 6 };
+    const list = () => Response.json({ items: [previous], writerCoverage: 'PARTIAL', nextBeforeVersion: null });
+    function history(fetch: ReturnType<typeof vi.fn>) {
+      vi.stubGlobal('fetch', (path: string, init: RequestInit) => path.startsWith('/api/customers/')
+        ? Promise.resolve(Response.json({}, { status: 404 })) : fetch(path, init));
+    }
+    const render = async (card = revised, meeting: MeetingDetails = current, actor = user) => {
+      await act(async () => root.render(<MeetingDetailsSection job={card} details={meeting}
+        user={actor} mutationPending={false} onSave={vi.fn()} />));
+      await settle();
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('compares only saved differences after resume and keeps the manager request in the editor', async () => {
+      const fetch = vi.fn().mockResolvedValueOnce(list()).mockResolvedValueOnce(Response.json(snapshot));
+      history(fetch);
+      await render({ ...revised, status: 'IN_PROGRESS' });
+      expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/job-cards/job-1/meeting-submissions?limit=1',
+        '/api/job-cards/job-1/meeting-submissions/' + previous.id]);
+      const changes = container.querySelector('.meeting-revision details')!;
+      expect(changes.querySelector('summary')?.textContent).toContain('Görüşme özeti');
+      expect(changes.textContent).toContain('Gönderilen özet');
+      expect(changes.textContent).toContain(current.meetingSummary);
+      expect(changes.textContent).not.toContain('Karar bekleniyor');
+      await openMeetingDrawer(container);
+      expect(container.querySelector('.meeting-result-drawer')?.textContent).toContain(reason);
+      const summary = container.querySelector<HTMLTextAreaElement>('#meeting-summary')!;
+      expect(summary.value).toBe(current.meetingSummary);
+      await act(async () => change(summary, 'Kaydedilmemiş'));
+      expect(container.querySelector('.meeting-revision details')).toBeNull();
+    });
+
+    it.each(['wrong-card', 'stale-version', 'different-revision', 'older-submission', 'denied'])(
+      'never displays unverified facts (%s)', async scenario => {
+        const wrong = { ...snapshot, jobCardId: scenario === 'wrong-card' ? 'other' : job.id,
+          submittedAt: scenario === 'older-submission' ? '2026-07-14T09:30:00.000Z' : submittedAt,
+          resolution: { ...snapshot.resolution, resolvedVersion: scenario === 'stale-version' ? 7 : 5,
+            id: scenario === 'different-revision' ? 'other' : previous.resolution.id } };
+        history(vi.fn().mockResolvedValueOnce(list()).mockResolvedValueOnce(
+          scenario === 'denied' ? Response.json({}, { status: 403 }) : Response.json(wrong)));
+        await render();
+        expect(container.textContent).not.toContain(snapshot.meetingSummary);
+        expect(container.textContent).toContain(current.meetingSummary);
+        expect(container.querySelector('.meeting-revision')?.textContent).toContain('karşılaştırılamadı');
+      });
+
+    it('labels a change from not held to held without exposing internal codes', async () => {
+      const item = { ...previous, validationBranch: 'TYPED_NOT_HELD' };
+      history(vi.fn().mockResolvedValueOnce(Response.json({ items: [item] }))
+        .mockResolvedValueOnce(Response.json({ ...snapshot, ...item, resolution: snapshot.resolution,
+          occurrence: 'NOT_HELD', notHeldReason: 'OTHER', otherExplanation: 'Klinik kapalıydı.', typedOutcome: null })));
+      await render();
+      const fields = Array.from(container.querySelectorAll('.meeting-revision-field')).map(field =>
+        [field.querySelector('h4')?.textContent, ...Array.from(field.querySelectorAll('dd'), el => el.textContent)]);
+      expect(fields).toEqual([
+        ['Gerçekleşme', 'Gerçekleşmedi', 'Gerçekleşti'],
+        ['Gözlem', 'Belirtilmedi', 'Karar bekleniyor'],
+        ['Görüşmeme nedeni', 'Diğer', 'Belirtilmedi'],
+        ['Açıklama', 'Klinik kapalıydı.', 'Belirtilmedi'],
+        ['Görüşme özeti', snapshot.meetingSummary, current.meetingSummary],
+      ]);
+    });
+
+    it.each([{ items: [] }, { items: [{ source: 'LEGACY' }] }])('does not reconstruct missing typed history (%j)', async ({ items }) => {
+      const fetch = vi.fn().mockResolvedValueOnce(Response.json({ items }));
+      history(fetch);
+      await render();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(container.textContent).toContain('Karşılaştırılabilecek bir gönderim bulunamadı.');
+      expect(container.textContent).toContain(current.meetingSummary);
+    });
+
+    it('cancels the old read and ignores its late result after a version change', async () => {
+      let release!: (value: Response) => void;
+      const fetch = vi.fn().mockResolvedValueOnce(list())
+        .mockReturnValueOnce(new Promise<Response>(resolve => { release = resolve; }))
+        .mockResolvedValueOnce(list()).mockResolvedValueOnce(Response.json({ ...snapshot, meetingSummary: current.meetingSummary }));
+      history(fetch);
+      await render();
+      await render({ ...revised, version: 7 }, { ...current, jobCardVersion: 7 });
+      expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+      await act(async () => release(Response.json(snapshot)));
+      expect(container.textContent).toContain('Görüşme bilgileri son gönderimle aynı.');
+      expect(container.textContent).not.toContain(snapshot.meetingSummary);
+    });
+
+    it('isolates a failed history read and retries without changing the draft', async () => {
+      const fetch = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 500 }))
+        .mockResolvedValueOnce(list()).mockResolvedValueOnce(Response.json({ ...snapshot, meetingSummary: current.meetingSummary }));
+      history(fetch);
+      await render();
+      await act(async () => container.querySelector<HTMLButtonElement>('.meeting-revision button')!.click());
+      expect(container.textContent).toContain('Görüşme bilgileri son gönderimle aynı.');
+      expect(fetch.mock.calls.every(([, init]) => !init.method || init.method === 'GET')).toBe(true);
+    });
+
+    it('does not load unrelated, hidden, legacy or already resubmitted history', async () => {
+      const fetch = vi.fn();
+      history(fetch);
+      await render(typedJob, saved);
+      await render(revised, current, { ...user, id: 'other' });
+      await render(revised, current, { ...user, role: 'MANAGER' });
+      await render({ ...revised, workflowContext: { ...context, allowedActions: [] } });
+      await render(revised, { ...current, draft: undefined });
+      await render({ ...revised, status: 'WAITING_APPROVAL' });
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
   it.each([
     ['2026-07-12T09:00:00.000Z', ''], ['2030-07-20T09:00:00.000Z', ''],
     ['2026-07-12T09:00:00.000Z', '2030-08-05T10:30'], ['2030-07-20T09:00:00.000Z', '2030-08-05T10:30'],
