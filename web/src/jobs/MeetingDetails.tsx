@@ -28,7 +28,7 @@ const outcomeLabels: Record<MeetingOutcome, string> = {
   NO_DECISION: 'Karar verilmedi', NOT_INTERESTED: 'İlgilenmiyor',
 };
 
-type MeetingFieldErrors = Partial<Record<MeetingDetailField, string>>;
+type MeetingFieldErrors = Partial<Record<MeetingDetailField | 'occurrence', string>>;
 type MeetingAttempt = { input: PatchMeetingDetailsInput };
 type MeetingRequest = 'meeting' | 'contact';
 const emptyContact = { name: '', title: '', phone: '', email: '' };
@@ -229,6 +229,7 @@ function MeetingDetailsForm({
   const contactPickerRef = useRef<HTMLSelectElement>(null);
   const returnToContactPicker = useRef(false);
   const saveRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const hadConflictNotice = useRef(false);
   const requestRef = useRef<MeetingRequest | null>(null);
   const [request, setRequest] = useState<MeetingRequest | null>(null);
@@ -318,8 +319,11 @@ function MeetingDetailsForm({
     if (open && creatingContact) contactNameRef.current?.focus();
   }, [open, creatingContact]);
   useEffect(() => {
-    if (open && (feedback || error || showUnknown)) feedbackRef.current?.focus();
-  }, [feedback, error, open, showUnknown]);
+    if (!open || !(feedback || error || showUnknown)) return;
+    const invalid = typed && error && !showUnknown
+      ? formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)') : null;
+    (invalid ?? feedbackRef.current)?.focus();
+  }, [feedback, error, open, showUnknown, typed, fieldErrors]);
   useEffect(() => {
     if (open && !controlsLocked && returnToContactPicker.current) {
       returnToContactPicker.current = false;
@@ -461,6 +465,11 @@ function MeetingDetailsForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (controlsLocked || ambiguous || !canEdit) return; setError(''); setFeedback(''); setFieldErrors({});
+    if (typed && !declaration.occurrence && !creatingContact) {
+      setFieldErrors({ occurrence: 'Görüşmenin gerçekleşip gerçekleşmediğini belirtin.' });
+      setError('Taslağı kaydetmeden önce işaretli alanı doldurun.');
+      return;
+    }
     const normalizedSummary = summary.trim();
     if (Array.from(normalizedSummary).length > 4_000) {
       setFieldErrors({ meetingSummary: 'Görüşme özeti en fazla 4.000 karakter olabilir.' });
@@ -472,10 +481,6 @@ function MeetingDetailsForm({
     if (typed) {
       if (creatingContact) {
         setError('Kişi ekleme işlemini tamamlayın veya iptal edin.');
-        return;
-      }
-      if (!declaration.occurrence) {
-        setError('Görüşmenin gerçekleşip gerçekleşmediğini belirtin.');
         return;
       }
       if (!dirty) {
@@ -604,20 +609,29 @@ function MeetingDetailsForm({
         meetingHeldDeclaration={job.meetingHeldDeclaration ?? null}
       />}</details>
     </div>}
-    <form id="meeting-result-form" className="meeting-result-form" onSubmit={submit} noValidate>
+    <form ref={formRef} id="meeting-result-form" className="meeting-result-form" onSubmit={submit} noValidate>
       <fieldset disabled={controlsLocked || ambiguous}>
       {typed && <div className="field-group">
-        <label htmlFor="meeting-occurrence">Görüşme gerçekleşti mi?</label>
+        <label htmlFor="meeting-occurrence">Görüşme gerçekleşti mi? (zorunlu)</label>
         <select id="meeting-occurrence" value={declaration.occurrence ?? ''} disabled={creatingContact}
-          onChange={e => changeDeclaration({ occurrence: (e.target.value || null) as MeetingDraft['occurrence'] })}>
+          required aria-invalid={fieldErrors.occurrence ? true : undefined}
+          aria-describedby={describedBy(fieldErrors.occurrence && 'meeting-occurrence-error',
+            declaration.occurrence === 'NOT_HELD' && Boolean(meetingAt || metContactId || declaration.typedOutcome || outcome)
+              && 'meeting-clear-result',
+            declaration.occurrence === 'HELD' && Boolean(declaration.notHeldReason) && 'meeting-clear-reason')}
+          onChange={e => {
+            if (fieldErrors.occurrence) { setFieldErrors({}); setError(''); }
+            changeDeclaration({ occurrence: (e.target.value || null) as MeetingDraft['occurrence'] });
+          }}>
           <option value="">Seçin</option>
           <option value="HELD">Evet</option>
           {!job.retrospectiveRecordedAt && <option value="NOT_HELD">Hayır</option>}
         </select>
+        {fieldErrors.occurrence && <span id="meeting-occurrence-error" className="field-error">{fieldErrors.occurrence}</span>}
         {declaration.occurrence === 'NOT_HELD' && (meetingAt || metContactId || declaration.typedOutcome || outcome)
-          && <p className="field-status">Kaydedince saat, görüşülen kişi ve sonuç kaldırılır. Geri almak için Evet’i seçin.</p>}
+          && <p id="meeting-clear-result" className="field-status">Kaydedince saat, görüşülen kişi ve sonuç kaldırılır. Geri almak için Evet’i seçin.</p>}
         {declaration.occurrence === 'HELD' && declaration.notHeldReason
-          && <p className="field-status">Kaydedince gerçekleşmeme nedeni kaldırılır. Geri almak için Hayır’ı seçin.</p>}
+          && <p id="meeting-clear-reason" className="field-status">Kaydedince gerçekleşmeme nedeni kaldırılır. Geri almak için Hayır’ı seçin.</p>}
       </div>}
       {showHeld && <div className="field-group">
         <label htmlFor="meeting-actual-at">

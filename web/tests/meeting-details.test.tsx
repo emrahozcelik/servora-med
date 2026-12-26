@@ -55,6 +55,32 @@ describe('MeetingDetailsSection', () => {
   const saved = { ...details, meetingAt: '2026-07-15T09:00:00.000Z', meetingSummary: 'İlk kayıt',
     metContactId: 'c-123', draft: savedDeclaration };
 
+  it('focuses the required declaration and associates conditional guidance without a write', async () => {
+    const onSave = vi.fn();
+    await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={details}
+      user={user} mutationPending={false} onSave={onSave} />));
+    await openMeetingDrawer(container);
+    const occurrence = container.querySelector<HTMLSelectElement>('#meeting-occurrence')!;
+    await act(async () => container.querySelector('form')!.requestSubmit());
+    expect(document.activeElement).toBe(occurrence);
+    expect(occurrence.getAttribute('aria-invalid')).toBe('true');
+    expect(occurrence.getAttribute('aria-describedby')).toBe('meeting-occurrence-error');
+    expect(container.querySelector('#meeting-occurrence-error')?.textContent).toContain('belirtin');
+    await act(async () => change(occurrence, 'HELD'));
+    expect(occurrence.hasAttribute('aria-invalid')).toBe(false);
+    expect(container.querySelector('#meeting-occurrence-error')).toBeNull();
+    const intent = container.querySelector<HTMLSelectElement>('#meeting-intent')!;
+    await act(async () => change(intent, 'REQUEST_ROUTINE_END'));
+    expect(intent.getAttribute('aria-describedby')).toBe('meeting-intent-help');
+    expect(container.querySelector('#meeting-end')?.getAttribute('aria-describedby')).toBe('meeting-end-help');
+    await act(async () => change(intent, 'REQUEST_FOLLOW_UP'));
+    const channel = container.querySelector<HTMLSelectElement>('#meeting-channel')!;
+    await act(async () => change(channel, 'PHONE'));
+    expect(channel.getAttribute('aria-describedby')).toBe('meeting-channel-help');
+    expect(container.querySelector('#meeting-channel-help')?.textContent).toContain('taslakta');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('only confirms the displayed proof on an explicit action and retries the same lost confirmation', async () => {
     const onSave = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(saved);
     await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={saved}

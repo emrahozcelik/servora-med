@@ -19,6 +19,10 @@ const intents = {
   NO_ADDITIONAL_FOLLOW_UP: 'Bu görüşmeye özel ek takip önermiyorum',
   REQUEST_ROUTINE_END: 'Rutin ziyaret döngüsünün sonlandırılmasını talep ediyorum',
 };
+const intentOptions: Record<keyof typeof intents, string> = {
+  CONFIRM_ROUTINE_PLAN: 'Rutini sürdür', REQUEST_FOLLOW_UP: 'Takip iste',
+  NO_ADDITIONAL_FOLLOW_UP: 'Ek takip önerme', REQUEST_ROUTINE_END: 'Rutini bitirmeyi iste',
+};
 const channels = { ON_SITE: 'Yerinde ziyaret', PHONE: 'Telefon' };
 
 export function initialDeclaration(details: MeetingDetails): MeetingDraft {
@@ -81,37 +85,39 @@ export function IntentFields({ job, draft, change }: FieldsProps) {
     <div className="field-group">
       <label htmlFor="meeting-intent">Takip için ne öneriyorsunuz?</label>
       <select id="meeting-intent" value={draft.followUpIntent ?? ''}
+        aria-describedby={draft.followUpIntent ? 'meeting-intent-help' : undefined}
         onChange={e => change({ followUpIntent: (e.target.value || null) as MeetingDraft['followUpIntent'] })}>
         <option value="">Henüz karar vermedim</option>
-        {Object.entries(intents).filter(([key]) => routine || !key.includes('ROUTINE'))
+        {Object.entries(intentOptions).filter(([key]) => routine || !key.includes('ROUTINE'))
           .map(([key, label]) => <option value={key} key={key}>{label}</option>)}
       </select>
-      {draft.followUpIntent && <p className="field-status">{intents[draft.followUpIntent]}</p>}
+      {draft.followUpIntent && <p id="meeting-intent-help" className="field-status">{intents[draft.followUpIntent]}</p>}
     </div>
     {draft.followUpIntent === 'REQUEST_ROUTINE_END' && <div className="field-group">
       <label htmlFor="meeting-end">Bu rutini neden sonlandırmak istiyorsunuz?</label>
-      <textarea id="meeting-end" rows={3} maxLength={4000} value={draft.endRequestReason ?? ''}
+      <textarea id="meeting-end" aria-describedby="meeting-end-help" rows={3} maxLength={4000} value={draft.endRequestReason ?? ''}
         onChange={e => change({ endRequestReason: e.target.value || null })} />
-      <p className="field-status">Yönetici karar verene kadar rutin devam eder.</p>
+      <p id="meeting-end-help" className="field-status">Yönetici karar verene kadar rutin devam eder.</p>
     </div>}
     {(requested || draft.followUpIntent === 'CONFIRM_ROUTINE_PLAN') && <>
       <div className="field-group">
         <label htmlFor="meeting-channel">Takip yöntemi</label>
         <select id="meeting-channel" value={draft.requestedChannel ?? ''}
+          aria-describedby={draft.requestedChannel === 'PHONE' ? 'meeting-channel-help' : undefined}
           onChange={e => change({ requestedChannel: (e.target.value || null) as MeetingDraft['requestedChannel'] })}>
           <option value="">Belirtilmedi</option>
           {Object.entries(channels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
         </select>
-        {draft.requestedChannel === 'PHONE' && <p className="field-status">
+        {draft.requestedChannel === 'PHONE' && <p id="meeting-channel-help" className="field-status">
           Telefon talebi taslakta kalır. Yerinde ziyaret planlanmaz.
         </p>}
       </div>
       <div className="field-group">
         <label htmlFor="meeting-fixed">Müşteriyle kesinleşen zaman (varsa)</label>
-        <WheelDateTimeField id="meeting-fixed" mode="datetime" ariaLabel="Müşteriyle kesinleşen zaman"
+        <WheelDateTimeField id="meeting-fixed" mode="datetime" aria-describedby="meeting-fixed-help" ariaLabel="Müşteriyle kesinleşen zaman"
           value={draft.customerConfirmedAt ? isoInstantToLocalDateTime(draft.customerConfirmedAt) : ''}
           onChange={value => change({ customerConfirmedAt: value ? new Date(value).toISOString() : null })} />
-        <span className="field-status">Yerel saat ({Intl.DateTimeFormat().resolvedOptions().timeZone}). Kesin söz yoksa boş bırakın.</span>
+        <span id="meeting-fixed-help" className="field-status">Yerel saat ({Intl.DateTimeFormat().resolvedOptions().timeZone}). Kesin söz yoksa boş bırakın.</span>
         {draft.preferredAt && <button type="button" className="secondary-button"
           onClick={() => change({ preferredAt: null })}>
           Zaman tercihini kaldır ({new Date(draft.preferredAt).toLocaleString('tr-TR')})

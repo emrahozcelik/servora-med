@@ -144,8 +144,15 @@ try {
       if (mode === 'desktop') { await entry.focus(); await page.keyboard.press('Enter'); }
       else if (width <= 768) await entry.tap();
       else await entry.click();
+      const occurrence = page.locator('#meeting-occurrence');
+      await page.getByRole('button', { name: 'Taslağı kaydet' }).click();
+      await page.locator('#meeting-occurrence[aria-invalid="true"]:focus').waitFor();
+      assert.equal(await occurrence.getAttribute('aria-describedby'), 'meeting-occurrence-error');
+      assert.equal(writes.length, 0);
+      if (mode === 'phone-320') await capture('validation');
       const held = ['tablet', 'desktop', 'text-200'].includes(mode);
-      await page.locator('#meeting-occurrence').selectOption(held ? 'HELD' : 'NOT_HELD');
+      await occurrence.selectOption(held ? 'HELD' : 'NOT_HELD');
+      await page.locator('#meeting-occurrence-error').waitFor({ state: 'detached' });
       if (held) {
         await page.getByRole('button', { name: 'Şimdi', exact: true }).click();
         await page.locator('#meeting-observation').selectOption('INTERESTED');
@@ -154,7 +161,17 @@ try {
         await page.locator('#meeting-other').fill('Hekim acil bir iş nedeniyle klinikten ayrılmış. Yeni ziyaret için haber bekliyor.');
       }
       await page.locator('#meeting-summary').fill('Ürün değerlendirmesi için yeniden görüşülecek.');
-      if (mode !== 'tablet') await page.locator('#meeting-intent').selectOption('CONFIRM_ROUTINE_PLAN');
+      const intent = page.locator('#meeting-intent');
+      if (mode === 'phone-320' || mode === 'text-200') {
+        await intent.selectOption('REQUEST_ROUTINE_END');
+        const hint = page.locator('#meeting-intent-help');
+        assert.equal(await intent.getAttribute('aria-describedby'), 'meeting-intent-help');
+        await hint.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        assert.ok(await hint.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await capture('end-request');
+      }
+      if (mode !== 'tablet') await intent.selectOption('CONFIRM_ROUTINE_PLAN');
+      await occurrence.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await capture('draft');
       const saveButton = page.getByRole('button', { name: 'Taslağı kaydet' });
       await saveButton.focus();
