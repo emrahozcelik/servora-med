@@ -135,7 +135,7 @@ test('R4 checks the old runtime or the marked target before permitting a start',
     sandbox.runTargetSchemaCheck(context);
     assert.ok(calls.at(-1).includes('SERVORA_REQUIRE_PLATFORM_ACCESS=1'));
     assert.ok(calls.at(-1).at(-1).includes('/'+candidate+'/'));
-    markers.set(candidate, 'servora-platform-db-access-v11\n');
+    markers.set(candidate, 'servora-platform-db-access-v12\n');
     sandbox.runTargetSchemaCheck(context);
     assert.ok(calls.at(-1).includes('SERVORA_REQUIRE_PLATFORM_ACCESS=1'));
     markers.set(old, 'servora-platform-db-access-v10\n');

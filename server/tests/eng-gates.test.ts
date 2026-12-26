@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { engProfileV1, engProfileV2 } from '../src/db/eng-acl-digest.js';
-import { PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD } from '../src/db/platform-access.js';
+import { PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD,
+  PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD } from '../src/db/platform-access.js';
 import { assertReleaseCatalog, sha256, parseHostRecord, resolveRelease, migrationIdentity, backupFormat } from '../src/db/eng-gates.js';
 
 const { fencedAclDigest, ...profile } = engProfileV1;
@@ -147,4 +148,23 @@ it('binds V11 to v2 and permits 087 only as the pending predecessor', () => {
   const prior = JSON.stringify({ ...v2, status: 'pending', ledgerHead: PLATFORM_ACCESS_V10_HEAD });
   expect(resolveRelease({ ...current, host: prior }, 'migration').kind).toBe('v5b');
   expect(() => resolveRelease({ ...current, host: prior })).toThrow();
+});
+
+it('binds V12 to 089 even though it shares the V11 ACL profile', () => {
+  const versions = [PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_V11_HEAD, PLATFORM_ACCESS_V12_HEAD];
+  const current = { ...installed, marker: PLATFORM_ACCESS_V12 + '\n', definition: JSON.stringify(engProfileV2) };
+  const v2 = { ...record, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest,
+    ledgerHead: PLATFORM_ACCESS_V12_HEAD, ledgerDigest: sha256(JSON.stringify(versions)) };
+  const host = JSON.stringify(v2);
+  const release = resolveRelease({ ...current, host });
+  expect(backupFormat(release)).toMatchObject({ formatVersion: 2, platformProfile: { profileVersion: 2 } });
+  expect(() => resolveRelease({ ...current, host, marker: PLATFORM_ACCESS_V11 + '\n' })).toThrow('ENG_HOST_RECORD_MISMATCH');
+  for (const count of [1, 2]) {
+    const prefix = versions.slice(0, count);
+    const prior = { ...v2, ledgerHead: prefix.at(-1), ledgerDigest: sha256(JSON.stringify(prefix)) };
+    expect(() => resolveRelease({ ...current, host: JSON.stringify(prior) })).toThrow('ENG_HOST_RECORD_MISMATCH');
+    const pending = resolveRelease({ ...current, host: JSON.stringify({ ...prior, status: 'pending' }) }, 'migration');
+    expect(() => assertReleaseCatalog(pending, versions)).not.toThrow();
+    expect(() => assertReleaseCatalog(pending, prefix)).toThrow('ENG_CATALOG_MISMATCH');
+  }
 });

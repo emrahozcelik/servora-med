@@ -57,6 +57,7 @@ describe('JOB-019 historical callback source', () => {
 
   it('rejects missing or untrusted source evidence', () => {
     for (const value of [undefined, null, [], {}, { ...source, kind: 'STAFF' }, { ...source, actorId: 'other' },
+      { ...source, description: 'a\u0000' }, { ...source, description: '\uD800' },
       { ...source, description: '  ' }, { ...source, description: 'a'.repeat(201) }]) {
       expect(() => validateCallbackSource('SOURCE_REQUIRED', value)).toThrow();
     }

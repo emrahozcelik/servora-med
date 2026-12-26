@@ -19,7 +19,7 @@ const { writeHostRecord } = await import(db + '/eng-host.js');
 const { loadMigrationCatalog } = await import(db + '/migration-catalog.js');
 const { runMigrations } = await import(db + '/migrate-runner.js');
 const { PostgresMigrationStore } = await import(db + '/index.js');
-const { platformDatabaseIdentity, PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD } =
+const { platformDatabaseIdentity, PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD } =
   await import(db + '/platform-access.js');
 
 const admin = { host: '127.0.0.1', port: 5432, user: 'platform_pg_admin', password: 'platform_fixture_only' };
@@ -28,7 +28,7 @@ const envFile = '/etc/servora-med/servora-med-migration.env';
 const invocationId = randomUUID();
 const catalog = await loadMigrationCatalog(db + '/migrations');
 const versions = catalog.entries.map(entry => entry.version);
-assert.equal(versions.at(-1), PLATFORM_ACCESS_V11_HEAD);
+assert.equal(versions.at(-1), PLATFORM_ACCESS_V12_HEAD);
 
 function migrate(identity, extra = {}, expectedError) {
   const env = { PATH: process.env.PATH, NODE_ENV: 'production', SERVORA_CONTROLLED_MIGRATION: '1',
@@ -42,20 +42,20 @@ function migrate(identity, extra = {}, expectedError) {
 }
 
 async function preparePending(client, identity) {
-  // Seed a real 087 predecessor so the pending invocation must apply 088.
+  // Seed a real 087 predecessor so the pending invocation must apply 088 and 089.
   const prefix = '/tmp/eng-prefix';
   mkdirSync(prefix);
-  for (const entry of catalog.entries.slice(0, -1)) copyFileSync(entry.path, prefix + '/' + entry.filename);
+  for (const entry of catalog.entries.slice(0, 87)) copyFileSync(entry.path, prefix + '/' + entry.filename);
   const pool = new Pool({ ...admin, database: 'eng_pending', options: '-c role=eng_owner' });
   try {
     await runMigrations({ migrationsDirectory: prefix, store: new PostgresMigrationStore(pool),
       requireOrderedPrefix: true, logger: { info() {}, error() {} } });
   } finally { await pool.end(); }
   const history = await ledger(client);
-  assert.deepEqual(history, versions.slice(0, -1));
+  assert.deepEqual(history, versions.slice(0, 87));
   const definition = JSON.stringify(engProfileV2) + '\n';
   writeFileSync(db + '/' + PROFILE_FILE, definition, { mode: 0o644 });
-  const manifest = [[PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V11 + '\n'], [PROFILE_FILE, definition]]
+  const manifest = [[PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V12 + '\n'], [PROFILE_FILE, definition]]
     .map(([name, contents]) => 'f ./server/dist/db/' + name + ' ' + sha256(contents) + '\n').join('');
   const artifactSha256 = sha256('isolated migration fixture');
   writeFileSync(release + '/.servora-release-content.sha256', manifest, { mode: 0o600 });
@@ -99,7 +99,7 @@ try {
         migrate(identity, { MIGRATION_EXPECTED_INVOCATION_ID: randomUUID() }, 'MIGRATION_IDENTITY_CONFIGURATION_INCOMPLETE');
         migrate('0:0', invocation, 'MIGRATION_IDENTITY_CONFIGURATION_INCOMPLETE');
         migrate(identity, { ...invocation, SERVORA_RELEASE_SHA: 'b'.repeat(40) }, 'ENG_RELEASE_INVALID');
-        assert.deepEqual(await ledger(client), versions.slice(0, -1));
+        assert.deepEqual(await ledger(client), versions.slice(0, 87));
         migrate(identity, invocation);
       }
       assert.deepEqual(await ledger(client), versions);

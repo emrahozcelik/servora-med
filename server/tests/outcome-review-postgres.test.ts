@@ -1,4 +1,10 @@
-import { callbackRequirement, type CallbackFacts } from '../src/modules/job-cards/callback-source-policy.js';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PostgresMigrationStore } from '../src/db/index.js';
+import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
+import { runMigrations } from '../src/db/migrate-runner.js';
 import { gatePoolStatements } from './support/lifecycle-intent-harness.js';
 import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { PostgresOperatorRepository } from '../src/modules/operator/repository.js';
@@ -6,14 +12,14 @@ import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/
 import { outcomePrerequisites } from '../src/modules/job-cards/outcome-admission.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
 import { currentWeeklyReportPeriod } from '../src/modules/weekly-reports/reference.js';
 import { weekInstants } from '../src/modules/weekly-reports/source-work.js';
 import type { WeeklyReportDetail } from '../src/modules/weekly-reports/types.js';
 import { MINUTE_MS, readDbBaseline } from './support/db-clock-baseline.js';
-import { customerCallback, callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
+import { MIGRATIONS_DIRECTORY, customerCallback, callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
 
 const ago = (minutes: number) => new Date(Date.now()-minutes*60000);
 const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) => ({
@@ -897,7 +903,11 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
     return { ...sample, approval:{ clientActionId:randomUUID(), expectedVersion:receipt.jobVersion } };
   }
 
-  it('JOB-019 classifies a new contact on an already submitted visit without reopening the job', async () => {
+  it.each([87, 88])('JOB-019 upgrades 0%i and approves the same pending visit once without resubmission', async head => {
+    const prefix = await mkdtemp(join(tmpdir(), 'callback-'));
+    onTestFinished(() => rm(prefix, { recursive: true, force: true }));
+    const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
+    for (const entry of catalog.entries.slice(0, head)) await copyFile(entry.path, join(prefix, entry.filename));
     await withPmSchema('callback_open', async pool => {
       const { CrmService } = await import('../src/modules/crm/service.js');
       const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
@@ -917,32 +927,20 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         clientActionId: randomUUID(), expectedVersion: details.jobCardVersion, note: 'Visit complete',
       });
       const before = (await service.fieldVerification(manager, id)).review!;
-      expect(before).toMatchObject({ kind: 'CURRENT_CYCLE', contacts: [], jobVersion: submitted.version });
-      const contact = await crm.createContact(manager, customerId, {
+      expect(before).toMatchObject({ kind: 'CURRENT_CYCLE', contacts: [], callbackAction: 'ADD_CONTACT', jobVersion: submitted.version });
+      const createContact = () => crm.createContact(manager, customerId, {
         name: 'Clinic reception', title: null, phone: '+902120000006', email: null,
       });
-
-      // Project persisted facts, not a caller-supplied creator, clock or customer.
-      const { rows: facts } = await pool.query<CallbackFacts>(
-        `SELECT j.status, j.organization_id AS "organizationId", e.actor_id AS "declarantId",
-          c.is_active AS "contactActive", c.phone, c.version,
-          c.created_at > o.applied_at AS "createdAfterRecording",
-          c.updated_at > o.applied_at AS "updatedAfterRecording",
-          jsonb_build_object('actorId', a.actor_user_id, 'afterRecording', a.created_at > o.applied_at,
-            'staffEnrichment', a.metadata->>'action' IS NOT DISTINCT FROM 'STAFF_ENRICHMENT') AS creation
-        FROM job_cards j
-        JOIN job_outcome_origins o ON (o.organization_id,o.job_card_id,o.review_id)=(j.organization_id,j.id,j.outcome_origin_id)
-        JOIN job_outcome_events e ON (e.organization_id,e.job_card_id,e.review_id,e.event_no)=(o.organization_id,o.job_card_id,o.review_id,o.event_no)
-        JOIN contacts c ON (c.organization_id,c.customer_id)=(j.organization_id,j.customer_id) AND c.id=$3
-        JOIN audit_events a ON a.organization_id=c.organization_id AND a.subject_id=c.id
-          AND a.subject_type='CONTACT' AND a.event_type='CONTACT_CREATED' AND a.new_value->>'customerId'=c.customer_id::text
-        WHERE j.organization_id=$1 AND j.id=$2`, [organizationId, id, contact.id],
-      );
-      expect(facts).toHaveLength(1);
-      expect(callbackRequirement(manager, facts[0]!)).toBe('SOURCE_REQUIRED');
-
-      // The old evidence shape must never authorize this new path, even after rollout.
-      const current = (await service.fieldVerification(manager, id)).review!;
+      const previousContact = head === 88 ? await createContact() : null;
+      const legacy = await submitDelivery(pool);
+      const legacyInput = { ...legacy.approval,
+        fieldVerification: await customerCallback(legacy.service, legacy.manager, legacy.id) };
+      await legacy.service.approve(legacy.manager, legacy.id, legacyInput);
+      const legacySnapshot = async () => (await pool.query(
+        'SELECT to_jsonb(v)::text AS evidence FROM job_field_verifications v WHERE job_card_id=$1', [legacy.id],
+      )).rows;
+      const originalEvidence = await legacySnapshot();
+      expect(originalEvidence).toHaveLength(1);
       // Compare every stored column, including all proposal fields. PostgreSQL
       // text keeps timestamp microseconds that a JavaScript Date would lose.
       const snapshot = async () => (await pool.query(
@@ -956,16 +954,114 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         card: expect.any(String), status: 'WAITING_APPROVAL', version: submitted.version,
         proposed: true, child: false, verified: false,
       }]);
-      const response = await callJobRoute(manager, {
+      const store = new PostgresMigrationStore(pool);
+      expect((await store.getAppliedVersions()).at(-1)).toBe(catalog.entries[head - 1]!.version);
+      const upgrade = await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store, requireOrderedPrefix: true });
+      expect(upgrade.appliedVersions).toEqual(catalog.entries.slice(head).map(entry => entry.version));
+      expect(await snapshot()).toEqual(pending);
+      expect(await legacySnapshot()).toEqual(originalEvidence);
+      const contact = previousContact ?? await createContact();
+      const current = (await service.fieldVerification(manager, id)).review!;
+      expect(current.callbackAction).toBe('SELECT_CONTACT');
+      expect(current.contacts).toEqual([expect.objectContaining({ id: contact.id, sourceRequired: true })]);
+      const callback = await customerCallback(service, manager, id);
+      const source = { kind: 'SWITCHBOARD', description: '  Clinic directory  ' };
+      const clientActionId = randomUUID();
+      const approve = (fieldVerification: object, key = randomUUID()) => callJobRoute(manager, {
         method: 'POST', url: '/api/job-cards/' + id + '/approve',
-        payload: { clientActionId: randomUUID(), expectedVersion: submitted.version, fieldVerification: {
-          method: 'CUSTOMER_CALLBACK', contactId: contact.id, confirmedInPerson: true,
-          verifiedAt: new Date().toISOString(), findings: 'Customer confirmed the visit in person.', proof: current.proof,
-        } },
+        payload: { clientActionId: key, expectedVersion: submitted.version, fieldVerification },
       }, service, { pool, outcomes: active });
+      const response = await approve(callback);
       expect(response.statusCode).toBe(409);
       expect(response.json()).toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+      expect((await approve({ ...callback, source, proof: before.proof })).statusCode).toBe(409);
+      expect((await approve({ ...callback, source: { ...source, createdBy: manager.id } })).statusCode).toBe(400);
       expect(await snapshot()).toEqual(pending);
+
+      const verified = { ...callback, source };
+      const accepted = await approve(verified, clientActionId);
+      expect(accepted.statusCode, accepted.body).toBe(200);
+      expect((await approve(verified, clientActionId)).statusCode).toBe(200);
+      expect((await approve({ ...callback, source: { ...source, description: 'Changed source' } }, clientActionId)).statusCode).toBe(409);
+      const checkHistory = async () => {
+        expect((await legacy.service.approve(legacy.manager, legacy.id, legacyInput)).status).toBe('COMPLETED');
+        expect(await legacySnapshot()).toEqual(originalEvidence);
+        expect((await snapshot())[0]).toMatchObject({ status: 'COMPLETED', verified: true, child: true });
+        expect((await pool.query('SELECT id FROM job_cards WHERE source_job_card_id=$1', [id])).rowCount).toBe(1);
+        expect((await pool.query(`SELECT event_type FROM job_card_activity_logs
+          WHERE job_card_id=$1 AND event_type IN ('JOB_APPROVED','JOB_SUBMITTED_FOR_APPROVAL') ORDER BY event_type`, [id])).rows)
+          .toEqual([{ event_type: 'JOB_APPROVED' }, { event_type: 'JOB_SUBMITTED_FOR_APPROVAL' }]);
+        expect((await service.fieldVerification(manager, id)).review?.approval).toMatchObject({
+          manager: manager.id, callbackSource: { version: 1, kind: 'SWITCHBOARD', description: 'Clinic directory', createdBy: manager.id },
+        });
+      };
+      await checkHistory();
+      // CRM edits must not invalidate evidence when the archive is loaded.
+      await pool.query('UPDATE contacts SET version=version+1,is_active=false WHERE id=$1', [contact.id]);
+      const schema = (await pool.query('SELECT current_schema() AS name')).rows[0].name;
+      expect(schema).toMatch(/^callback_open_[0-9a-f]{32}$/);
+      const url = new URL(databaseUrl!);
+      const env = { ...process.env, PGHOST: url.hostname, PGPORT: url.port || '5432',
+        PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password) };
+      const archive = join(prefix, 'callback.dump');
+      execFileSync(process.env.PG_DUMP_BIN || 'pg_dump', ['-Fc', '-n', schema, '-f', archive, url.pathname.slice(1)], { env });
+      // Replace only the generated test schema. Replay the same trigger as the restore verifier.
+      await pool.query('DROP SCHEMA ' + schema + ' CASCADE');
+      execFileSync(process.env.PG_RESTORE_BIN || 'pg_restore',
+        ['--exit-on-error', '--no-owner', '--no-acl', '-d', url.pathname.slice(1), archive], { env });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`CREATE TEMP TABLE outcome_restore_keys(organization_id uuid,job_card_id uuid) ON COMMIT DROP;
+          CREATE TRIGGER restored_proof AFTER INSERT ON pg_temp.outcome_restore_keys
+            FOR EACH ROW EXECUTE FUNCTION outcome_commit_guard()`);
+        const replay = () => client.query('INSERT INTO pg_temp.outcome_restore_keys VALUES ($1,$2)', [organizationId, id]);
+        await replay();
+        await client.query('INSERT INTO pg_temp.outcome_restore_keys VALUES ($1,$2)', [legacy.organizationId, legacy.id]);
+        await client.query('ALTER TABLE job_field_verifications DISABLE TRIGGER USER');
+        await client.query("UPDATE job_field_verifications SET evidence=evidence-'callbackSource' WHERE job_card_id=$1", [id]);
+        await expect(replay()).rejects.toMatchObject({ code: '23514', message: 'FIELD_VERIFICATION_REQUIRED' });
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+      expect((await approve(verified, clientActionId)).statusCode).toBe(200);
+      await checkHistory();
+    }, prefix);
+  }, 30000);
+
+  it('JOB-019 revalidates ADMIN delivery contacts and rolls back malformed source evidence at commit', async () => {
+    await withPmSchema('callback_admin', async pool => {
+      const { CrmService } = await import('../src/modules/crm/service.js');
+      const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+      const crm = new CrmService(new PostgresCrmRepository(pool));
+      const { admin, customerId, id, service, approval } = await submitDelivery(pool);
+      const source = { kind: 'ORGANIZATION_DOCUMENT' as const, description: 'Signed receiving directory' };
+      const original = await customerCallback(service, admin, id);
+      const approve = (fieldVerification: typeof original & { source: typeof source }) =>
+        service.approve(admin, id, { ...approval, clientActionId: randomUUID(), fieldVerification });
+      await expect(approve({ ...original, source })).rejects.toMatchObject({ statusCode: 400 });
+      const create = async (name: string, phone: string) => {
+        const contact = await crm.createContact(admin, customerId, { name, phone, title: null, email: null });
+        return { ...await customerCallback(service, admin, id), contactId: contact.id, source };
+      };
+      const stale = await create('Receiving desk', '+902120000008');
+      await pool.query("UPDATE contacts SET phone='+902120000003',version=2 WHERE id=$1", [stale.contactId]);
+      await expect(approve(stale)).rejects.toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
+      expect((await service.fieldVerification(admin, id)).review?.contacts.map(c => c.id)).not.toContain(stale.contactId);
+      const current = await create('Receiving office', '0 (212) 000 00 09');
+      await pool.query(`CREATE FUNCTION corrupt_source() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            NEW.evidence := jsonb_set(NEW.evidence, '{callbackSource,createdBy}', to_jsonb(NEW.declarant_id));
+            RETURN NEW;
+          END $$;
+        CREATE TRIGGER corrupt_source BEFORE INSERT ON job_field_verifications
+          FOR EACH ROW EXECUTE FUNCTION corrupt_source()`);
+      await expect(approve(current)).rejects.toThrow();
+      expect((await pool.query('SELECT status FROM job_cards WHERE id=$1', [id])).rows).toEqual([{ status: 'WAITING_APPROVAL' }]);
+      expect((await pool.query('SELECT FROM job_field_verifications WHERE job_card_id=$1', [id])).rowCount).toBe(0);
+      await pool.query('DROP TRIGGER corrupt_source ON job_field_verifications');
+      expect((await approve(current)).status).toBe('COMPLETED');
     });
   });
 
@@ -1139,7 +1235,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         name:'Independently sourced after report',title:null,phone:'+902120000006',email:null,
       });
       const sample = cards.at(-1)!;
-      expect((await service.fieldVerification(org.admin,sample.id)).review?.contacts.some(c=>c.id===late.id)).toBe(false);
+      expect((await service.fieldVerification(org.admin,sample.id)).review?.contacts.find(c=>c.id===late.id)).toMatchObject({ sourceRequired: true });
       expect((await service.fieldVerification(manager,sample.id)).review?.contacts.some(c=>c.id===late.id)).toBe(true);
 
       for (const card of cards) {
@@ -1216,7 +1312,10 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         .rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
       await pool.query(`UPDATE users SET role='MANAGER' WHERE organization_id=$1 AND id=$2`, [organizationId, staff.id]);
       const selfAsManager = { ...staff, role: 'MANAGER' as const };
-      const selfFv = await customerCallback(service, selfAsManager, id);
+      const selfView = (await service.fieldVerification(selfAsManager, id)).review!;
+      expect(selfView.callbackAction).toBe('OTHER_APPROVER');
+      expect(selfView.contacts).toEqual([]);
+      const selfFv = { ...fieldVerification, proof: selfView.proof };
       await expect(service.approve(selfAsManager, id, { ...approval, clientActionId: randomUUID(), fieldVerification: selfFv }))
         .rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
       await pool.query(`UPDATE users SET role='STAFF' WHERE organization_id=$1 AND id=$2`, [organizationId, staff.id]);
@@ -1363,9 +1462,19 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
           clientActionId: randomUUID(), expectedVersion: pmSub.version, expectedSaleVersion: saleVerNow, fieldVerification: badFv,
         })).rejects.toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
       }
+      const { CrmService } = await import('../src/modules/crm/service.js');
+      const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+      const own = await new CrmService(new PostgresCrmRepository(pool)).createContact(manager, customerId, {
+        name: 'Office directory', title: null, phone: '+902120000009', email: null,
+      });
+      const paired = { ...await customerCallback(service, manager, pmJob.id), contactId: own.id };
+      await expect(service.approve(manager, pmJob.id, {
+        clientActionId: randomUUID(), expectedVersion: pmSub.version, expectedSaleVersion: saleVerNow, fieldVerification: paired,
+      })).rejects.toMatchObject({ code: 'FIELD_VERIFICATION_REQUIRED' });
       // Positive paired approval succeeds atomically
       const approved = await service.approve(manager, pmJob.id, {
-        clientActionId: randomUUID(), expectedVersion: pmSub.version, expectedSaleVersion: saleVerNow, fieldVerification: validFv,
+        clientActionId: randomUUID(), expectedVersion: pmSub.version, expectedSaleVersion: saleVerNow,
+        fieldVerification: { ...paired, source: { kind: 'OFFICIAL_WEBSITE', description: 'Office contact page' } },
       });
       expect(approved.status).toBe('COMPLETED');
       expect((await pool.query('SELECT status FROM job_cards WHERE id=$1', [sale.id])).rows).toEqual([{ status: 'COMPLETED' }]);

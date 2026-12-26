@@ -1,8 +1,8 @@
-# Platform database access through the 088 catalog
+# Platform database access through the 089 catalog
 
 The platform access policy separates the runtime login, the migration login and the
 non-login schema owner. It is preparation for ENG-A2.1. The platform access
-implementation binds the reviewed 078–088 catalogs (platform access itself adds
+implementation binds the reviewed 078–089 catalogs (platform access itself adds
 no separate numbered migration).
 Sale delivery uses the existing 079 index and DEMO-RETIRE uses the existing 080 migration.
 PEOPLE-001 uses the existing 081 avatar migration.
@@ -10,6 +10,20 @@ PM past-meeting recovery uses the existing 082 migration.
 Outcome review uses 083–086. ENG-A2.1 history storage (ENG-1) uses 087.
 Deploy, role activation, the V5b profile and the ENG history writer still
 require separate authorization.
+
+## JOB-019 callback evidence
+
+V12 binds 089 (`089_callback_source_evidence`). It replaces the pinned
+`outcome_commit_guard` for new approvals and restore verification. The table,
+column, index and grant inventories match V11. V5b retains profile v2.
+The marker, catalog, ledger and function digest must match the same head.
+Restore 087 and 088 archives against their original releases before upgrading.
+
+From 087, include the 088 isolation and grant transition below. From 088,
+apply 089 with the existing profile. Keep runtime isolated until verification
+of the target catalog and approved host helpers. Plan a maintenance window
+and a verified backup. After 089, use forward recovery. An older verifier
+cannot validate new evidence. Release the callback form together with the API.
 
 ## ENG-A2.2-A declaration protection
 
@@ -19,7 +33,7 @@ the exact source contract, verify the fenced ACL digest and identity, and
 treat a subsequent upgrade as a separate operation. A marked release without
 a profile remains V5a. The default artifact remains unmarked.
 
-On V11, active V5a permits SELECT on meeting details, INSERT of the two
+On V11 and V12, active V5a permits SELECT on meeting details, INSERT of the two
 keys and UPDATE of the seven legacy columns only. Runtime cannot DELETE
 details or write the 18 typed columns or either slot. A fenced restore
 grants no runtime writes. The verifier checks table and column privileges
@@ -38,7 +52,7 @@ ID, customer and type even when a concurrent transaction cannot see the first
 detail row. The database fixes `required_card_type` to `SALES_MEETING` using
 a non-null default and a CHECK. Neither runtime profile can write it.
 MATCH SIMPLE leaves legacy rows with a null declaration customer unaffected.
-V11 startup and restore check the fixed type, unique key, validated foreign
+V11 and V12 startup and restore check the fixed type, unique key, validated foreign
 key and enabled internal triggers. Allow for the unique index build and foreign
 key validation during the maintenance window. Recreate disposable databases
 that ran a previous draft of 088 before repeating acceptance tests.
@@ -298,7 +312,7 @@ The host coordinator must serialize transitions under its host lock. Only root
 may call `writeHostRecord`. Provision `/var/lib/servora-med-platform` as
 root-owned 0755 with an `evidence` subdirectory on the same filesystem (0700).
 The writer checks the root-only artifact and content manifests, including the
-exact V10 or V11 marker and both reviewed ACL digests in the profile definition.
+exact V10, V11 or V12 marker and both reviewed ACL digests in the profile definition.
 Keep the two release files readable by both isolated accounts (0644).
 The coordinator supplies the protected database and role scope and ledger.
 No runtime process reads the 0600 manifests or writes a host record.
@@ -317,8 +331,8 @@ the evidence directory, syncs a temporary file, renames it and syncs its parent.
 | Installed release | API, enabled worker and schema check | Migration |
 | --- | --- | --- |
 | Unmarked, no profile, no record | Legacy checks and format 1 | Legacy URL or complete controlled identity |
-| V10 or V11 only, no record | Verify V5a roles and ledger, format 1 | Isolated controlled migration |
-| V10 with v1 or V11 with v2 | Matching active record, physical DB, ledger, role scope and effective ACL. An enabled worker produces a format 2 archive bound to that release | Isolated controlled migration with matching pending record and invocation |
+| V10, V11 or V12 only, no record | Verify V5a roles and ledger, format 1 | Isolated controlled migration |
+| V10 with v1 or V11/V12 with v2 | Matching active record, physical DB, ledger, role scope and effective ACL. An enabled worker produces a format 2 archive bound to that release | Isolated controlled migration with matching pending record and invocation |
 
 Other combinations fail closed. A disabled worker claims no work. Marked
 migration runs as `servora-med-migrate` with no runtime URL, with
@@ -338,7 +352,7 @@ The disposable PG14b installation test first verifies that the existing
 uses a separate read-only `servora-release` group for the installed tree.
 Each account can read only its own credential file. The built migration CLI
 runs as `servora-med-migrate` on a fresh V5a database and upgrades an 087
-database to 088 with a matching pending V5b record. This fixture does not
+database to 089 with a matching pending V5b record. This fixture does not
 change the production helper. Before activation, host provisioning must
 provide equivalent read access while keeping the two credential groups separate.
 
@@ -356,7 +370,7 @@ the same physical target and invocation can advance pending activation.
 Host admission must reject old binaries and remove obsolete login access at the
 database. Test both controls against old and unmarked release identities and
 interrupted activation. Removing a marker or changing a launch flag must not
-clear pending or active state. Only the reviewed V10 and V11 combinations above pass startup admission. Marked BR7 READY retains its runtime
+clear pending or active state. Only the reviewed V10, V11 and V12 combinations above pass startup admission. Marked BR7 READY retains its runtime
 and migrator fence pending separately authorized cutover.
 
 The proposed marked release uses a root-owned `0640` migration env file readable by
@@ -384,7 +398,7 @@ node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-d
 
 The staging tool checks the exact inputs and output hashes of the helper,
 R4 controller and bootstrap fence. The candidate retains the V1/V2 checks
-and recognizes V10 and V11. The staged fence treats `v5b-rebind-resume` and
+and recognizes V10, V11 and V12. The staged fence treats `v5b-rebind-resume` and
 `v5b-rebind-rollback` as normal operations and rejects attempt IDs for them.
 This admission check alone cannot authorize a transition.
 

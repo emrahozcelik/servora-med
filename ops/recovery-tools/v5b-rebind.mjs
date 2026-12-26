@@ -519,7 +519,9 @@ function installedRelease(id) {
   requireProof((marker === 'servora-platform-db-access-v10\n' && definition.profileVersion === 1
       && versions.at(-1) === '087_eng_meeting_history')
     || (marker === 'servora-platform-db-access-v11\n' && definition.profileVersion === 2
-      && versions.at(-1) === '088_eng_declaration_guard'));
+      && versions.at(-1) === '088_eng_declaration_guard')
+    || (marker === 'servora-platform-db-access-v12\n' && definition.profileVersion === 2
+      && versions.at(-1) === '089_callback_source_evidence'));
   return {versions,artifact:artifact.trim(),definition};
 }
 function inspect() {

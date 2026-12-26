@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Pool } from 'pg';
 import { compareMigrationState, loadMigrationCatalog, type MigrationCatalog } from './migration-catalog.js';
 
-import { profileHead, parseProfileDefinition, PROFILE_FILE } from './eng-gates.js';
+import { matchesProfileHead, parseProfileDefinition, PROFILE_FILE } from './eng-gates.js';
 import { PLATFORM_ACCESS_MARKER, platformContractHead } from './platform-access.js';
 
 export function assertRecoveryTestContext(databaseUrl: string): void {
@@ -115,7 +115,7 @@ export async function loadInstalledRecoveryCatalog(releaseSha: string): Promise<
     const digest = createHash('sha256').update(bytes).digest('hex');
     if (profileLines[0] !== `f ${profileFile} ${digest}`) throw new Error('RECOVERY_PROFILE_BINDING_INVALID');
     profile = parseProfileDefinition(bytes.toString('utf8'));
-    if (platformHead !== profileHead(profile.profileVersion)) throw new Error('RECOVERY_PROFILE_BINDING_INVALID');
+    if (!matchesProfileHead(profile.profileVersion, platformHead)) throw new Error('RECOVERY_PROFILE_BINDING_INVALID');
   }
   let legacyPlaceholderBound = false;
   for (const line of content) {

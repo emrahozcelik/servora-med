@@ -5349,3 +5349,23 @@ without historical verification are unchanged.
    next action in the approval form. Keep the follow-up editable and the
    customer's callback distinct from saving a contact. Preserve valid
    drafts and require a fresh review after relevant changes.
+
+### JOB-019 server contract at 089
+
+The management field-verification GET returns `callbackAction`. A pending
+review can direct the manager to `ADD_CONTACT`, `SELECT_CONTACT` or
+`OTHER_APPROVER` for a self-declaration. Other states return null.
+Only a contact with `sourceRequired: true` needs `fieldVerification.source`
+on APPROVE. Send exactly `kind` and `description`. The kinds are
+`OFFICIAL_WEBSITE`, `SWITCHBOARD`, `ORGANIZATION_DOCUMENT` and
+`OTHER_INDEPENDENT`. Refresh the review after a CRM write.
+
+Missing source or stale proof returns 409 `FIELD_VERIFICATION_REQUIRED`.
+Malformed or unexpected source data returns 400. The server includes
+the normalized source in replay identity. For this path only, the existing
+verification evidence stores `callbackSource` with version 1, kind,
+description and the audited creator ID in `createdBy`. The approval summary
+exposes it alongside `manager`. Keep the description out of general logs.
+The commit guard checks current contact eligibility on insert. Restore
+checks the saved version and original creation event independently of later
+phone, version and active-state changes.
