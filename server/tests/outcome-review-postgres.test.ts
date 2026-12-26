@@ -1034,6 +1034,42 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
     }, prefix);
   }, 30000);
 
+  it('JOB-019 excludes a contact with duplicate creation audits and rejects approval even with fresh proof', async () => {
+    await withPmSchema('callback_duplicate', async pool => {
+      const { CrmService } = await import('../src/modules/crm/service.js');
+      const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+      const { manager, organizationId, customerId, id, service, approval } = await submitDelivery(pool);
+      const contact = await new CrmService(new PostgresCrmRepository(pool)).createContact(manager, customerId, {
+        name: 'Receiving desk', title: null, phone: '+902120000008', email: null,
+      });
+      const review = async () => (await service.fieldVerification(manager, id)).review!;
+      const before = await review();
+      expect(before.contacts.find(c => c.id === contact.id)).toMatchObject({ sourceRequired: true });
+
+      // Both events are independently valid, even for the same creator and customer.
+      const duplicate = await pool.query(`INSERT INTO audit_events
+          (organization_id, actor_user_id, subject_type, subject_id, event_type, new_value, metadata)
+        SELECT organization_id, actor_user_id, subject_type, subject_id, event_type, new_value, metadata
+        FROM audit_events WHERE organization_id=$1 AND subject_type='CONTACT'
+          AND subject_id=$2 AND event_type='CONTACT_CREATED'`, [organizationId, contact.id]);
+      expect(duplicate.rowCount).toBe(1);
+      const after = await review();
+      expect(after.contacts).toEqual(before.contacts.filter(c => c.id !== contact.id));
+      expect(after.proof).not.toBe(before.proof);
+
+      const callback = await customerCallback(service, manager, id);
+      for (const proof of [before.proof, after.proof]) {
+        await expect(service.approve(manager, id, {
+          ...approval, clientActionId: randomUUID(),
+          fieldVerification: { ...callback, contactId: contact.id, proof,
+            source: { kind: 'SWITCHBOARD', description: 'Clinic switchboard' } },
+        })).rejects.toMatchObject({ statusCode: 409, code: 'FIELD_VERIFICATION_REQUIRED' });
+      }
+      expect(await review()).toMatchObject({ jobVersion: approval.expectedVersion, approval: null });
+      expect((await service.approve(manager, id, { ...approval, fieldVerification: callback })).status).toBe('COMPLETED');
+    });
+  });
+
   it('JOB-019 revalidates ADMIN delivery contacts and rolls back malformed source evidence at commit', async () => {
     await withPmSchema('callback_admin', async pool => {
       const { CrmService } = await import('../src/modules/crm/service.js');
