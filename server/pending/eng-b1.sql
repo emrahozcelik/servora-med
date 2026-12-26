@@ -152,6 +152,25 @@ CREATE CONSTRAINT TRIGGER visit_member_commit AFTER INSERT ON visit_cycle_member
 CREATE CONSTRAINT TRIGGER visit_tip_commit AFTER UPDATE OF status,source_job_card_id,engagement_kind,created_by ON job_cards
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_visit_cycle();
 
+-- Even a writer without the ledger reader can PATCH a root before its
+-- first approval. Guard the original identity independently of membership.
+CREATE FUNCTION protect_independent_routine_identity() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM job_card_activity_logs a WHERE a.organization_id=OLD.organization_id
+      AND a.job_card_id=OLD.id AND a.event_type='JOB_CREATED' AND a.metadata ? 'independentRoutine')
+  THEN RAISE EXCEPTION 'Immutable independent routine identity'
+    USING ERRCODE='23514', CONSTRAINT='independent_routine_identity';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER independent_routine_identity BEFORE UPDATE ON job_cards
+  FOR EACH ROW WHEN (
+    (OLD.organization_id,OLD.id,OLD.customer_id,OLD.type,OLD.engagement_kind,OLD.source_job_card_id,OLD.created_by)
+    IS DISTINCT FROM
+    (NEW.organization_id,NEW.id,NEW.customer_id,NEW.type,NEW.engagement_kind,NEW.source_job_card_id,NEW.created_by))
+  EXECUTE FUNCTION protect_independent_routine_identity();
+
 -- Runtime may append activities, but cannot erase/replace continuity or
 -- retroactively mark an existing creation. Keep unmarked history untouched.
 CREATE FUNCTION protect_visit_origin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$

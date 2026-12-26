@@ -527,6 +527,35 @@ GY requires the review schema (visit_cycles_review_end_unique and terminal
 evidence columns) and runtime UPDATE on current_id, version, state and
 end_activity_id. An old dump does not acquire this capability on restore.
 
+Independent starts use the same controlled schema. The JOB_CREATED row
+records the actor and client action ID. Its protected metadata holds
+`engSource.kind = ROUTINE_START` and the normalized `independentRoutine`
+command, including the reason and review ID. The INDEPENDENT_ROUTINE_START
+receipt commits with that row. A successor's purpose comes from the creation
+activity of visit_cycles.root_id. Creation, draft and submission alone add
+no membership. The 088 installation follows retirement of managed demo
+datasets in 080. No new columns, grants or data migration are needed.
+
+Restore checks each independent creation and completed receipt in both
+directions. Customer review runs the same check within that customer's scope.
+The original command must reproduce the request hash, actor, action, card,
+customer and creation evidence. Exactly one CREATE schedule row must exist
+at revision 1, with the original actor, start and canonical meeting end.
+Exactly one CREATE assignment must go from NULL to the original assignee
+under the same actor. Both histories are scoped to the organization and
+card. Subsequent rescheduling and reassignment leave the original evidence
+intact. An older marked root with neither an independent command nor a
+corresponding receipt retains its original semantics.
+
+The pending `independent_routine_identity` trigger protects the organization,
+card, customer, type, engagement kind, source and creator as soon as the
+independent JOB_CREATED record exists. This also covers a writer running
+without the ledger reader before the first approval. Unmarked cards keep
+their existing rules. Before allowing shared writes on an older installation
+or restored copy with independent roots, verify the trigger is installed and
+enabled and validate the histories. Keep the guard during application rollback.
+If it is absent, isolate that database from writers until it is protected.
+
 ## 6. Structured Sales Meeting
 
 Migration `007_sales_meeting.sql` adds the third type, the fifteenth canonical activity
