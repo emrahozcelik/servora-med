@@ -1,3 +1,4 @@
+import { assertRoutineStartEvidence } from './routine-start-command.js';
 import { assertPreferenceSchema, type PreferenceSchema } from './preference-schema.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
@@ -14,14 +15,14 @@ function invalid(): never {
 // constraint, a shorter evidence view and no permission to write a terminal tip.
 export async function supportsRoutineReview(db: Pick<PoolClient, 'query'>) {
   const result = await db.query(`SELECT EXISTS (
-    SELECT FROM pg_constraint WHERE conrelid='visit_cycles'::regclass
+    SELECT FROM pg_constraint WHERE conrelid=to_regclass('visit_cycles')
       AND conname='visit_cycles_review_end_unique' AND contype='u'
-  ) AND (SELECT count(*)=2 FROM pg_attribute WHERE attrelid=$1::regclass
+  ) AND (SELECT count(*)=2 FROM pg_attribute WHERE attrelid=to_regclass($1)
       AND attname IN ('state','end_activity_id') AND NOT attisdropped)
-    AND has_column_privilege('visit_cycles','state','UPDATE')
-    AND has_column_privilege('visit_cycles','end_activity_id','UPDATE')
-    AND has_column_privilege('visit_cycles','current_id','UPDATE')
-    AND has_column_privilege('visit_cycles','version','UPDATE') AS enabled`, ['visit_cycle_evidence']);
+    AND has_column_privilege(to_regclass('visit_cycles'),'state','UPDATE')
+    AND has_column_privilege(to_regclass('visit_cycles'),'end_activity_id','UPDATE')
+    AND has_column_privilege(to_regclass('visit_cycles'),'current_id','UPDATE')
+    AND has_column_privilege(to_regclass('visit_cycles'),'version','UPDATE') AS enabled`, ['visit_cycle_evidence']);
   return result.rows[0]?.enabled === true;
 }
 
@@ -169,6 +170,7 @@ export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle
 // graph, including orphan evidence that reading only the active tips misses.
 export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, schema: PreferenceSchema) {
   await assertPreferenceSchema(db, schema);
+  await assertRoutineStartEvidence(db);
   if (schema === 'snapshot-v1') {
     const mismatch = await db.query(`SELECT 1 FROM job_card_meeting_submissions s
       FULL JOIN submission_preference_manifest m ON m.submission_id=s.id

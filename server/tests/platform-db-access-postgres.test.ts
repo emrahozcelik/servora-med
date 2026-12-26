@@ -1,5 +1,6 @@
 import { createFollowUpPlanReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
+import { assertRoutineStartEvidence } from '../src/modules/job-cards/routine-start-command.js';
 import { assertRestoredVisitCycles } from '../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
@@ -1811,6 +1812,7 @@ esac
         await upgrade(head);
         expect(await read(), 'schema ' + head).toEqual(original);
       }
+      await exerciseAcceptance(runtime, undefined, undefined, undefined, 'missing');
       await installVisitLedger(database);
       expect(await read()).toEqual(original);
       expect(await read(true)).toEqual(original);
@@ -1897,6 +1899,65 @@ esac
   it('ENG-B.1 starts independent routines through management HTTP and restores both chains',
     () => checkLedgerRestore('independent'), 120_000);
 
+  // Simulate COPY before triggers. Change exactly one piece of evidence per
+  // savepoint, in the source and in the actual pg_restore database.
+  async function checkIndependentStartIntegrity(c: Client) {
+    await assertRestoredVisitCycles(c, 'snapshot-v1');
+    const roots = await c.query(`SELECT a.id, a.organization_id, j.customer_id, p.id AS receipt,
+        j.scheduled_at, a.metadata#>>'{independentRoutine,scheduledAt}' AS initial
+      FROM job_card_activity_logs a JOIN job_cards j ON j.id=a.job_card_id
+      JOIN processed_actions p ON p.organization_id=a.organization_id AND p.user_id=a.actor_id
+        AND p.client_action_id=a.client_action_id AND p.operation_key='INDEPENDENT_ROUTINE_START'
+      WHERE a.metadata#>>'{independentRoutine,purpose}'='İmplant örneği'`);
+    expect(roots.rowCount).toBe(1);
+    const root = roots.rows[0];
+    expect(root.scheduled_at.toISOString()).not.toBe(root.initial);
+    const scope = { organizationId: root.organization_id, customerId: root.customer_id };
+    await assertRoutineStartEvidence(c, scope);
+    await c.query('BEGIN');
+    try {
+      await c.query('ALTER TABLE job_card_activity_logs DISABLE TRIGGER USER');
+      await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
+      const mutations = [
+        ...[
+          `metadata=jsonb_set(metadata,'{independentRoutine,purpose}','"Prosthetics"')`,
+          "metadata=metadata #- '{independentRoutine,reason}'",
+          "metadata=metadata - 'independentRoutine'",
+          "metadata=metadata - 'engSource'",
+          "new_value=new_value - 'assignedTo'",
+          "client_action_id=gen_random_uuid()::text",
+        ].map(set => [`UPDATE job_card_activity_logs SET ${set} WHERE id=$1`, root.id]),
+        ...[
+          `response_body=jsonb_set(response_body,'{purpose}','"Prosthetics"')`,
+          "response_body=response_body - 'reason'",
+          "response_body=jsonb_set(response_body,'{jobCardId}',to_jsonb(gen_random_uuid()))",
+          "response_body=jsonb_set(response_body,'{customerId}',to_jsonb(gen_random_uuid()))",
+          "response_body=jsonb_set(response_body,'{actorId}',to_jsonb(gen_random_uuid()))",
+          "request_hash=repeat('0',64)",
+          "operation_key='JOB_CREATE'",
+        ].map(set => [`UPDATE processed_actions SET ${set} WHERE id=$1`, root.receipt]),
+        ['DELETE FROM processed_actions WHERE id=$1', root.receipt],
+        // A matching but rewritten pair must still fail the original request hash.
+        [`WITH rewritten AS (
+          UPDATE job_card_activity_logs SET metadata=jsonb_set(metadata,'{independentRoutine,purpose}','"Other"')
+          WHERE id=$1 RETURNING organization_id, actor_id, client_action_id
+        ) UPDATE processed_actions p SET response_body=jsonb_set(response_body,'{purpose}','"Other"')
+        FROM rewritten a WHERE p.organization_id=a.organization_id AND p.user_id=a.actor_id
+          AND p.client_action_id=a.client_action_id AND p.operation_key='INDEPENDENT_ROUTINE_START'`, root.id],
+      ];
+      for (const [sql, id] of mutations) {
+        await c.query('SAVEPOINT damage');
+        expect((await c.query(sql, [id])).rowCount, sql).toBe(1);
+        const error = { code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' };
+        await expect(assertRestoredVisitCycles(c, 'snapshot-v1'), sql).rejects.toMatchObject(error);
+        await expect(assertRoutineStartEvidence(c, scope), sql).rejects.toMatchObject(error);
+        await c.query('ROLLBACK TO SAVEPOINT damage');
+        await c.query('RELEASE SAVEPOINT damage');
+      }
+    } finally { await c.query('ROLLBACK'); }
+    await assertRestoredVisitCycles(c, 'snapshot-v1');
+  }
+
   async function checkLedgerRestore(scenario: 'previous' | 'current' | 'independent') {
     const database = engUpgrade + '_cycles_' + scenario;
     const restored = database + '_copy';
@@ -1919,6 +1980,11 @@ esac
           { env: postgresConnectionEnv(url(target)) });
         return pool;
       }, undefined, undefined, scenario);
+      if (scenario === 'independent') {
+        for (const target of [database, database + '_approved']) {
+          await onDatabase(target, undefined, checkIndependentStartIntegrity);
+        }
+      }
       if (scenario !== 'current') return;
       // A real activity FK alone cannot prove a terminal decision.
       await onDatabase(database + '_approved', undefined, async c => {

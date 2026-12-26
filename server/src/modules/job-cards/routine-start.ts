@@ -4,26 +4,9 @@ import { AppError } from '../../errors/index.js';
 import { ACTIVE_JOB_CARD_STATUSES, type JobCardActor } from './types.js';
 import type { Visit } from './meeting-source.js';
 import { readVisitSources, supportsRoutineReview } from './visit-cycle.js';
-import { boundedTrimmedString, isoInstant, uuidString, validation } from './validation.js';
+import { assertRoutineStartEvidence, type RoutineStart } from './routine-start-command.js';
+import { validation } from './validation.js';
 
-export function parseRoutineStart(body: unknown) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw validation('body');
-  const input = body as Record<string, unknown>;
-  const fields = ['clientActionId', 'purpose', 'reason', 'assignedTo', 'scheduledAt', 'confirmIndependent', 'reviewId'];
-  if (Object.keys(input).some(key => !fields.includes(key))) throw validation('body');
-  if (input.confirmIndependent !== true) throw validation('confirmIndependent');
-  if (typeof input.reviewId !== 'string' || !/^[0-9a-f]{64}$/.test(input.reviewId)) throw validation('reviewId');
-  return {
-    clientActionId: uuidString(input.clientActionId, 'clientActionId').toLowerCase(),
-    purpose: boundedTrimmedString(input.purpose, 'purpose', 1, 255).normalize('NFC').replace(/\s+/gu, ' '),
-    reason: boundedTrimmedString(input.reason, 'reason', 1, 1000),
-    assignedTo: uuidString(input.assignedTo, 'assignedTo').toLowerCase(),
-    scheduledAt: isoInstant(input.scheduledAt, 'scheduledAt'),
-    confirmIndependent: true, reviewId: input.reviewId,
-  };
-}
-
-export type RoutineStart = ReturnType<typeof parseRoutineStart>;
 type Plan = Visit & { version: number; title: string; purpose: string | null; assignedTo: string | null;
   scheduledAt: Date | null; scheduledEndsAt: Date | null };
 export type RoutineReview = (actor: JobCardActor, customerId: string) => ReturnType<typeof reviewRoutineStart>;
@@ -41,6 +24,7 @@ export async function reviewRoutineStart(client: PoolClient, actor: JobCardActor
     WHERE organization_id=$1 AND id=$2`, key);
   if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
   if (customer.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Müşteri aktif değil.');
+  await assertRoutineStartEvidence(client, { organizationId: actor.organizationId, customerId });
   const { rows } = await client.query<Plan>(`SELECT j.id, j.organization_id AS "organizationId",
       j.customer_id AS "customerId", j.type, j.engagement_kind AS "engagementKind", j.status,
       j.source_job_card_id AS "sourceJobCardId", j.title, j.version, j.assigned_to AS "assignedTo",

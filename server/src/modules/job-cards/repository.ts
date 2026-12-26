@@ -1,3 +1,4 @@
+import { ROUTINE_START_OPERATION } from './routine-start-command.js';
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, supportsRoutineReview, visitOrigin, visitCycleWriter } from './visit-cycle.js';
@@ -6330,7 +6331,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return runCriticalAction(this.pool, claim, async (client) => {
       const move = this.ledger && claim.operationKey === 'FOLLOW_UP_BRING_FORWARD';
       const tx = new PostgresJobCardTransaction(client, preventReviewConflict || move, this.lockedSource(client), undefined, move);
-      if (this.ledger && claim.operationKey === 'INDEPENDENT_ROUTINE_START') {
+      if (this.ledger && claim.operationKey === ROUTINE_START_OPERATION) {
         tx.reviewRoutineStart = (actor, customerId) => reviewRoutineStart(client, actor, customerId, true);
       }
       if (this.ledger && claim.operationKey === 'DRAFT_TIME_PREFERENCE') {

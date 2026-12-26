@@ -646,9 +646,13 @@ POST to the same path accepts exactly these fields.
 | reviewId | Value from the reviewed GET response |
 | confirmIndependent | Literal true confirming no takeover or closure of previous work |
 
+For a fresh command the server locks the actor and assignee in UUID order.
+An inactive actor or a role change since authentication returns 403 and
+rolls back the claim. A completed replay keeps the original receipt.
 The server rechecks open plans under lock and applies normal visit uniqueness,
-assignment and Calendar rules. Purpose comparison normalizes NFC, whitespace
-and Turkish case. A missing structured purpose falls back to the plan title.
+assignment and Calendar rules. The purpose must fit the length limit before
+and after NFC normalization. Comparison normalizes whitespace and Turkish
+case. A missing structured purpose falls back to the plan title.
 200 returns the creation receipt with jobCardId, customerId, actorId,
 source ROUTINE_ROOT and normalized input. Replay with the same key and payload
 returns that receipt even after approval. The first routine approval supplies
@@ -656,7 +660,8 @@ the cycle reference.
 
 Invalid input returns 400, STAFF receives 403 and unknown customers return
 404. A stale review, busy plan, duplicate purpose, unavailable review schema
-or scheduling conflict returns 409. Refresh the review before changing the
+or scheduling conflict returns 409. This includes a plain 088 database
+without the pending ledger when the routes are enabled. Refresh the review before changing the
 request and use a new command UUID. Corrupt modern evidence blocks the start.
 
 ### ENG-B.1 controlled manager review

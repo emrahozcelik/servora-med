@@ -1,5 +1,6 @@
 import type { MeetingSource } from './meeting-submission.js';
-import { parseRoutineStart, unavailable as routineUnavailable, validateStart, type RoutineStart } from './routine-start.js';
+import { unavailable as routineUnavailable, validateStart } from './routine-start.js';
+import { parseRoutineStart, ROUTINE_START_OPERATION, routineStartHash, type RoutineStart } from './routine-start-command.js';
 import { visitOrigin } from './visit-cycle.js';
 import { parseTimePreference, timeContextId, type DraftTimePreference } from './draft-time-preference.js';
 import { assertVisibleFollowUp, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
@@ -2097,11 +2098,16 @@ export class JobCardService {
   ) {
     const title = input.title.trim();
     const priority = input.priority;
-    const lockedAssignees = await this.lockUsersInOrder(
-      transaction,
-      actor.organizationId,
-      [input.assignedTo],
+    if (routine && !transaction.lockUserForShare) return routineUnavailable();
+    const lockedAssignees = await this.lockUsersForLifecycle(
+      transaction, actor.organizationId, [input.assignedTo], routine ? actor.id : undefined,
     );
+    if (routine) {
+      const current = await transaction.getAssignee(actor.organizationId, actor.id);
+      if (!current?.isActive || current.role !== actor.role) {
+        throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+      }
+    }
     const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
     assertCanCreateForAssignee(actor, assignee);
     await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
@@ -2228,11 +2234,11 @@ export class JobCardService {
     if (!this.repository.reviewRoutineStart) return routineUnavailable();
     const customerId = uuidString(id, 'customerId').toLowerCase();
     const start = parseRoutineStart(body);
-    const operationKey = 'INDEPENDENT_ROUTINE_START';
+    const operationKey = ROUTINE_START_OPERATION;
     try {
       const result = await this.repository.executeCriticalAction({
         organizationId: actor.organizationId, userId: actor.id, clientActionId: start.clientActionId, operationKey,
-        requestHash: createHash('sha256').update(JSON.stringify([operationKey, customerId, start])).digest('hex'),
+        requestHash: routineStartHash(customerId, start),
       }, async tx => {
         const end = canonicalScheduledEnd('SALES_MEETING', start.scheduledAt);
         if (!end) throw validation('scheduledAt');

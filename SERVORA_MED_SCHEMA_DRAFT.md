@@ -536,6 +536,14 @@ activity of visit_cycles.root_id. Creation, draft and submission alone add
 no membership. The 088 installation follows retirement of managed demo
 datasets in 080. No new columns, grants or data migration are needed.
 
+Restore checks each independent creation and completed receipt in both
+directions. Customer review runs the same check within that customer's scope.
+The original command must reproduce the request hash, actor, action, card,
+customer and creation evidence. Compare the initial time and assignee to
+JOB_CREATED so later scheduling changes and transfers remain valid. An
+older marked root with neither an independent command nor a corresponding
+receipt retains its original semantics.
+
 ## 6. Structured Sales Meeting
 
 Migration `007_sales_meeting.sql` adds the third type, the fifteenth canonical activity
