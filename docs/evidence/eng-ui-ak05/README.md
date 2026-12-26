@@ -2,7 +2,24 @@
 
 26 Aralık 2026 · [İlk sürüm](https://github.com/emrahozcelik/servora-med/commit/f58de75ebef69a49ff3096270517991fd0ccb4ea) · [Ölçülen değişiklik](https://github.com/emrahozcelik/servora-med/commit/ca3051dd08c55daaa7613a11a7a648ebe1159ca8) · [Kalıcı arşiv](https://github.com/emrahozcelik/servora-med/releases/tag/ui-009-k4-eng-ui-ak05-ca3051dd) · [ZIP](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-ca3051dd.zip)
 
-## Gözlem
+## #843 · İki P2 düzeltmesi
+
+[Ölçülen kaynak](https://github.com/emrahozcelik/servora-med/commit/f16766a838ffa5f05bc6af4edd0bc1065a57b097) · [Ölçümler](p2-results.json) · [P2 arşivi](https://github.com/emrahozcelik/servora-med/releases/download/ui-009-k4-eng-ui-ak05-ca3051dd/eng-ui-ak05-p2-f16766a8.zip)
+
+- **Yeniden gönderim.** 390 px telefonda ikinci gönderim İş Detayı üzerinden yapıldı. Sunucu yanıtı kayıttan sonra kesildi. Aynı işlem anahtarı ve gövdeyle yapılan tekrarda makbuz alındı. Kart okumasında bir kez 503 döndürüldü. Eski düzeltme ve karşılaştırma gizlendi. Güncel durumu yenile işlemi yazma yapmadan yönetici kontrolündeki kartı getirdi. Yönetici aynı kartı farklı bir gerekçeyle tekrar iade etti. Form ikinci gönderimle açıldı, kayıt sonrası fark bu gönderime aitti. İlk gönderim değişmedi.
+- **Erişim.** Masaüstünde açık formda kaydedilmemiş değişiklik varken tekil geçmiş ve ardından kart okumasına atama devrini temsilen 404 verildi. Form, gerekçe ve görüşme bilgileri kaldırıldı. Gerçek atama veya oturum değişikliği yapılmadı. Kalıcı web testleri ayrıca oturum kaybını, 403 sonrasında kartın veya yalnız görüşme yetkisinin kaybını, yetkinin sürmesini ve tekil kayıt yokluğu ile 503 durumunda taslağın korunmasını kapsar.
+- **Sonuç.** Yedi Playwright görünümü, 509 web ve 240 geçici PostgreSQL 17 sunucu testi, iki derleme ve paket boyutu kontrolü geçti. Web ağacı `30c43b276d4dd5554ecf83a6fc7741d181573275`. Aşağıdaki yeniden çalıştırma adımlarında P2 kaynağını kullanın. İlk ölçümün betikleri kendi arşivinde korunur.
+- **K-4.** 17 sentetik ekran görüntüsü ve dört doğrulama dosyasını içeren ZIP GitHub'dan indirildi. Bayt eşitliği, CRC ve 21 dosyanın SHA-256 değerleri doğrulandı.
+
+```sh
+set -eu
+out=$(mktemp -d)
+gh release download ui-009-k4-eng-ui-ak05-ca3051dd --pattern 'eng-ui-ak05-p2-f16766a8.zip' --dir "$out"
+(cd "$out" && echo 'adb7101b39c78ea45f080216bcd18db8b80000994d7f6e9db1351491937c10cc  eng-ui-ak05-p2-f16766a8.zip' | sha256sum -c - && unzip -q eng-ui-ak05-p2-f16766a8.zip && sha256sum -c SHA256SUMS)
+cmp "$out/results.json" docs/evidence/eng-ui-ak05/p2-results.json
+```
+
+## İlk ölçüm
 
 [Önce](before.json) personel kaydı düzenleyebiliyor, son gönderimle farkı göremiyordu. [Sonra](after.json) aynı görevde yönetici gerekçesi düzenleme sırasında görünür kaldı. İlk açılışta fark yoktu. Personel önceden doldurulan özeti değiştirdiğinde tek başarılı PATCH sonrasında yalnız görüşme özeti değişti. Klavyeyle açılan alanda gönderilen ve kayıtlı metin ayrı okundu.
 
