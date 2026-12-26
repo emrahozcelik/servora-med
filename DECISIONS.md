@@ -5295,3 +5295,57 @@ The current operator and server behavior remains in force until a separately
 authorized transition. Preserve registry identity, audit, restore and rollback.
 Keep Messaging optional and PM/V3 in Core. See the
 [transition and acceptance plan](docs/features/mod-012-installation-profiles.md#permanent-overview-transition).
+
+## JOB-019 — Historical approval using the approver’s own CRM contact
+
+Accepted by the product owner on 2026-12-26 under MOD-007. This supersedes
+only the separate creator requirement for post-recording contacts in
+[PR #671](https://github.com/emrahozcelik/servora-med/pull/671). A sole
+manager must be able to complete an independently sourced customer callback.
+The same rule applies to every authorized MANAGER and ADMIN, regardless of
+how many managers are active. The declarant still cannot approve.
+
+### Decision
+
+Evaluate at approval against the original PM recording or V3 application
+time, including visits, follow-ups and deliveries already waiting at rollout.
+Use neither the meeting time nor the latest submission or deployment date.
+A revision stays in its current state until it reaches approval normally.
+Do not withdraw, resubmit, edit, backfill or reopen cards to gain eligibility.
+Keep previous approvals, evidence and receipts intact. Ordinary approvals
+without historical verification are unchanged.
+
+- Require an active contact on the same customer and organization, a valid
+  Turkish phone and a matching, attributable CONTACT_CREATED audit. Exclude
+  staff enrichment, the declarant's contacts and unknown provenance.
+- Preserve standard callbacks when contact and audit already existed and
+  the contact was unchanged since recording. A contact added later by
+  another eligible creator still requires version 1.
+- A later version-1 contact added by the approver requires both a
+  post-recording creation audit and a description of how the manager
+  independently obtained the number. Record the source kind (official
+  website, switchboard, organization document or other independent source)
+  and a trimmed description of 1–200 code points. This is a manager
+  declaration, not independent system verification of the call.
+- Keep the actual callback time and findings, in-person confirmation for
+  meetings, delivery checks and all existing lifecycle restrictions.
+  Derive creator and approver from trusted records and make their match
+  visible in approval history. An old request without source evidence must
+  never authorize the new path.
+
+### Delivery and acceptance
+
+1. Policy and regression tests only. The new classification is internal.
+   The current reader, approval API and PostgreSQL guard retain the old
+   contract. The already-submitted visit test must preserve job version,
+   follow-up proposal and pending status on a missing-source attempt.
+2. Activate the server path only with versioned evidence, scoped reads,
+   locked revalidation, replay identity, both approval paths, a forward
+   migration, commit and restore guards and access catalog verification.
+   Upgrade 087 and 088 fixtures without rewriting history. Prove missing
+   source rejection and successful approval on the same open job with
+   exactly one linked follow-up, including after retry and restore.
+3. Add in-context CRM creation, explicit source capture and a concise
+   next action in the approval form. Keep the follow-up editable and the
+   customer's callback distinct from saving a contact. Preserve valid
+   drafts and require a fresh review after relevant changes.
