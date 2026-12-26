@@ -90,6 +90,26 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
         route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 1 });
     }
     await page.goto(url + '/jobs/' + id);
+    if (k === 'editor-error') {
+      await open();
+      const release = gate();
+      await page.route('**/assets/CallbackContactForm-*.js', async route => {
+        await release.promise;
+        await route.abort();
+      }, { times: 1 });
+      await add.press('Enter');
+      await dialog.getByText('İrtibat formu yükleniyor…').waitFor();
+      const cancel = dialog.getByRole('button', { name: 'Vazgeç', exact: true });
+      await cancel.focus();
+      release.resolve(true);
+      await dialog.getByText(/İrtibat formu yüklenemedi/).waitFor();
+      assert(await cancel.evaluate(el => document.activeElement === el));
+      assert.equal(await dialog.locator('[data-field-verification]').getAttribute('tabindex'), null);
+      assert.equal(crmWrites.length + posts.length, 0);
+      assert.deepEqual(errors, []);
+      console.log('screen:', engine, k, 'passed');
+      return;
+    }
     if (k === 'session' || k === 'lost-card' || k === 'denied-card') {
       await open();
       if (k === 'session' || k === 'lost-card') {
@@ -525,7 +545,7 @@ try {
     try {
       for (const sample of cases.filter(row => row.engine === name)) {
         if (sample.k === 'paired') {
-          for (const k of ['session', 'lost-card', 'denied-card']) await run(browser, { ...sample, k });
+          for (const k of ['editor-error', 'session', 'lost-card', 'denied-card']) await run(browser, { ...sample, k });
         }
         await run(browser, sample);
       }

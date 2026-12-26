@@ -321,6 +321,7 @@ export function FieldVerification({ value, disabled, customer }: {
     }).catch(() => {
       if (!active) return;
       focus.current = document.activeElement === anchor.current ? 'callback-add' : null;
+      anchor.current?.removeAttribute('tabindex');
       update({ adding: false, notice: 'İrtibat formu yüklenemedi. Tekrar deneyin.' });
     });
     return () => { active = false; };
