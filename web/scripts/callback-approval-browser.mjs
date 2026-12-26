@@ -146,7 +146,10 @@ async function run(browser, { k, engine, id, manager }) {
       assert.equal(await dialog.locator('#callback-in-person').isChecked(), false);
       assert.equal(await dialog.locator('#callback-findings').inputValue(), '');
       assert.equal(await plan.locator('textarea').inputValue(), 'Tanıtım için kliniği arayın.');
-      await dialog.getByRole('button', { name: 'Numaranın kaynağını seç' }).click();
+      const shortcut = dialog.getByRole('button', { name: 'Numaranın kaynağını seç' });
+      await shortcut.scrollIntoViewIfNeeded();
+      await photo('shortcut');
+      await shortcut.click();
       await page.waitForFunction(() => document.activeElement?.id === 'callback-kind');
       assert.equal(await dialog.locator('#callback-kind').getAttribute('aria-invalid'), 'true');
       await dialog.locator('#callback-findings').focus();

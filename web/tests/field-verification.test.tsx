@@ -59,12 +59,15 @@ function Harness({
   job,
   userId,
   onState,
+  onReview,
 }: {
   job: { id: string; version: number } | null;
   userId: string;
+  onReview?: (review: ReturnType<typeof useFieldVerification>) => void;
   onState?: (state: { blocked: boolean; hasInput: boolean; input?: FieldVerificationInput }) => void;
 }) {
   const fv = useFieldVerification(job, userId);
+  onReview?.(fv);
   onState?.({ blocked: fv.blocked, hasInput: Boolean(fv.input), input: fv.input });
   return <FieldVerification value={fv} disabled={false} />;
 }
@@ -187,6 +190,37 @@ describe('FieldVerification UI and audit view', () => {
     await act(async () => fillCallback());
     expect(latest).toMatchObject({ contactId: eligible.id });
     expect(latest).not.toHaveProperty('source');
+  });
+
+  it.each(['proof', 'contact'])('discards a rejected callback when the %s changes on recheck', async change => {
+    const next = change === 'proof' ? jsonResponse({ review: baseReview({
+      customerId: 'clinic', callbackAction: 'SELECT_CONTACT', contacts: [added, eligible], proof: 'c'.repeat(64),
+    }) }) : refreshed();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(refreshed()).mockResolvedValueOnce(next));
+    let review!: ReturnType<typeof useFieldVerification>;
+    await act(async () => {
+      root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" onReview={v => { review = v; }} />);
+      await flush();
+    });
+    await act(async () => setField('callback-contact', added.id));
+    await act(async () => {
+      setField('callback-kind', 'SWITCHBOARD');
+      setField('callback-description', 'Klinik santrali');
+      setField('field-verification-time', '2026-12-11T12:00');
+      setField('callback-findings', 'Müşteri ziyareti telefonla doğruladı.');
+      control('callback-in-person').click();
+    });
+    expect(review.input).toBeDefined();
+    await act(async () => { review.reload('Onay kaydedilmedi', undefined, true); await flush(); });
+    expect(review.blocked).toBe(true);
+    expect(control('callback-contact').value).toBe('');
+    await act(async () => setField('callback-contact', change === 'proof' ? added.id : eligible.id));
+    expect(review.input).toBeUndefined();
+    expect(control('callback-findings').value).toBe('');
+    expect(control('field-verification-time').value).toBe('');
+    expect(control('callback-in-person').checked).toBe(false);
+    if (change === 'proof') expect(control('callback-description').value).toBe('');
+    else expect(control('callback-description')).toBeNull();
   });
 
   it.each(['success', 'duplicate', 'lost', 'refresh error'])('reconciles CRM %s without replay or job resubmission', async scenario => {

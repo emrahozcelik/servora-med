@@ -113,6 +113,7 @@ export function JobWorkflowDialog(props: {
     recap?: ReactNode;
     opensFollowUp: boolean;
     completesSale: boolean;
+    checkingSale: boolean;
     next?: { id: string; label: string; onNavigate: () => void };
   };
   fieldVerification?: ReactNode;
@@ -222,11 +223,13 @@ export function JobWorkflowDialog(props: {
       {cancelSchedule && <p className="workflow-dialog-meta">{cancelSchedule}</p>}
     </>
   ) : undefined;
+  const approvalConsequence = approval?.checkingSale
+    ? 'Onayın hangi kayıtları kapsadığı kontrol ediliyor…'
+    : approval?.opensFollowUp ? 'İş kapanacak ve aşağıdaki takip işi açılacak.' : 'İş kapanacak ve aktif listeden kaldırılacak.';
   const description: ReactNode = dialog.kind === 'submit'
     ? dialog.presentation.consequence
     : dialog.kind === 'approve'
-      ? compact ? (approval?.opensFollowUp ? 'İş kapanacak ve aşağıdaki takip işi açılacak.' : 'İş kapanacak ve aktif listeden kaldırılacak.')
-        : dialog.presentation.consequence
+      ? compact ? approvalConsequence : dialog.presentation.consequence
       : dialog.kind === 'revision'
         ? 'Personelin neyi düzeltmesi gerektiğini açıklayın.'
         : dialog.kind === 'decline' || dialog.kind === 'release'

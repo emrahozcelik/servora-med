@@ -5536,6 +5536,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         title: detail.job.title, customer: detail.job.customer?.name, assignee: detail.job.assignee.name,
         next: fieldVerification.next, saving: fieldVerification.saving,
         completesSale: Boolean(approveDeliverySource),
+        checkingSale: detail.kind === 'SALES_MEETING' && pairState.kind === 'loading',
         opensFollowUp: Boolean(detail.job.followUpProposal) || requiresMandatoryFollowUpProposal(
           detail.job, detail.kind === 'SALES_MEETING' ? detail.meetingDetails : null),
         recap: <CallbackSummary value={fieldVerification} customer={detail.job.customer?.name ?? detail.job.title} />,

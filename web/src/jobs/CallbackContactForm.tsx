@@ -68,7 +68,7 @@ export function CallbackContactForm({ customerId, customer, busy, onBusy, onCanc
   return (
     <div ref={panel} tabIndex={-1} className="callback-fields callback-editor" role="group" aria-label="Yeni irtibat">
       <strong>Yeni irtibat{customer && ' · ' + customer}</strong>
-      <p>Bu adım işi onaylamaz. Vazgeçseniz de irtibat CRM’de kalır.</p>
+      <p>Ad ve telefon zorunlu. Bu adım işi onaylamaz. Vazgeçseniz de irtibat CRM’de kalır.</p>
       <label className="field-group">Ad soyad
         <input required id="callback-name" autoComplete="off" value={name} disabled={busy}
           aria-invalid={invalid === 'name' || undefined}
