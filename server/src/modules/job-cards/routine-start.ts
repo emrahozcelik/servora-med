@@ -19,6 +19,12 @@ export function unavailable(): never {
 // Follow the immutable root purpose even after the active card has changed.
 export async function reviewRoutineStart(client: PoolClient, actor: JobCardActor, customerId: string, lock: boolean) {
   if (!await supportsRoutineReview(client)) unavailable();
+  // A pre-guard installation can serve the earlier ledger but cannot safely
+  // open independent roots to concurrent writers without a ledger reader.
+  const guard = await client.query(`SELECT 1 FROM pg_trigger
+    WHERE tgrelid='job_cards'::regclass AND tgname='independent_routine_identity'
+      AND tgenabled IN ('O','A') AND NOT tgisinternal`);
+  if (guard.rowCount !== 1) unavailable();
   const key = [actor.organizationId, customerId];
   const { rows: [customer] } = await client.query(`SELECT status FROM customers
     WHERE organization_id=$1 AND id=$2`, key);

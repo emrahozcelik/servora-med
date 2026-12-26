@@ -661,8 +661,15 @@ the cycle reference.
 Invalid input returns 400, STAFF receives 403 and unknown customers return
 404. A stale review, busy plan, duplicate purpose, unavailable review schema
 or scheduling conflict returns 409. This includes a plain 088 database
-without the pending ledger when the routes are enabled. Refresh the review before changing the
-request and use a new command UUID. Corrupt modern evidence blocks the start.
+without the pending ledger or a missing or disabled identity trigger.
+Refresh the review before changing the request and use a new command UUID.
+Corrupt creation, schedule or assignment evidence blocks the start.
+
+General PATCH rejects a change of customer or engagement kind on an independent
+root with 400 VALIDATION_ERROR, even before membership exists and when this
+server runs without a ledger reader. Authorized scheduling and reassignment
+remain available. A creation replay still returns the original appointment
+and assignee.
 
 ### ENG-B.1 controlled manager review
 

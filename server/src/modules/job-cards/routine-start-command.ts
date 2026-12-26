@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
 import { AppError } from '../../errors/index.js';
+import { canonicalScheduledEnd } from './job-card-duration.js';
 import { boundedTrimmedString, isoInstant, uuidString, validation } from './validation.js';
 
 export const ROUTINE_START_OPERATION = 'INDEPENDENT_ROUTINE_START';
@@ -40,9 +41,24 @@ export async function assertRoutineStartEvidence(db: Pick<PoolClient, 'query'>,
   scope?: { organizationId: string; customerId: string }) {
   const { rows } = await db.query(`WITH starts AS (
       SELECT a.organization_id, a.actor_id, a.client_action_id, a.job_card_id, a.event_type,
-        a.new_value, a.metadata, j.customer_id, j.created_by, j.type, j.source_job_card_id, j.engagement_kind
+        a.new_value, a.metadata, j.customer_id, j.created_by, j.type, j.source_job_card_id, j.engagement_kind,
+        schedule.*, assignment.valid AS assigned
       FROM job_card_activity_logs a LEFT JOIN job_cards j
         ON j.organization_id=a.organization_id AND j.id=a.job_card_id
+      CROSS JOIN LATERAL (
+        SELECT count(*)=1 AND bool_and((s.revision_no=1 AND s.source='CREATE' AND s.created_by=a.actor_id
+            AND s.scheduled_at=date_trunc('milliseconds',s.scheduled_at)
+            AND s.scheduled_ends_at=date_trunc('milliseconds',s.scheduled_ends_at)) IS TRUE) AS scheduled,
+          min(s.scheduled_at) AS initial_start, min(s.scheduled_ends_at) AS initial_end
+        FROM job_card_schedule_revisions s WHERE s.organization_id=a.organization_id
+          AND s.job_card_id=a.job_card_id AND (s.revision_no=1 OR s.source='CREATE')
+      ) schedule
+      CROSS JOIN LATERAL (
+        SELECT count(*)=1 AND bool_and((h.from_user_id IS NULL AND h.changed_by=a.actor_id
+          AND h.to_user_id::text=a.new_value->>'assignedTo') IS TRUE) AS valid
+        FROM job_card_assignment_history h WHERE h.organization_id=a.organization_id
+          AND h.job_card_id=a.job_card_id AND h.source='CREATE'
+      ) assignment
       WHERE a.metadata ? 'independentRoutine'
         ${scope ? 'AND a.organization_id=$2 AND j.customer_id=$3' : ''}
     ), receipts AS (
@@ -60,8 +76,12 @@ export async function assertRoutineStartEvidence(db: Pick<PoolClient, 'query'>,
     const raw = row.metadata.independentRoutine;
     let command: RoutineStart;
     try { command = parseRoutineStart(raw); } catch { corrupt(); }
-    // Only compare immutable creation values. The current assignee and time can change.
-    if (!isDeepStrictEqual(raw, command) || command.clientActionId !== row.client_action_id
+    // Compare only the two creation records. Later moves and transfers are legitimate.
+    const end = canonicalScheduledEnd('SALES_MEETING', command.scheduledAt);
+    if (!row.scheduled || !row.assigned || !end
+      || !isDeepStrictEqual(row.initial_start, new Date(command.scheduledAt))
+      || !isDeepStrictEqual(row.initial_end, new Date(end))
+      || !isDeepStrictEqual(raw, command) || command.clientActionId !== row.client_action_id
       || row.request_hash !== routineStartHash(row.customer_id, command)
       || !isDeepStrictEqual(row.metadata.engSource, { version: 1, kind: 'ROUTINE_START',
         customerId: row.customer_id, engagementKind: 'CUSTOMER_VISIT' })

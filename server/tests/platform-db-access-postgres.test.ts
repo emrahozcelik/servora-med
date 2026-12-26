@@ -1903,7 +1903,8 @@ esac
   // savepoint, in the source and in the actual pg_restore database.
   async function checkIndependentStartIntegrity(c: Client) {
     await assertRestoredVisitCycles(c, 'snapshot-v1');
-    const roots = await c.query(`SELECT a.id, a.organization_id, j.customer_id, p.id AS receipt,
+    const roots = await c.query(`SELECT a.id, a.organization_id, j.customer_id, j.id AS card, p.id AS receipt,
+        j.assigned_to, a.metadata#>>'{independentRoutine,assignedTo}' AS initial_assignee,
         j.scheduled_at, a.metadata#>>'{independentRoutine,scheduledAt}' AS initial
       FROM job_card_activity_logs a JOIN job_cards j ON j.id=a.job_card_id
       JOIN processed_actions p ON p.organization_id=a.organization_id AND p.user_id=a.actor_id
@@ -1912,13 +1913,42 @@ esac
     expect(roots.rowCount).toBe(1);
     const root = roots.rows[0];
     expect(root.scheduled_at.toISOString()).not.toBe(root.initial);
+    expect(root.assigned_to).not.toBe(root.initial_assignee);
     const scope = { organizationId: root.organization_id, customerId: root.customer_id };
     await assertRoutineStartEvidence(c, scope);
     await c.query('BEGIN');
     try {
       await c.query('ALTER TABLE job_card_activity_logs DISABLE TRIGGER USER');
       await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
+      const schedule = 'job_card_schedule_revisions';
+      const assignment = 'job_card_assignment_history';
+      const currentAssignee = '(SELECT assigned_to FROM job_cards WHERE id=$1)';
       const mutations = [
+        // Each mutation preserves the structural FKs and interval constraints.
+        // The live plan differs from CREATE, including the assigned user.
+        ...[
+          "scheduled_at=scheduled_at+interval '5 minutes', scheduled_ends_at=scheduled_ends_at+interval '5 minutes'",
+          "scheduled_at=scheduled_at+interval '1 microsecond'",
+          "scheduled_ends_at=scheduled_ends_at+interval '1 microsecond'",
+          'scheduled_ends_at=NULL',
+          'created_by=' + currentAssignee,
+          'created_by=NULL',
+          "source='BASELINE'",
+          'revision_no=99',
+        ].map(set => [`UPDATE ${schedule} SET ${set} WHERE job_card_id=$1 AND revision_no=1`, root.card]),
+        [`UPDATE ${schedule} SET source='CREATE' WHERE job_card_id=$1 AND revision_no=2`, root.card],
+        [`DELETE FROM ${schedule} WHERE job_card_id=$1 AND revision_no=1`, root.card],
+        ...[
+          'from_user_id=' + currentAssignee,
+          'to_user_id=' + currentAssignee,
+          'changed_by=' + currentAssignee,
+          'changed_by=NULL',
+          "source='BASELINE'",
+        ].map(set => [`UPDATE ${assignment} SET ${set} WHERE job_card_id=$1 AND source='CREATE'`, root.card]),
+        [`DELETE FROM ${assignment} WHERE job_card_id=$1 AND source='CREATE'`, root.card],
+        [`INSERT INTO ${assignment}(organization_id,job_card_id,from_user_id,to_user_id,changed_by,source,changed_at)
+          SELECT organization_id,job_card_id,from_user_id,to_user_id,changed_by,source,changed_at
+          FROM ${assignment} WHERE job_card_id=$1 AND source='CREATE'`, root.card],
         ...[
           `metadata=jsonb_set(metadata,'{independentRoutine,purpose}','"Prosthetics"')`,
           "metadata=metadata #- '{independentRoutine,reason}'",
@@ -1968,6 +1998,13 @@ esac
     try {
       await installVisitLedger(database, scenario === 'previous');
       await onDatabase(database, roles.runtime, seedLegacyMeeting);
+      if (scenario === 'independent') {
+        await onDatabase(database, undefined, async c => {
+          await c.query('ALTER TABLE job_cards DISABLE TRIGGER independent_routine_identity');
+          try { await exerciseAcceptance(runtime, undefined, undefined, undefined, 'unguarded'); }
+          finally { await c.query('ALTER TABLE job_cards ENABLE TRIGGER independent_routine_identity'); }
+        });
+      }
       await exerciseAcceptance(runtime, async stage => {
         const target = database + '_' + stage;
         const dump = path.join(root, target + '.dump');

@@ -539,10 +539,22 @@ datasets in 080. No new columns, grants or data migration are needed.
 Restore checks each independent creation and completed receipt in both
 directions. Customer review runs the same check within that customer's scope.
 The original command must reproduce the request hash, actor, action, card,
-customer and creation evidence. Compare the initial time and assignee to
-JOB_CREATED so later scheduling changes and transfers remain valid. An
-older marked root with neither an independent command nor a corresponding
-receipt retains its original semantics.
+customer and creation evidence. Exactly one CREATE schedule row must exist
+at revision 1, with the original actor, start and canonical meeting end.
+Exactly one CREATE assignment must go from NULL to the original assignee
+under the same actor. Both histories are scoped to the organization and
+card. Subsequent rescheduling and reassignment leave the original evidence
+intact. An older marked root with neither an independent command nor a
+corresponding receipt retains its original semantics.
+
+The pending `independent_routine_identity` trigger protects the organization,
+card, customer, type, engagement kind, source and creator as soon as the
+independent JOB_CREATED record exists. This also covers a writer running
+without the ledger reader before the first approval. Unmarked cards keep
+their existing rules. Before allowing shared writes on an older installation
+or restored copy with independent roots, verify the trigger is installed and
+enabled and validate the histories. Keep the guard during application rollback.
+If it is absent, isolate that database from writers until it is protected.
 
 ## 6. Structured Sales Meeting
 

@@ -3501,6 +3501,12 @@ evidence. Neither an engagement kind nor an earlier demo, one-off appointment
 or legacy link grants membership. Only the first routine effect allocates
 the UUID. Preserve the original cards, snapshots, sales and chains.
 
+Independent roots keep their creation identity before the first cycle effect.
+Enforce this in the controlled database for all writers, including during
+application rollback. Verify the initial schedule and assignment against the
+creation command on restore and customer review. A later move or reassignment
+is a separate history entry and leaves the original receipt unchanged.
+
 JOB-009 still owns cancellation and replacement. A replacement must preserve
 its own lineage and cannot use this command to start a new chain. The pending
 ledger supports approval children and manager termination. Typed JOB-009

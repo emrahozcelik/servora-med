@@ -32,6 +32,7 @@ type Request = {
   version?: string;
   requireSnapshot?: boolean;
   cardPatch?: boolean;
+  legacyWriter?: boolean;
   calendarEnabled?: boolean;
   previewAt?: Date;
   lifecycleTrace?: LifecycleTrace;
@@ -77,7 +78,7 @@ export function instrument(pool: Pool, level: Isolation, probe: Probe, observeRe
 
 const tables = ['eng_fixture_cycles', 'job_cards', 'job_card_meeting_details', 'job_card_meeting_submissions',
   'job_card_meeting_submission_resolutions', 'job_card_activity_logs', 'processed_actions',
-  'job_card_schedule_revisions', 'realtime_events', 'job_card_sale_details', 'job_card_sale_items',
+  'job_card_schedule_revisions', 'job_card_assignment_history', 'realtime_events', 'job_card_sale_details', 'job_card_sale_items',
   'users', 'job_card_delivery_items', 'in_app_notifications', 'audit_events'];
 // Compare all row values including versions, slot, 027 and receipt payloads.
 // 049 reservations are durable separately, so compare only completed intents.
@@ -93,8 +94,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     days: 7 | 14;
     promote(): Promise<void>;
     damage(check: () => Promise<void>): Promise<void>;
-  }, scenario: 'previous' | 'current' | 'independent' | 'missing' = 'current') {
-  const ledger = !!restoreLedger || !!olderSchema || scenario === 'missing';
+  }, scenario: 'previous' | 'current' | 'independent' | 'missing' | 'unguarded' = 'current') {
+  const ledger = !!restoreLedger || !!olderSchema || scenario === 'missing' || scenario === 'unguarded';
   const schema = olderSchema ?? 'snapshot-v1';
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
   async function user(role: string): Promise<string> {
@@ -158,7 +159,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     } else {
       const repo = new class extends PostgresJobCardRepository {
         readonly draftWritesEnabled = enabled;
-      }(pool, ledger ? 'ledger' : readSource, writer, request.requireSnapshot ? 'snapshot-v1' : schema);
+      }(pool, request.legacyWriter ? undefined : ledger ? 'ledger' : readSource, writer, request.requireSnapshot ? 'snapshot-v1' : schema);
       // Observe the real callback boundary on this request's repository.
       // A later expiry check can produce the same 409 even if work ran.
       const trace = request.lifecycleTrace;
@@ -304,7 +305,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         [sale.id])).rows };
   }
 
-  if (scenario === 'missing') {
+  if (scenario === 'missing' || scenario === 'unguarded') {
     const id = (await db.query("SELECT id FROM customers WHERE name='Customer'")).rows[0].id;
     const review = { actor: manager, path: 'job-cards/customers/' + id + '/routine-start', version: '' };
     const request = { ...review, payload: { clientActionId: randomUUID(), reviewId: '0'.repeat(64),
@@ -314,7 +315,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       (SELECT count(*) FROM job_cards) AS cards, (SELECT count(*) FROM processed_actions) AS receipts,
       (SELECT count(*) FROM job_card_activity_logs) AS activities`)).rows[0];
     const baseline = await counts();
-    expect(baseline.cycles).toBeNull();
+    expect(baseline.cycles).toBe(scenario === 'missing' ? null : 'visit_cycles');
     for (const input of [review, request]) {
       expect(await send(input)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
     }
@@ -449,10 +450,39 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(next).toMatchObject({ actorId: admin, ...attempts[won]!.payload });
     const chain = async () => (await db.query('SELECT * FROM visit_cycle_evidence ORDER BY cycle_id,position')).rows;
     expect(await chain()).toEqual([]);
+    // Before membership exists the FK cannot protect this root. Exercise a
+    // second writer with no meetingSource and the same database credentials.
+    const alternate = (await db.query(`INSERT INTO customers(organization_id,name,customer_type,status)
+      VALUES ($1,'Another clinic','clinic','active') RETURNING id`, [organizationId])).rows[0].id;
+    const legacyPatch = { actor: manager, path: 'job-cards/' + root.jobCardId, version: '',
+      cardPatch: true, legacyWriter: true };
+    const unchanged = await effects(db, true);
+    // A binary predating HTTP error mapping must still fail at the table.
+    await expect(db.query('UPDATE job_cards SET customer_id=$2 WHERE id=$1', [root.jobCardId, alternate]))
+      .rejects.toMatchObject({ code: '23514', constraint: 'independent_routine_identity' });
+    await expect(db.query("UPDATE job_cards SET engagement_kind='FOLLOW_UP' WHERE id=$1", [root.jobCardId]))
+      .rejects.toMatchObject({ code: '23514', constraint: 'independent_routine_identity' });
+    for (const change of [{ customerId: alternate }, { engagementKind: 'FOLLOW_UP' }]) {
+      expect(await send({ ...legacyPatch, payload: { expectedVersion: 1, ...change } }))
+        .toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+      expect(await effects(db, true)).toEqual(unchanged);
+    }
+    const control = (await db.query(`INSERT INTO job_cards
+      (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+      VALUES ($1,'SALES_MEETING','Unmarked',$2,$3,$4,'CUSTOMER_VISIT',
+        '2099-03-01T10:00:00Z','2099-03-01T11:00:00Z') RETURNING id`,
+    [organizationId, customerId, staff, manager])).rows[0].id;
+    await ok({ ...legacyPatch, path: 'job-cards/' + control,
+      payload: { expectedVersion: 1, customerId: alternate, engagementKind: 'FOLLOW_UP' } });
+    expect((await db.query('SELECT customer_id, engagement_kind FROM job_cards WHERE id=$1', [control])).rows)
+      .toEqual([{ customer_id: alternate, engagement_kind: 'FOLLOW_UP' }]);
+
     const later = '2099-01-13T12:00:00.000Z';
-    await ok({ actor: manager, path: 'job-cards/' + root.jobCardId, version: '', cardPatch: true,
-      payload: { expectedVersion: 1, scheduledAt: later } });
-    expect((await ok(read)).plans).toContainEqual(expect.objectContaining({ id: root.jobCardId, scheduledAt: later }));
+    const replacement = await user('STAFF');
+    await ok({ ...legacyPatch, payload: { expectedVersion: 1, scheduledAt: later, assignedTo: replacement } });
+    expect((await ok(read)).plans).toContainEqual(expect.objectContaining({
+      id: root.jobCardId, scheduledAt: later, assignedTo: replacement }));
+    expect(await ok(first)).toEqual(root);
     async function advance(id: string, actor: string, version = 1) {
       const path = 'job-cards/' + id + '/';
       const action = (who: string, name: string, expectedVersion: number) => ok({ actor: who, path: path + name,
@@ -475,7 +505,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect(receipt.visitCycle).toEqual({ id: expect.any(String), version: 1 });
       return { approval, receipt };
     }
-    const a = await advance(root.jobCardId, staff, 2);
+    const a = await advance(root.jobCardId, replacement, 2);
     const b = await advance(next.jobCardId, next.assignedTo);
     expect(a.receipt.visitCycle.id).not.toBe(b.receipt.visitCycle.id);
     const rows = await chain();
@@ -497,6 +527,20 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect(await send({ ...first, payload: { ...first.payload, reviewId: after.reviewId,
         clientActionId: randomUUID(), scheduledAt: '2099-02-21T10:00:00.000Z' } }))
         .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      const schedule = await db.query(`SELECT revision_no, source, scheduled_at, scheduled_ends_at, created_by
+        FROM job_card_schedule_revisions WHERE job_card_id=$1 ORDER BY revision_no`, [root.jobCardId]);
+      expect(schedule.rows).toEqual([
+        { revision_no: 1, source: 'CREATE', scheduled_at: new Date(first.payload.scheduledAt),
+          scheduled_ends_at: new Date('2099-01-12T11:00:00.000Z'), created_by: manager },
+        { revision_no: 2, source: 'RESCHEDULE', scheduled_at: new Date(later),
+          scheduled_ends_at: new Date('2099-01-13T13:00:00.000Z'), created_by: manager },
+      ]);
+      const history = await db.query(`SELECT source, from_user_id, to_user_id, changed_by
+        FROM job_card_assignment_history WHERE job_card_id=$1 ORDER BY source`, [root.jobCardId]);
+      expect(history.rows).toEqual([
+        { source: 'CREATE', from_user_id: null, to_user_id: staff, changed_by: manager },
+        { source: 'PATCH_REASSIGN', from_user_id: staff, to_user_id: replacement, changed_by: manager },
+      ]);
       const creation = await db.query(`SELECT actor_id, client_action_id, metadata FROM job_card_activity_logs
         WHERE job_card_id=$1 AND event_type='JOB_CREATED'`, [root.jobCardId]);
       expect(creation.rows).toMatchObject([{ actor_id: manager, client_action_id: first.payload.clientActionId,

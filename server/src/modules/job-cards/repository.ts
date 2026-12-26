@@ -5667,7 +5667,13 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       `UPDATE job_cards SET ${assignments.join(', ')}, version = version + 1, updated_at = NOW()
        WHERE organization_id = $1 AND id = $2 AND version = $3
        RETURNING ${JOB_CARD_BASE_COLUMNS}`, values,
-    );
+    ).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === '23514'
+        && 'constraint' in error && error.constraint === 'independent_routine_identity') {
+        throw new AppError('VALIDATION_ERROR', 400, 'Bağımsız rutinin müşterisi veya görüşme türü değiştirilemez.');
+      }
+      throw error;
+    });
     return result.rows[0] ? mapJobCard(result.rows[0]) : null;
   }
 
