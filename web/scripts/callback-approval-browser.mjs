@@ -100,6 +100,9 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       assert.equal(posts.length, 0);
       await retry.scrollIntoViewIfNeeded();
       await check('error');
+      await page.setViewportSize({ width: 320, height: 568 });
+      await check('pair-error-320');
+      await page.setViewportSize({ width: 390, height: 844 });
       await retry.press('Enter');
       await dialog.getByText(/Bu onay bağlı satış kaydını da tamamlar/).waitFor();
       assert(await dialog.locator('a[href="/jobs/' + saleId + '"]').isVisible());
@@ -109,7 +112,7 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       const delivery = dialog.getByLabel('Teslim işi aç', { exact: true });
       await delivery.check();
       await dialog.getByRole('button', { name: 'İşi onayla, takip ve teslim işlerini aç' }).waitFor();
-      await delivery.scrollIntoViewIfNeeded();
+      await dialog.locator('[data-sale-pair="approve"]').evaluate(el => el.scrollIntoView({ block: 'start' }));
       await check('recovered');
       assert.equal(posts.length, 0);
       await approve.click();

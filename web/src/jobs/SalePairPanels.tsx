@@ -37,7 +37,7 @@ function PairLoadNote(props: { approval?: boolean; pair: VisitPairState; onRetry
     return <p className="sale-pair-status" role="alert">
       {props.approval ? 'Satış bilgisini yeniden yükleyin. Girdiğiniz bilgiler korunur.'
         : 'Bağlı satış bilgisi yüklenemedi. Gönderim, bağlı satış kaydıyla birlikte yapılır.'}{' '}
-      <button type="button" className="inline-action" onClick={props.onRetry}>
+      <button type="button" className={props.approval ? 'secondary-button' : 'inline-action'} onClick={props.onRetry}>
         Bağlı satış bilgisini yeniden dene
       </button>
     </p>;
