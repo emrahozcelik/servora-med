@@ -1,7 +1,10 @@
 # JOB-019 · Approval with customer confirmation
 
+[Contact editor keyboard acceptance](access-races/README.md#contact-editor-keyboard-acceptance)
+covers the follow-up on `debf598` and the latest browser run.
+
 [Delayed responses and the bundle budget](access-races/README.md) cover the
-follow-up on `1c74e6d` and the latest browser acceptance.
+follow-up on `1c74e6d`.
 
 [Contact access and reselection](contact-access/README.md) covers the review of
 `c319d1b` and the contact checks.
