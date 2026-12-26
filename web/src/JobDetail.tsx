@@ -2304,13 +2304,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     visitAssignedTo: state.kind === 'ready' ? state.detail.job.assignedTo : '',
     visitVersion: state.kind === 'ready' ? state.detail.job.version : 0,
   });
+  // A failed read cannot establish that a visit has no coordinated sale.
+  // Also cover the render before the new snapshot's loading effect runs.
+  const approvalPairRead = state.kind === 'ready' && state.detail.kind === 'SALES_MEETING'
+    && state.detail.job.status === 'WAITING_APPROVAL'
+    ? !pairCurrent || pairState.kind === 'idle' || pairState.kind === 'loading'
+      ? 'loading' : pairState.kind === 'error' ? 'error' : undefined
+    : undefined;
   /**
    * SALE-002 §8.2: the optional "Teslim işi aç" draft of the open approve
    * dialog. It exists only while the approval completes a sale, either through
    * the visit pair (the coordinated sale is `WAITING_APPROVAL`) or because this
    * IS the independent sale's own approval.
    */
-  const [saleDelivery, setSaleDelivery] = useState<{
+  const [storedDelivery, setSaleDelivery] = useState<{
+    saleId: string;
     draft: SaleDeliveryDraft;
     errors: SaleDeliveryErrors | null;
   } | null>(null);
@@ -2319,7 +2327,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (dialog?.kind !== 'approve' || state.kind !== 'ready') return null;
     const detail = state.detail;
     if (detail.kind === 'SALES_MEETING') {
-      if (pairState.kind !== 'ready' || !pairState.coordinated
+      if (!pairCurrent || pairState.kind !== 'ready' || !pairState.coordinated
         || !approvalCompletesSale(pairState.sale)) return null;
       return {
         saleId: pairState.sale.id,
@@ -2345,14 +2353,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return null;
   })();
   const approveDeliverySourceId = approveDeliverySource?.saleId ?? null;
+  const saleDelivery = storedDelivery?.saleId === approveDeliverySourceId ? storedDelivery : null;
   useEffect(() => {
     if (dialog?.kind !== 'approve') setSaleDelivery(null);
   }, [dialog?.kind]);
   useEffect(() => {
     if (approveDeliverySource === null) return;
-    // Kept across a pair reload (the source briefly disappears while loading) so
-    // the manager's edits are not lost; reset only when the dialog closes.
-    setSaleDelivery((current) => current ?? {
+    // Preserve edits across a failed read, but never bind them to a different sale.
+    setSaleDelivery((current) => current?.saleId === approveDeliverySource.saleId ? current : {
+      saleId: approveDeliverySource.saleId,
       draft: createSaleDeliveryDraft(approveDeliverySource, new Date()),
       errors: null,
     });
@@ -3308,6 +3317,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   ) {
     if (state.kind !== 'ready' || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     if (withdrawEditAttempt.current || (lifecycleAttempt.current && lifecycleAttempt.current.command !== command)) return;
+    if (command === 'APPROVE' && !lifecycleAttempt.current && approvalPairRead) return;
     // VISIT-SUBMIT-001: only a new submission is gated; a retained attempt is
     // the exact replay of an uncertain request and must stay reachable.
     if (command === 'SUBMIT_FOR_APPROVAL' && !lifecycleAttempt.current
@@ -3713,7 +3723,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           const mapped = mapSaleDeliveryServerError(caught, saleDeliveryFailureSeq.current);
           if (mapped !== null) {
             setSaleDelivery((current) => current
-              ? { draft: { ...current.draft, ...mapped.patch }, errors: mapped.errors }
+              ? { ...current, draft: { ...current.draft, ...mapped.patch }, errors: mapped.errors }
               : current);
             return;
           }
@@ -4787,13 +4797,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         : null;
       const followUpRequired = job !== null
         && (requiresMandatoryFollowUpProposal(job, meetingDetails) || Boolean(job.followUpProposal));
-      // The pair is still being discovered: a confirm now would omit the sale
-      // version (400) or silently drop the delivery section, so wait for it.
-      if (state.kind === 'ready' && state.detail.kind === 'SALES_MEETING'
-        && pairState.kind === 'loading') {
-        // The pair note already shows its own loading status and the confirm
-        // is blocked meanwhile; never park this wait in the follow-up error.
-        return 'Bağlı satış kaydı yükleniyor. Lütfen bekleyin.';
+      if (approvalPairRead) {
+        return approvalPairRead === 'error'
+          ? 'Onaydan önce bağlı satış bilgisini yeniden yükleyin.'
+          : 'Bağlı satış kaydı yükleniyor. Lütfen bekleyin.';
       }
       if (followUpLoading) {
         return 'Takip önerisi yükleniyor. Lütfen bekleyin.';
@@ -5536,7 +5543,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         title: detail.job.title, customer: detail.job.customer?.name, assignee: detail.job.assignee.name,
         next: fieldVerification.next, saving: fieldVerification.saving,
         completesSale: Boolean(approveDeliverySource),
-        checkingSale: detail.kind === 'SALES_MEETING' && pairState.kind === 'loading',
+        saleRead: approvalPairRead,
         opensFollowUp: Boolean(detail.job.followUpProposal) || requiresMandatoryFollowUpProposal(
           detail.job, detail.kind === 'SALES_MEETING' ? detail.meetingDetails : null),
         recap: <CallbackSummary value={fieldVerification} customer={detail.job.customer?.name ?? detail.job.title} />,
@@ -5544,8 +5551,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       } : undefined}
       fieldVerification={fieldVerificationJob
         ? <FieldVerification customer={detail.job.customer?.name} value={fieldVerification} disabled={pending || uncertain} /> : undefined}
-      confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain || (dialog.kind === 'approve' && detail.kind === 'SALES_MEETING'
-        && pairState.kind === 'loading') || (!uncertain && Boolean(approveDeliverySource) && !saleDelivery)
+      confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain
+        || (!uncertain && dialog.kind === 'approve' && Boolean(approvalPairRead))
+        || (!uncertain && Boolean(approveDeliverySource) && !saleDelivery)
         || (!uncertain && dialog.kind === 'submit' && meetingSubmitGate !== null)}
       submitDraftWarning={!uncertain && meetingSubmitGate ? meetingSubmitGate.message : undefined}
       validatePrelude={validateDialogPrelude}
@@ -5554,7 +5562,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       pairNote={dialog.kind === 'submit'
         ? <VisitPairSubmitNote pair={pairState} onRetry={reloadPair} />
         : dialog.kind === 'approve'
-          ? <VisitPairApproveNote pair={pairState} onRetry={reloadPair} />
+          ? <VisitPairApproveNote pair={approvalPairRead ? { kind: approvalPairRead } : pairState} onRetry={reloadPair} />
           : dialog.kind === 'revision'
             ? <VisitPairLifecycleNote
                 pair={pairState}
@@ -5585,7 +5593,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
                 nextErrors = { ...errors, fields, lines, summary: errors.summary };
                 if (!hasSaleDeliveryErrors(nextErrors)) nextErrors = null;
               }
-              return { draft: { ...current.draft, ...patch }, errors: nextErrors };
+              return { ...current, draft: { ...current.draft, ...patch }, errors: nextErrors };
             }),
           }
         : undefined}

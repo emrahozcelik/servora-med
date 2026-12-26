@@ -19,7 +19,7 @@ const server = await preview({
 });
 const url = 'http://127.0.0.1:' + server.httpServer.address().port;
 const checks = [];
-async function run(browser, { k, engine, id, manager }) {
+async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
   const visit = k === 'visit';
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'tr-TR', timezoneId: 'Europe/Istanbul',
@@ -45,7 +45,7 @@ async function run(browser, { k, engine, id, manager }) {
       const targets = [...el.querySelectorAll('button, select, input, textarea, summary')].filter(node =>
         !node.matches('.wheel-field-proxy[aria-hidden=true]') && node.getClientRects().length && !node.closest('[hidden]') &&
         (node.tagName === 'SUMMARY' || !node.closest('details:not([open])'))).map(node => {
-          const { width, height } = (node.type === 'checkbox' ? node.closest('label') : node).getBoundingClientRect();
+          const { width, height } = (node.type === 'checkbox' ? node.closest('label') ?? node.labels[0] : node).getBoundingClientRect();
           return { control: node.id || node.tagName, width, height };
         });
       const undersized = targets.filter(box => box.width < 44 || box.height < 44);
@@ -61,7 +61,66 @@ async function run(browser, { k, engine, id, manager }) {
     if (name === '390' || name === '320') assert(metrics.addVisible, 'Action below fold');
   }
   try {
+    const posts = [];
+    page.on('request', req => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/approve')) posts.push(req.postData());
+    });
+    if (k === 'paired') {
+      await page.route('**/job-cards/' + saleId + '/sale-details*', route =>
+        route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 1 });
+    }
     await page.goto(url + '/jobs/' + id);
+    if (k === 'paired') {
+      await open();
+      const retry = dialog.getByRole('button', { name: 'Bağlı satış bilgisini yeniden dene' });
+      await retry.waitFor();
+      assert.match(await dialog.innerText(), /hangi kayıtları kapsayacağı henüz belli değil/);
+      assert.doesNotMatch(await dialog.innerText(), /İş kapanacak|Gönderim,/);
+      await dialog.locator('h2').first().scrollIntoViewIfNeeded();
+      await photo('scope');
+      await contact.selectOption({ index: 1 });
+      await dialog.locator('#callback-in-person').check();
+      await dialog.locator('#field-verification-time').click();
+      await page.locator('.wheel-sheet-actions .primary-button').click();
+      const findings = dialog.locator('#callback-findings');
+      await findings.fill('Klinik görüşmeyi ve ürünleri doğruladı.');
+      const plan = dialog.locator('.approval-plan');
+      await plan.locator('summary').click();
+      await plan.locator('textarea').fill('Klinik tanıtımını planlayın.');
+      await plan.locator('summary').click();
+      await dialog.getByRole('button', { name: 'Onay notu ekle' }).click();
+      const note = dialog.getByLabel('Onay notu', { exact: true });
+      await note.fill('Satışı kontrol ettim.');
+      assert(await approve.isDisabled());
+      assert(await dialog.getByRole('button', { name: 'Vazgeç', exact: true }).isEnabled());
+      await approve.evaluate(button => button.click());
+      await approve.evaluate(button => button.form.requestSubmit());
+      await note.press('Enter');
+      assert.equal(posts.length, 0);
+      await retry.scrollIntoViewIfNeeded();
+      await check('error');
+      await retry.click();
+      await dialog.getByText(/Bu onay bağlı satış kaydını da tamamlar/).waitFor();
+      assert(await dialog.locator('a[href="/jobs/' + saleId + '"]').isVisible());
+      assert.equal(await plan.locator('textarea').inputValue(), 'Klinik tanıtımını planlayın.');
+      assert.equal((await note.inputValue()).trim(), 'Satışı kontrol ettim.');
+      assert.equal(await findings.inputValue(), 'Klinik görüşmeyi ve ürünleri doğruladı.');
+      const delivery = dialog.getByLabel('Teslim işi aç', { exact: true });
+      await delivery.check();
+      await dialog.getByRole('button', { name: 'İşi onayla, takip ve teslim işlerini aç' }).waitFor();
+      await delivery.scrollIntoViewIfNeeded();
+      await check('recovered');
+      assert.equal(posts.length, 0);
+      await approve.click();
+      await page.locator('[data-field-verification-audit="true"]').waitFor();
+      assert.equal(posts.length, 1);
+      const body = JSON.parse(posts[0]);
+      assert.equal(body.expectedSaleVersion, saleVersion);
+      assert(body.delivery && body.followUp);
+      assert.deepEqual(errors, []);
+      console.log('screen:', engine, k, 'passed');
+      return;
+    }
     if (k === 'normal') {
       await open();
       await approve.waitFor();
@@ -171,10 +230,6 @@ async function run(browser, { k, engine, id, manager }) {
     await approve.waitFor();
     await approve.scrollIntoViewIfNeeded();
     await check('ready');
-    const posts = [];
-    page.on('request', req => {
-      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/approve')) posts.push(req.postData());
-    });
     if (visit) {
       // Send an old-tab payload to the real API. A rejection must preserve the plan and note.
       await dialog.getByRole('button', { name: 'Onay notu ekle' }).click();

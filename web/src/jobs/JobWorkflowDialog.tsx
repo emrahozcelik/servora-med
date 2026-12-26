@@ -104,7 +104,7 @@ export function JobWorkflowDialog(props: {
   followUp?: FollowUpProposalSectionProps;
   loadingFollowUp?: boolean;
   followUpLoadError?: string | null;
-  /** Locks the confirm while another dependency (the visit pair) is still loading. */
+  /** Locks a new confirmation while a required read is unresolved. */
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
   submitDraftWarning?: string;
@@ -113,7 +113,7 @@ export function JobWorkflowDialog(props: {
     recap?: ReactNode;
     opensFollowUp: boolean;
     completesSale: boolean;
-    checkingSale: boolean;
+    saleRead?: 'loading' | 'error';
     next?: { id: string; label: string; onNavigate: () => void };
   };
   fieldVerification?: ReactNode;
@@ -223,9 +223,11 @@ export function JobWorkflowDialog(props: {
       {cancelSchedule && <p className="workflow-dialog-meta">{cancelSchedule}</p>}
     </>
   ) : undefined;
-  const approvalConsequence = approval?.checkingSale
-    ? 'Onayın hangi kayıtları kapsadığı kontrol ediliyor…'
-    : approval?.opensFollowUp ? 'İş kapanacak ve aşağıdaki takip işi açılacak.' : 'İş kapanacak ve aktif listeden kaldırılacak.';
+  const approvalConsequence = approval?.saleRead === 'error'
+    ? 'Bağlı satış bilgisi okunamadı. Onayın hangi kayıtları kapsayacağı henüz belli değil.'
+    : approval?.saleRead === 'loading'
+      ? 'Onayın hangi kayıtları kapsadığı kontrol ediliyor…'
+      : approval?.opensFollowUp ? 'İş kapanacak ve aşağıdaki takip işi açılacak.' : 'İş kapanacak ve aktif listeden kaldırılacak.';
   const description: ReactNode = dialog.kind === 'submit'
     ? dialog.presentation.consequence
     : dialog.kind === 'approve'
@@ -256,7 +258,8 @@ export function JobWorkflowDialog(props: {
   const confirmLabel = dialog.kind === 'submit'
     ? (dialog.presentation.confirmation?.confirmLabel ?? dialog.presentation.label)
     : dialog.kind === 'approve'
-      ? (deliveryCopy?.confirmLabel ?? dialog.presentation.confirmation?.confirmLabel ?? 'İşi tamamla')
+      ? approval?.saleRead ? 'İşi onayla'
+        : (deliveryCopy?.confirmLabel ?? dialog.presentation.confirmation?.confirmLabel ?? 'İşi tamamla')
       : dialog.kind === 'revision'
         ? 'Düzeltme için geri gönder'
         : dialog.kind === 'decline'
@@ -323,7 +326,8 @@ export function JobWorkflowDialog(props: {
     : undefined;
   const hold = dialog.kind==='approve' ? props.heldSlot : undefined;
   const prelude = props.fieldVerification || pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
-    ? <>{props.fieldVerification}{pairNote}{followUpStatusContent}{preludeContent}{deliveryContent}
+    ? <>{approval?.saleRead && pairNote}{props.fieldVerification}{!approval?.saleRead && pairNote}
+        {followUpStatusContent}{preludeContent}{deliveryContent}
         {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
           <legend>Ayrılan takip randevusu</legend>
           <p>{hold.expired

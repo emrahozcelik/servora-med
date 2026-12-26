@@ -38,7 +38,8 @@
 .reason-dialog[data-compact-decision] .approval-add-note { justify-self: start; }
 .reason-dialog[data-compact-decision] :is(button, .field-verification p, .reason-dialog-description) { font-size: 1rem; }
 .reason-dialog[data-compact-decision] .field-group { font-size: 0.95rem; }
-.reason-dialog[data-compact-decision] .field-group select { height: var(--control-height); }
+.reason-dialog[data-compact-decision] .field-group select,
+.reason-dialog :is(.field-verification, .approval-plan, .sale-delivery) select { height: var(--control-height); }
 .reason-dialog[data-compact-decision] .field-group .field-hint { font-weight: 400; font-size: 0.875rem; }
 .field-verification #callback-add { justify-self: start; }
 .field-verification textarea { resize: vertical; }

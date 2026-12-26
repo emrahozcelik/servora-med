@@ -29,13 +29,14 @@ function SalePairLink(props: { id: string; title: string }): ReactNode {
   return <a className="sale-pair-link" href={paths.job(props.id)}>{props.title}</a>;
 }
 
-function PairLoadNote(props: { pair: VisitPairState; onRetry: () => void }): ReactNode {
+function PairLoadNote(props: { approval?: boolean; pair: VisitPairState; onRetry: () => void }): ReactNode {
   if (props.pair.kind === 'loading') {
     return <p className="sale-pair-status" role="status">Bağlı satış bilgisi yükleniyor…</p>;
   }
   if (props.pair.kind === 'error') {
     return <p className="sale-pair-status" role="alert">
-      Bağlı satış bilgisi yüklenemedi. Gönderim, bağlı satış kaydıyla birlikte yapılır.{' '}
+      {props.approval ? 'Satış bilgisini yeniden yükleyin. Girdiğiniz bilgiler korunur.'
+        : 'Bağlı satış bilgisi yüklenemedi. Gönderim, bağlı satış kaydıyla birlikte yapılır.'}{' '}
       <button type="button" className="inline-action" onClick={props.onRetry}>
         Bağlı satış bilgisini yeniden dene
       </button>
@@ -126,7 +127,7 @@ export function VisitPairApproveNote(props: {
   const { pair } = props;
   if (pair.kind === 'loading' || pair.kind === 'error') {
     return <div className="sale-pair-note" data-sale-pair="approve">
-      <PairLoadNote pair={pair} onRetry={props.onRetry} />
+      <PairLoadNote approval pair={pair} onRetry={props.onRetry} />
     </div>;
   }
   if (pair.kind !== 'ready' || !pair.coordinated) return null;

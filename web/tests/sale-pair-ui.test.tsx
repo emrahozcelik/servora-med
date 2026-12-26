@@ -11,6 +11,14 @@ import type {
 } from '../src/jobs/jobs-api';
 import type { SaleDetails } from '../src/jobs/sale-api';
 
+let invalidatePair: () => void;
+vi.mock('../src/realtime/RealtimeProvider', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/realtime/RealtimeProvider')>(),
+  useRealtimeInvalidation(keys: string[], reload: () => void) {
+    if (keys.includes('job-detail:sale-1') && keys.length === 2) invalidatePair = reload;
+  },
+}));
+
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const staff: CurrentUser = {
@@ -154,6 +162,8 @@ type Scenario = {
   onLifecycle?: (path: string, body: Record<string, unknown>) => Response | null;
   /** Holds the pair discovery requests until resolved, to observe the loading pair. */
   pairGate?: Promise<void>;
+  readSale?: () => Response | null;
+  deliveryStaff?: boolean;
 };
 
 function saleDetailsFor(s: Scenario) {
@@ -208,7 +218,7 @@ function mockFetch(s: Scenario) {
       if (s.pairGate) await s.pairGate;
       return Response.json(saleCreateContextFor(s));
     }
-    if (path.endsWith('/sale-details')) return Response.json(saleDetailsFor(s));
+    if (path.endsWith('/sale-details')) return s.readSale?.() ?? Response.json(saleDetailsFor(s));
     if (path.endsWith('/sales')) return Response.json({ ...emptyPage, limit: 20, offset: 0 });
     if (path.endsWith('/activity')) return Response.json({ ...emptyPage, limit: 50 });
     if (path === '/api/notifications/read-by-entity') return Response.json({ updated: 0 });
@@ -218,7 +228,12 @@ function mockFetch(s: Scenario) {
     if (path === '/api/calendar/assignees') return Response.json({ items: [] });
     // SALE-002 S3: the approve dialog's delivery section loads the active staff;
     // an empty list keeps these S2 pair tests about the pair, not the delivery.
-    if (path === '/api/staff') return Response.json([]);
+    if (path === '/api/staff') return Response.json(s.deliveryStaff ? [{
+      id: 'staff-profile', user: { ...staff, lastLoginAt: null, createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z' }, title: null, phone: null, region: null,
+      managerUserId: null, managerName: null, version: 1,
+      counters: { open: 0, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 0, overdue: 0 },
+    }] : []);
     if (s.sale && path === `/api/job-cards/${s.sale.id}`) {
       if (s.pairGate) await s.pairGate;
       return Response.json(s.sale);
@@ -429,6 +444,94 @@ describe('SALE-002 S2 pair UI', () => {
     expect(dialog().querySelector('.form-error')).toBeNull();
     expect(dialog().textContent).not.toContain('Bağlı satış kaydı yükleniyor');
     expect(mock.posts.some((post) => post.path.endsWith('/approve'))).toBe(false);
+  });
+
+  function waitingPair() {
+    const visit = visitCard({
+      status: 'WAITING_APPROVAL', commands: ['APPROVE', 'REQUEST_REVISION', 'CANCEL'],
+      lifecycle: { startedAt: '2026-11-23T09:05:00.000Z', submittedAt: '2026-11-23T12:00:00.000Z' },
+    });
+    return { visit, sale: saleCard({ status: 'WAITING_APPROVAL', commands: [] }) };
+  }
+
+  it.each([503, 404])('blocks a fresh approval after sale GET %i until the sale can be reviewed', async status => {
+    const pair = waitingPair();
+    const mock = await render(pair.visit.id, manager, {
+      ...pair, readSale: vi.fn().mockReturnValueOnce(Response.json({}, { status })),
+    });
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    expect(dialog().textContent).toContain('hangi kayıtları kapsayacağı henüz belli değil');
+    expect(dialog().textContent).not.toMatch(/Gönderim,|İş kapanacak/);
+    expect(buttonByName(dialog(), 'Vazgeç')!.disabled).toBe(false);
+    const confirm = buttonByName(dialog(), 'İşi onayla')!;
+    expect(confirm.disabled).toBe(true);
+    await act(async () => {
+      confirm.click();
+      confirm.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flush();
+    });
+    expect(mock.posts.filter(post => post.path.endsWith('/approve'))).toHaveLength(0);
+    await act(async () => {
+      buttonByName(dialog(), 'Bağlı satış bilgisini yeniden dene')!.click();
+      await flush(); await flush();
+    });
+    expect(dialog().textContent).toContain('Bu onay bağlı satış kaydını da tamamlar');
+    expect(dialog().textContent).toContain('Teslim işi aç');
+    expect(buttonByName(dialog(), 'İşi onayla')!.disabled).toBe(false);
+  });
+
+  it.each(['restricted', 'none'] as const)('allows approval for a confirmed %s pair', async activeSale => {
+    const pair = waitingPair();
+    await render(pair.visit.id, manager, { ...pair, activeSale });
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    expect(buttonByName(dialog(), 'İşi onayla')!.disabled).toBe(false);
+    expect(dialog().querySelector('[data-sale-pair]')).toBeNull();
+  });
+
+  it('preserves delivery edits after a failed read only for the original sale', async () => {
+    const pair = waitingPair();
+    let fail = false;
+    const scenario: Scenario = {
+      ...pair, deliveryStaff: true, readSale: () => fail ? Response.json({}, { status: 503 }) : null,
+    };
+    await render(pair.visit.id, manager, scenario);
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    const note = () => dialog().querySelector<HTMLTextAreaElement>('.sale-delivery textarea')!;
+    await typeInto(note(), 'İlk satışa ait not.');
+    fail = true;
+    await act(async () => { invalidatePair(); await flush(); });
+    fail = false;
+    await act(async () => { buttonByName(dialog(), 'Bağlı satış bilgisini yeniden dene')!.click(); await flush(); });
+    expect(note().value).toBe('İlk satışa ait not.');
+    scenario.sale = { ...pair.sale, id: 'sale-2' };
+    await act(async () => { invalidatePair(); await flush(); });
+    expect(note().value).toBe('');
+  });
+
+  it('replays only the original uncertain approval during a failed or pending pair refresh', async () => {
+    const pair = waitingPair();
+    let fail = false;
+    const scenario: Scenario = {
+      ...pair, readSale: () => fail ? Response.json({}, { status: 503 }) : null,
+      onLifecycle: () => { throw new TypeError('lost response'); },
+    };
+    const mock = await render(pair.visit.id, manager, scenario);
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    await act(async () => { buttonByName(dialog(), 'İşi onayla')!.click(); await flush(); });
+    const approvals = () => mock.posts.filter(post => post.path.endsWith('/approve'));
+    expect(approvals()[0].body).toMatchObject({ expectedSaleVersion: 7 });
+    fail = true;
+    await act(async () => { invalidatePair(); await flush(); await flush(); });
+    expect(dialog().textContent).toContain('Satış bilgisini yeniden yükleyin');
+    const replay = () => buttonByName(dialog(), 'Özgün isteği tekrar dene')!;
+    expect(replay().disabled).toBe(false);
+    await act(async () => { replay().click(); await flush(); });
+    scenario.pairGate = new Promise<void>(() => {});
+    await act(async () => { invalidatePair(); await flush(); });
+    expect(dialog().textContent).toContain('Bağlı satış bilgisi yükleniyor');
+    expect(replay().disabled).toBe(false);
+    await act(async () => { replay().click(); await flush(); });
+    expect(approvals()).toEqual([approvals()[0], approvals()[0], approvals()[0]]);
   });
 
   it('warns that a legacy unsubmitted sale stays open when the visit is approved', async () => {
