@@ -208,8 +208,18 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       await page.waitForFunction(() => !document.querySelector('.reason-dialog button[type=submit]')?.disabled);
       assert.equal(await dialog.locator('#callback-add, #callback-contact, .approval-plan').count(), 0);
       await photo('ready');
+      // The approval receipt advances the rendered version. A denied history
+      // read and denied canonical card must clear this new snapshot too.
+      await page.route('**/field-verification?*', async route => {
+        await page.route('**/api/job-cards/' + id + '?*', next =>
+          next.fulfill({ status: 404, json: {} }), { times: 1 });
+        await route.fulfill({ status: 403, json: {} });
+      }, { times: 1 });
       await approve.click();
       await dialog.waitFor({ state: 'hidden' });
+      await page.getByText('İşin güncel kaydına artık erişilemiyor.').waitFor();
+      assert.equal(posts.length, 1);
+      await photo('access-lost');
       assert.deepEqual(errors, []);
       console.log('screen:', engine, k, 'passed');
       return;
@@ -321,12 +331,21 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
         const before = crmWrites.length;
         await prepareContact(reason === 'duplicate' ? '02120000006' : '02120000008');
         if (reason === 'lost') await page.route(crmPath, route => route.abort(), { times: 1 });
-        if (reason === 'denied') await page.route(crmPath, route =>
-          route.fulfill({ status: 403, json: {} }), { times: 1 });
+        if (reason === 'denied') {
+          await page.route(crmPath, route => route.fulfill({ status: 403, json: {} }), { times: 1 });
+          await page.route('**/field-verification?*', route =>
+            route.fulfill({ status: 503, json: {} }), { times: 1 });
+        }
         const canonical = reason === 'denied' && page.waitForResponse(res =>
           new URL(res.url()).pathname === '/api/job-cards/' + id);
         await dialog.locator('#callback-save').click();
-        if (canonical) assert.equal((await canonical).status(), 200);
+        if (canonical) {
+          assert.equal((await canonical).status(), 200);
+          const retry = dialog.getByRole('button', { name: 'Yeniden yükle' });
+          await retry.waitFor();
+          assert(await retry.evaluate(el => document.activeElement === el));
+          await page.keyboard.press('Enter');
+        }
         await contact.waitFor();
         const message = await dialog.locator('[data-callback-message]').innerText();
         assert.match(message, reason === 'duplicate' ? /kayıtlı/ : reason === 'lost' ? /doğrulanamadı/ : /eklenemedi/);

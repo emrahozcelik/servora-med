@@ -164,9 +164,11 @@ function useVerificationRead(onAccessLost?: AccessLost) {
     if (checkCard || pendingCheck.current === id) await confirmAccess();
     if (signal.aborted) return;
     try {
-      return await request('/api/job-cards/' + id + '/field-verification?includeSaleCapability=true', { signal });
+      // A closing dialog discards the data, but a late denial still belongs
+      // to the mounted job. Do not cancel the server response on dialog close.
+      return await request('/api/job-cards/' + id + '/field-verification?includeSaleCapability=true');
     } catch (error) {
-      if (!signal.aborted && error instanceof ApiError) {
+      if (error instanceof ApiError) {
         if (error.status === 401) onAccessLost?.(401);
         else if (error.status === 403 || error.status === 404) await confirmAccess();
       }
@@ -337,6 +339,10 @@ export function FieldVerification({ value, disabled, customer }: {
     }
     node.removeAttribute('tabindex');
   }, [current?.key, current?.status]);
+  function anchorRetry(key: string) {
+    retryKey.current = key;
+    if (anchor.current) { anchor.current.tabIndex = -1; anchor.current.focus(); }
+  }
   const wrap = (body: React.ReactNode) => (
     <div ref={anchor} className="field-verification" data-field-verification="">{body}</div>
   );
@@ -349,8 +355,7 @@ export function FieldVerification({ value, disabled, customer }: {
       {value.notice && <p role="status">{value.notice}</p>}
       <p role="alert" className="field-error">Saha doğrulama bilgileri yüklenemedi. İş güncellendiyse ayrıntıyı yeniden açın.</p>
       <button type="button" className="secondary-button" disabled={disabled} onClick={()=>{
-        retryKey.current = current.key;
-        if (anchor.current) { anchor.current.tabIndex = -1; anchor.current.focus(); }
+        anchorRetry(current.key);
         reload();
       }}>Yeniden yükle</button>
     </>
@@ -387,11 +392,10 @@ export function FieldVerification({ value, disabled, customer }: {
             onBusy={saving => update(saving
               ? { saving, reselect: current.reselect ?? draft, draft: empty, selectedAfterSave: false }
               : { saving })}
-            onDenied={value.denied}
+            onDenied={status => { anchorRetry(current.key); value.denied(status); }}
             onCancel={() => { focus.current = 'callback-add'; update({ adding: false }); }}
             onRefresh={(message, selected) => {
-              retryKey.current = current.key;
-              if (anchor.current) { anchor.current.tabIndex = -1; anchor.current.focus(); }
+              anchorRetry(current.key);
               reload(message, selected);
             }} />
         )}

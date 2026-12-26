@@ -272,7 +272,7 @@ describe('FieldVerification UI and audit view', () => {
         expect(review.input).toBeUndefined();
         expect(control('callback-findings').value).toBe('');
       } else expect(review.input).toEqual(before);
-      expect(http.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+      expect(http.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     });
 
   it.each([401, 403, 404])('confirms card access on denied verification GET %i', async status => {
@@ -288,6 +288,22 @@ describe('FieldVerification UI and audit view', () => {
     if (status !== 401) expect(http.mock.calls[1][0]).toMatch(/^\/api\/job-cards\/job\?/);
   });
 
+  it.each([401, 403])('handles late GET %i after the dialog closes without restoring the form', async status => {
+    const denied = vi.fn();
+    let finish!: (response: Response) => void;
+    const http = vi.fn().mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(jsonResponse({}, 404));
+    vi.stubGlobal('fetch', http);
+    await act(async () => {
+      root.render(<Harness job={{ id: 'job', version: 4 }} userId="manager" onAccessLost={denied} />);
+      await flush();
+    });
+    await act(async () => { root.render(<Harness job={null} userId="manager" onAccessLost={denied} />); });
+    await act(async () => { finish(jsonResponse({}, status)); await flush(); });
+    expect(denied).toHaveBeenCalledWith(status === 401 ? 401 : 404);
+    expect(control('callback-add')).toBeNull();
+  });
+
   it('retries an inconclusive canonical access check by GET without repeating the CRM write', async () => {
     const denied = vi.fn();
     const http = vi.fn().mockResolvedValueOnce(refreshed()).mockResolvedValueOnce(jsonResponse({}, 403))
@@ -300,6 +316,7 @@ describe('FieldVerification UI and audit view', () => {
     await saveSecondContact();
     expect(denied).not.toHaveBeenCalled();
     expect(control('callback-save')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('button'));
     await act(async () => { host.querySelector('button')!.click(); await flush(); });
     expect(denied).toHaveBeenCalledWith(403);
     expect(http.mock.calls[2][0]).toBe(http.mock.calls[3][0]);
@@ -345,7 +362,7 @@ describe('FieldVerification UI and audit view', () => {
       expect(control('callback-add')).toBeNull();
       await act(async () => { host.querySelector('button')!.click(); await flush(); });
     }
-    expect(http.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+    expect(http.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     expect(http.mock.calls.at(-1)![0]).toBe(http.mock.calls[0]![0]);
     expect(control('callback-contact').value).toBe(['success', 'refresh error'].includes(scenario) ? added.id : '');
     expect(control('callback-findings').value).toBe('');

@@ -2091,6 +2091,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const fieldVerificationJob = state.kind === 'ready' && dialog?.kind === 'approve'
     && (state.detail.job.outcomeReader || state.detail.job.retrospectiveRecordedAt !== null)
     ? state.detail.job : null;
+  // A lifecycle response can advance the displayed card before any canonical
+  // refresh. Scope delayed child access checks to the actual displayed version.
+  const displayedVersion = state.kind === 'ready' ? state.detail.job.version : null;
+  const displayedVersionRef = useRef(displayedVersion);
+  useLayoutEffect(() => { displayedVersionRef.current = displayedVersion; }, [displayedVersion]);
   const fieldVerification = useFieldVerification(fieldVerificationJob, user.id, onVerificationAccessLost);
   const fieldVerificationHeldPlan = fieldVerification.current?.status === 'historical'
     && fieldVerification.current.summary.plan?.kind === 'FOLLOW_UP_HOLD'
@@ -2687,8 +2692,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   function onVerificationAccessLost(status: number) {
     if (!sessionLifetime.current.active || accessLostRef.current) return;
-    if (status !== 401 && state.kind === 'ready' && latestCanonicalDetail.current
-      && latestCanonicalDetail.current.job.version !== state.detail.job.version) return;
+    if (status !== 401 && displayedVersionRef.current !== displayedVersion) return;
     settleAccessLostLifecycleAttempt('APPROVE');
     enterTerminalAccessLostState('İşin güncel kaydına artık erişilemiyor.', status === 401);
   }
