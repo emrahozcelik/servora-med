@@ -1,5 +1,8 @@
 # JOB-019 · Approval with customer confirmation
 
+[Contact access and reselection](contact-access/README.md) covers the review of
+`c319d1b` and the latest browser acceptance.
+
 [Follow-up acceptance for the linked sale and confirmation history](sale-retry/README.md)
 covers the external review of `b9d3ee6`. The original run is preserved below.
 
