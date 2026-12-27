@@ -210,6 +210,10 @@ async function openSurface(path, role, viewport, scenario = 'baseline') {
         return send(pageOf([customer], requestUrl));
       }
       if (pathname === `/api/customers/${customerId}`) return send(customer);
+      // This fixture models the standard installation without the controlled start route.
+      if (role === 'MANAGER' && pathname === `/api/job-cards/customers/${customerId}/routine-start`) {
+        return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
+      }
       if (pathname === `/api/customers/${customerId}/operational-summary`) {
         return send({
           latestInteraction: null, nextPlannedWork: null,
@@ -466,6 +470,9 @@ try {
       const text = await context.page.locator('main').innerText();
       if (phase === 'after') {
         check(`${file} hides the optimistic-lock version`, !/Sürüm/.test(text), text.match(/.{0,40}Sürüm.{0,40}/)?.[0] ?? '');
+        if (name === 'customer-detail') {
+          check(`${file} hides unavailable independent start`, await context.page.locator('.routine-start').count() === 0);
+        }
         if (name === 'product-detail') {
           check(`${file} keeps the last-update date`, text.includes('Son güncelleme'), '');
         }
