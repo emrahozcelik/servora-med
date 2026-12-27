@@ -21,7 +21,7 @@ Seçim ve kayıt ayrıdır. Tek aday da otomatik seçilmez. Yükleme hatası bo�
 ## Kanıt
 
 [Ölçümler](results.json) ve [koşucu](../../../web/scripts/eng-ui-plans.mjs)
-[kaynak commit](https://github.com/emrahozcelik/servora-med/commit/4edc4bb1c3cf64ce56d6a1c38b6c2d63c803e3ef)
+[kaynak commit](https://github.com/emrahozcelik/servora-med/commit/e9f0bbdde162a7a8df6df6146a6df880122a2056)
 ile eşleşir. Üretim CSS ve AppShell, gerçek Fastify iş rotaları, geçici PostgreSQL 17,
 bekleyen ENG-B.1 şeması ve Chromium kullanıldı. 27 Aralık 2026 koşusunda Google Chrome 159.0.8154.112, tr-TR ve Node 22.24 kullanıldı.
 Tarayıcı saati senaryo başına sabitlendi.
@@ -58,7 +58,7 @@ git rev-parse HEAD:web HEAD:server/src
 ```
 
 ```text
-web afad6b1400c69318f7734273e24ea32e561abd40
+web 3417d5a90bd05442fdac111de65d3c07cafb9c64
 server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 ```
 
@@ -69,8 +69,8 @@ ve 27 dosyanın SHA-256 değerleri doğrulandı. Yerel ZIP yoluyla proje kökün
 
 ```sh
 set -eu
-: "${archive:?eng-ui-c-plans-afad6b14.zip yolunu belirtin}"
-printf '%s  %s\n' '39e4c0d3f22c3f1cc04e2a4b33543d80686fc5c6055b16f9adb1e8db2b542dbc' "$archive" | sha256sum --check -
+: "${archive:?eng-ui-c-plans-3417d5a9.zip yolunu belirtin}"
+printf '%s  %s\n' 'ce2c93e01e26480312238d26d7a837d9c14bf648b117aa5c8b7934a30be71b90' "$archive" | sha256sum --check -
 check=$(mktemp -d)
 unzip -q "$archive" -d "$check"
 (cd "$check" && sha256sum --check SHA256SUMS)
