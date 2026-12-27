@@ -113,6 +113,7 @@ import {
   RevisionLoopPanel,
   TerminalJobBanner,
 } from './jobs/JobWorkflowPanels';
+import { useMeetingDecision } from './jobs/MeetingDecision';
 import {
   DeclineReviewContext,
   JobWorkflowDialog,
@@ -1867,8 +1868,13 @@ async function loadJobDetailOnce(jobId: string): Promise<LoadedJobDetail> {
   // Load the editor alongside the authorized GET. An asset failure must not
   // hide an access denial or publish a partial card without its editor.
   const editor = import('./jobs/MeetingDetails').catch(() => null);
-  const meetingDetails = job.workflowContext.submissionReadiness?.draftReadiness
-    ? await getDeclaredMeeting(jobId) : await getMeetingDetails(jobId);
+  // A G0 declaration can be losslessly represented by V1, but the final
+  // manager decision cannot. Terminal cards have no draft readiness.
+  // Without a recorded submission and approval keep the legacy V1-first negotiation.
+  const { submittedAt, approvedAt } = job.workflowContext.lifecycle;
+  const approved = job.status === 'COMPLETED' && !!submittedAt && !!approvedAt;
+  const meetingDetails = approved || job.workflowContext.submissionReadiness?.draftReadiness
+    ? await getDeclaredMeeting(jobId, approved) : await getMeetingDetails(jobId);
   const section = await editor;
   if (!section) throw new ApiError(503, 'MEETING_VIEW_UNAVAILABLE', 'Görüşme yüklenemedi. Tekrar deneyin.', true);
   return {
@@ -2223,7 +2229,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const pastMeetingReturnFocusRef = useRef<HTMLElement | null>(null);
   const lifecycleAttempt = useRef<{
     command: DetailExecuteCommand;
-    input: StartJobCardInput & {
+    input: StartJobCardInput & Partial<import('./jobs/jobs-api').MeetingDecisionInput> & {
       followUpProposal?: FollowUpProposalInput;
       followUp?: ApproveFollowUpInput;
       delivery?: ApproveDeliveryInput;
@@ -2335,6 +2341,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     ? !pairCurrent || pairState.kind === 'idle' || pairState.kind === 'loading'
       ? 'loading' : pairState.kind === 'error' ? 'error' : undefined
     : undefined;
+  const decision = useMeetingDecision(
+    state.kind === 'ready' ? state.detail.job : null,
+    state.kind === 'ready' && state.detail.kind === 'SALES_MEETING' ? state.detail.meetingDetails : null,
+    dialog?.kind, coordinatedPairSale(), pending || uncertain);
   /**
    * SALE-002 §8.2: the optional "Teslim işi aç" draft of the open approve
    * dialog. It exists only while the approval completes a sale, either through
@@ -3454,6 +3464,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   ) {
     if (state.kind !== 'ready' || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     if (withdrawEditAttempt.current || (lifecycleAttempt.current && lifecycleAttempt.current.command !== command)) return;
+    if ((command === 'APPROVE' || command === 'REQUEST_REVISION') && !lifecycleAttempt.current
+      && decision && (!decision.input || approvalPairRead || !isPairReadCurrent())) return;
     if (command === 'APPROVE' && !lifecycleAttempt.current
       && (approvalPairRead || deliveryBlocked || !isPairReadCurrent())) return;
     // VISIT-SUBMIT-001: only a new submission is gated; a retained attempt is
@@ -3522,7 +3534,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           // Freeze the query contract together with the original retry body and pair version.
           commandInput = { ...commandInput, meetingContractVersion: 2 };
         } else if (extra?.followUpProposal) commandInput = { ...commandInput, followUpProposal: extra.followUpProposal };
-        if (extra?.followUp) commandInput = { ...commandInput, followUp: extra.followUp };
+        if (decision?.input && (command === 'APPROVE' || command === 'REQUEST_REVISION')) {
+          commandInput = { ...commandInput, ...decision.input };
+        } else if (extra?.followUp) commandInput = { ...commandInput, followUp: extra.followUp };
         // §5.4: the delivery is frozen with the attempt (body, key and all), so
         // an uncertain retry replays it byte-identically.
         if (command === 'APPROVE' && releaseHeldSlot && hasHeldSlot) {
@@ -3573,7 +3587,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         const transition = findTransition(presentation, command);
         const continuity = attempt.input.followUpContinuity;
         receiptMessage = transition
-          ? transition.successMessage
+          ? (attempt.input.meetingDecision === 'ROUTINE_END_ACCEPTED' ? 'Görüşme onaylandı. Rutin ziyaret döngüsü sonlandırıldı.'
+            : attempt.input.meetingDecision === 'NON_ROUTINE_NO_FOLLOW_UP' ? 'Görüşme takipsiz tamamlandı.'
+            : attempt.input.meetingDecision ? 'Görüşme onaylandı ve bir takip ziyareti planlandı.' : transition.successMessage)
             + pairSuccessSuffix(command, updated.linkedSaleJobCardId ?? null)
             + (updated.deliveryJobCardId ? ' Teslim işi oluşturuldu.' : '')
           : '';
@@ -3612,7 +3628,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         ? `${receiptMessage} ${advisoryMessage}`.trim()
         : receiptMessage;
       let read: 'fresh' | 'stale' | 'inactive' | 'access-lost' = 'fresh';
-      if (retained || (state.detail.kind === 'SALES_MEETING' && (command === 'START' || command === 'RECORD_PAST_MEETING'))) {
+      if (retained || attempt.input.meetingSubmissionId || (state.detail.kind === 'SALES_MEETING' && (command === 'START' || command === 'RECORD_PAST_MEETING'))) {
         read = await refreshAfterCommit(committedMessage);
         if (read === 'access-lost') {
           settleAccessLostLifecycleAttempt(command);
@@ -3900,6 +3916,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         }
         if (caught instanceof ApiError && dialogErrorCodes.includes(caught.code)
           && dialog !== null && (dialog.kind === 'submit' || dialog.kind === 'approve')) {
+          if (decision?.reject && isDefinitiveMutationError(caught)) {
+            decision.reject(caught.message);
+            return;
+          }
           // FOLLOW_UP_PROPOSAL_INVALID carries no structured no-slot
           // discriminator, so a POST validation error never auto-opens the
           // explicit-schedule fallback. The server message stays visible and
@@ -4668,6 +4688,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       dialogTriggerRef.current = trigger;
       dialogFocusRestoreEnabledRef.current = true;
       setDialog({ kind: 'approve', presentation: transition });
+      if (state.detail.kind === 'SALES_MEETING' && state.detail.meetingDetails?.draft) {
+        resetFollowUpState();
+        return;
+      }
       void prepareApproveFollowUp(
         state.detail.job,
         state.detail.kind === 'SALES_MEETING' ? state.detail.meetingDetails : null,
@@ -4927,13 +4951,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   function validateDialogPrelude(): string | null {
     if (uncertain || !dialog || dialog.kind === 'withdraw-edit') return null;
+    if (decision?.error) return decision.error;
 
     if (dialog.kind === 'approve') {
       const job = state.kind === 'ready' ? state.detail.job : null;
       const meetingDetails = state.kind === 'ready' && state.detail.kind === 'SALES_MEETING'
         ? state.detail.meetingDetails
         : null;
-      const followUpRequired = job !== null
+      const followUpRequired = !decision && job !== null
         && (requiresMandatoryFollowUpProposal(job, meetingDetails) || Boolean(job.followUpProposal));
       if (approvalPairRead) {
         return approvalPairRead === 'error'
@@ -5692,6 +5717,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     </div>}
     {detail.kind !== 'SALE' && isManagementUser(user) && <FollowUpChildrenPanel sourceId={jobId} onCountChange={setFollowUpChildrenCount} />}
     {dialog && <JobWorkflowDialog
+      meetingReview={decision ?? undefined}
       heldSlot={hasHeldSlot
         ? { release: releaseHeldSlot, expired: heldSlotExpired, change: setReleaseHeldSlot }
         : undefined}
@@ -5713,7 +5739,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       } : undefined}
       fieldVerification={fieldVerificationJob
         ? <FieldVerification customer={detail.job.customer?.name} value={fieldVerification} disabled={pending || uncertain} /> : undefined}
-      confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain
+      confirmBlocked={(!uncertain && Boolean(decision && (decision.error || approvalPairRead)))
+        || (!uncertain && fieldVerification.blocked) || meetingWriteUncertain
         || (!uncertain && dialog.kind === 'approve' && Boolean(approvalPairRead))
         || (!uncertain && deliveryBlocked)
         || (!uncertain && dialog.kind === 'submit' && meetingSubmitGate !== null)}

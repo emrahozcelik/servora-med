@@ -34,9 +34,9 @@ async function verifyCycle(client: PoolClient, org: string, visit: string, id: s
   }
 }
 
-// Caller already owns the visit lock. Probe the installed row shape so
+// Writers already own the visit lock. Probe the installed row shape so
 // pre-history databases and unmarked legacy cycles acquire no invented target.
-export async function readOpenCycle(client: PoolClient, org: string, visit: string) {
+async function verifiedOpen(client: PoolClient, org: string, visit: string, lock: boolean) {
   const { rows: [state] } = await client.query(`
     SELECT to_jsonb(d)->>'open_submission_id' AS submission,
       to_jsonb(d)->>'detail_format' AS format, a.id AS activity, a.metadata ? 'engHistory' AS marked,
@@ -48,7 +48,7 @@ export async function readOpenCycle(client: PoolClient, org: string, visit: stri
     LEFT JOIN LATERAL (SELECT id,metadata FROM job_card_activity_logs
       WHERE organization_id=j.organization_id AND job_card_id=j.id AND event_type='JOB_SUBMITTED_FOR_APPROVAL'
       ORDER BY created_at DESC,id DESC LIMIT 1) a ON true
-    WHERE j.organization_id=$1 AND j.id=$2 FOR UPDATE OF d`, [org, visit]);
+    WHERE j.organization_id=$1 AND j.id=$2 ${lock ? 'FOR UPDATE OF d' : ''}`, [org, visit]);
   if (!state) {
     if ((await client.query(`SELECT 1 FROM job_card_activity_logs WHERE organization_id=$1 AND job_card_id=$2
       AND event_type='JOB_SUBMITTED_FOR_APPROVAL' AND metadata ? 'engHistory' LIMIT 1`, [org, visit])).rowCount) {
@@ -69,6 +69,18 @@ export async function readOpenCycle(client: PoolClient, org: string, visit: stri
   } : null;
   const version = open.chain.at(-1)?.evidence.resultingJobVersion ?? Number(open.row.submitted_version);
   if (version > state.version || !sameJson(open.proposal, b)) throw corrupt();
+  return { open, state, b };
+}
+
+// Only for the read-only repeatable-read snapshot.
+export async function reviewOpenCycle(client: PoolClient, org: string, visit: string) {
+  return (await verifiedOpen(client, org, visit, false))?.open;
+}
+
+export async function readOpenCycle(client: PoolClient, org: string, visit: string) {
+  const result = await verifiedOpen(client, org, visit, true);
+  if (!result) return null;
+  const { open, state, b } = result;
   return { id: String(state.submission), version: Number(state.version), b,
     intent: open.row.follow_up_intent, endReason: open.row.end_request_reason,
     outcome: open.row.typed_outcome, meetingAt: (open.row.meeting_at as Date | null)?.toISOString() ?? null,
@@ -86,6 +98,10 @@ export type CycleWriter = StartVisitCycle | {
   write: StartVisitCycle;
   end(client: PoolClient, job: JobCard, plan: CyclePlan, activityId: string): Promise<void>;
 };
+
+export function routineTargetDays(intent: unknown, outcome: unknown) {
+  return intent !== 'REQUEST_ROUTINE_END' && outcome === 'INTERESTED' ? 14 : 7;
+}
 
 export async function prepareResolution(client: PoolClient, request: ResolutionRequest, source: MeetingLookup,
   writer?: CycleWriter) {
@@ -148,7 +164,7 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
   }
   const routineDecision = review && kind === 'APPROVE' ? {
     end: decision === 'ROUTINE_END_ACCEPTED', meetingAt: open.meetingAt,
-    days: !endRequest && open.outcome === 'INTERESTED' ? 14 : 7,
+    days: routineTargetDays(open.intent, open.outcome),
   } : undefined;
   return { request, open, evidence, plan, routineDecision, endCycle: ledger?.end, startCycle: firstApproval || plan ? startCycle : undefined };
 }

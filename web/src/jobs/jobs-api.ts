@@ -744,7 +744,32 @@ export type DeliveryItem = {
   lotNo: string | null; serialNo: string | null; expiryDate: string | null; deliveryNote: string | null;
 };
 export type MeetingDetailsContact = { id: string; name: string; title: string | null };
+export type MeetingDecisionInput = {
+  meetingContractVersion: 2;
+  meetingSubmissionId: string;
+  expectedVisitCycle?: { id: string; version: number };
+  meetingDecision?: 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED' | 'ROUTINE_END_ACCEPTED'
+    | 'ROUTINE_END_REJECTED' | 'NON_ROUTINE_NO_FOLLOW_UP';
+  followUp?: ApproveFollowUpInput;
+};
+
+export type ManagerReview = SubmittedMeeting & {
+  preference: { shown: string; selected: string; reason: string | null; explanation: string | null } | null;
+  id: string; submittedBy: string; submittedAt: string; customerId: string; engagementKind: string;
+  source: 'ACTIVE_MEMBER' | 'ROUTINE_ROOT' | 'NON_ROUTINE';
+  cycle?: MeetingDecisionInput['expectedVisitCycle'];
+  original: { at: string; assignedTo: string; instructions: string } | null;
+  current: (Omit<FollowUpProposal, 'proposedBy'> & { proposedBy: string }) | null;
+  changes: number; targetDays: number;
+};
+
 export type MeetingDetails = {
+  managerReview?: ManagerReview;
+  approvedPlan?: {
+    decision: MeetingDecisionInput['meetingDecision']; scheduledAt: string | null; assignedTo: string | null;
+    proposedAt: string | null; reviewedAt: string | null;
+    managerAdjusted: boolean; systemRescheduled: boolean; preapprovalOperationalChange: boolean;
+  };
   jobCardId: string; meetingAt: string | null; outcome: MeetingOutcome | null;
   unsuccessfulReason: UnsuccessfulVisitReasonCode | null;
   meetingSummary: string | null; nextFollowUpAt: string | null;
@@ -2231,11 +2256,14 @@ export const patchJobCard = async (id: string, input: PatchJobCardInput): Promis
  * parsers) keep receiving the shape they understand. This bundle always opts
  * in on both meeting-details reads and writes.
  */
+function readMeetingDetails(id: string, meetingContractVersion?: 2) {
+  // Older servers ignore the version and still gate the flat V1 contact fields.
+  return request(`${jobPath(id)}/meeting-details${query({ meetingContractVersion, includeMetContactCapability: 'true' })}`);
+}
+
 export async function getMeetingDetails(id: string): Promise<MeetingDetails> {
   try {
-    return parseMeetingDetails(await request(`${jobPath(id)}/meeting-details${query({
-      includeMetContactCapability: 'true',
-    })}`));
+    return parseMeetingDetails(await readMeetingDetails(id));
   } catch (error) {
     // Terminal cards have no submission readiness. Only the authorized V1
     // reader's explicit upgrade response permits a second read.
@@ -2306,15 +2334,82 @@ export async function getRevisionMeeting(job: JobCard, signal: AbortSignal): Pro
   };
 }
 
-export async function getDeclaredMeeting(id: string): Promise<MeetingDetails> {
-  const v = object(await request(`${jobPath(id)}/meeting-details?meetingContractVersion=2`));
+function parseManagerReview(v: Record<string, unknown>, details: MeetingDetails): ManagerReview {
+  const review = object(v.managerReview);
+  const s = object(review.submission);
+  const preference = s.timePreference === undefined ? null : object(s.timePreference);
+  const draft = parseMeetingDraft(s);
+  const id = string(s.id, 'submission.id');
+  const source = oneOf(review.source, 'source', ['ROUTINE_ROOT', 'ACTIVE_MEMBER', 'NON_ROUTINE'] as const);
+  const cycle = v.visitCycle === undefined ? undefined : object(v.visitCycle);
+  if (id !== object(v.history).openSubmissionId || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
+    || s.snapshotVersion !== 1 || s.source !== 'TYPED' || s.classification !== 'TYPED'
+    || s.jobCardId !== details.jobCardId || s.resolution !== null || !draft.occurrence || !draft.followUpIntent
+    || s.validationBranch !== 'TYPED_' + draft.occurrence || (source === 'ACTIVE_MEMBER') !== !!cycle
+    || positiveSafeInteger(s.submittedVersion, 'submittedVersion') > details.jobCardVersion
+    || (review.targetDays !== 7 && review.targetDays !== 14)) invalid('managerReview');
+  const b = review.currentProposal === null ? null : object(review.currentProposal);
+  const changes = review.proposalChanges === 0 ? 0 : positiveSafeInteger(review.proposalChanges, 'proposalChanges');
+  if (!!b !== (s.aProposedAt !== null) || (changes && !b)
+    || (b && (s.aProposedType !== 'SALES_MEETING' || b.proposedType !== s.aProposedType
+      || (!changes && (b.proposedAt !== s.aProposedAt || b.proposedAssigneeId !== s.aProposedAssigneeId
+        || b.instructions !== s.aInstructions || b.origin !== s.aOrigin || b.proposedBy !== s.aProposedBy))))) invalid('proposal');
+  return {
+    id, source, changes, draft, targetDays: review.targetDays,
+    preference: preference && {
+      shown: canonicalInstant(object(preference.suggestion).scheduledAt, 'suggestion.scheduledAt'),
+      selected: canonicalInstant(preference.selectedAt, 'selectedAt'),
+      reason: nullableString(preference.reason, 'reason'), explanation: nullableString(preference.explanation, 'explanation'),
+    },
+    cycle: cycle && { id: string(cycle.id, 'cycle.id'), version: positiveSafeInteger(cycle.version, 'cycle.version') },
+    submittedBy: string(s.submittedBy, 'submittedBy'), submittedAt: canonicalInstant(s.submittedAt, 'submittedAt'),
+    customerId: string(s.customerId, 'customerId'), engagementKind: string(s.engagementKind, 'engagementKind'),
+    meetingAt: nullableCanonicalInstant(s.meetingAt, 'meetingAt'), meetingSummary: nullableString(s.meetingSummary, 'meetingSummary'),
+    metContactId: nullableString(s.metContactId, 'metContactId'), metContactName: nullableString(s.metContactName, 'metContactName'),
+    nextFollowUpAt: nullableCanonicalInstant(s.legacyNextFollowUpAt, 'legacyNextFollowUpAt'),
+    original: b && { at: canonicalInstant(s.aProposedAt, 'aProposedAt'),
+      assignedTo: string(s.aProposedAssigneeId, 'aProposedAssigneeId'), instructions: string(s.aInstructions, 'aInstructions') },
+    current: b && { scheduledAt: canonicalInstant(b.proposedAt, 'proposedAt'), type: 'SALES_MEETING',
+      assignedTo: string(b.proposedAssigneeId, 'proposedAssigneeId'), followUpInstructions: string(b.instructions, 'instructions'),
+      origin: oneOf(b.origin, 'origin', ['STAFF_ADJUSTED', 'SYSTEM'] as const), proposedBy: string(b.proposedBy, 'proposedBy') },
+  };
+}
+
+function parseApprovedPlan(value: unknown) {
+  const plan = object(value);
+  const decision = oneOf(plan.decision, 'decision', ['ROUTINE_CONTINUE', 'ROUTINE_CONTINUE_RESCHEDULED',
+    'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED', 'NON_ROUTINE_NO_FOLLOW_UP'] as const);
+  const visit = decision !== 'ROUTINE_END_ACCEPTED' && decision !== 'NON_ROUTINE_NO_FOLLOW_UP';
+  const scheduledAt = nullableCanonicalInstant(plan.scheduledAt, 'scheduledAt');
+  const assignedTo = nullableString(plan.assignedTo, 'assignedTo');
+  if (visit !== !!scheduledAt || visit !== !!assignedTo) invalid('approvedPlan');
+  return { decision, scheduledAt, assignedTo,
+    proposedAt: nullableCanonicalInstant(plan.proposedAt, 'proposedAt'),
+    reviewedAt: nullableCanonicalInstant(plan.reviewedAt, 'reviewedAt'),
+    managerAdjusted: boolean(plan.managerAdjusted, 'managerAdjusted'),
+    systemRescheduled: boolean(plan.systemRescheduled, 'systemRescheduled'),
+    preapprovalOperationalChange: boolean(plan.preapprovalOperationalChange, 'preapprovalOperationalChange') };
+}
+
+export async function getDeclaredMeeting(id: string, allowCompletedLegacy = false): Promise<MeetingDetails> {
+  const v = object(await readMeetingDetails(id, 2));
+  if (allowCompletedLegacy && v.jobCardId === id) {
+    if (v.contractVersion === undefined) return parseMeetingDetails(v);
+    if (v.contractVersion === 2 && v.detailFormat === null && v.declaration === null) {
+      oneOf(v.classification, 'classification', ['NOT_ENTERED', 'LEGACY_HELD', 'LEGACY_NOT_HELD_2A', 'UNKNOWN_LEGACY']);
+      return parseMeetingDetails({ ...object(v.legacy), jobCardId: id, jobCardVersion: v.jobCardVersion });
+    }
+  }
   if (v.contractVersion !== 2 || v.jobCardId !== id || v.detailFormat !== 1
     || v.classification !== 'TYPED') invalid('meetingDetails');
   const details = parseMeetingDetails({ ...object(v.legacy), jobCardId: id, jobCardVersion: v.jobCardVersion });
   if (v.draftReadiness !== undefined) {
     parseDraftReadiness(v.draftReadiness, details.jobCardVersion, boolean(object(v.draftReadiness).ready, 'ready'));
   }
-  return { ...details, draft: parseMeetingDraft(v.declaration), draftWritesEnabled: v.draftReadiness !== undefined };
+  return { ...details, draft: parseMeetingDraft(v.declaration),
+    ...(v.approvedPlan !== undefined && { approvedPlan: parseApprovedPlan(v.approvedPlan) }),
+    ...(v.managerReview !== undefined && { managerReview: parseManagerReview(v, details) }),
+    draftWritesEnabled: v.draftReadiness !== undefined };
 }
 
 export async function patchMeetingDetails(id: string, input: PatchMeetingDetailsInput): Promise<MeetingDetails> {
@@ -2964,12 +3059,13 @@ export const startJobCard = (id: string, input: StartJobCardInput) =>
   lifecycle(id, 'start', input, { includeSubmitLocationCapability: true });
 export const submitJobCardForApproval = (id: string, { meetingContractVersion, ...input }: SubmitJobCardInput) =>
   lifecycle(id, 'submit-for-approval', input, { includeSubmitLocationCapability: true, meetingContractVersion });
-export const approveJobCard = async (id: string, input: PairLifecycleInput & {
+export const approveJobCard = async (id: string, input: PairLifecycleInput & Partial<MeetingDecisionInput> & {
   fieldVerification?: import('./FieldVerification').FieldVerificationInput;
   releaseHeldSlot?: true;
   note?: string; followUp?: ApproveFollowUpInput; delivery?: ApproveDeliveryInput;
 }) => {
-  const raw = await request(`${jobPath(id)}/approve`, json('POST', input));
+  const { meetingContractVersion, ...body } = input;
+  const raw = await request(`${jobPath(id)}/approve${query({ meetingContractVersion })}`, json('POST', body));
   const parsed = parseJobCard(raw);
   const v = raw as Record<string, unknown>;
   return {
@@ -3023,7 +3119,8 @@ export const getRecoveryStaffCandidates = async (
 };
 export const requestJobCardRevision = (
   id: string,
-  input: PairLifecycleInput & {
+  { meetingContractVersion, ...input }: PairLifecycleInput & {
+    meetingContractVersion?: 2; meetingSubmissionId?: string;
     revisionReason: string;
     /**
      * OVR-5 §3: optional correction deadline (ISO instant). Omitted → the
@@ -3032,7 +3129,7 @@ export const requestJobCardRevision = (
      */
     correctionDueAt?: string;
   },
-) => lifecycle(id, 'request-revision', input);
+) => lifecycle(id, 'request-revision', input, { meetingContractVersion });
 export const withdrawJobCardFromApproval = (id: string, input: PairLifecycleInput) =>
   lifecycle(id, 'withdraw-from-approval', input);
 export const resumeJobCard = (id: string, input: PairLifecycleInput) => lifecycle(id, 'resume', input);

@@ -6,7 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { meetingLocalValue, MeetingDetailsSection } from '../src/jobs/MeetingDetails';
-import type { JobCard, MeetingDetails } from '../src/jobs/jobs-api';
+import { useMeetingDecision } from '../src/jobs/MeetingDecision';
+import type { JobCard, MeetingDetails, ManagerReview } from '../src/jobs/jobs-api';
 import { ApiError, type CurrentUser } from '../src/services/api';
 import { workflowContext } from './fixtures/job-workflow';
 import { stubMatchMedia } from './helpers/match-media';
@@ -54,6 +55,76 @@ describe('MeetingDetailsSection', () => {
   } };
   const saved = { ...details, meetingAt: '2026-07-15T09:00:00.000Z', meetingSummary: 'İlk kayıt',
     metContactId: 'c-123', draft: savedDeclaration };
+
+  describe('AK-06 manager review', () => {
+    const sender = { id: 'previous', name: 'Selin' };
+    const submittedAt = '2026-07-15T09:30:00.000Z';
+    const at = '2099-05-15T09:00:00.000Z';
+    const proposal = { type: 'SALES_MEETING' as const, origin: 'SYSTEM' as const,
+      assignedTo: user.id, scheduledAt: at, followUpInstructions: 'Kontrol', proposedBy: sender };
+    const waiting: JobCard = { ...typedJob, status: 'WAITING_APPROVAL', followUpProposal: proposal,
+      workflowContext: { ...typedJob.workflowContext, lifecycle: { ...workflowContext.lifecycle, submittedBy: sender, submittedAt } } };
+    const review: ManagerReview = { ...saved, id: 'open', source: 'ACTIVE_MEMBER', cycle: { id: 'cycle', version: 2 },
+      submittedBy: sender.id, submittedAt, customerId: 'c1', engagementKind: 'CUSTOMER_VISIT', metContactName: 'Ece',
+      targetDays: 7, original: { at, assignedTo: sender.id, instructions: 'Kontrol' }, changes: 1,
+      preference: { shown: submittedAt, selected: at, reason: 'CUSTOMER_REQUEST', explanation: null },
+      current: { ...proposal, proposedBy: sender.id }, draft: { ...savedDeclaration, customerConfirmedAt: at } };
+    function Form({ snapshot, sale, kind }: { snapshot?: ManagerReview; sale: number; kind: string }) {
+      const result = useMeetingDecision(waiting, { ...saved, managerReview: snapshot }, kind,
+        { id: 'sale', version: sale }, false);
+      return <>{result?.content}<output>{JSON.stringify(result?.input ?? null)}</output></>;
+    }
+    const show = (snapshot?: ManagerReview, sale = 1, kind = 'approve') =>
+      act(async () => root.render(<Form snapshot={snapshot} sale={sale} kind={kind} />));
+    const input = () => JSON.parse(container.querySelector('output')!.textContent!);
+    const select = async (index = 0) => act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[index].click());
+
+    it('keeps sender, proven handoff and current plan distinct and binds consent to all versions', async () => {
+      await show(review);
+      expect(input()).toBeNull();
+      expect(container.textContent).toContain('Gönderen · Selin');
+      expect(container.textContent).toContain('Şimdi atanan · Ayşe');
+      expect(container.textContent).toContain('personel devri doğrulandı');
+      expect(container.textContent).toContain('Tercih nedeni · Müşteri talebi');
+      await select();
+      expect(input()).toMatchObject({ meetingSubmissionId: 'open', expectedVisitCycle: review.cycle,
+        meetingDecision: 'ROUTINE_CONTINUE', followUp: { scheduledAt: at, assignedTo: user.id } });
+      await show(review, 2);
+      expect(input()).toBeNull();
+      await select();
+      await show({ ...review, cycle: { id: 'cycle', version: 3 } }, 2);
+      expect(input()).toBeNull();
+      await select();
+      await show({ ...review, id: 'another' }, 2);
+      expect(input()).toBeNull();
+      await show(review, 2, 'revision');
+      expect(input()).toEqual({ meetingSubmissionId: 'open', meetingContractVersion: 2 });
+    });
+
+    it('rejects a missing or mismatched plan without falling back to legacy approval', async () => {
+      for (const snapshot of [undefined, { ...review, submittedBy: user.id },
+        { ...review, current: { ...review.current!, assignedTo: sender.id } }]) {
+        await show(snapshot);
+        expect(input()).toBeNull();
+        expect(container.querySelector('[role=alert]')?.textContent).toContain('doğrulanamadı');
+        expect(container.querySelector('input')).toBeNull();
+      }
+    });
+
+    it('requires a different future time and does not transfer customer confirmation', async () => {
+      await show(review);
+      await select(1);
+      expect(input()).toBeNull();
+      const date = container.querySelector<HTMLInputElement>('#manager-visit')!;
+      await act(async () => change(date, '2099-05-18T14:30'));
+      expect(input()).toMatchObject({ meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED',
+        followUp: { assignedTo: user.id, scheduledAt: new Date('2099-05-18T14:30').toISOString() } });
+      expect(container.textContent).toContain('Yeni saat müşteriyle teyit edilmedi');
+      await show(review, 1, 'closed');
+      await show(review);
+      expect(input()).toBeNull();
+    });
+  });
 
   describe('AK-05 staff meeting revision', () => {
     const submittedAt = '2026-07-15T09:30:00.000Z';

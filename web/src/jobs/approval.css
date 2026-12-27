@@ -68,3 +68,39 @@
   background: var(--success-soft);
   color: var(--success);
 }
+
+.reason-dialog .meeting-decision {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.meeting-decision p { margin: 0.25rem 0; white-space: pre-line; }
+.meeting-decision h3, .meeting-decision legend {
+  margin: 0;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.meeting-decision h3, .meeting-decision fieldset {
+  margin: 1rem 0 0.25rem;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  padding: 0.75rem 0 0;
+  min-inline-size: 0;
+}
+.meeting-decision fieldset > label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+.meeting-decision input[type="radio"] {
+  flex: 0 0 1.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.meeting-decision [role="status"] { margin-block: 0.75rem; color: var(--ink); }

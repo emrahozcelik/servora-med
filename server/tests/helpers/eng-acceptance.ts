@@ -1480,6 +1480,23 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     await expect(db.query('DELETE FROM draft_time_preferences')).rejects.toMatchObject({ code: '42501' });
     const verifyTransfer = await prepareTransferredHistory();
     async function prepareTransferredHistory() {
+      const handedOff = await prepare(transfer, withdraw, false, 'typed', undefined, 'adjusted');
+      const inspect = { ...handedOff.details, actor: manager };
+      const before = (await ok(inspect)).managerReview;
+      expect(before).toMatchObject({ proposalChanges: 0, submission: {
+        id: handedOff.sent.meetingSubmissionId, aProposedAssigneeId: handedOff.details.actor,
+        timePreference: { version: 1, ...handedOff.preference },
+      } });
+      await ok(handedOff.first);
+      const checkHandoff = async () => {
+        const after = (await ok(inspect)).managerReview;
+        expect(after.submission).toEqual(before.submission);
+        expect(after.proposalChanges).toBeGreaterThan(0);
+        expect(after.currentProposal.proposedAssigneeId).not.toBe(before.currentProposal.proposedAssigneeId);
+        expect(after.currentProposal.proposedAt).toBe(before.currentProposal.proposedAt);
+        expect(JSON.stringify(after)).not.toContain('receiptId');
+      };
+      await checkHandoff();
       const original = await prepare(withdraw, withdraw, false, 'typed', undefined, 'adjusted');
       const { id, details } = original;
       const actor = details.actor;
@@ -1534,6 +1551,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         customerDecisions: [], calendarDecisions: [], reminderDecisions: [],
       } });
       return async () => {
+        await checkHandoff();
         const inherited = await ok(history(firstId, successor));
         expect(inherited.id).toBe(firstId);
         expect(inherited).not.toHaveProperty('timePreference');
@@ -1629,7 +1647,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
             cAssigneeId: fixture.details.actor,
           });
         }
-        if (fixture === second) expect(snapshot.saleJobCardId).toBe(second.sale.id);
+        if (fixture === second) {
+          expect(snapshot.saleJobCardId).toBe(second.sale.id);
+          // The real child moved, but the completed parent's V2 decision must
+          // keep C (the clock at creation), on both the source and restored DB.
+          expect(untouched.scheduledAt).not.toBe(pairedMoved.scheduledAt);
+          for (const actor of [manager, fixture.details.actor]) {
+            const completed = await ok({ ...fixture.details, actor });
+            expect(completed.approvedPlan).toEqual({
+              decision: 'ROUTINE_CONTINUE', assignedTo: fixture.details.actor,
+              proposedAt: fixture.preference!.selectedAt, reviewedAt: fixture.preference!.selectedAt,
+              scheduledAt: untouched.scheduledAt, managerAdjusted: false,
+              preapprovalOperationalChange: false, systemRescheduled: true,
+            });
+          }
+        }
         expect((await ok(fixture.submission)).meetingSubmissionId).toBe(fixture.sent.meetingSubmissionId);
       }
       expect(await ok(requested)).toEqual(priorChoice);
@@ -1783,6 +1815,17 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
           payload: { ...submitRequest.payload, clientActionId: randomUUID() } }))
           .toMatchObject({ status: 409, body: { code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' } });
         const sent = await ok(submitRequest);
+        const read = { actor: manager, path: path + patch };
+        const inspected = await ok(read);
+        expect(inspected.visitCycle).toEqual(member?.visitCycle);
+        expect(inspected.managerReview).toMatchObject({
+          source: member ? 'ACTIVE_MEMBER' : 'ROUTINE_ROOT', currentProposal: null, proposalChanges: 0,
+          targetDays: intent !== end && outcome === 'INTERESTED' ? 14 : 7,
+          submission: { id: sent.meetingSubmissionId, submittedBy: staff, followUpIntent: intent,
+            resolution: null, meetingSummary: 'Review clinic needs' },
+        });
+        expect(inspected.managerReview.submission).not.toHaveProperty('saleJobCardId');
+        expect(await ok({ ...read, actor: staff })).not.toHaveProperty('managerReview');
         const children = async () => (await db.query('SELECT id,scheduled_at FROM job_cards WHERE source_job_card_id=$1',
           [job.id])).rows;
         expect(await children()).toEqual([]);
@@ -1841,6 +1884,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         const result = await ok(request);
         const ended = decision === 'ROUTINE_END_ACCEPTED';
         const child = !ended && !revise;
+        for (const actor of [manager, staff]) {
+          const after = await ok({ ...read, actor });
+          expect(after).not.toHaveProperty('managerReview');
+          if (revise) expect(after).not.toHaveProperty('approvedPlan');
+          else expect(after.approvedPlan).toEqual({ decision, assignedTo: child ? staff : null,
+            scheduledAt: child ? explicitDate ? manual : expect.any(String) : null,
+            proposedAt: null, reviewedAt: null, managerAdjusted: explicitDate,
+            systemRescheduled: false, preapprovalOperationalChange: false });
+        }
         expect(result.status).toBe(revise ? 'REVISION_REQUESTED' : 'COMPLETED');
         if (child) expect(result.followUpJobCardId).toEqual(expect.any(String));
         else expect(result.followUpJobCardId ?? null).toBeNull();

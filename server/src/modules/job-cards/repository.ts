@@ -1,3 +1,4 @@
+import { meetingHistoryIntegrityViolation } from './meeting-history-evidence.js';
 import { ROUTINE_START_OPERATION } from './routine-start-command.js';
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
@@ -6,12 +7,12 @@ import { reviewRoutineStart, type RoutineReview } from './routine-start.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
-import { prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest, type CycleWriter } from './meeting-resolution.js';
+import { reviewOpenCycle, routineTargetDays, prepareResolution, finishResolution, type PendingResolution, type ResolutionRequest, type CycleWriter } from './meeting-resolution.js';
 import { insertMeetingSubmission, type MeetingLookup, type PendingSubmission } from './meeting-submission.js';
 import type { Confirmation, Draft, StoredMeeting } from './meeting-draft.js';
 import {
   type MeetingReadModel,
-  type MeetingSubmissionRaw,
+  type MeetingSubmissionRaw, type ManagerMeetingReview, projectSubmissionDetail,
   type MeetingTypedState,
 } from './meeting-history-reader.js';
 import { isSalePairCommand, PAIR_OPERATION_KEYS } from './sale-pair-policy.js';
@@ -2046,6 +2047,8 @@ export interface MeetingSnapshotReader extends SubmissionReader, Pick<JobCardTra
   findJobCard(organizationId: string, jobCardId: string): Promise<JobCard | null>;
   findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
   lastPreference?(org: string, id: string, staff: string): Promise<DraftTimePreference | null>;
+  resolvedSubmission?(org: string, job: string, id: string): Promise<MeetingSubmissionRaw | null>;
+  managerReview?(job: JobCard, submissionId: string): Promise<ManagerMeetingReview>;
   activeVisitCycle(job: JobCard): Promise<JobCardMutationReceipt['visitCycle']>;
 }
 
@@ -6135,6 +6138,19 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         override getSubmissionMeetingDetails = (org: string, id: string) =>
           repo.getSubmissionMeetingDetails(org, id, client);
         lastPreference = lastPreference.bind(null, client);
+        resolvedSubmission = (org: string, job: string, id: string) => repo.findMeetingSubmission(org, job, id, client);
+        async managerReview(job: JobCard, submissionId: string): Promise<ManagerMeetingReview> {
+          // Stay on the same authorized, read-only snapshot as the declaration,
+          // membership and readiness. Never expose raw activities or receipts.
+          const open = await reviewOpenCycle(client, job.organizationId, job.id);
+          if (!open || open.row.id !== submissionId || open.row.source !== 'TYPED') throw meetingHistoryIntegrityViolation();
+          const submission = projectSubmissionDetail({
+            submission: open.row, submitMetadata: open.row.submit_metadata, resolution: null, resolutionMetadata: null,
+          }, { canReadSale: () => false, canReadDelivery: () => false, canReadPreference: true });
+          return { source: (await sourceFor(job)).source, submission,
+            targetDays: routineTargetDays(open.row.follow_up_intent, open.row.typed_outcome),
+            currentProposal: open.proposal, proposalChanges: open.chain.length };
+        }
         async activeVisitCycle(job: JobCard) {
           return (await sourceFor(job)).target;
         }
@@ -7525,8 +7541,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     organizationId: string,
     jobCardId: string,
     submissionId: string,
+    db: SqlExecutor = this.pool,
   ): Promise<MeetingSubmissionRaw | null> {
-    const result = await this.pool.query<{
+    const result = await db.query<{
       submission: Record<string, unknown>; submit_metadata: unknown;
       resolution: Record<string, unknown> | null; resolution_metadata: unknown;
     }>(

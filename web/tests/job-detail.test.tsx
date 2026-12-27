@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   JobDetailPanel, JobDetailScreen, prepareMeetingEdit, runStaffJobCommand,
 } from '../src/JobDetail';
+import { getDeclaredMeeting } from '../src/jobs/jobs-api';
 import { RealtimeProvider, type RealtimeEventSource } from '../src/realtime/RealtimeProvider';
 import { ApiError, type CurrentUser, type DeliveryItem } from '../src/services/api';
 import type {
@@ -4336,6 +4337,58 @@ describe('Staff JobCard detail', () => {
       .find((el) => el.querySelector('.workflow-requirement-label')?.textContent
         === requirementLabel);
     expect(metItem?.querySelector('.workflow-requirement-state')?.textContent).toBe('Tamam');
+  });
+
+  describe('AK-06 completed meeting compatibility', () => {
+    it.each([null, { id: 'contact-1', name: 'Esra Örnek', title: 'Hekim' }])(
+      'renders a flat V1 response from a pre-V2 server with contact %j', async metContact => {
+        const card: JobCard = { ...inProgressMeeting(), status: 'COMPLETED', assignedTo: staffUser.id,
+          workflowContext: staffContext('COMPLETED', { submittedAt: '2026-07-17T10:00:00.000Z',
+            approvedAt: '2026-07-17T11:00:00.000Z' }) };
+        const base = mockDetailFetch(card);
+        const reads: URLSearchParams[] = [];
+        const fetch = vi.fn(async (input: RequestInfo | URL) => {
+          const url = new URL(String(input), 'https://example.invalid');
+          if (!url.pathname.endsWith('/meeting-details')) return base(input);
+          reads.push(url.searchParams);
+          // 3810760a ignores the version and omits BOTH fields unless opted in.
+          const { metContactId: _id, metContact: _contact, ...flat } = meetingDetails;
+          return Response.json({ ...flat, jobCardVersion: card.version,
+            ...(url.searchParams.get('includeMetContactCapability') === 'true' &&
+              { metContact, metContactId: metContact?.id ?? null }) });
+        });
+        await renderScreen(card, staffUser, fetch);
+        expect(reads).toHaveLength(1);
+        expect(reads[0].get('meetingContractVersion')).toBe('2');
+        expect(reads[0].get('includeMetContactCapability')).toBe('true');
+        expect(host.textContent).toContain(meetingDetails.meetingSummary);
+        const label = Array.from(host.querySelectorAll('dt')).find(node => node.textContent === 'Görüşülen kişi');
+        expect(label?.nextElementSibling?.textContent).toBe(metContact?.name ?? 'Belirtilmedi');
+      });
+
+    it.each([403, 404, 503])('propagates HTTP %i without a second read', async status => {
+      const fetch = vi.fn(async () => Response.json({ code: 'READ_FAILED' }, { status }));
+      vi.stubGlobal('fetch', fetch);
+      await expect(getDeclaredMeeting(job.id, true)).rejects.toMatchObject({ status, code: 'READ_FAILED' });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    const { jobCardId, jobCardVersion, ...legacy } = meetingDetails;
+    const envelope = { contractVersion: 2, jobCardId, jobCardVersion, detailFormat: null, declaration: null, legacy };
+    it.each(['NOT_ENTERED', 'LEGACY_HELD', 'LEGACY_NOT_HELD_2A', 'UNKNOWN_LEGACY'])(
+      'accepts the documented V2 legacy class %s only in completed mode', async classification => {
+        vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...envelope, classification })));
+        await expect(getDeclaredMeeting(jobCardId, true)).resolves.toEqual({ ...meetingDetails, unsuccessfulReason: null });
+        await expect(getDeclaredMeeting(jobCardId)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+      });
+
+    it.each([undefined, null, 'TYPED', 'FUTURE_CLASS'])(
+      'rejects an invalid legacy class %j without falling back', async classification => {
+        const fetch = vi.fn(async () => Response.json({ ...envelope, classification }));
+        vi.stubGlobal('fetch', fetch);
+        await expect(getDeclaredMeeting(jobCardId, true)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+        expect(fetch).toHaveBeenCalledTimes(1);
+      });
   });
 
   it.each(['enabled', 'no-view', 'paused', 'paused-ready', 'completed', 'cancelled'] as const)(
