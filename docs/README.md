@@ -10,6 +10,8 @@ defines authority, accepted amendments, and how to report policy/code drift.
 | --- | --- |
 | Engineering discipline and repository discovery | [AGENTS.md](../AGENTS.md) |
 | Accepted product and architecture decisions | [DECISIONS.md](../DECISIONS.md) |
+| OPNEX product constitution and delivery | [1 · Product constitution](product/opnex-constitution.md) · [2 · PHIL register](product/opnex-principles.md) · [3 · Agent instructions and roadmap](product/opnex-agent-guide.md) · [PROD-002](../DECISIONS.md#prod-002--opnex-product-constitution) |
+| OPNEX application principles and UI review | [Product principles](../PRODUCT.md#opnex-genel-uygulama-ilkeleri) · [Interaction rules](../DESIGN.md#decisions-and-user-effort) · [UI-009 review](backlog/2026-12-12-ui-009-standardization-roadmap.md#review-user-effort-in-the-same-four-pr-fields) |
 | Product scope and workflows | [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md) |
 | Product name and long-term vision | DECISIONS.md PROD-001 and the [OPNEX vision reference](product/opnex-vision.md) (strategy context, not scope) |
 | OPNEX product, architecture and research reference | [Knowledge base](research/README.md) (non-authoritative; research and navigation only) |

@@ -12,6 +12,17 @@ Servora-Med is a browser-based B2B operations platform for medical and dental pr
 
 The product must provide the speed of a card-based workflow without sacrificing structured commercial data, role boundaries, auditability, or backend-owned business rules.
 
+## Work across modules
+
+Apply the [OPNEX product principles](PRODUCT.md#opnex-genel-uygulama-ilkeleri) to new and changed workflows, including handoffs between modules.
+
+- Start with the authorized current record. Reuse known facts and identify a relevant existing task before offering another one. Rescheduling keeps the task's identity. Distinct purposes may justify separate work. A denied or failed lookup cannot establish that a record is absent.
+- Require input only for a missing business fact, an authorized decision or a defined exception. Preserve independent evidence when two similar fields have different meanings. Never generate a human attestation, copy text into a separate declaration or silently make a decision to satisfy a validator.
+- Keep planned work, reported facts, customer statements and approvals attributable to their sources. Use the permitted correction path when the real event and the recorded workflow diverge. Keep the original evidence. Reports consume operational records and do not repair them.
+- Enforce scope, roles, concurrency, duplicate prevention and audit in the owning service. Protect drafts while access remains valid and prevent duplicate effects after an uncertain response. Preserve required approvals and recovery controls.
+
+The [decision record](DECISIONS.md#opnex-decisions-and-user-effort) distinguishes intended behavior from deployed contracts. These requirements do not enable modules, create new commands or change stored evidence.
+
 ## Users and Roles
 
 ### Admin
@@ -360,20 +371,13 @@ Financial performance, revenue, margin, accounting, and inventory valuation repo
 
 ### Reporting amendment — REPORT-001, 2026-11-04
 
-The [accepted reporting contract](docs/features/reporting/README.md) defines
-completed customer visits, visits with a linked approved Sale, and independently
-planned sales meetings with a linked approved Sale. New personal activity and
-commercial-result metrics use the explicitly recorded performer verified within
-the existing work approval. Normal Staff submissions fill that identity
-automatically; unknown identity does not block otherwise valid operational work.
-Current assignment, command actor and historical breach responsibility remain
-separate. Existing delivery reports and future Warehouse boundaries are unchanged.
+**Amended by [REPORT-002](DECISIONS.md#report-002--staff-attribution-follows-the-assignee-at-completion) on 2026-11-23.** The [reporting contract](docs/features/reporting/README.md) defines completed customer visits, visits with a linked approved Sale and independently planned sales meetings with a linked approved Sale. Attribute completed work in Staff report metrics to the assignee at completion (`assigned_to`). Record the submission actor (`staff_completed_by`) separately. No separate performer declaration is required. Keep historical breach responsibility, metric-specific event times, delivery rules and Warehouse boundaries intact.
 
 Lateness explanations and visible manager notes are optional, with no excuse
 acceptance/rejection, response obligation or workflow gate. Distinct delayed-job
 and incident counts remain separate; summed lateness duration is outside V1.
-This is accepted product intent, not an implemented or verified feature. The
-owning contract contains the full attribution, history and acceptance rules.
+Optional lateness context remains accepted product intent. See the owning
+contract for implementation status, history and acceptance rules.
 
 ## Configurability Boundary
 

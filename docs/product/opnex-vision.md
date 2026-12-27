@@ -30,6 +30,8 @@ This page summarizes it for agents and records where it meets current contracts.
 | Quality | Seven AppShell modes, 44×44 targets, real AppShell evidence with source SHA; green CI alone is not UI acceptance; old handoffs are historical context. | UI-001, UI-003, the Connected Workflows UI gate. |
 | Rollout | First candidates: calendar job plan edit and linked follow-up creation; later: staff offboarding, duplicate review, manager approval; future modules by need. | Candidates only (DESIGN.md). Each needs its own slice, acceptance and evidence. |
 
+For the accepted product direction, see the [OPNEX product constitution](opnex-constitution.md). For everyday workflow design, use the [OPNEX application principles](../../PRODUCT.md#opnex-genel-uygulama-ilkeleri) and the [interaction rules](../../DESIGN.md#decisions-and-user-effort). These connect the product vision to the work a user must actually do.
+
 ## Glossary
 
 ERP and CRM are software categories, not alternatives; SAP is a vendor and

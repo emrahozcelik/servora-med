@@ -265,6 +265,19 @@ Proposed guard-readiness work: inventory actual coverage and duplicates first; u
 7. Run required implementation tests/build/bundle/smoke and exact-head Hosted CI. After separately authorized merge verify exact resulting-main CI/package under existing release rules; preserve permanent SHA-256/CRC evidence. Docs-only NOT_RUN never becomes a product PASS or a release receipt. Production activation/deploy has its own authorization and gates.
 8. Close a packet only with reconciled inventory, scoped measured verdicts, preserved exceptions, tested readiness, complete evidence and owner decision. Update this roadmap's status pointers when a packet actually closes; update the owning contract/ledger rather than rewriting historical evidence. Return to owner for any next-slice GO.
 
+### Review user effort in the same four PR fields
+
+Use the [OPNEX agent guide](../product/opnex-agent-guide.md#acceptance-cases) for applicable scenarios. Reference relevant [PHIL entries](../product/opnex-principles.md) in these fields without adding a second checklist.
+
+Apply [Decisions and user effort](../../DESIGN.md#decisions-and-user-effort) to every affected path, including handoffs, empty states, errors and recovery. This check belongs to the existing review. It adds no operator checklist, component family or extra sign-off.
+
+1. **Rule and scope.** State the role, starting record and intended result in business language. For each required input, identify its source and what would be lost by removing it. Separate facts, decisions, exceptions and protected actions. Flag duplicate entry, a single forced option, a generic acknowledgement of a system rule or a reason requested on the ordinary path without a business need.
+2. **Component and exception.** Use the existing action, form and feedback owners. Show what changes and what stays. Explain retained confirmations and any genuinely independent evidence. If the contract requires redundant input, record the conflict and the coordinated fix. Never silently submit a value on the user's behalf.
+3. **Tests and visual evidence.** Compare the same authorized role, data, start and outcome before and after. Report repeated entries, required fields, confirmation steps and taps or clicks for the affected path. Explain any increase. Counts diagnose friction and do not set a quota. For new paths state that there is no baseline. Pair routed evidence from step 5 with tests for ordinary completion, a real exception and a protected action where applicable. Check that retry cannot duplicate work, safe edits survive recoverable errors, and loss of access hides protected content.
+4. **Limits.** Name missing states, devices or evidence and any unresolved contract dependency. Keep them open or mark them `NOT_RUN`. Never count an apparent saving from hiding an error, skipping authorization or dropping an approval.
+
+For example, in a weekly report, reuse recorded work and ask for the missing explanation only when required. Verify that the report cannot change the underlying work. In a reschedule, verify that the original task moves once and the prior date remains traceable.
+
 ## 10. Program completion and progress reporting
 
 A pattern is not done merely because its card exists. Track separately: accepted wording, inventoried applicability, verified baseline, readiness of owned implementation and guards, adopted consumers, measured acceptance, unresolved cases and owner closure. For an accepted packet, closure applies only to the documented scope and exceptions. Preserve the status of unreachable or harness-inapplicable cases and explain why.

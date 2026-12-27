@@ -123,6 +123,25 @@ owner approval first.
 | Connected navigation | The user moves between related customer, staff, product and job records without losing context, following the return model. | Müdahale Merkezi → Job Detail → return with focus restored. |
 | Responsive composition | On mobile, components restack by importance; the desktop order is not shrunk. | The Mobile Action Rule; UI-005 work priority. |
 
+### Decisions and user effort
+
+Apply the [OPNEX principles](PRODUCT.md#opnex-genel-uygulama-ilkeleri) across the pattern catalog. Before choosing a [decision surface](#decision-forms), name the information or protection that each input supplies. Remove steps that add neither. Reuse the authorized record and show only enough context to decide.
+
+| What the user contributes | Interaction | Example |
+| --- | --- | --- |
+| No new fact or decision | Enforce the rule in the owning service. Explain its effect inline when useful. Omit the acknowledgement box. | “Mevcut görüşme planları korunacak.” |
+| One ordinary action | Name the result on the primary button. Keep a way out. Omit a one-item selector and a repeat confirmation. | “Yeni ziyareti planla” |
+| A choice with different outcomes | Show actionable alternatives and their effects. Leave the decision open. Reveal only the chosen path's fields. | Offer to move an existing follow-up when appropriate. Keep its identity and show the date change. |
+| A new fact or independent statement | Ask the person who knows it. Show known context once. Keep different sources distinct. | Show the sale and ask what was delivered. Payment alone cannot answer this. |
+| A defined exception | Ask for the reason where the deviation occurs. Offer known reasons first and request detail only when needed. A reason cannot bypass a blocked action. | Ask why the suggested date changed only when the workflow requires it. |
+| A material risk, independent approval or required consent | Show the affected record, impact and recovery limits before commitment. Preserve the specific authorization or confirmation even with one possible command. | Confirm an irreversible cancellation. Keep manager approval separate from staff submission. |
+
+Use plain Turkish. Put the customer, task, date, owner and change ahead of internal mechanics. Keep useful business references visible and keep raw UUIDs, technical versions and command flags out of ordinary prompts. Where P-14 applies, show the actual stage and next responsible role. A suggestion, a preview and a confirmed result must be distinguishable.
+
+On a failed save, explain the next safe action and preserve permitted edits, focus and return context. For an uncertain outcome, reconcile the original operation before offering another attempt. Never turn an unavailable lookup into an empty list or expose stale details after access is lost. Announce changes through existing feedback components and keep the decision usable by keyboard and touch.
+
+If a deployed contract still requires the old inputs, follow the [compatibility rule](DECISIONS.md#opnex-decisions-and-user-effort). Hidden defaults, invented reasons and automatic attestations are prohibited.
+
 ### Screen types
 
 Each screen type has its own composition. All of them share the tokens,
@@ -195,6 +214,8 @@ Connected navigation also governs how one module shows another module's data.
 
 ### Decision forms
 
+First apply [Decisions and user effort](#decisions-and-user-effort). A confirmation component is appropriate only when the action actually needs confirmation.
+
 Pick the surface by the decision's shape:
 
 | Need | Surface |
@@ -210,8 +231,8 @@ Accepted workflow surfaces such as `JobWorkflowDialog` keep their behavior.
 This table does not move an accepted surface; a change needs its own slice and
 evidence.
 
-A `ResponsiveFormDrawer` decision shows a context summary, native decision
-selection, only the selected decision's fields, an `İşlem sonucu` preview of
+A `ResponsiveFormDrawer` decision shows a context summary, native selection
+when alternatives exist, only the applicable fields, an `İşlem sonucu` preview of
 what changes and what stays, and one primary submit next to `Vazgeç`. Build on
 it, the existing form controls, `WheelDateTimeField` and feedback components.
 Do not add a generic decision form framework until a concrete producer and
