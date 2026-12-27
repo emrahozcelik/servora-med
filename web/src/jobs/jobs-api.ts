@@ -2256,11 +2256,14 @@ export const patchJobCard = async (id: string, input: PatchJobCardInput): Promis
  * parsers) keep receiving the shape they understand. This bundle always opts
  * in on both meeting-details reads and writes.
  */
+function readMeetingDetails(id: string, meetingContractVersion?: 2) {
+  // Older servers ignore the version and still gate the flat V1 contact fields.
+  return request(`${jobPath(id)}/meeting-details${query({ meetingContractVersion, includeMetContactCapability: 'true' })}`);
+}
+
 export async function getMeetingDetails(id: string): Promise<MeetingDetails> {
   try {
-    return parseMeetingDetails(await request(`${jobPath(id)}/meeting-details${query({
-      includeMetContactCapability: 'true',
-    })}`));
+    return parseMeetingDetails(await readMeetingDetails(id));
   } catch (error) {
     // Terminal cards have no submission readiness. Only the authorized V1
     // reader's explicit upgrade response permits a second read.
@@ -2389,10 +2392,11 @@ function parseApprovedPlan(value: unknown) {
 }
 
 export async function getDeclaredMeeting(id: string, allowCompletedLegacy = false): Promise<MeetingDetails> {
-  const v = object(await request(`${jobPath(id)}/meeting-details?meetingContractVersion=2`));
+  const v = object(await readMeetingDetails(id, 2));
   if (allowCompletedLegacy && v.jobCardId === id) {
     if (v.contractVersion === undefined) return parseMeetingDetails(v);
-    if (v.contractVersion === 2 && v.detailFormat === null && v.declaration === null && v.classification !== 'TYPED') {
+    if (v.contractVersion === 2 && v.detailFormat === null && v.declaration === null) {
+      oneOf(v.classification, 'classification', ['NOT_ENTERED', 'LEGACY_HELD', 'LEGACY_NOT_HELD_2A', 'UNKNOWN_LEGACY']);
       return parseMeetingDetails({ ...object(v.legacy), jobCardId: id, jobCardVersion: v.jobCardVersion });
     }
   }

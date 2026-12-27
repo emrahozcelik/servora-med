@@ -103,9 +103,43 @@ export async function checkDecision({ page, url, mode, app, manager, send, path,
   const resultPlan = page.locator('.meeting-result-preview');
   await resultPlan.getByText(close ? 'Rutin ziyaret döngüsü sonlandırıldı.' : oneOff ? 'Görüşme takipsiz tamamlandı.'
     : /^Planlanan ziyaret ·/).first().waitFor();
+  let reschedule;
+  if (manual) {
+    // Move the actual child through the ordinary command. Reopen the parent
+    // so a stale in-memory plan cannot satisfy the historical assertion.
+    const childPath = '/api/job-cards/' + first.result.followUpJobCardId;
+    const child = await ok(send(childPath));
+    const originalTime = first.body.followUp.scheduledAt;
+    const earlier = '2099-03-10T06:00:00.000Z';
+    assert.equal(child.scheduledAt, originalTime);
+    const moved = await ok(send(childPath + '/bring-forward', 'POST', {
+      ...command(child.version), customerId: child.customerId, type: child.type,
+      engagementKind: child.engagementKind, expectedVisitCycle: first.result.visitCycle, scheduledAt: earlier,
+    }));
+    assert.equal(moved.previousScheduledAt, originalTime);
+    assert.equal((await ok(send(childPath))).scheduledAt, earlier);
+    assert.deepEqual((await ok(send(read))).approvedPlan, after.approvedPlan);
+    const reread = page.waitForResponse(response => {
+      const endpoint = new URL(response.url());
+      return endpoint.pathname === path + '/meeting-details' && endpoint.searchParams.get('meetingContractVersion') === '2';
+    });
+    await page.reload();
+    const reloaded = await (await reread).json();
+    assert.deepEqual(reloaded.approvedPlan, after.approvedPlan);
+    const line = resultPlan.getByText(/^Planlanan ziyaret ·/);
+    await line.waitFor();
+    const display = await line.innerText();
+    assert.match(display, /10 Mar 2099 10:00/);
+    assert.doesNotMatch(display, /09:00/);
+    const row = page.locator('.follow-up-child-row');
+    await row.waitFor();
+    assert.equal(await row.locator('a').getAttribute('href'), '/jobs/' + child.id);
+    assert.match(await row.innerText(), /10 Mar 2099 09:00/);
+    reschedule = { childMovedTo: moved.scheduledAt, approvedAfterReload: reloaded.approvedPlan.scheduledAt };
+  }
   if (manual || oneOff || close) {
     await resultPlan.scrollIntoViewIfNeeded();
     await capture('approved');
   }
-  return { decision: first.body.meetingDecision, responses: writes.map(w => w.status) };
+  return { decision: first.body.meetingDecision, responses: writes.map(w => w.status), reschedule };
 }

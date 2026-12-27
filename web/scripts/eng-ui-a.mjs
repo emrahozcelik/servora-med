@@ -16,6 +16,7 @@ import { toErrorResponse } from '../../server/dist/errors/index.js';
 import { PostgresJobCardRepository } from '../../server/dist/modules/job-cards/repository.js';
 import { JobCardService } from '../../server/dist/modules/job-cards/service.js';
 import { jobCardRoutes } from '../../server/dist/modules/job-cards/routes.js';
+import { createFollowUpPlanReader } from '../../server/dist/modules/job-cards/follow-up-plans.js';
 import { visitOrigin } from '../../server/dist/modules/job-cards/visit-cycle.js';
 
 const requireServer = createRequire(new URL('../../server/package.json', import.meta.url));
@@ -68,6 +69,7 @@ try {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
+    ...(decision && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
       req.currentUser = req.headers['x-test-actor'] === manager ? { ...user, id: manager, role: 'MANAGER' } : user;
     } });
@@ -115,7 +117,8 @@ try {
       const reply = json => route.fulfill({ json });
       if (pathname === '/api/auth/me') return reply({ user: decision
         ? { ...user, id: manager, role: 'MANAGER', name: 'Yönetici Örnek' } : user });
-      if ((decision && [path + '/approve', path + '/request-revision'].includes(pathname)) || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
+      const decisionRoute = decision && [path + '/approve', path + '/request-revision', path + '/follow-ups'].includes(pathname);
+      if (decisionRoute || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
         || pathname === path + '/meeting-submissions' || pathname.startsWith(path + '/meeting-submissions/')) {
         const body = req.postDataJSON() ?? undefined;
         const response = decision ? await app.inject({ method, url: pathname + search, payload: body,

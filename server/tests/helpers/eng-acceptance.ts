@@ -1647,7 +1647,21 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
             cAssigneeId: fixture.details.actor,
           });
         }
-        if (fixture === second) expect(snapshot.saleJobCardId).toBe(second.sale.id);
+        if (fixture === second) {
+          expect(snapshot.saleJobCardId).toBe(second.sale.id);
+          // The real child moved, but the completed parent's V2 decision must
+          // keep C (the clock at creation), on both the source and restored DB.
+          expect(untouched.scheduledAt).not.toBe(pairedMoved.scheduledAt);
+          for (const actor of [manager, fixture.details.actor]) {
+            const completed = await ok({ ...fixture.details, actor });
+            expect(completed.approvedPlan).toEqual({
+              decision: 'ROUTINE_CONTINUE', assignedTo: fixture.details.actor,
+              proposedAt: fixture.preference!.selectedAt, reviewedAt: fixture.preference!.selectedAt,
+              scheduledAt: untouched.scheduledAt, managerAdjusted: false,
+              preapprovalOperationalChange: false, systemRescheduled: true,
+            });
+          }
+        }
         expect((await ok(fixture.submission)).meetingSubmissionId).toBe(fixture.sent.meetingSubmissionId);
       }
       expect(await ok(requested)).toEqual(priorChoice);

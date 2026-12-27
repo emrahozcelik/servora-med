@@ -16,7 +16,11 @@
     "responses": [
       409,
       200
-    ]
+    ],
+    "reschedule": {
+      "childMovedTo": "2099-03-10T06:00:00.000Z",
+      "approvedAfterReload": "2099-03-10T07:00:00.000Z"
+    }
   },
   {
     "mode": "revision",
