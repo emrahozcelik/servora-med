@@ -9,6 +9,8 @@ import {
   type PastStartAcknowledgement,
 } from './jobs/jobs-api';
 import { JOB_CARD_ENGAGEMENT_LABELS } from './jobs/job-labels';
+import { BringForwardForm, FollowUpPlans } from './jobs/FollowUpPlans';
+import type { FollowUpPlan } from './jobs/follow-up-plans';
 import { CustomerScheduleNotice } from './jobs/CustomerScheduleNotice';
 import { isDefinitiveMutationError } from './jobs/mutation-attempt-error';
 import { AvailableSlotsNotice } from './jobs/AvailableSlotsNotice';
@@ -44,10 +46,26 @@ type FieldErrors = {
 };
 type CreateAttempt = { input: Parameters<typeof createJobCard>[0] };
 
-export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCustomerId = '' }: {
+type MeetingProps = {
   user: CurrentUser; onCancel: () => void; onCreated: (jobCardId: string) => void;
   initialCustomerId?: string;
-}) {
+};
+
+export function SalesMeetingCreateScreen(props: MeetingProps) {
+  const { user, initialCustomerId } = props;
+  return <MeetingPlanner key={[user.organizationId, user.id, user.role, initialCustomerId].join(':')} {...props} />;
+}
+
+function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: MeetingProps) {
+  const [selected, setSelected] = useState<FollowUpPlan | null>(null);
+  const [resolved, setResolved] = useState<CustomerSummary | null>(null);
+  const [timeCustomer, setTimeCustomer] = useState<string | null>(null);
+  const purpose = useRef<HTMLSelectElement>(null);
+  const customerHeading = useRef<HTMLHeadingElement>(null);
+  function changeTime(value: string) {
+    setTimeCustomer(customerId);
+    setScheduledLocal(value);
+  }
   const [title, setTitle] = useState(''); const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<JobCardPriority>('normal');
   const [engagementKind, setEngagementKind] = useState<JobCardEngagementKind | ''>('');
@@ -100,7 +118,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
     type: 'SALES_MEETING',
     customerId: customerId || null,
     scheduledLocal,
-    enabled: user.role !== 'STAFF' && customerReady && engagementKind !== '',
+    enabled: user.role !== 'STAFF' && !selected && customerReady && engagementKind !== '',
   });
   const availableSlotSearch = useAvailableSlotSearch({
     type: 'SALES_MEETING',
@@ -108,14 +126,15 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
     assignedTo: user.role === 'STAFF' ? user.id : assignedTo || null,
     scheduledStartLocal: scheduledLocal,
     jobCardId: null,
-    enabled: customerReady,
+    enabled: customerReady && !selected,
   });
 
   function useAvailableSlot(slot: AvailableSlot) {
-    setScheduledLocal(isoInstantToLocalDateTime(slot.startsAt));
+    changeTime(isoInstantToLocalDateTime(slot.startsAt));
   }
 
   function handleCustomerResolved(customer: CustomerSummary | null) {
+    setResolved(customer);
     const responsibleId = customer?.assignedStaffUserId ?? null;
     responsibleStaffId.current = responsibleId;
     if (
@@ -171,8 +190,6 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
       const definitive = isDefinitiveMutationError(caught);
       if (definitive) { attemptRef.current = null; setAmbiguous(false); }
       else setAmbiguous(true);
-      if (definitive) { attemptRef.current = null; setAmbiguous(false); }
-      else setAmbiguous(true);
       if (caught instanceof ApiError && caught.code === 'CALENDAR_CONFLICT') {
         const raw = caught.details?.conflicts;
         setCalendarConflicts(user.role === 'STAFF' ? [] : Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []);
@@ -193,7 +210,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (pending) return;
+    event.preventDefault(); if (pending || selected) return;
     if (ambiguous) { const attempt = attemptRef.current; if (attempt) await sendAttempt(attempt.input); return; }
     const trimmedTitle = title.trim(); const selectedAssignee = user.role === 'STAFF' ? user.id : assignedTo;
     const nextErrors: FieldErrors = {};
@@ -246,7 +263,13 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
     || (user.role !== 'STAFF' && staffState !== 'ready');
   return <main className="task-create meeting-create job-create">
     <PageHeader eyebrow="" fallbackTitle="Görüşme / ziyaret planla"
-      description="Müşteriyi ve ziyaret amacını belirleyin. Görüşme sonucu daha sonra kaydedilir." />
+      description={selected ? undefined : "Müşteriyi ve ziyaret amacını belirleyin. Görüşme sonucu daha sonra kaydedilir."} />
+    {selected && <BringForwardForm plan={selected} customerId={customerId} customerName={resolved?.name ?? ''}
+      initialTime={timeCustomer === customerId || timeCustomer === '' ? scheduledLocal : ''} onBack={() => {
+        setSelected(null);
+        requestAnimationFrame(() => customerHeading.current?.focus());
+      }} />}
+    <div hidden={!!selected}>
     {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}
       {calendarConflicts.map((conflict) => (
         <p key={String(conflict.id)}>
@@ -256,7 +279,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
     </div>}
     <form ref={formChanges.ref} className="task-form job-create-form" onSubmit={submit} noValidate><fieldset disabled={pending || ambiguous}>
       <section className="job-create-section" aria-labelledby="meeting-info-heading">
-        <h2 id="meeting-info-heading">Müşteri ve amaç</h2>
+        <h2 ref={customerHeading} tabIndex={-1} id="meeting-info-heading">Müşteri ve amaç</h2>
         <div className="field-group"><div className="field-label-row"><label htmlFor="meeting-customer">Müşteri</label><button ref={customerCreateTriggerRef} className="inline-action" type="button" onClick={() => setCustomerCreateOpen(true)}>Yeni müşteri ekle</button></div>
           <CustomerSearchSelect
             id="meeting-customer"
@@ -271,10 +294,13 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
             describedBy={fieldErrors.customerId ? 'meeting-customer-error' : undefined}
           />
           {fieldErrors.customerId && <span id="meeting-customer-error" className="field-error">{fieldErrors.customerId}</span>}</div>
+      {!selected && customerReady && customerId && resolved?.id === customerId && <FollowUpPlans
+        key={customerId} customerId={customerId} onSelect={setSelected}
+        onSeparate={() => purpose.current?.focus()} />}
       <div className="field-group">
         <label htmlFor="meeting-engagement-kind">Görüşme / ziyaret türü</label>
         <select
-          id="meeting-engagement-kind"
+          ref={purpose} id="meeting-engagement-kind"
           required
           value={engagementKind}
           aria-invalid={fieldErrors.engagementKind ? true : undefined}
@@ -319,7 +345,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
             mode="datetime"
             id="meeting-scheduled-at"
             value={scheduledLocal}
-            onChange={setScheduledLocal}
+            onChange={changeTime}
             required
             invalid={Boolean(fieldErrors.scheduledAt)}
             aria-describedby={fieldErrors.scheduledAt ? 'meeting-scheduled-at-error' : undefined}
@@ -329,7 +355,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
             value={scheduledLocal}
             durationMinutes={60}
             disabled={pending || ambiguous}
-            onSelect={setScheduledLocal}
+            onSelect={changeTime}
           />
           {fieldErrors.scheduledAt && <span id="meeting-scheduled-at-error" className="field-error">{fieldErrors.scheduledAt}</span>}</div>
         </div>
@@ -359,6 +385,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
         onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt.input); }}>Özgün isteği tekrar dene</button>}
       <button className="primary-button" type="submit" disabled={pending || ambiguous || referencesUnavailable}>
         {pending ? 'Planlanıyor…' : 'Görüşme / ziyareti planla'}</button></div></form>
+    </div>
     <CustomerCreateSideFlow
       open={customerCreateOpen}
       user={user}
@@ -373,6 +400,7 @@ export function SalesMeetingCreateScreen({ user, onCancel, onCreated, initialCus
       pending={ackPending}
       error={ackError}
       onShiftToFuture={() => {
+        setTimeCustomer(null);
         setScheduledLocal(defaultScheduledLocalValue(new Date()));
         setAckRequest(null);
         setAckError('');

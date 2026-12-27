@@ -35,6 +35,7 @@ const matrix = [
   ['reduced-motion', 390, 844],
 ];
 const measurements = [];
+const planning = process.env.ENG_UI_PLANS === '1';
 const decision = process.env.ENG_UI_MANAGER === '1';
 const revision = process.env.ENG_UI_REVISION === '1';
 if (decision) matrix.unshift(['one-off', 390, 844], ['manual', 1280, 900], ['revision', 390, 844]);
@@ -69,7 +70,7 @@ try {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
-    ...(decision && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
+    ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
       req.currentUser = req.headers['x-test-actor'] === manager ? { ...user, id: manager, role: 'MANAGER' } : user;
     } });
@@ -93,7 +94,7 @@ try {
         'Dolu saat',$2,$3,$3,'CUSTOMER_VISIT','NEW','2099-03-09T07:00:00Z','2099-03-09T08:00:00Z')`,
       [organizationId, customerId, staff]);
     }
-    if (mode === 'text-200' && !revision && !decision && !process.env.ENG_UI_BASELINE) {
+    if (mode === 'text-200' && !planning && !revision && !decision && !process.env.ENG_UI_BASELINE) {
       await db.query(`UPDATE job_card_meeting_details SET meeting_at=now()-interval '1 hour',
         next_follow_up_at=now()-interval '30 minutes' WHERE job_card_id=$1`, [card]);
     }
@@ -161,6 +162,15 @@ try {
     };
     try {
       const url = 'http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card;
+      if (planning) {
+        const { checkPlans } = await import('./eng-ui-plans.mjs');
+        const result = await checkPlans({ page, url, mode, app, staff, manager, send, path, patchUrl, capture,
+          writes, customerId, index: measurements.length });
+        assert.deepEqual(errors, []);
+        measurements.push({ mode, width, height, ...result });
+        console.log(measurements.at(-1));
+        continue;
+      }
       if (decision) {
         const { checkDecision } = await import('./eng-ui-manager.mjs');
         const result = await checkDecision({ page, url, mode, app, manager, send, path, patchUrl, capture, writes });
