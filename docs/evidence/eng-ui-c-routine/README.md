@@ -1,5 +1,61 @@
 # ENG-UI-C · Müşteri detayından bağımsız rutin başlangıcı
 
+## 27 December 2026 · CRM roster recovery and C1
+
+Local evidence for web `81770b1f2053f8b5a7ed6bf87060213ea59d316b` (including
+CRM `435bdbcc`) paired with the separate server prerequisite
+`3309531218648f8b909910d106b18b0cfde66f97` on main `c7b57909`.
+The [owner amendment](https://github.com/emrahozcelik/servora-med/pull/849#issuecomment-8126986020)
+and [#850 v3](https://github.com/emrahozcelik/servora-med/commit/2471659e3e027afe1e41e2a9b37b9b82ec6fc609)
+supersede the two legacy requirements. Main 2471659e changed documentation
+only. The historical run below covers the old UI.
+Use the V2-capable server build alongside the new web build for the browser script.
+The server option is enabled only in the disposable acceptance fixture.
+
+- Customer detail uses P-03 header, identity and summary, general details and
+  contacts, P-09 visit section, then history. The existing P-02 inline edit and
+  planning forms use P-12 WheelDateTimeField, P-01 actions and P-08 feedback.
+  The handoff's drawer wording remains an open documentation difference.
+- Before the CRM fix, a same-version customer refresh with roster 503 or 403
+  changed B to an empty value. Both regression cases now preserve B and phone,
+  block native submit until verified, retain B if absent from a successful
+  refresh, and allow one PATCH after recovery. A customer 403 removes the view.
+  Desktop 403 and phone 503 were also exercised in Chrome with synthetic CRM
+  responses, keyboard retry and a captured PATCH.
+- For the same manager, two open visits and one new root, required controls
+  dropped from five to three. One text entry and one checkbox action were
+  removed. Opening and submitting still take one action each. Date picker
+  gestures vary by device. An empty review opens directly into the form.
+  Missing or unsupported V2 capability leaves plan discovery read-only.
+- Seven Chrome modes passed using the built client and the controlled Fastify
+  route with isolated PostgreSQL 17. The [measurements](results.json) are
+  byte-identical to the previous run. Each mode kept the original plans and
+  added one root. The 390 px replay returned the original receipt. At 320 px
+  a stale review preserved the draft and required a fresh planning action.
+  Tablet reassignment refreshed eligibility without a new attestation.
+  Minimum submit height was 47.75 CSS px. Document overflow was zero.
+  The separate C2 run passed 118 checks across 40 synthetic surfaces using
+  Node 22 and the system Chrome executable. The two roster captures used a
+  local synthetic fixture. Browser runs do not prove production availability.
+- Web build and bundle budget passed (131 JavaScript chunks). The CRM client,
+  customer detail and independent routine suites passed 121 tests together.
+  Server build and seven targeted suites passed 189 tests. Real loopback HTTP
+  and PG17 covered both versions, cross-version key reuse, concurrent creation,
+  original receipts, replay with the V2 writer paused, and restore validation.
+  The broad platform run timed out on the existing 120 s durable membership
+  case. A separate run passed it in 94.057 s without changing the timeout.
+  All 49 distinct platform checks passed across runs after including their
+  prerequisite fixtures. Treat isolated passes as
+  separate evidence, not a successful uninterrupted platform run.
+- K-4 local archive `eng-ui-c-8e75ab43.zip` includes before/after images,
+  versions and measurements. SHA-256
+  `11f05a1e46d4b7ffabe8b286b807304a81b902c9129fb18dda0f5c59c0597d31`.
+  No images are tracked. This is local evidence, not hosted CI or independent
+  acceptance. A live ACTIVE_MEMBER browser fixture and bring-forward integration
+  remain outside this C1 check. Physical devices, AT and WebKit were not run.
+
+## Historical V1 evidence · #849 v4
+
 [Yol haritası 6c](../../backlog/2026-12-01-flow-001a-eng-a/ENG-yol-haritasi-ve-karar-kaydi.md)
 ve [D03-5](../../backlog/2026-12-01-flow-001a-eng-a/ENG-B.1-dongu-ve-karar.md)
 için [kontrollü başlangıç sözleşmesini](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-independent-routine-start)
