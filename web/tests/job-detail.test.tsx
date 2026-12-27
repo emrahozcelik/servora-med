@@ -4426,6 +4426,124 @@ describe('Staff JobCard detail', () => {
   }
 
   describe('AK-05 revision access', () => {
+    describe.each(['initial load', 'session retry'])('canonical read race during %s', opening => {
+      it.each([
+        [404, 'live first'], [404, 'opening first'],
+        [200, 'live first'], [200, 'opening first'],
+        [503, 'live first'], [503, 'opening first'],
+      ] as const)('honors the newer realtime %i (%s)', async (status, order) => {
+        const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+        const fresh = { ...card, title: 'Güncel görüşme' };
+        const source = new FakeRealtimeEventSource();
+        const fallback = mockDetailFetch(fresh);
+        const expired = () => Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
+        let releaseOpening!: (response: Response) => void;
+        let releaseLive!: (response: Response) => void;
+        const openingMeeting = new Promise<Response>(resolve => { releaseOpening = resolve; });
+        const liveCard = new Promise<Response>(resolve => { releaseLive = resolve; });
+        const first = opening === 'session retry' ? 2 : 1;
+        let reads = 0;
+        let meetings = 0;
+        let notifications = 0;
+        const writes: string[] = [];
+        const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = withoutSaleCapability(String(input));
+          if (url.includes('/notifications/')) {
+            notifications++;
+            return Response.json({ markedCount: 0 });
+          }
+          if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+          if (detailUrlMatches(url, card.id)) {
+            reads++;
+            if (reads < first) return expired();
+            if (reads === first) return Response.json(card);
+            if (reads === first + 1) return liveCard;
+          }
+          if (url.includes('/meeting-details') && ++meetings === 1) return openingMeeting;
+          return fallback(input);
+        });
+        await renderRealtimeScreen(card, source, fetch);
+        if (opening === 'session retry') {
+          expect(host.textContent).toContain('Oturum doğrulanamadı');
+          await act(async () => buttonByName(host, 'Tekrar dene')!.click());
+        }
+        expect(meetings).toBe(1);
+        await act(async () => source.emitJobUpdate('1'));
+        expect(reads).toBe(first + 1);
+
+        // The old card and its meeting match in version, even after reassignment.
+        const finishOpening = () => act(async () => releaseOpening(status === 200 ? expired()
+          : Response.json({ ...meetingDetails, meetingSummary: 'Eski özel görüşme' })));
+        const expectMasked = () => {
+          expect(host.textContent).not.toContain(card.title);
+          expect(host.textContent).not.toContain('Eski özel görüşme');
+          expect(host.querySelector('.meeting-details, #meeting-summary')).toBeNull();
+          expect(notifications).toBe(0);
+        };
+        if (order === 'opening first') {
+          await finishOpening();
+          expectMasked();
+          expect(host.textContent).not.toContain('Oturum doğrulanamadı');
+        }
+        await act(async () => releaseLive(status === 200 ? Response.json(fresh)
+          : Response.json({ code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'UNAVAILABLE' }, { status })));
+        if (status === 200) {
+          expect(host.textContent).toContain(fresh.title);
+          await openMeetingDrawer(host);
+          const input = host.querySelector<HTMLTextAreaElement>('#meeting-summary')!;
+          await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Yeni taslak');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          });
+          if (order === 'live first') await finishOpening();
+          expect(host.querySelector('#meeting-summary')).toBe(input);
+          expect(input.value).toBe('Yeni taslak');
+          expect(notifications).toBe(1);
+        } else {
+          expect(host.textContent).toContain('İş yüklenemedi');
+          expectMasked();
+          if (order === 'live first') await finishOpening();
+          expectMasked();
+          expect(host.textContent).toContain('İş yüklenemedi');
+          if (status === 503) await act(async () => buttonByName(host, 'Tekrar dene')!.click());
+          else await act(async () => source.emitJobUpdate('2'));
+        }
+        expect(host.textContent).toContain(fresh.title);
+        expect(host.textContent).not.toContain('Eski özel görüşme');
+        expect(reads).toBe(first + (status === 200 ? 1 : 2));
+        expect(writes).toEqual([]);
+      });
+    });
+
+    it('joins an in-flight live read on session retry and drains a newer signal after a stale 401', async () => {
+      const card = inProgressMeeting();
+      const source = new FakeRealtimeEventSource();
+      const fallback = mockDetailFetch(card);
+      const expired = () => Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
+      let release!: (response: Response) => void;
+      const pending = new Promise<Response>(resolve => { release = resolve; });
+      let reads = 0;
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = withoutSaleCapability(String(input));
+        if (detailUrlMatches(url, card.id)) {
+          reads++;
+          if (reads === 1) return expired();
+          if (reads === 2) return pending;
+        }
+        return fallback(input);
+      });
+      await renderRealtimeScreen(card, source, fetch);
+      await act(async () => source.emitJobUpdate('1'));
+      expect(reads).toBe(2);
+      await act(async () => buttonByName(host, 'Tekrar dene')!.click());
+      await act(async () => source.emitJobUpdate('2'));
+      expect(reads).toBe(2);
+      await act(async () => release(expired()));
+      expect(reads).toBe(3);
+      expect(host.textContent).toContain(card.title);
+      expect(host.textContent).toContain(meetingDetails.meetingSummary);
+    });
+
     it.each(['realtime', 'session'] as const)(
       'blocks another history denial after a same-screen %s recovery', async recovery => {
         const reason = 'Özel iade açıklaması';
