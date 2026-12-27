@@ -11,6 +11,14 @@ import type {
 } from '../src/jobs/jobs-api';
 import type { SaleDetails } from '../src/jobs/sale-api';
 
+let invalidatePair: () => void;
+vi.mock('../src/realtime/RealtimeProvider', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/realtime/RealtimeProvider')>(),
+  useRealtimeInvalidation(keys: string[], reload: () => void) {
+    if (keys.includes('job-detail:sale-1') && keys.length === 2) invalidatePair = reload;
+  },
+}));
+
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const staff: CurrentUser = {
@@ -151,9 +159,12 @@ type Scenario = {
   activeSale?: 'full' | 'restricted' | 'none';
   /** SALE-002: the sale's own origin projection. */
   saleOrigin?: 'visit' | 'standalone';
-  onLifecycle?: (path: string, body: Record<string, unknown>) => Response | null;
+  onLifecycle?: (path: string, body: Record<string, unknown>) => Response | Promise<Response> | null;
+  onRead?: (path: string) => Response | Promise<Response> | undefined;
   /** Holds the pair discovery requests until resolved, to observe the loading pair. */
   pairGate?: Promise<void>;
+  readSale?: () => Response | null;
+  deliveryStaff?: boolean;
 };
 
 function saleDetailsFor(s: Scenario) {
@@ -204,11 +215,13 @@ function mockFetch(s: Scenario) {
       if (handled) return handled;
       throw new Error(`Unexpected POST ${path}`);
     }
+    const read = s.onRead?.(path);
+    if (read) return read;
     if (path.endsWith('/sale-create-context')) {
       if (s.pairGate) await s.pairGate;
       return Response.json(saleCreateContextFor(s));
     }
-    if (path.endsWith('/sale-details')) return Response.json(saleDetailsFor(s));
+    if (path.endsWith('/sale-details')) return s.readSale?.() ?? Response.json(saleDetailsFor(s));
     if (path.endsWith('/sales')) return Response.json({ ...emptyPage, limit: 20, offset: 0 });
     if (path.endsWith('/activity')) return Response.json({ ...emptyPage, limit: 50 });
     if (path === '/api/notifications/read-by-entity') return Response.json({ updated: 0 });
@@ -218,7 +231,12 @@ function mockFetch(s: Scenario) {
     if (path === '/api/calendar/assignees') return Response.json({ items: [] });
     // SALE-002 S3: the approve dialog's delivery section loads the active staff;
     // an empty list keeps these S2 pair tests about the pair, not the delivery.
-    if (path === '/api/staff') return Response.json([]);
+    if (path === '/api/staff') return Response.json(s.deliveryStaff ? [{
+      id: 'staff-profile', user: { ...staff, lastLoginAt: null, createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z' }, title: null, phone: null, region: null,
+      managerUserId: null, managerName: null, version: 1,
+      counters: { open: 0, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 0, overdue: 0 },
+    }] : []);
     if (s.sale && path === `/api/job-cards/${s.sale.id}`) {
       if (s.pairGate) await s.pairGate;
       return Response.json(s.sale);
@@ -431,6 +449,104 @@ describe('SALE-002 S2 pair UI', () => {
     expect(mock.posts.some((post) => post.path.endsWith('/approve'))).toBe(false);
   });
 
+  function waitingPair() {
+    const visit = visitCard({
+      status: 'WAITING_APPROVAL', commands: ['APPROVE', 'REQUEST_REVISION', 'CANCEL'],
+      lifecycle: { startedAt: '2026-11-23T09:05:00.000Z', submittedAt: '2026-11-23T12:00:00.000Z' },
+    });
+    return { visit, sale: saleCard({ status: 'WAITING_APPROVAL', commands: [] }) };
+  }
+
+  it.each([503, 404])('blocks a fresh approval after sale GET %i until the sale can be reviewed', async status => {
+    const pair = waitingPair();
+    const mock = await render(pair.visit.id, manager, {
+      ...pair, readSale: vi.fn().mockReturnValueOnce(Response.json({}, { status })),
+    });
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    expect(dialog().textContent).toContain('hangi kayıtları kapsayacağı henüz belli değil');
+    expect(dialog().textContent).not.toMatch(/Gönderim,|İş kapanacak/);
+    expect(buttonByName(dialog(), 'Vazgeç')!.disabled).toBe(false);
+    const confirm = buttonByName(dialog(), 'İşi onayla')!;
+    expect(confirm.disabled).toBe(true);
+    await act(async () => {
+      confirm.click();
+      confirm.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flush();
+    });
+    expect(mock.posts.filter(post => post.path.endsWith('/approve'))).toHaveLength(0);
+    await act(async () => {
+      buttonByName(dialog(), 'Bağlı satış bilgisini yeniden dene')!.click();
+      await flush(); await flush();
+    });
+    expect(dialog().textContent).toContain('Bu onay bağlı satış kaydını da tamamlar');
+    expect(dialog().textContent).toContain('Teslim işi aç');
+    expect(buttonByName(dialog(), 'İşi onayla')!.disabled).toBe(false);
+  });
+
+  it.each(['restricted', 'none'] as const)('allows approval for a confirmed %s pair', async activeSale => {
+    const pair = waitingPair();
+    const mock = await render(pair.visit.id, manager, {
+      ...pair, activeSale, onLifecycle: () => Response.json({}, { status: 409 }),
+    });
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    expect(buttonByName(dialog(), 'İşi onayla')!.disabled).toBe(false);
+    expect(dialog().querySelector('[data-sale-pair]')).toBeNull();
+    await act(async () => { buttonByName(dialog(), 'İşi onayla')!.click(); await flush(); });
+    const approvals = mock.posts.filter(post => post.path.endsWith('/approve'));
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0].body).not.toHaveProperty('expectedSaleVersion');
+  });
+
+  it.each([true, false])('binds recovered delivery edits to the sale (replacement=%s)', async replaced => {
+    const pair = waitingPair();
+    let fail = false;
+    const scenario: Scenario = {
+      ...pair, deliveryStaff: true, onLifecycle: () => Response.json({}, { status: 409 }), readSale: () => fail ? Response.json({}, { status: 503 }) : null,
+    };
+    const mock = await render(pair.visit.id, manager, scenario);
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    const note = () => dialog().querySelector<HTMLTextAreaElement>('.sale-delivery textarea')!;
+    await typeInto(note(), 'İlk satışa ait not.');
+    fail = true;
+    await act(async () => { invalidatePair(); await flush(); });
+    fail = false;
+    scenario.sale = { ...pair.sale, version: 8, id: replaced ? 'sale-2' : pair.sale.id };
+    await act(async () => { buttonByName(dialog(), 'Bağlı satış bilgisini yeniden dene')!.click(); await flush(); });
+    expect(note().value).toBe(replaced ? '' : 'İlk satışa ait not.');
+    await act(async () => { dialog().querySelector<HTMLButtonElement>('button[type=submit]')!.click(); await flush(); });
+    const approvals = mock.posts.filter(post => post.path.endsWith('/approve'));
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0].body.expectedSaleVersion).toBe(8);
+    if (replaced) expect(approvals[0].body.delivery).not.toHaveProperty('note');
+    else expect(approvals[0].body.delivery).toMatchObject({ note: 'İlk satışa ait not.' });
+  });
+
+  it('replays only the original uncertain approval during a failed or pending pair refresh', async () => {
+    const pair = waitingPair();
+    let fail = false;
+    const scenario: Scenario = {
+      ...pair, readSale: () => fail ? Response.json({}, { status: 503 }) : null,
+      onLifecycle: () => { throw new TypeError('lost response'); },
+    };
+    const mock = await render(pair.visit.id, manager, scenario);
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    await act(async () => { buttonByName(dialog(), 'İşi onayla')!.click(); await flush(); });
+    const approvals = () => mock.posts.filter(post => post.path.endsWith('/approve'));
+    expect(approvals()[0].body).toMatchObject({ expectedSaleVersion: 7 });
+    fail = true;
+    await act(async () => { invalidatePair(); await flush(); await flush(); });
+    expect(dialog().textContent).toContain('Satış bilgisini yeniden yükleyin');
+    const replay = () => buttonByName(dialog(), 'Özgün isteği tekrar dene')!;
+    expect(replay().disabled).toBe(false);
+    await act(async () => { replay().click(); await flush(); });
+    scenario.pairGate = new Promise<void>(() => {});
+    await act(async () => { invalidatePair(); await flush(); });
+    expect(dialog().textContent).toContain('Bağlı satış bilgisi yükleniyor');
+    expect(replay().disabled).toBe(false);
+    await act(async () => { replay().click(); await flush(); });
+    expect(approvals()).toEqual([approvals()[0], approvals()[0], approvals()[0]]);
+  });
+
   it('warns that a legacy unsubmitted sale stays open when the visit is approved', async () => {
     const visit = visitCard({
       status: 'WAITING_APPROVAL',
@@ -448,6 +564,77 @@ describe('SALE-002 S2 pair UI', () => {
     expect(approveDialog.textContent).toContain('Bağlı satış kaydı onaylanmadan kalacak');
     expect(approveDialog.textContent).not.toContain('Bu onay bağlı satış kaydını da tamamlar');
     expect(approveDialog.textContent).toContain('satış kaydı kendi kartından yürütülür');
+  });
+
+  // A callback GET can outlive its dialog. Drive a different command while
+  // that GET is pending, then control the order of the actual HTTP responses.
+  async function revisionRace() {
+    const { visit } = waitingPair();
+    const revised = { ...visit, title: 'Yeni sürüm', status: 'REVISION_REQUESTED' as const, version: 5,
+      workflowContext: workflowContext({ commands: [], lifecycle: { revisionRequestedAt: '2026-11-23T13:00:00.000Z' } }) };
+    let resolveChild!: (value: Response) => void;
+    let resolvePost!: (value: Response) => void;
+    const child = new Promise<Response>(resolve => { resolveChild = resolve; });
+    const post = new Promise<Response>(resolve => { resolvePost = resolve; });
+    const reads: Array<() => Response | Promise<Response>> = [];
+    const mock = await render(visit.id, manager, {
+      visit, sale: null,
+      onRead: path => {
+        if (path.endsWith('/field-verification')) return child;
+        if (path !== '/api/job-cards/' + visit.id) return;
+        return reads.shift()?.() ?? Response.json(visit, { headers: { 'x-job-outcome-review': '1' } });
+      },
+      onLifecycle: path => path.endsWith('/request-revision') ? post : null,
+    });
+    await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
+    expect(dialog().textContent).toContain('doğrulama bilgileri yükleniyor');
+    await act(async () => { buttonByName(dialog(), 'Vazgeç')!.click(); await flush(); });
+    await act(async () => { buttonByName(host, 'Düzeltme için personele geri gönder')!.click(); await flush(); });
+    await typeInto(dialog().querySelector('textarea')!, 'Ürün miktarı düzeltilmeli');
+    await act(async () => { buttonByName(dialog(), 'Düzeltme için geri gönder')!.click(); await flush(); });
+    expect(mock.posts.filter(row => row.path.endsWith('/request-revision'))).toHaveLength(1);
+    return {
+      reads, revised,
+      receipt: () => act(async () => { resolvePost(Response.json(revised)); await flush(); await flush(); }),
+      deny: (status: number) => act(async () => {
+        resolveChild(Response.json({}, { status })); await flush(); await flush();
+      }),
+    };
+  }
+
+  it.each([401, 403, 404])('does not reopen the card on a late POST receipt after terminal %i', async status => {
+    const race = await revisionRace();
+    if (status !== 401) race.reads.push(() => Response.json({}, { status }));
+    await race.deny(status);
+    const terminal = status === 401 ? 'Oturum doğrulanamadı' : 'İş yüklenemedi';
+    expect(host.textContent).toContain(terminal);
+    await race.receipt();
+    expect(host.textContent).toContain(terminal);
+    expect(host.textContent).not.toMatch(/Yeni sürüm|ABC Klinik/);
+    expect(dialog()).toBeNull();
+  });
+
+  it.each([200, 404])('rechecks stale child denial after a newer receipt with current GET %i', async status => {
+    const race = await revisionRace();
+    await race.receipt();
+    expect(host.textContent).toContain('Yeni sürüm');
+    const latest = vi.fn(() => status === 200 ? Response.json(race.revised) : Response.json({}, { status }));
+    race.reads.push(() => Response.json({}, { status: 403 }), latest);
+    await race.deny(403);
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain(status === 200 ? 'Yeni sürüm' : 'İş yüklenemedi');
+  });
+
+  it('rechecks a denial that crossed a receipt and keeps the authorized current read', async () => {
+    const race = await revisionRace();
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    race.reads.push(() => pending, () => Response.json(race.revised));
+    await race.deny(403);
+    await race.receipt();
+    await act(async () => { finish(Response.json({}, { status: 404 })); await flush(); await flush(); });
+    expect(race.reads).toHaveLength(0);
+    expect(host.textContent).toContain('Yeni sürüm');
   });
 
   it('sends the pair version on a revision request and states the pair moves together', async () => {

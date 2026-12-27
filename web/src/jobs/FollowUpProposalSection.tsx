@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 import {
   isoInstantToLocalDateTime,
@@ -102,6 +102,10 @@ export function FollowUpProposalSection({
   onRetrySuggestion,
   expandInstructions = false,
 }: FollowUpProposalSectionProps): ReactNode {
+  const plan = useRef<HTMLDetailsElement>(null);
+  useLayoutEffect(() => {
+    if (plan.current && (inlineError || !draft?.scheduledAt)) plan.current.open = true;
+  }, [inlineError, draft?.scheduledAt]);
   const scheduledLocal = draft?.scheduledAt
     ? isoInstantToLocalDateTime(draft.scheduledAt)
     : '';  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -151,7 +155,7 @@ export function FollowUpProposalSection({
               </>
             )}
           </p>
-          {evaluation?.safeMessage && (
+          {evaluation?.safeMessage && (mode === 'staff' || evaluation.level !== 'WARNING') && (
             <p className="form-help follow-up-proposal-notice">{evaluation.safeMessage}</p>
           )}
           {staffAuto && draft.scheduledAt === '' && !allowExplicitSchedule && (
@@ -240,7 +244,10 @@ export function FollowUpProposalSection({
         </>
         )
       ) : (
-        <div className="follow-up-proposal-fields">
+        <>
+        <details className="follow-up-edit approval-plan" ref={plan}>
+          <summary>Takip planını düzenle</summary>
+          <div className="follow-up-proposal-fields">
           <div className="field-group">
             <WheelDateTimeField
               mode="datetime"
@@ -330,6 +337,8 @@ export function FollowUpProposalSection({
             />
           </div>
 
+          </div>
+        </details>
           {evaluation?.recentVisit && (
             <div className="follow-up-recent-visit" role="status">
               <p className="follow-up-recent-visit-title">Yakın tarihli müşteri ziyareti</p>
@@ -355,7 +364,7 @@ export function FollowUpProposalSection({
               <p className="form-help">{evaluation.safeMessage}</p>
             </div>
           )}
-        </div>
+        </>
       )}
 
       {inlineError && <p className="field-error" role="alert">{inlineError}</p>}

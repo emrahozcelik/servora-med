@@ -425,10 +425,11 @@ async function finish(staff, manager, sample, result) {
     assert(await approval.isDisabled());
     retryReady();
     await manager.waitForFunction(() => document.activeElement?.matches('[data-field-verification] select'));
-    await captureReview(manager, anchor, anchor.locator('select'), 'field-verification');
+    await captureReview(manager, anchor, anchor.locator('#callback-contact'), 'field-verification');
   }
   await dialog.getByText('Geçmiş gerçekleşme · Başlangıç konumu yok', { exact: true }).waitFor();
-  assert(await approval.isDisabled());
+  await dialog.getByRole('button', { name: 'İrtibat seç', exact: true }).click();
+  assert(await dialog.locator('#callback-contact').evaluate(el => el === document.activeElement));
   const response = await manager.request.get(
     url + '/api/job-cards/' + sample.id + '/field-verification?includeSaleCapability=true',
   );
@@ -470,7 +471,8 @@ async function finish(staff, manager, sample, result) {
   await dialog
     .getByLabel('Müşterinin bildirdiği bilgiler')
     .fill('Müşteri gerçekleşme zamanı ve iş kapsamını telefon görüşmesinde doğruladı.');
-  await dialog.locator('textarea').last().fill('Sonuç kontrol edildi.');
+  await dialog.getByRole('button', { name: 'Onay notu ekle' }).click();
+  await dialog.getByLabel('Onay notu').fill('Sonuç kontrol edildi.');
   await dialog.getByRole('button', { name: /^İşi onayla/ }).click();
   await dialog.waitFor({ state: 'hidden' });
   await manager.locator('[data-job-detail-section="feedback"]').waitFor();

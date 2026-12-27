@@ -32,6 +32,7 @@ export type UpdateCustomerInput = Omit<CreateCustomerInput, 'status'> & { expect
 export type CreateContactInput = {
   name: string; title: string | null; phone: string | null; email: string | null;
 };
+export type CreateContactManagementInput = CreateContactInput & { rejectDuplicatePhone?: true };
 export type UpdateContactInput = CreateContactInput & { expectedVersion: number };
 export type PrimaryContactResult = { contact: Contact; previousPrimaryContactId: string | null };
 export type CustomerJobHistoryInput = Pick<
@@ -106,6 +107,18 @@ function optionalCreatePhone(value: string | null) {
  */
 function editablePhone(value: string | null) {
   return normalizeTurkishPhone(value) ?? optional(value);
+}
+
+/**
+ * Management contact create with the opt-in duplicate-phone guard: the phone
+ * must resolve through normalizeTurkishPhone and is stored in canonical form.
+ * Without the flag, management creation keeps its existing optional free-form
+ * contract (optional(input.phone)) and never runs this validation.
+ */
+function requiredContactPhone(value: string | null) {
+  const phone = normalizeTurkishPhone(value);
+  if (phone === null) throw phoneValidation();
+  return phone;
 }
 
 function audit(
@@ -437,14 +450,24 @@ export class CrmService {
     return (await this.repository.getContact(actor.organizationId, customerId, contactId)) ?? Promise.reject(contactNotFound());
   }
 
-  async createContact(actor: CrmActor, customerId: string, input: CreateContactInput) {
+  async createContact(actor: CrmActor, customerId: string, input: CreateContactManagementInput) {
     requireWriter(actor);
+    if (Object.hasOwn(input, 'rejectDuplicatePhone') && input.rejectDuplicatePhone !== true) {
+      throw new AppError('VALIDATION_ERROR', 400, 'rejectDuplicatePhone yalnızca true olabilir.');
+    }
+    const guardedPhone = input.rejectDuplicatePhone === true ? requiredContactPhone(input.phone) : null;
+    const phone = guardedPhone ?? optional(input.phone);
     return this.repository.execute(async (tx) => {
       const parent = await this.requireCustomer(tx, actor, customerId);
       if (parent.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Pasif müşteriye ilgili kişi eklenemez.');
       const active = await tx.lockActiveContacts(actor.organizationId, customerId);
+      if (guardedPhone !== null && active.some((contact) =>
+        normalizeTurkishPhone(contact.phone) === guardedPhone)) {
+        throw new AppError('CONTACT_PHONE_EXISTS', 409,
+          'Bu telefon numarası bu müşterinin aktif bir ilgili kişisinde zaten kayıtlı.');
+      }
       const created = await tx.createContact({ organizationId: actor.organizationId, customerId,
-        name: required(input.name, 'name'), title: optional(input.title), phone: optional(input.phone),
+        name: required(input.name, 'name'), title: optional(input.title), phone,
         email: optional(input.email)?.toLowerCase() ?? null, isActive: true, isPrimary: active.length === 0 });
       await tx.appendAudit(audit(actor, 'CONTACT', created.id, 'CONTACT_CREATED', null,
         { customerId, isPrimary: created.isPrimary, isActive: created.isActive }));

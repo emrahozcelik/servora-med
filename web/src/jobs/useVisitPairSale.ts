@@ -103,7 +103,7 @@ export function useVisitPairSale(input: {
       } catch (caught) {
         if (!current) return;
         saleIdRef.current = null;
-        if (caught instanceof ApiError && caught.status === 404) {
+        if (visitStatus !== 'WAITING_APPROVAL' && caught instanceof ApiError && caught.status === 404) {
           setState({ kind: 'none' });
           return;
         }
