@@ -189,7 +189,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     }
     try {
       const method = !request.payload ? 'GET' : (request.cardPatch || request.path.endsWith(patch)) ? 'PATCH' : 'POST';
-      if (scenario === 'independent' && request.path.endsWith('/routine-start')) {
+      if (scenario === 'independent' && /\/(routine-start|follow-up-plans|bring-forward)$/.test(request.path)) {
         const address = await app.listen({ host: '127.0.0.1', port: 0 });
         const response = await fetch(address + '/api/' + request.path, {
           method, headers: request.payload ? { 'content-type': 'application/json' } : {},
@@ -541,11 +541,40 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         { job_card_id: decision.receipt.followUpJobCardId, valid: true, previous_id: created.jobCardId },
       ]);
     }
+    // Select the V2 root's active successor alongside an unrelated V1 chain.
+    const list = { actor: manager, path: 'job-cards/customers/' + customerId + '/follow-up-plans', version: '' };
+    const selectedId = b.receipt.followUpJobCardId;
+    const plans = (await ok(list)).items;
+    const selected = plans.find((item: { id: string }) => item.id === selectedId);
+    expect(selected).toMatchObject({ status: 'ACCEPTED', source: 'ACTIVE_MEMBER', visitCycle: b.receipt.visitCycle,
+      nextStep: 'REVIEW_EARLIER_TIME' });
+    const ids = async () => (await db.query('SELECT id FROM job_cards WHERE customer_id=$1 ORDER BY id', [customerId])).rows;
+    const originalIds = await ids();
+    const move = { actor: manager, path: 'job-cards/' + selectedId + '/bring-forward', version: '',
+      calendarEnabled: false, previewAt: new Date(), payload: {
+        expectedVersion: selected.version, clientActionId: randomUUID(), customerId, type: 'SALES_MEETING',
+        engagementKind: 'FOLLOW_UP', expectedVisitCycle: selected.visitCycle,
+        scheduledAt: new Date(Date.parse(selected.scheduledAt) - 7200000).toISOString(),
+      } };
+    const prior = await effects(db, true);
+    expect((await send({ ...move, payload: { ...move.payload, expectedVisitCycle: a.receipt.visitCycle } })).status).toBe(409);
+    expect(await effects(db, true)).toEqual(prior);
+    const moved = await ok(move);
+    expect(moved).toMatchObject({ jobCardId: selectedId, jobCardVersion: selected.version + 1,
+      scheduledAt: move.payload.scheduledAt, previousScheduledAt: selected.scheduledAt, visitCycle: selected.visitCycle });
     for (const restored of [false, true]) {
       if (restored) db = await restoreLedger('approved');
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       await assertRestoredMeetingHistory(db);
       const baseline = await effects(db, true);
+      expect(await ok(move)).toEqual(moved);
+      expect(await ids()).toEqual(originalIds);
+      const refreshed = (await ok(list)).items;
+      const isTarget = (item: { id: string }) => item.id === selectedId;
+      expect(refreshed.filter(isTarget)).toEqual([expect.objectContaining({ ...selected,
+        status: 'NEW', scheduledAt: moved.scheduledAt, scheduledEndsAt: moved.scheduledEndsAt, version: moved.jobCardVersion })]);
+      expect(refreshed.filter((item: { id: string }) => !isTarget(item)))
+        .toEqual(plans.filter((item: { id: string }) => !isTarget(item)));
       const after = await ok(read);
       expect(after.plans).toContainEqual(expect.objectContaining({ id: a.receipt.followUpJobCardId,
         purpose: first.payload.purpose, source: 'ACTIVE_MEMBER', visitCycle: a.receipt.visitCycle }));
@@ -574,7 +603,9 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect(await ok(attempts[won]!)).toEqual(next);
       expect(await ok({ ...winner, routineV2: false })).toEqual(next);
       for (const decision of [a, b]) expect(await ok(decision.approval)).toEqual(decision.receipt);
-      expect(await chain()).toEqual(rows);
+      // Management resets acceptance. Every membership and evidence field stays identical.
+      expect(await chain()).toEqual(rows.map(row => row.job_card_id === selectedId
+        ? { ...row, status: 'NEW' } : row));
       expect(await oldCards()).toEqual(original);
       expect(await effects(db, true)).toEqual(baseline);
     }
