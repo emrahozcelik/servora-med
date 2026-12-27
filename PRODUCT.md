@@ -30,6 +30,22 @@ Başarı şu sonuçlarla ölçülür:
 - Yetki, onay ve audit kuralları arayüzden bağımsız olarak korunur.
 - Mobil ve masaüstü deneyimleri aynı domain gerçeğini uygun yoğunlukta sunar.
 
+## OPNEX genel uygulama ilkeleri
+
+OPNEX, sahada yapılan işi güvenilir biçimde kaydeder ve bir sonraki adımı hazırlar. Uygulamanın kendi sürecindeki bir eksiklik, gerçek bir ticari faaliyetin kayda alınmasını engellememeli. Personel günlük planını görebilmeli. Yönetici hangi işin neden beklediğini ve kimin kararına ihtiyaç olduğunu anlayabilmeli. Gecikmeyi gösterirken kişiyi suçlamadan nedeni ve çözüm yolunu anlat. Bu ilkeler çekirdek akışlar, isteğe bağlı modüller ve aralarındaki geçişler için geçerlidir.
+
+1. **Gerçek işi takip et.** Yönetici bir adımı atladığında, gerçekleşmiş ziyareti kaydetmek için ikinci bir kart açtırma veya başlangıç saati uydurma. Uygun olduğunda yetkili düzeltme yolunu aynı kayıtta sun. Planlanan, gerçekleşen, bildirilen ve onaylanan bilgileri ayrı tut. Ödeme tek başına teslimatı kanıtlamaz.
+2. **Bir kez kaydet, bağlam içinde kullan.** Yetkili kaynaktan müşteri, iş, ürün ve plan bilgisini getir. Yeni iş açılırken aynı amaçla planlanmış işi göster. Tarihi öne alınan takip aynı iş olarak kalır. Aynı müşterinin farklı ihtiyacı ayrı olabilir. Erişilemeyen kaydı yok sayma.
+3. **Yalnızca eksik bilgiyi veya gerçek bir kararı sor.** Her zorunlu alan yeni bir olgu, yetkili bir seçim veya tanımlı bir istisna için gerekli olmalı. Sistemin koruduğu bir kural için kullanıcıya sorumluluk beyanı imzalatma. Tek geçerli eylemi önce seçtirip sonra aynı adla yeniden onaylatma.
+4. **Öneriyi hazırla, kararı sahibine bırak.** Önerinin dayanağını ve etkisini göster. Personelin zaman tercihini, müşteriyle kesinleşen saati ve yöneticinin kararını birbirine dönüştürme. Kayıt, gönderim ve onay ayrı sonuçlar doğuruyorsa sınırları görünür tut.
+5. **Sonucu kullanıcının diliyle anlat.** Neyin değişeceğini, kimin etkileneceğini ve sonraki adımı göster. İşin adını, sorumlusunu, tarihini ve durumunu göster. Mobilde saha işini az adımla tamamlat. Masaüstünde yöneticinin önce değişikliği, gecikmenin nedenini ve müdahale ihtiyacını görmesini sağla.
+6. **Kullanıcının emeğini ve geçmişi koru.** Düzeltmede yalnız değişeni sor. Yetki sürdüğü sürece hatada güvenle korunabilen taslağı ve dönüş bağlamını sakla. Sonucu belirsiz işlemi ikinci bir iş olarak oluşturma. Erişim kaybında hassas bilgiyi gösterme.
+7. **İşletmenin gerçek sürecine uy.** Kullanılmayan bir süreç için gereksiz görev, bildirim veya eksiklik üretme. Paylaşılan kayıtların sahibi, yetki, onay ve denetim kuralları modül geçişlerinde korunur. Genel Bakış işi ve sıradaki kararı görünür kılar.
+
+**Bu alanı, adımı veya kutuyu kaldırırsak hangi gerçek bilgi, karar ya da koruma kaybolur?** Hiçbiri kaybolmuyorsa adımı kaldır. Bir güvence gerekiyorsa önce onu hangi sistem kontrolünün sağlayacağını belirle.
+
+[İş akışı gereksinimleri](PRODUCT_REQUIREMENTS.md#work-across-modules) · [Etkileşim kuralları](DESIGN.md#decisions-and-user-effort) · [Karar kaydı](DECISIONS.md#opnex-decisions-and-user-effort)
+
 ## Brand Personality
 
 **Güvenilir, sade ve düzenli.**

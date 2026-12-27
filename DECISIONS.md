@@ -557,6 +557,16 @@ keyboard behavior remain specific to each surface. The source test has no
 legacy exceptions. See the [migration checks](docs/evidence/ui-009-p065/README.md#remaining-nine-fields).
 No backend matching, permissions, data model or release policy changes.
 
+### OPNEX decisions and user effort
+
+**2026-12-27 · Product owner decision.** Applies across OPNEX to new and changed workflows. Extends UI-007 and UI-009 within the existing six screen principles and pattern families. The [product principles](PRODUCT.md#opnex-genel-uygulama-ilkeleri) explain the intent. [DESIGN.md](DESIGN.md#decisions-and-user-effort) owns interaction rules and [UI-009 §9](docs/backlog/2026-12-12-ui-009-standardization-roadmap.md#9-operating-procedure-for-every-new-or-changed-ui) describes review.
+
+Ask users for facts only they can supply and decisions they are authorized to make. Let the system reuse current data and enforce its own invariants. Show the consequence of the action. Reserve separate confirmation for a material consequence or independent evidence. Acknowledging an internal guarantee is never a substitute for enforcing it.
+
+**Specific supersession.** For [JOB-008 independent routine start](#job-008--controlled-eng-b1-independent-routine-start-d03-5), this supersedes the product requirement for a separate no-takeover attestation and an unconditional second explanation in D03-5 and its UI handoff. An explicit action to plan a separate visit expresses the decision. Ask for a reason only under a defined, permitted exception. Keep authorized review, distinct purpose, assignee, future time, duplicate and conflict checks and preservation of prior work. A reason cannot override a conflict. Other approval, cancellation, sensitive action and customer verification requirements remain in force.
+
+**Compatibility.** The current [API](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-independent-routine-start) still requires `confirmIndependent: true` and `reason`. Coordinate client, server, validation, command identity, replay and restore before adopting the new interaction. Never fabricate a flag or reason for older servers. Preserve old receipts and historical interpretations. Record other conflicts against their owning contracts before changing behavior. This documentation decision does not authorize a release, alter permissions or certify existing screens.
+
 ## UI-010: Clean-state auto-refresh and protected edit sessions
 
 - **Date:** 2026-12-10
@@ -3485,6 +3495,8 @@ requires an explanation and never projects a fabricated commercial outcome.
 Legacy rules, JOB-009 cancellation and production activation are unchanged.
 
 ### JOB-008 · Controlled ENG-B.1 independent routine start (D03-5)
+
+> See the [2026-12-27 amendment](#opnex-decisions-and-user-effort) for the two superseded input requirements. The original contract below remains relevant to existing clients and historical evidence.
 
 The [two owner decisions](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B.1-dongu-ve-karar.md)
 allow MANAGER and ADMIN to start a separate routine after reviewing open

@@ -12,6 +12,17 @@ Servora-Med is a browser-based B2B operations platform for medical and dental pr
 
 The product must provide the speed of a card-based workflow without sacrificing structured commercial data, role boundaries, auditability, or backend-owned business rules.
 
+## Work across modules
+
+Apply the [OPNEX product principles](PRODUCT.md#opnex-genel-uygulama-ilkeleri) to new and changed workflows, including handoffs between modules.
+
+- Start with the authorized current record. Reuse known facts and identify a relevant existing task before offering another one. Rescheduling keeps the task's identity. Distinct purposes may justify separate work. A denied or failed lookup cannot establish that a record is absent.
+- Require input only for a missing business fact, an authorized decision or a defined exception. Preserve independent evidence when two similar fields have different meanings. Never generate a human attestation, copy text into a separate declaration or silently make a decision to satisfy a validator.
+- Keep planned work, reported facts, customer statements and approvals attributable to their sources. Use the permitted correction path when the real event and the recorded workflow diverge. Keep the original evidence. Reports consume operational records and do not repair them.
+- Enforce scope, roles, concurrency, duplicate prevention and audit in the owning service. Protect drafts while access remains valid and prevent duplicate effects after an uncertain response. Preserve required approvals and recovery controls.
+
+The [decision record](DECISIONS.md#opnex-decisions-and-user-effort) distinguishes intended behavior from deployed contracts. These requirements do not enable modules, create new commands or change stored evidence.
+
 ## Users and Roles
 
 ### Admin
