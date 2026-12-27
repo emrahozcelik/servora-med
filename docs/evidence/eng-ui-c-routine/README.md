@@ -28,7 +28,7 @@ kullanan müşteri detayı. Sunucunun varsayılan ayarı değişmedi.
 
 ## Doğrulama
 
-[Kaynak commit](https://github.com/emrahozcelik/servora-med/commit/542f3a91733250b4688c27a05bfeff128abd8d94),
+[Kaynak commit](https://github.com/emrahozcelik/servora-med/commit/9ec4940d63d949506c3b36397c9fec32f09b74db),
 [ölçümler](results.json) ve [tarayıcı senaryosu](../../../web/scripts/eng-ui-routine.mjs).
 27 Aralık 2026, Google Chrome 159.0.8154.112, Node 22.24, tr-TR, Europe/Istanbul.
 Tarayıcı saati senaryo başına 10–16 Şubat 2099 saat 10.00 olarak sabitlendi.
@@ -53,7 +53,11 @@ Calendar ve canlı akış kapalıydı. Bağımsız başlangıç sadece test sunu
 - Bileşen testleri eski sunucu, yetki ve müşteri değişimi, geç yanıt, yanlış makbuz,
   çakışma ve hata durumlarını kapsar. Müşteri ekranı testleri ayrıca çakışma sonrası
   yeniden yükleme, eşzamanlı erişim reddi, geç gelen başarı, personel hatasının iki
-  yanıt sırası ve erişim geri geldiğinde yeni okuma davranışını doğrular. Eski sunucunun gerçek ikili dosyası, fiziksel cihaz,
+  yanıt sırası ve erişim geri geldiğinde yeni okuma davranışını doğrular.
+  Müşteri kaydı sürerken pencere odağı ek bir müşteri sorgusu başlatmaz.
+  Bu sırada rutin oluşturulursa erişim ayrıca denetlenir. Geç kalan müşteri kaydı
+  kesin ret sonrasında makbuzu geri getirmez.
+  Eski sunucunun gerçek ikili dosyası, fiziksel cihaz,
   WebKit, ekran okuyucu, gerçek tarayıcı yakınlaştırması, tam kontrast taraması ve
   bağımsız görsel kabul çalıştırılmadı. ENG-ACCEPT ve üretim açılışı ayrıdır.
 
@@ -76,7 +80,7 @@ git rev-parse HEAD:web HEAD:server/src
 ```
 
 ```text
-web 1721f6a82015fd5e490135dda4c85b61793d1f56
+web ab554fe7c2f77c02eed8f06fc299b99c423d6c93
 server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 ```
 
@@ -87,8 +91,8 @@ server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 
 ```sh
 set -eu
-: "${archive:?eng-ui-c-routine-1721f6a8.zip yolunu belirtin}"
-printf '%s  %s\n' 'a2bd68a4e7f551c16dcfca1f6945b466a8093d6904cd5872a75ec8ec989822ac' "$archive" | sha256sum --check -
+: "${archive:?eng-ui-c-routine-ab554fe7.zip yolunu belirtin}"
+printf '%s  %s\n' 'c01be43c362004a7023d67bf2317740447e168caa831797bdabfe8c695338855' "$archive" | sha256sum --check -
 check=$(mktemp -d)
 unzip -q "$archive" -d "$check"
 (cd "$check" && sha256sum --check SHA256SUMS)
