@@ -1,0 +1,94 @@
+[
+  {
+    "mode": "phone-390",
+    "width": 390,
+    "height": 844,
+    "previous": "2099-03-24T07:00:00.000Z",
+    "scheduledAt": "2099-02-25T11:00:00.000Z",
+    "responses": [
+      200,
+      200
+    ],
+    "versionDelta": 1,
+    "selectionHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "phone-320",
+    "width": 320,
+    "height": 800,
+    "previous": "2099-03-22T07:00:00.000Z",
+    "scheduledAt": "2099-02-23T11:00:00.000Z",
+    "responses": [
+      200
+    ],
+    "versionDelta": 1,
+    "selectionHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "tablet",
+    "width": 768,
+    "height": 1024,
+    "previous": "2099-03-20T07:00:00.000Z",
+    "scheduledAt": "2099-02-21T11:00:00.000Z",
+    "responses": [
+      200
+    ],
+    "versionDelta": 1,
+    "selectionHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "desktop",
+    "width": 1440,
+    "height": 900,
+    "previous": "2099-03-18T07:00:00.000Z",
+    "scheduledAt": "2099-02-19T11:00:00.000Z",
+    "responses": [
+      200
+    ],
+    "versionDelta": 1,
+    "selectionHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "text-200",
+    "width": 1280,
+    "height": 900,
+    "previous": "2099-03-16T07:00:00.000Z",
+    "scheduledAt": "2099-02-17T11:00:00.000Z",
+    "responses": [
+      200
+    ],
+    "versionDelta": 1,
+    "selectionHeight": 88,
+    "overflow": 0
+  },
+  {
+    "mode": "reflow-400",
+    "width": 320,
+    "height": 225,
+    "previous": "2099-03-14T07:00:00.000Z",
+    "scheduledAt": "2099-02-16T11:00:00.000Z",
+    "responses": [
+      200
+    ],
+    "versionDelta": 1,
+    "selectionHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "reduced-motion",
+    "width": 390,
+    "height": 844,
+    "previous": "2099-03-12T07:00:00.000Z",
+    "scheduledAt": "2099-02-13T11:00:00.000Z",
+    "responses": [
+      200
+    ],
+    "versionDelta": 1,
+    "selectionHeight": 47.75,
+    "overflow": 0
+  }
+]
