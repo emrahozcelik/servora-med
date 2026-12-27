@@ -2047,12 +2047,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const setRouteRuntimeLabel = useSetRouteRuntimeLabel();
   // A definitive denial unmounts the record, including open forms. Keep
   // the write guard synchronous until a later canonical read settles.
-  const blockedRevision = useRef<number | null>(null);
-  const [revisionAccessBlocked, setRevisionAccessBlocked] = useState(false);
+  const blockedAccess = useRef<{
+    source: 'revision' | 'verification'; version: number; type: JobCard['type'];
+  } | null>(null);
+  const [verificationRetryVersion, setVerificationRetryVersion] = useState<number | null>(null);
+  const [cardAccessBlocked, setCardAccessBlocked] = useState(false);
   const [revisionRetryVersion, setRevisionRetryVersion] = useState<number | null>(null);
   useLayoutEffect(() => {
-    setRouteRuntimeLabel(state.kind === 'ready' && !revisionAccessBlocked ? state.detail.job.title : undefined);
-  }, [setRouteRuntimeLabel, state, revisionAccessBlocked]);
+    setRouteRuntimeLabel(state.kind === 'ready' && !cardAccessBlocked ? state.detail.job.title : undefined);
+  }, [setRouteRuntimeLabel, state, cardAccessBlocked]);
   const [messagingLookupKey, setMessagingLookupKey] = useState(0);
   const reassignmentSync = useReassignmentConversationSync(jobId, {
     onSynced: () => {
@@ -2288,11 +2291,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // A terminal error replaces the record and the control that held focus;
   // keep keyboard and screen-reader users on the explanation, not on <body>.
   useLayoutEffect(() => {
-    if (!revisionAccessBlocked && (state.kind !== 'error' || state.retryable)) return;
+    if (!cardAccessBlocked && (state.kind !== 'error' || state.retryable)) return;
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
     terminalStateRef.current?.focus();
-  }, [state, revisionAccessBlocked]);
+  }, [state, cardAccessBlocked]);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
   const recordEditorOpen = editing || scheduleEditorOpen || outcomeEditing || pastMeetingDrawerOpen;
   /**
@@ -2318,7 +2321,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * reloaded whenever the visit version or either card's realtime key moves.
    * Only a visit card can carry a pair, so other types stay idle.
    */
-  const [pairState, reloadPair, pairCurrent] = useVisitPairSale({
+  const [pairState, reloadPair, pairCurrent, isPairReadCurrent] = useVisitPairSale({
     visitId: jobId,
     visitType: state.kind === 'ready' ? state.detail.job.type : 'GENERAL_TASK',
     visitStatus: state.kind === 'ready' ? state.detail.job.status : 'NEW',
@@ -2340,6 +2343,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    */
   const [storedDelivery, setSaleDelivery] = useState<{
     saleId: string;
+    itemsKey: string;
+    linesEdited: boolean;
+    review: 'unchanged' | 'pending' | 'confirmed';
     draft: SaleDeliveryDraft;
     errors: SaleDeliveryErrors | null;
   } | null>(null);
@@ -2374,20 +2380,32 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return null;
   })();
   const approveDeliverySourceId = approveDeliverySource?.saleId ?? null;
-  const saleDelivery = storedDelivery?.saleId === approveDeliverySourceId ? storedDelivery : null;
+  // A version-only refresh preserves the reviewed draft. Product or quantity
+  // changes invalidate that review even if the sale id stays the same.
+  const itemsKey = JSON.stringify(approveDeliverySource?.items);
+  const saleDelivery = storedDelivery?.saleId === approveDeliverySourceId && storedDelivery?.itemsKey === itemsKey
+    ? storedDelivery : null;
+  const deliveryBlocked = Boolean(approveDeliverySource && (!saleDelivery
+    || (saleDelivery.draft.enabled && saleDelivery.review === 'pending')));
   useEffect(() => {
     if (dialog?.kind !== 'approve') setSaleDelivery(null);
   }, [dialog?.kind]);
   useEffect(() => {
     if (approveDeliverySource === null) return;
-    // Preserve edits across a failed read, but never bind them to a different sale.
-    setSaleDelivery((current) => current?.saleId === approveDeliverySource.saleId ? current : {
-      saleId: approveDeliverySource.saleId,
-      draft: createSaleDeliveryDraft(approveDeliverySource, new Date()),
-      errors: null,
+    const defaults = createSaleDeliveryDraft(approveDeliverySource, new Date());
+    setSaleDelivery(current => {
+      if (!current || current.saleId !== approveDeliverySource.saleId) {
+        return { saleId: approveDeliverySource.saleId, itemsKey, linesEdited: false,
+          review: 'unchanged', draft: defaults, errors: null };
+      }
+      if (current.itemsKey === itemsKey) return current;
+      return {
+        ...current, itemsKey, review: 'pending', errors: null,
+        draft: { ...current.draft, lines: current.linesEdited ? current.draft.lines : defaults.lines },
+      };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [approveDeliverySourceId]);
+  }, [approveDeliverySourceId, itemsKey]);
   useLayoutEffect(() => {
     const lifetime = sessionLifetime.current;
     lifetime.active = true;
@@ -2430,15 +2448,20 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
       return false;
     }
-    if (blockedRevision.current !== null) {
-      if (generationAtStart !== realtimeInvalidationGeneration.current || detail.kind !== 'SALES_MEETING'
+    const blocked = blockedAccess.current;
+    if (blocked) {
+      if (generationAtStart !== realtimeInvalidationGeneration.current || detail.kind !== blocked.type
         || detail.job.id !== jobId || detail.job.organizationId !== user.organizationId
-        || detail.job.assignedTo !== user.id || detail.job.version < blockedRevision.current) return false;
-      // The card is readable again. Do not automatically reissue the
-      // denied history request on remount for the same version.
-      setRevisionRetryVersion(blockedRevision.current);
-      blockedRevision.current = null;
-      setRevisionAccessBlocked(false);
+        || detail.job.version < blocked.version) return false;
+      if (blocked.source === 'revision') {
+        if (detail.kind !== 'SALES_MEETING' || detail.job.assignedTo !== user.id) return false;
+        setRevisionRetryVersion(blocked.version);
+      } else {
+        if (!isManagementUser(user)) return false;
+        setVerificationRetryVersion(detail.job.version);
+      }
+      blockedAccess.current = null;
+      setCardAccessBlocked(false);
     }
     if (detail.kind !== 'SALES_MEETING' || !detail.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
       retainMeetingAttempt(null);
@@ -2520,7 +2543,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
 
   function startMutationOperation(meetingInput?: PatchMeetingDetailsInput) {
-    if (blockedRevision.current !== null || saleCorrectionLockedRef.current
+    if (blockedAccess.current !== null || saleCorrectionLockedRef.current
       || (meetingAttemptRef.current !== null && meetingAttemptRef.current !== meetingInput)) return null;
     const sessionToken = sessionLifetime.current.token;
     if (!sessionLifetime.current.active) return null;
@@ -2549,19 +2572,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
-  // History can lose access independently of realtime. A new generation
-  // prevents an already-running read from settling this denial. The page's
-  // serialized read owns session/epoch checks and terminal access cleanup.
-  const recheckRevisionAccess = useCallback((error: ApiError) => {
-    // A previous operation's accessLostRef can outlive its terminal view.
-    // A fresh canonical read restores the record even without a new write.
-    if (!sessionLifetime.current.active || latestCanonicalDetail.current?.job.id !== jobId
-      || state.kind !== 'ready' || state.detail.job.id !== jobId) return;
-    // A history-only 403 still needs a scope check. A lost session or
-    // an inaccessible card must disappear before that read even starts.
-    if (error.status === 401 || error.code === 'JOB_CARD_NOT_FOUND') {
-      blockedRevision.current = state.detail.job.version;
-      setRevisionAccessBlocked(true);
+  // Both history and customer verification can lose the card independently
+  // of realtime. Invalidate in-flight reads before scheduling the next GET.
+  const recheckCardAccess = useCallback((source: 'revision' | 'verification' | null) => {
+    const job = latestCanonicalDetail.current?.job;
+    if (!sessionLifetime.current.active || !job || job.id !== jobId) return;
+    if (source) {
+      blockedAccess.current = { source, type: job.type, version: job.version };
+      setCardAccessBlocked(true);
       setMeetingOpenRequest(null);
       setDialog(null);
       setRealtimeStaleReason(null);
@@ -2570,6 +2588,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     accessRecheckPending.current = true;
     if (mutationOwner.current === null) runPendingAccessRecheck();
   }, [jobId, state]);
+
+  const recheckRevisionAccess = useCallback((error: ApiError) => {
+    recheckCardAccess(error.status === 401 || error.code === 'JOB_CARD_NOT_FOUND' ? 'revision' : null);
+  }, [recheckCardAccess]);
 
   /**
    * A deferred 403/404 that no newer reconciled read superseded is rechecked
@@ -2768,8 +2790,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     return mutationEpoch.current + ':' + reconciledReadCount.current;
   }
 
-  function onVerificationAccessLost(status: number, revision?: string) {
+  function onVerificationAccessLost(status: number, revision?: string, code?: 'JOB_CARD_NOT_FOUND') {
     if (!sessionLifetime.current.active || accessLostRef.current) return;
+    if (code === 'JOB_CARD_NOT_FOUND') {
+      recheckCardAccess('verification');
+      return;
+    }
     if (status !== 401 && (displayedVersionRef.current !== displayedVersion
       || revision !== verificationAccessRevision())) {
       // A newer receipt or read crossed this denial. Queue a fresh canonical
@@ -3126,9 +3152,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         return true;
       }
       if (isOperationCurrent(sessionToken, operationJobId)) {
+        // A newer signal owns the opening or masked access check, including errors.
+        if ((openingPending.current || blockedAccess.current)
+          && generationAtStart !== realtimeInvalidationGeneration.current) return true;
         if (openingPending.current) {
-          // A later signal owns the opening, including its error state.
-          if (generationAtStart !== realtimeInvalidationGeneration.current) return true;
           failOpening(error);
         } else if (state.kind === 'ready' && error instanceof ApiError
           && [401, 403, 404].includes(error.status)) {
@@ -3427,7 +3454,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   ) {
     if (state.kind !== 'ready' || mutationOwner.current?.sessionToken === sessionLifetime.current.token) return;
     if (withdrawEditAttempt.current || (lifecycleAttempt.current && lifecycleAttempt.current.command !== command)) return;
-    if (command === 'APPROVE' && !lifecycleAttempt.current && approvalPairRead) return;
+    if (command === 'APPROVE' && !lifecycleAttempt.current
+      && (approvalPairRead || deliveryBlocked || !isPairReadCurrent())) return;
     // VISIT-SUBMIT-001: only a new submission is gated; a retained attempt is
     // the exact replay of an uncertain request and must stay reachable.
     if (command === 'SUBMIT_FOR_APPROVAL' && !lifecycleAttempt.current
@@ -4912,6 +4940,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           ? 'Onaydan önce bağlı satış bilgisini yeniden yükleyin.'
           : 'Bağlı satış kaydı yükleniyor. Lütfen bekleyin.';
       }
+      if (deliveryBlocked) return 'Teslim ürünlerini güncel satışla karşılaştırıp doğrulayın.';
       if (followUpLoading) {
         return 'Takip önerisi yükleniyor. Lütfen bekleyin.';
       }
@@ -5176,7 +5205,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
   }
-  if (revisionAccessBlocked) {
+  if (cardAccessBlocked) {
     const checking = !realtimeStaleReason || pending;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
@@ -5523,7 +5552,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     changeRequest={<>
       {isManagementUser(user) && detail.job.outcomeReader
         && (detail.job.status === 'COMPLETED' || detail.job.status === 'INVALIDATED') && (
-          <FieldVerificationAudit job={detail.job} enabled onAccessLost={onVerificationAccessLost} accessRevision={verificationAccessRevision} />
+          <FieldVerificationAudit job={detail.job} enabled onAccessLost={onVerificationAccessLost}
+            retryRequired={verificationRetryVersion === detail.job.version} accessRevision={verificationAccessRevision} />
         )}
       {!suggestionStale && !(isManagementUser(user) && hasManagementRecoveryAction) ? (
         <ChangeRequestSection
@@ -5685,7 +5715,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         ? <FieldVerification customer={detail.job.customer?.name} value={fieldVerification} disabled={pending || uncertain} /> : undefined}
       confirmBlocked={(!uncertain && fieldVerification.blocked) || meetingWriteUncertain
         || (!uncertain && dialog.kind === 'approve' && Boolean(approvalPairRead))
-        || (!uncertain && Boolean(approveDeliverySource) && !saleDelivery)
+        || (!uncertain && deliveryBlocked)
         || (!uncertain && dialog.kind === 'submit' && meetingSubmitGate !== null)}
       submitDraftWarning={!uncertain && meetingSubmitGate ? meetingSubmitGate.message : undefined}
       validatePrelude={validateDialogPrelude}
@@ -5712,10 +5742,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             source: approveDeliverySource,
             draft: saleDelivery.draft,
             errors: saleDelivery.errors,
+            review: saleDelivery.review !== 'unchanged' && !uncertain ? {
+              confirmed: saleDelivery.review === 'confirmed',
+              onChange: checked => setSaleDelivery(current =>
+                current?.saleId === saleDelivery.saleId && current.itemsKey === saleDelivery.itemsKey
+                  ? { ...current, review: checked ? 'confirmed' : 'pending' } : current),
+            } : undefined,
             pending,
             uncertain,
             onChange: (patch, touched) => setSaleDelivery((current) => {
-              if (!current) return current;
+              if (current?.saleId !== saleDelivery.saleId || current.itemsKey !== saleDelivery.itemsKey) return current;
               const errors = current.errors;
               let nextErrors = errors;
               if (errors && touched) {
@@ -5725,7 +5761,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
                 nextErrors = { ...errors, fields, lines, summary: errors.summary };
                 if (!hasSaleDeliveryErrors(nextErrors)) nextErrors = null;
               }
-              return { ...current, draft: { ...current.draft, ...patch }, errors: nextErrors };
+              return {
+                ...current,
+                linesEdited: current.linesEdited || patch.lines !== undefined,
+                review: patch.lines && current.review === 'confirmed' ? 'pending' : current.review,
+                draft: { ...current.draft, ...patch },
+                errors: nextErrors,
+              };
             }),
           }
         : undefined}

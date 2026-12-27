@@ -90,6 +90,71 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
         route.fulfill({ status: 503, json: { message: 'Unavailable' } }), { times: 1 });
     }
     await page.goto(url + '/jobs/' + id);
+    if (k === 'card-recheck') {
+      const action = page.getByRole('button', { name: 'Kontrolü tamamla ve işi kapat', exact: true });
+      await action.waitFor();
+      const title = await page.locator('h1').first().innerText();
+      const waiting = gate();
+      const release = gate();
+      await page.route('**/field-verification?*', route =>
+        route.fulfill({ status: 404, json: { code: 'JOB_CARD_NOT_FOUND' } }), { times: 1 });
+      await page.route('**/api/job-cards/' + id + '?*', async route => {
+        waiting.resolve(true);
+        await release.promise;
+        if (engine === 'webkit') await route.abort();
+        else await route.fulfill({ status: 503, json: {} });
+      }, { times: 1 });
+      await open();
+      await waiting.promise;
+      await dialog.waitFor({ state: 'hidden' });
+      assert.equal(await action.count(), 0);
+      assert(!(await page.locator('body').innerText()).includes(title));
+      release.resolve(true);
+      const retry = page.getByRole('button', { name: 'Erişimi tekrar kontrol et' });
+      await retry.waitFor();
+      assert(!(await page.locator('body').innerText()).includes(title));
+      await photo('blocked');
+      await retry.press('Enter');
+      await action.waitFor();
+      assert.equal(await page.locator('h1').first().innerText(), title);
+      assert.equal(await dialog.count(), 0);
+      assert.equal(posts.length + crmWrites.length, 0);
+      assert.deepEqual(errors, []);
+      console.log('screen:', engine, k, 'passed');
+      return;
+    }
+    if (k === 'items-recheck') {
+      await open();
+      const qty = dialog.locator('[data-delivery-quantity]').first();
+      await qty.waitFor();
+      assert.equal(await qty.inputValue(), '1');
+      // Simulate a coherent later sale snapshot without changing the pending fixture.
+      await page.route('**/api/job-cards/' + saleId + '?*', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), version: saleVersion + 1 } });
+      });
+      await page.route('**/api/job-cards/' + saleId + '/sale-details*', async route => {
+        const response = await route.fetch();
+        const data = await response.json();
+        data.items[0].quantity = '6';
+        await route.fulfill({ response, json: { ...data, jobCardVersion: saleVersion + 1 } });
+      });
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      const review = dialog.getByLabel('Teslim ürünlerini ve miktarlarını kontrol ettim');
+      await review.waitFor();
+      assert.equal(await qty.inputValue(), '6');
+      assert(!(await review.isChecked()));
+      await page.setViewportSize({ width: 320, height: 568 });
+      await review.scrollIntoViewIfNeeded();
+      await check('review-320');
+      await review.press('Space');
+      assert(await review.isChecked());
+      assert(await review.evaluate(el => el === document.activeElement));
+      assert.equal(posts.length + crmWrites.length, 0);
+      assert.deepEqual(errors, []);
+      console.log('screen:', engine, k, 'passed');
+      return;
+    }
     if (k === 'editor-error') {
       await open();
       const release = gate();
@@ -545,7 +610,7 @@ try {
     try {
       for (const sample of cases.filter(row => row.engine === name)) {
         if (sample.k === 'paired') {
-          for (const k of ['editor-error', 'session', 'lost-card', 'denied-card']) await run(browser, { ...sample, k });
+          for (const k of ['card-recheck', 'items-recheck', 'editor-error', 'session', 'lost-card', 'denied-card']) await run(browser, { ...sample, k });
         }
         await run(browser, sample);
       }

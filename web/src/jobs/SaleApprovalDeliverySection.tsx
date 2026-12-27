@@ -36,6 +36,7 @@ export type SaleApprovalDeliverySectionProps = {
   /** The approval outcome is unresolved; only the original request may be retried. */
   uncertain: boolean;
   onChange: (patch: Partial<SaleDeliveryDraft>, touched?: SaleDeliveryField) => void;
+  review?: { confirmed: boolean; onChange: (checked: boolean) => void };
   /**
    * SALE-003.1C: `approval` is the approve dialog's optional "Teslim işi aç"
    * section. `attempt` is the delivery-attempt drawer: the delivery is the
@@ -225,6 +226,15 @@ export function SaleApprovalDeliverySection(props: SaleApprovalDeliverySectionPr
         <ul>{messages.map((message, index) => <li key={index}>{message}</li>)}</ul>
       </div>}
       {bodyVisible && <div className="sale-delivery-body">
+        {props.review && <div className="sale-delivery-review">
+          <p role="status" id={id + '-changes'}>Satış kalemleri değişti. Teslim listesini güncel satışla karşılaştırın.</p>
+          <ul>{source.items.map(item => <li key={item.id}>{item.name} · {item.quantity} {item.unit}</li>)}</ul>
+          <div className="form-checkbox-row">
+            <input id={id + '-review'} type="checkbox" checked={props.review.confirmed}
+              aria-describedby={id + '-changes'} onChange={event => props.review?.onChange(event.target.checked)} />
+            <label htmlFor={id + '-review'}>Teslim ürünlerini ve miktarlarını kontrol ettim</label>
+          </div>
+        </div>}
         <div className="sale-delivery-products">
           <ProductSelect
             load={loadSaleProducts}

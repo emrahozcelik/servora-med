@@ -35,7 +35,7 @@ export function useVisitPairSale(input: {
   visitStatus: JobCardStatus;
   visitAssignedTo: string;
   visitVersion: number;
-}): [VisitPairState, () => void, boolean] {
+}): [VisitPairState, () => void, boolean, () => boolean] {
   const { visitId, visitType, visitStatus, visitAssignedTo, visitVersion } = input;
   const applicable = visitType === 'SALES_MEETING'
     && COORDINATING_VISIT_STATUSES.includes(visitStatus);
@@ -45,7 +45,11 @@ export function useVisitPairSale(input: {
   const queryKey = JSON.stringify([applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey]);
   const [snapshotKey, setSnapshotKey] = useState<string>();
   const saleIdRef = useRef<string | null>(null);
-  const reload = useCallback(() => setReloadKey((value) => value + 1), []);
+  const invalidation = useRef(0);
+  const reload = useCallback(() => {
+    // A keyboard submit may run before React commits the pending render.
+    setReloadKey(++invalidation.current);
+  }, []);
 
   useRealtimeInvalidation(
     ['job-detail:' + visitId, ...(saleIdRef.current ? ['job-detail:' + saleIdRef.current] : [])],
@@ -65,6 +69,10 @@ export function useVisitPairSale(input: {
       try {
         const context = await getSaleCreateContext(visitId);
         if (!current) return;
+        if (context.sourceVisitId !== visitId) {
+          setState({ kind: 'error' });
+          return;
+        }
         const activeSale = context.activeSale;
         if (activeSale === null) {
           saleIdRef.current = null;
@@ -84,6 +92,13 @@ export function useVisitPairSale(input: {
           getSaleDetails(activeSale.id),
         ]);
         if (!current) return;
+        // Independent GETs can straddle a sale edit. Never pair a new
+        // expectedSaleVersion with products from another snapshot.
+        if (card.type !== 'SALE' || card.id !== activeSale.id || details.jobCardId !== activeSale.id
+          || details.jobCardVersion !== card.version) {
+          setState({ kind: 'error' });
+          return;
+        }
         setState({
           kind: 'ready',
           sale: {
@@ -113,5 +128,5 @@ export function useVisitPairSale(input: {
     return () => { current = false; };
   }, [applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey, queryKey]);
 
-  return [state, reload, snapshotKey === queryKey];
+  return [state, reload, snapshotKey === queryKey, () => reloadKey === invalidation.current];
 }
