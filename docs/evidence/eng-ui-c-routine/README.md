@@ -18,11 +18,17 @@ kullanan müşteri detayı. Sunucunun varsayılan ayarı değişmedi.
   Formdaki tek eylem satırında (P-01) ayrı vazgeçme ve gönderme düğmeleri bulunur.
   Başarılı yanıt ilk planlanan zamanı ve oluşan iş kartının bağlantısını gösterir.
 - İnceleme değiştiğinde eski teyit kaldırılır. Kullanıcı güncel listeyi görüp tekrar teyit eder.
-  Belirsiz sonuçta özgün istek sabitlenir. Sunucuya yeni yazım veya üretim yetkisi eklenmedi.
+  Yanıt kaybolduğunda aynı müşteri ve yetkili oturumda form kapatılıp açılabilir.
+  “Oluşturma sonucunu incele” yalnızca özgün isteğin tekrarına izin verir.
+- Personel ataması reddedildiğinde önce ilgili müşterinin planlarını okuma yetkisi,
+  ardından güncel personel listesi doğrulanır. Amaç, gerekçe ve zaman korunur.
+  Yeni personel seçimi ve teyit gerekir. Müşteri erişimi kesin olarak reddedilirse
+  önceki plan, taslak, makbuz, bağlantı ve tekrar eylemi kaldırılır.
+  Geçici okuma hataları ve personel listesi hatası başarılı makbuzu silmez.
 
 ## Doğrulama
 
-[Kaynak commit](https://github.com/emrahozcelik/servora-med/commit/727553e09a9d2fc7b0fe7253e5eafdb8de683363),
+[Kaynak commit](https://github.com/emrahozcelik/servora-med/commit/542f3a91733250b4688c27a05bfeff128abd8d94),
 [ölçümler](results.json) ve [tarayıcı senaryosu](../../../web/scripts/eng-ui-routine.mjs).
 27 Aralık 2026, Google Chrome 159.0.8154.112, Node 22.24, tr-TR, Europe/Istanbul.
 Tarayıcı saati senaryo başına 10–16 Şubat 2099 saat 10.00 olarak sabitlendi.
@@ -35,14 +41,19 @@ Calendar ve canlı akış kapalıydı. Bağımsız başlangıç sadece test sunu
   yüzde 200 kök yazı boyutu, 320 × 225 yeniden akış ve azaltılmış hareket.
   Yatay belge taşması sıfır, gönderme hedefi en az 44 piksel. Tablet sistem yöneticisi,
   diğer modlar yönetici rolüyle çalıştı.
-- 390 pikselde ilk başarılı yanıt kesildi. Yeniden denemede aynı komut ve aynı makbuz döndü.
+- 390 pikselde ilk başarılı yanıt kesildi. Form kapatılıp açıldığında kendiliğinden yazım
+  yapılmadı. Kullanıcının tekrarı aynı komutla aynı makbuzu döndürdü.
+  768 pikselde teyit sonrası seçilen personel veritabanında pasifleştirildi. İlk yazım
+  403 döndürdü. Form yeni seçim ve teyitten sonra yeni komut kimliğiyle 200 aldı.
   320 pikselde eşzamanlı başlık ve sürüm değişikliği 409 üretti. Amaç ve saat korundu,
   teyit kaldırıldı, yeni inceleme ve komut kimliğiyle tek kayıt açıldı.
 - Masaüstünde klavyeyle açılış ve teyit eksikliğinde alan odağı sınandı.
   Her koşuda mevcut iki plan korundu, bağımsız ve kaynaksız tek kart eklendi.
   Kontrol edilen müşteride henüz döngü kaydı oluşmadı.
 - Bileşen testleri eski sunucu, yetki ve müşteri değişimi, geç yanıt, yanlış makbuz,
-  çakışma ve hata durumlarını kapsar. Eski sunucunun gerçek ikili dosyası, fiziksel cihaz,
+  çakışma ve hata durumlarını kapsar. Müşteri ekranı testleri ayrıca çakışma sonrası
+  yeniden yükleme, eşzamanlı erişim reddi, geç gelen başarı, personel hatasının iki
+  yanıt sırası ve erişim geri geldiğinde yeni okuma davranışını doğrular. Eski sunucunun gerçek ikili dosyası, fiziksel cihaz,
   WebKit, ekran okuyucu, gerçek tarayıcı yakınlaştırması, tam kontrast taraması ve
   bağımsız görsel kabul çalıştırılmadı. ENG-ACCEPT ve üretim açılışı ayrıdır.
 
@@ -65,7 +76,7 @@ git rev-parse HEAD:web HEAD:server/src
 ```
 
 ```text
-web 6419732747966fc413dbb8806bb45d5abfe7deb3
+web 1721f6a82015fd5e490135dda4c85b61793d1f56
 server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 ```
 
@@ -76,8 +87,8 @@ server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 
 ```sh
 set -eu
-: "${archive:?eng-ui-c-routine-64197327.zip yolunu belirtin}"
-printf '%s  %s\n' 'eb31b37d087af529b42157cfe2b874399332de8f6933edb1530116411d75aaf9' "$archive" | sha256sum --check -
+: "${archive:?eng-ui-c-routine-1721f6a8.zip yolunu belirtin}"
+printf '%s  %s\n' 'a2bd68a4e7f551c16dcfca1f6945b466a8093d6904cd5872a75ec8ec989822ac' "$archive" | sha256sum --check -
 check=$(mktemp -d)
 unzip -q "$archive" -d "$check"
 (cd "$check" && sha256sum --check SHA256SUMS)

@@ -37,6 +37,7 @@
     "height": 1024,
     "role": "ADMIN",
     "statuses": [
+      403,
       200
     ],
     "openBefore": 2,
