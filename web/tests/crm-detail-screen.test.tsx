@@ -429,6 +429,29 @@ describe('CRM detail screen concurrency', () => {
   const staffUser={...manager,id:'staff-1',role:'STAFF' as const};
   function staffRouter(){return createMemoryRouter([{path:'/customers/:customerId',element:<CustomerRoute user={staffUser}/>}],{initialEntries:['/customers/customer-1']});}
   const button=(text:string)=>Array.from(container.querySelectorAll('button')).find(b=>b.textContent===text)!;
+  it.each(['prospect', 'active', 'inactive'] as const)('scopes STAFF follow-up discovery for a %s customer', async status => {
+    const user = { ...staffUser, isActive: true };
+    crm.getCustomer.mockResolvedValue({ ...customer('customer-1', 'Clinic'), status, assignedStaffUserId: user.id });
+    const reads: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+      if (!String(url).includes('/follow-up-plans?')) return new Response(null, { status: 404 });
+      reads.push(String(url).split('?')[0]);
+      return Response.json({ total: 1, limit: 6, offset: 0, items: [{
+        id: 'my-card', title: 'Klinik takibi', version: 2, status: 'NEW', assignedTo: user.id, assigneeName: user.name,
+        source: 'ACTIVE_MEMBER', visitCycle: { id: 'my-cycle', version: 1 }, nextStep: 'REVIEW_EARLIER_TIME',
+        followUpInstructions: 'Kontrol', scheduledAt: '2099-03-01T09:00:00Z', scheduledEndsAt: '2099-03-01T10:00:00Z',
+      }] }, { headers: { 'x-bring-forward-enabled': 'true' } });
+    });
+    await render(createMemoryRouter([{ path: '/customers/:customerId', element: <CustomerRoute user={user} /> }],
+      { initialEntries: ['/customers/customer-1'] }));
+    await settle();
+    const visible = status !== 'inactive';
+    expect(reads).toEqual(visible ? ['/api/job-cards/customers/customer-1/follow-up-plans'] : []);
+    expect(!!container.querySelector('a[href="/jobs/my-card"]')).toBe(visible);
+    expect(!!button('Bu takibi öne al')).toBe(visible);
+    expect(button('Yeni ziyaret oluştur')).toBeUndefined();
+  });
+
   it('keeps a visible customer read-only when server scope denies permission, despite assignment projection',async()=>{
     crm.getCustomer.mockResolvedValue({...customer('customer-1','Visible clinic'),assignedStaffUserId:staffUser.id});
     await render(staffRouter());await settle();

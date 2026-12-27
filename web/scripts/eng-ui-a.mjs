@@ -59,13 +59,17 @@ try {
     VALUES ($1,'Yönetici Örnek','manager@eng.invalid','synthetic','MANAGER')`, [organizationId]);
   const admin = (routine || planning) && await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
     VALUES ($1,'Sistem Yöneticisi','admin@eng.invalid','synthetic','ADMIN')`, [organizationId]);
-  const defaultCustomerId = await id(`INSERT INTO customers(organization_id,name,customer_type,status)
-    VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]);
+  const prospect = customerPlans && process.env.ENG_UI_PROSPECT === '1';
+  const customerStatus = prospect ? 'prospect' : 'active';
+  const defaultCustomerId = await id(`INSERT INTO customers(organization_id,name,customer_type,status,assigned_staff_user_id)
+    VALUES ($1,'Anadolu Dental','clinic',$2,$3)`, [organizationId, customerStatus, prospect ? staff : null]);
   const user = { id: staff, organizationId, name: 'Ayşe Örnek', email: 'staff@eng.invalid', isActive: true,
     role: 'STAFF', version: 1, mustChangePassword: false,
     capabilities: { calendar: false, messaging: false, overviewDashboard: false } };
   const asUser = actor => actor === manager ? { ...user, id: manager, role: 'MANAGER', name: 'Yönetici Örnek' }
     : admin && actor === admin ? { ...user, id: admin, role: 'ADMIN', name: 'Sistem Yöneticisi' } : user;
+  const otherStaff = prospect && await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
+    VALUES ($1,'Diğer Personel','other@eng.invalid','synthetic','STAFF')`, [organizationId]);
   app = Fastify();
   app.setErrorHandler((error, _req, reply) => {
     const { statusCode, body } = toErrorResponse(error);
@@ -79,7 +83,8 @@ try {
     independentRoutineEnabled: routine || customerPlans, routineStartV2Enabled: routine || customerPlans,
     ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
-      req.currentUser = asUser(req.headers['x-test-actor']);
+      const viewer = req.headers['x-test-actor'];
+      req.currentUser = otherStaff && viewer === otherStaff ? { ...user, id: otherStaff, name: 'Diğer Personel', email: 'other@eng.invalid' } : asUser(viewer);
     } });
   web = await preview({ root, configFile: false, logLevel: 'error',
     build: { outDir: process.env.ENG_UI_BASELINE ?? 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
@@ -153,7 +158,7 @@ try {
       if (pathname.endsWith('/enrichment')) return reply({ canEnrich: false, canCreateContact: false });
       if (pathname === '/api/customers/' + customerId) return reply({ id: customerId, organizationId, name: 'Anadolu Dental',
         customerType: 'clinic', taxNumber: null, phone: '+905551112233', email: null, city: 'İstanbul', district: 'Kadıköy', address: null,
-        assignedStaffUserId: staff, assignedStaffName: user.name, version: 1, status: 'active', primaryContact: null,
+        assignedStaffUserId: staff, assignedStaffName: user.name, version: 1, status: customerStatus, primaryContact: null,
         contacts: [], hasOperationHistory: true, openJobCount: routine ? (await db.query('SELECT count(*)::int n FROM job_cards WHERE customer_id=$1', [customerId])).rows[0].n : 1, completedJobCount: 0 });
       if (pathname.endsWith('/sales')) return reply({ items: [], total: 0, limit: 20, offset: 0 });
       if (pathname.endsWith('/submission-lateness')) return reply({ open: null });
@@ -185,6 +190,14 @@ try {
         const { checkPlans } = await import('./eng-ui-plans.mjs');
         const result = await checkPlans({ page, url, mode, app, db, staff, manager, customerPlans, user, actor: asUser(actor), send, path, patchUrl, capture,
           writes, customerId, index: measurements.length });
+        if (prospect) {
+          const scoped = await app.inject({ method: 'GET', url: '/api/job-cards/customers/' + customerId + '/follow-up-plans',
+            headers: { 'x-test-actor': otherStaff } });
+          assert.equal(scoped.statusCode, 200);
+          assert.equal(scoped.json().total, 0);
+          assert.deepEqual(scoped.json().items, []);
+          Object.assign(result, { customerStatus, otherStaffTotal: 0 });
+        }
         assert.deepEqual(errors, []);
         measurements.push({ mode, width, height, ...result });
         console.log(measurements.at(-1));

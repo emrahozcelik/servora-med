@@ -310,7 +310,7 @@ export function CustomerDetailView({ customer, user, staff, onRoutineCreated, re
           onRetry={() => {}} onCreate={onCreateContact} onOpenContact={onOpenContact} />
       </div>
       <div className="customer-detail-full">
-        {onRoutineCreated && user.role === 'STAFF' && user.isActive && customer.status === 'active'
+        {onRoutineCreated && user.role === 'STAFF' && user.isActive && customer.status !== 'inactive'
           && customer.organizationId === user.organizationId && <CustomerFollowUps
             key={[user.organizationId, user.id, customer.id].join(':')} customer={customer} user={user}
             onCreated={onRoutineCreated} />}
