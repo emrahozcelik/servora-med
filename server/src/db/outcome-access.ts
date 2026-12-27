@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { assertRestoredCallbackApprovals } from '../modules/job-cards/callback-approval-restore.js';
 
 import { ENG_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
 
@@ -247,4 +248,5 @@ export async function resealRestoredGuards(client: Connection) {
     ) IS NOT TRUE LIMIT 1
   `);
   if (invalid.rowCount !== 0) throw new Error('OUTCOME_RESTORE_INCONSISTENT');
+  await assertRestoredCallbackApprovals(client);
 }

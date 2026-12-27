@@ -5372,3 +5372,20 @@ exposes it alongside `manager`. Keep the description out of general logs.
 The commit guard checks current contact eligibility on insert. Restore
 checks the saved version and original creation event independently of later
 phone, version and active-state changes.
+
+### JOB-019 R4 · Binding a restored source to its approval
+
+For new approvals with a source, save the intermediate request hash immediately
+before the existing `FIELD_VERIFICATION` step as `evidence.callbackBaseHash`.
+It covers the single or paired command and any meeting and cycle decisions.
+It stays internal. The request hash, client payload and approval summary keep
+their existing formats. Standard approvals carry neither source nor base hash.
+
+After the 089 structural guard, restore rebuilds the normalized verification
+and any held-slot release using the persisted release reason. The resulting
+request hash must match both the completed APPROVE intent and its completed
+processed action. Reject missing, substituted or inconsistent evidence, including
+a source from an earlier 089 writer without the intermediate hash. Never backfill
+that hash from the declaration under review. This check detects changes against
+the recorded approval and assumes the archive's independent integrity controls
+protect against coordinated replacement of the records.

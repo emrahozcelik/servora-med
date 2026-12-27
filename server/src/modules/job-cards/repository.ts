@@ -224,6 +224,7 @@ export type AppendedActivity = {
  * request hash, never in the identity.
  */
 export type LifecycleIntentClaim = {
+  callbackBaseHash?: string;
   releaseHeldSlot?: string;
   organizationId: string;
   userId: string;
@@ -1489,7 +1490,7 @@ export interface JobCardTransaction
   lockUserForShare?(organizationId: string, userId: string): Promise<void>;
   readFieldVerification?(actor: JobCardActor, id: string): ReturnType<typeof readFieldVerification>;
   recordFieldVerification?(actor: JobCardActor, id: string,
-    evidence: FieldVerificationInput | undefined, clientActionId: string): Promise<void>;
+    evidence: FieldVerificationInput | undefined, clientActionId: string, callbackBaseHash?: string): Promise<void>;
   readonly sale: SaleTransaction;
   getJob(organizationId: string, jobCardId: string): Promise<JobCard | null>;
   getJobForUpdate(organizationId: string, jobCardId: string): Promise<JobCard | null>;
@@ -3742,8 +3743,8 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     return readFieldVerification(this.client, actor, id);
   }
 
-  recordFieldVerification(actor: JobCardActor, id: string, input: FieldVerificationInput | undefined, clientActionId: string) {
-    return recordFieldVerification(this.client, actor, id, input, clientActionId);
+  recordFieldVerification(actor: JobCardActor, id: string, input: FieldVerificationInput | undefined, clientActionId: string, callbackBaseHash?: string) {
+    return recordFieldVerification(this.client, actor, id, input, clientActionId, callbackBaseHash);
   }
 
   readonly sale: SaleTransaction;

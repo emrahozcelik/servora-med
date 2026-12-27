@@ -25,6 +25,28 @@ of the target catalog and approved host helpers. Plan a maintenance window
 and a verified backup. After 089, use forward recovery. An older verifier
 cannot validate new evidence. Release the callback form together with the API.
 
+### JOB-019 R4 recovery check
+
+R4 uses the existing 089 JSON evidence and the two completed approval records.
+The catalog, role grants and archive format are unchanged. Keep the R4 writer
+and restore verifier together. Before enabling the writer, check an authorized
+isolated copy for source declarations from earlier 089 writers.
+
+```sql
+SELECT count(*) AS unbound_callback_sources
+FROM public.job_field_verifications
+WHERE evidence ? 'callbackSource' AND NOT (evidence ? 'callbackBaseHash');
+```
+
+A nonzero count means the R4 verifier cannot certify all approvals. Keep
+cutover on hold, preserve the original archive and matching release, and
+escalate for independent reconciliation. Do not fill missing values from
+the same archive or remove declarations. A zero count is only a precheck.
+Run the bound restore validation to compare the saved source with the
+approval intent and receipt. A mismatch stops recovery with
+`RESTORE_INTEGRITY_FAILED`. Keep contact information and source text out
+of support logs. Source-free historical approvals need no backfill.
+
 ## ENG-A2.2-A declaration protection
 
 V10/087 pairs with V5b profile v1. V11/088 pairs with profile v2.

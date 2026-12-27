@@ -47,6 +47,17 @@ export function parseFieldVerification(value: unknown): FieldVerificationInput |
   };
 }
 
+// The replay wire format predates JOB-019. Keep the exact field order and
+// hash layers shared by reservation and restore, including held-slot release.
+export function fieldApprovalIdentity(base: string, evidence?: FieldVerificationInput, releaseHeldSlot?: string) {
+  const verified = evidence ? sha(['FIELD_VERIFICATION', base, evidence]) : base;
+  return {
+    ...(evidence?.source ? { callbackBaseHash: base } : {}),
+    ...(releaseHeldSlot ? { releaseHeldSlot } : {}),
+    requestHash: releaseHeldSlot ? sha(['RELEASE_HELD_SLOT', verified, releaseHeldSlot]) : verified,
+  };
+}
+
 type SourceContact = { id: string; name: string; version: number; phone: string; auditId: string; sourceRequired?: true };
 type DeliveryLine = { id: string; name: string; quantity: string; unit: string; at: string };
 type LinkedSale = { id: string; version: number; status: string };
@@ -301,7 +312,7 @@ export async function readFieldVerification(
 }
 
 export async function recordFieldVerification(db: Queryable, actor: JobCardActor, id: string,
-  input: FieldVerificationInput | undefined, clientActionId: string,
+  input: FieldVerificationInput | undefined, clientActionId: string, callbackBaseHash?: string,
 ) {
   const view = await readFieldVerification(db, actor, id, true);
   if (!view) {
@@ -330,23 +341,27 @@ export async function recordFieldVerification(db: Queryable, actor: JobCardActor
       'Ekranı yenileyin ve eklediğiniz irtibatın telefon numarasını nereden doğruladığınızı belirtin.');
   }
   const source = validateCallbackSource(contact.sourceRequired ? 'SOURCE_REQUIRED' : 'STANDARD', input.source);
-  const written = await db.query(
+  // Never derive this from the evidence being saved. It is the intermediate
+  // hash of the original single or paired claim, before FIELD_VERIFICATION.
+  if (source && !callbackBaseHash) throw missing();
+  const written = await db.query<{ intact: boolean }>(
     `INSERT INTO job_field_verifications (organization_id,job_card_id,customer_id,manager_id,declarant_id,
       contact_id,contact_version,origin_id,pm_activity_id,intent_id,job_version,verified_at,findings,proof,evidence)
     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,i.id,$10,$11,$12,$13,$14
     FROM job_card_lifecycle_intents i JOIN users u ON u.organization_id=i.organization_id AND u.id=i.user_id
     WHERE i.organization_id=$1 AND i.job_card_id=$2 AND i.user_id=$4 AND i.client_action_id=$15
       AND i.command='APPROVE' AND i.state='PENDING' AND i.expected_version=$10
-      AND u.is_active AND u.role=$16 AND u.role IN ('MANAGER','ADMIN') AND $11::timestamptz<=clock_timestamp()`,
+      AND u.is_active AND u.role=$16 AND u.role IN ('MANAGER','ADMIN') AND $11::timestamptz<=clock_timestamp()
+    RETURNING evidence = $14::jsonb AS intact`,
     [actor.organizationId, id, view.customerId, actor.id, view.declarant, contact.id, contact.version,
       view.originId, view.sourceId, view.jobVersion, input.verifiedAt, input.findings, input.proof, {
         actual: view.actual, firstActual: view.firstActual, submittedAt: view.submittedAt,
         kind: view.kind, channel: view.channel, lines: view.lines, contactName: contact.name,
         contactAuditId: contact.auditId,
-        ...(source ? { callbackSource: { version: 1, createdBy: actor.id, ...source } } : {}),
+        ...(source ? { callbackBaseHash, callbackSource: { version: 1, createdBy: actor.id, ...source } } : {}),
         ...(input.confirmedInPerson === true ? { confirmedInPerson: true } : {}),
         linkedSales: view.linkedSales, plan: view.plan, correction: view.correction,
       }, clientActionId, actor.role],
   );
-  if (written.rowCount !== 1) throw missing();
+  if (written.rowCount !== 1 || !written.rows[0].intact) throw missing();
 }
