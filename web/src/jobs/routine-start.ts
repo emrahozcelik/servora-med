@@ -72,7 +72,13 @@ export async function readRoutineReview(actor: Actor, customerId: string, signal
   if (!/^[0-9a-f]{64}$/.test(reviewId) || !Array.isArray(response.plans)) invalid();
   const plans = response.plans.map(item => plan(item, actor, customerId));
   if (new Set(plans.map(p => p.id)).size !== plans.length) invalid();
-  const choices = expanded ? await readChoices(customerId, plans, signal) : new Map<string, FollowUpPlan>();
+  // An unavailable or inconsistent optional reader cannot authorize a move.
+  // Only the primary review supplies the independent command's reviewId.
+  const choices = expanded ? await readChoices(customerId, plans, signal).catch((error: unknown) => {
+    if (error instanceof ApiError && !signal.aborted && (error.status === 404 || error.status === 429
+      || error.retryable || error.code === 'INVALID_RESPONSE' && error.status === 0)) return null;
+    throw error;
+  }) : new Map<string, FollowUpPlan>();
   return { reviewId, plans, choices, canPlan: response.routineStartVersion === 2, hasLegacyHistory: boolean(response.hasLegacyHistory, 'hasLegacyHistory') };
 }
 

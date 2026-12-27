@@ -168,12 +168,53 @@ describe('Independent customer routine', () => {
     expect(element('#routine-purpose')).toBeTruthy();
   });
 
-  it.each(['failure', 'stale card', 'stale cycle'])('fails closed on follow-up discovery %s', async kind => {
-    discovery(() => kind === 'failure' ? failure(503) : page(true, { ...follow(active),
+  it.each([404, 429, 503])('keeps verified plans and independent creation when discovery returns %i', async status => {
+    discovery(() => failure(status, status === 404 ? 'NOT_FOUND' : 'TEMPORARILY_UNAVAILABLE'));
+    await open();
+    expect(host.textContent).toContain(other.purpose);
+    expect(host.textContent).toContain('Öne alınabilecek takipler doğrulanamadı');
+    expect(element(move)).toBeNull();
+    await fill();
+    api.mockImplementationOnce(async (_, init) => success(init.body));
+    await submit();
+    expect(posts()).toHaveLength(1);
+    expect(created).toHaveBeenCalledOnce();
+  });
+
+  it('masks plans if primary access is lost on expansion', async () => {
+    api.mockResolvedValueOnce(Response.json(review)).mockResolvedValueOnce(failure(403));
+    await open();
+    expect(host.textContent).toContain('artık erişilemiyor');
+    expect(host.textContent).not.toContain(plan.purpose);
+    expect(element('form')).toBeNull();
+  });
+
+  it.each([true, false])('shows closed legacy uncertainty only when reported (%s)', async hasLegacyHistory => {
+    api.mockImplementation(async () => Response.json({ ...review, plans: [], hasLegacyHistory }));
+    await open();
+    expect(element('#routine-purpose')).toBeTruthy();
+    expect(host.textContent?.includes('Bazı eski görüşmelerin rutin bağlantısı belirsiz.')).toBe(hasLegacyHistory);
+  });
+
+  it('preserves an independent draft on retry after a network failure', async () => {
+    discovery(() => { throw new TypeError('offline'); });
+    await open();
+    await fill();
+    discovery(() => page());
+    await click('button.secondary-button');
+    expect(element('#routine-purpose').value.trim()).toBe('Yeni   cihaz');
+    expect(element('#routine-assignedTo').value).toBe(person.id);
+    expect(element('#routine-time').value).toBe(inputTime);
+    expect(host.textContent).not.toContain('Öne alınabilecek takipler doğrulanamadı');
+    expect(posts()).toEqual([]);
+  });
+
+  it.each(['duplicate', 'stale card', 'stale cycle'])('blocks moves on %s without losing the primary review', async kind => {
+    discovery(() => page(true, kind === 'duplicate' ? follow(other) : { ...follow(active),
       ...(kind === 'stale card' ? { version: 6 } : { visitCycle: { ...active.visitCycle, version: 4 } }) }));
     await open();
     expect(host.textContent).toContain('doğrulanamadı');
-    expect(element('form')).toBeNull();
+    expect(element('#routine-purpose')).toBeTruthy();
     expect(element(move)).toBeNull();
     expect(posts()).toEqual([]);
   });
@@ -210,7 +251,7 @@ describe('Independent customer routine', () => {
     expect(host.textContent).not.toContain(plan.visitCycle.id);
     expect(host.textContent).toContain('Mevcut görüşme planları korunacak.');
     expect(element('textarea, input[type=checkbox]')).toBeNull();
-    expect(host.textContent).not.toContain('eski görüşmelerin');
+    expect(host.textContent).toContain('eski görüşmelerin');
     expect(element('a').getAttribute('href')).toBe('/jobs/' + plan.id);
     expect(host.querySelectorAll('option')).toHaveLength(2);
     await submit();

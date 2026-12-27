@@ -35,7 +35,7 @@ function OpenPlans({ review, staff, onMove }: {
   return <>
     <h3>Açık görüşmeler ({review.plans.length})</h3>
     <ul>{review.plans.map(plan => {
-      const choice = review.choices.get(plan.id);
+      const choice = review.choices?.get(plan.id);
       const name = choice?.assignee || staff.find(person => person.id === plan.assignedTo)?.name;
       const time = plan.start ? when(plan.start) : 'Saat belirlenmedi';
       const purpose = plan.purpose || choice?.instructions || plan.title;
@@ -232,7 +232,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
       }} />
   </section>;
   const choosing = typeof review === 'object' && !separate && !dirty && !retry
-    && Array.from(review.choices.values()).some(choice => choice.canMove);
+    && review.choices !== null && Array.from(review.choices.values()).some(choice => choice.canMove);
   const locked = pending || stale || !!retry;
   const feedback = (field: keyof typeof blank) => issue?.field === field
     ? { 'aria-invalid': true as const, 'aria-describedby': 'routine-issue' } : {};
@@ -262,6 +262,14 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         </div>
       </> : <>
         <OpenPlans review={review} staff={eligible} onMove={choosing ? setSelected : undefined} />
+        {review.choices === null && <>
+          <p role="status">Öne alınabilecek takipler doğrulanamadı.</p>
+          <button type="button" className="secondary-button" disabled={locked} onClick={refresh}>
+            Takipleri tekrar kontrol et
+          </button>
+        </>}
+        {review.hasLegacyHistory &&
+          <p className="form-help">Bazı eski görüşmelerin rutin bağlantısı belirsiz.</p>}
         {!review.canPlan ? <>
           <p role="status">Yeni ziyaret planlama şu anda kullanılamıyor.</p>
           <button type="button" className="secondary-button" onClick={close}>Kapat</button>
