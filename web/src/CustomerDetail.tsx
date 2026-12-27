@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CustomerEnrichmentForm } from './CustomerEnrichmentForm';
 import { addContact, contactFieldsFromFormData, ContactCreateForm, ContactListView } from './ContactManagement';
+import { IndependentRoutine } from './jobs/IndependentRoutine';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import type { MeetingOutcome } from './jobs/jobs-api';
 import { paths } from './paths';
@@ -226,7 +227,8 @@ function CustomerEditForm({ customer, staff, pending, blocked, onSave, onCancel 
       <button className="primary-button compact-button" type="submit" disabled={pending || blocked}>Bilgileri kaydet</button></div></form>;
 }
 
-export function CustomerDetailView({ customer, user, staff, pending, error, notice, conflict = false, formRevision = 0, editOpen = false, onEditOpenChange = () => {}, editTriggerRef, historyStatus = 'all', historyPage = null, historyLoading = false, historyError = '', summary = null, summaryLoading = false, summaryError = '', summaryErrorKind = null, onHistoryStatusChange = () => {}, onHistoryPageChange = () => {}, errorRef, createContactButtonRef, deleteConfirmOpen = false, deletePending = false, deleteTriggerRef, onSave, onCreateContact, onOpenContact, onReloadCurrent, onRequestDelete = () => {}, onConfirmDelete = () => {}, onCancelDelete = () => {}, enrichmentScope = null, enrichmentEditing = false, enrichmentScopeError = '', enrichmentScopeLoading = false, onRetryEnrichmentScope = () => {}, enrichmentTriggerRef, onOpenEnrichment = () => {}, onCancelEnrichment = () => {}, onSaveEnrichment = (event) => event.preventDefault() }: {
+export function CustomerDetailView({ customer, user, staff, onRoutineCreated, pending, error, notice, conflict = false, formRevision = 0, editOpen = false, onEditOpenChange = () => {}, editTriggerRef, historyStatus = 'all', historyPage = null, historyLoading = false, historyError = '', summary = null, summaryLoading = false, summaryError = '', summaryErrorKind = null, onHistoryStatusChange = () => {}, onHistoryPageChange = () => {}, errorRef, createContactButtonRef, deleteConfirmOpen = false, deletePending = false, deleteTriggerRef, onSave, onCreateContact, onOpenContact, onReloadCurrent, onRequestDelete = () => {}, onConfirmDelete = () => {}, onCancelDelete = () => {}, enrichmentScope = null, enrichmentEditing = false, enrichmentScopeError = '', enrichmentScopeLoading = false, onRetryEnrichmentScope = () => {}, enrichmentTriggerRef, onOpenEnrichment = () => {}, onCancelEnrichment = () => {}, onSaveEnrichment = (event) => event.preventDefault() }: {
+  onRoutineCreated?: () => void;
   customer: CustomerDetail; user: CurrentUser; staff: StaffProfile[]; pending: boolean; error: string; notice: string;
   conflict?: boolean; formRevision?: number; editOpen?: boolean; onEditOpenChange?: (open: boolean) => void;
   editTriggerRef?: RefObject<HTMLElement | null>;
@@ -291,6 +293,8 @@ export function CustomerDetailView({ customer, user, staff, pending, error, noti
           onRetry={() => {}} onCreate={onCreateContact} onOpenContact={onOpenContact} />
       </div>
       <div className="customer-detail-full">
+        {onRoutineCreated && <IndependentRoutine customer={customer} user={user}
+          staff={staff.map(profile => profile.user)} onCreated={onRoutineCreated} />}
         <CustomerHistory customer={customer} status={historyStatus} page={historyPage} loading={historyLoading} error={historyError}
           onStatusChange={onHistoryStatusChange} onPageChange={onHistoryPageChange} />
         {canDelete && <section className="record-section record-commands" aria-labelledby="customer-delete-title">
@@ -548,6 +552,7 @@ export function CustomerDetailScreen({ customerId, user }: { customerId: string;
     }
   }
   return <><CustomerDetailView customer={customer} user={user} staff={staff} pending={pending} error={error || editError} notice={notice} conflict={conflict} formRevision={formRevision}
+    onRoutineCreated={() => { void load(true); void loadHistory(historyStatus, 0); void loadSummary(); }}
     editOpen={editOpen} onEditOpenChange={changeEditOpen} editTriggerRef={editTriggerRef}
     historyStatus={historyStatus} historyPage={historyPage} historyLoading={historyLoading} historyError={historyError}
     summary={summary} summaryLoading={summaryLoading} summaryError={summaryError} summaryErrorKind={summaryErrorKind}

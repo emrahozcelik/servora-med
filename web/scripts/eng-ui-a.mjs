@@ -35,6 +35,7 @@ const matrix = [
   ['reduced-motion', 390, 844],
 ];
 const measurements = [];
+const routine = process.env.ENG_UI_ROUTINE === '1';
 const planning = process.env.ENG_UI_PLANS === '1';
 const decision = process.env.ENG_UI_MANAGER === '1';
 const revision = process.env.ENG_UI_REVISION === '1';
@@ -55,9 +56,9 @@ try {
     VALUES ($1,'Ayşe Örnek','staff@eng.invalid','synthetic','STAFF')`, [organizationId]);
   const manager = await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
     VALUES ($1,'Yönetici Örnek','manager@eng.invalid','synthetic','MANAGER')`, [organizationId]);
-  const admin = planning && await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
+  const admin = (routine || planning) && await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
     VALUES ($1,'Sistem Yöneticisi','admin@eng.invalid','synthetic','ADMIN')`, [organizationId]);
-  const customerId = await id(`INSERT INTO customers(organization_id,name,customer_type,status)
+  const defaultCustomerId = await id(`INSERT INTO customers(organization_id,name,customer_type,status)
     VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]);
   const user = { id: staff, organizationId, name: 'Ayşe Örnek', email: 'staff@eng.invalid', isActive: true,
     role: 'STAFF', version: 1, mustChangePassword: false,
@@ -74,6 +75,7 @@ try {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
+    independentRoutineEnabled: routine,
     ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
       req.currentUser = asUser(req.headers['x-test-actor']);
@@ -82,9 +84,12 @@ try {
     build: { outDir: process.env.ENG_UI_BASELINE ?? 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
   browser = await chromium.launch({ headless: true, executablePath: process.env.JCID_BROWSER_EXECUTABLE });
   for (const [mode, width, height] of matrix) {
-    const actor = planning && mode === 'tablet' ? admin
+    const customerId = routine ? await id(`INSERT INTO customers(organization_id,name,customer_type,status)
+      VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]) : defaultCustomerId;
+    const actor = (routine || planning) && mode === 'tablet' ? admin
+      : routine ? manager
       : decision || (planning && ['desktop', 'text-200'].includes(mode)) ? manager : staff;
-    const oneOff = mode === 'one-off';
+    const oneOff = routine || mode === 'one-off';
     const engagement = oneOff ? 'TRAINING' : 'CUSTOMER_VISIT';
     const card = await id(`INSERT INTO job_cards(organization_id,type,title,customer_id,assigned_to,created_by,
       engagement_kind,status,started_at,accepted_at,accepted_by,version) VALUES ($1,'SALES_MEETING',
@@ -94,7 +99,7 @@ try {
       VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, card, staff,
       visitOrigin(oneOff ? 'NON_ROUTINE' : 'ROUTINE_START', customerId, engagement), randomUUID()]);
     await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)', [organizationId, card]);
-    if (mode === 'manual') {
+    if (mode === 'manual' || routine) {
       await db.query(`INSERT INTO job_cards(organization_id,type,title,customer_id,assigned_to,created_by,
         engagement_kind,status,scheduled_at,scheduled_ends_at) VALUES ($1,'SALES_MEETING',
         'Dolu saat',$2,$3,$3,'CUSTOMER_VISIT','NEW','2099-03-09T07:00:00Z','2099-03-09T08:00:00Z')`,
@@ -148,7 +153,7 @@ try {
       if (pathname === '/api/customers/' + customerId) return reply({ id: customerId, organizationId, name: 'Anadolu Dental',
         customerType: 'clinic', taxNumber: null, phone: '+905551112233', email: null, city: 'İstanbul', district: 'Kadıköy', address: null,
         assignedStaffUserId: staff, assignedStaffName: user.name, version: 1, status: 'active', primaryContact: null,
-        contacts: [], hasOperationHistory: true, openJobCount: 1, completedJobCount: 0 });
+        contacts: [], hasOperationHistory: true, openJobCount: routine ? (await db.query('SELECT count(*)::int n FROM job_cards WHERE customer_id=$1', [customerId])).rows[0].n : 1, completedJobCount: 0 });
       if (pathname.endsWith('/sales')) return reply({ items: [], total: 0, limit: 20, offset: 0 });
       if (pathname.endsWith('/submission-lateness')) return reply({ open: null });
       if (pathname.endsWith('/sale-create-context')) return reply({ sourceVisitId: card, sourceVersion: 3,
@@ -167,6 +172,14 @@ try {
     };
     try {
       const url = 'http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card;
+      if (routine) {
+        const { checkRoutine } = await import('./eng-ui-routine.mjs');
+        const result = await checkRoutine({ page, url, mode, app, db, user, actor: asUser(actor), capture, customerId, index: measurements.length });
+        assert.deepEqual(errors, []);
+        measurements.push({ mode, width, height, ...result });
+        console.log(measurements.at(-1));
+        continue;
+      }
       if (planning) {
         const { checkPlans } = await import('./eng-ui-plans.mjs');
         const result = await checkPlans({ page, url, mode, app, db, staff, manager, actor: asUser(actor), send, path, patchUrl, capture,
