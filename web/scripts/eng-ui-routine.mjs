@@ -14,11 +14,20 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
   assert.equal(initial.hasLegacyHistory, true);
   assert.deepEqual(initial.plans.map(p => p.source).sort(), ['NON_ROUTINE', 'UNKNOWN_LEGACY']);
   const writes = [];
-  await page.route('**/api/staff?*', route => route.fulfill({ json: [{
-    id: user.id, user: { ...user, lastLoginAt: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+  const previous = mode === 'tablet' && (await db.query(
+    `INSERT INTO users(organization_id,name,email,password_hash,role)
+     VALUES ($1,'Eski Sorumlu','previous@eng.invalid','synthetic','STAFF') RETURNING id`, [user.organizationId])).rows[0];
+  const profile = person => ({
+    id: person.id, user: { ...person, lastLoginAt: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' },
     title: null, phone: null, region: null, managerUserId: null, managerName: null, version: 1,
     counters: { open: 2, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 0, overdue: 0 },
-  }] }));
+  });
+  await page.route('**/api/staff?*', async route => {
+    const json = [profile(user)];
+    if (previous && (await db.query('SELECT is_active FROM users WHERE id=$1', [previous.id])).rows[0].is_active)
+      json.push(profile({ ...user, id: previous.id, name: 'Eski Sorumlu' }));
+    return route.fulfill({ json });
+  });
   await page.route('**/customers/*/jobs?*', async route => {
     const items = (await read()).plans.map(plan => ({ ...plan, priority: 'normal', dueDate: null,
       createdAt: '2026-12-01', updatedAt: '2026-12-01', completedAt: null, childCount: null,
@@ -56,7 +65,7 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
   await capture('review');
   await form.getByLabel('Yeni ziyaretin amacı').fill('Yeni cihaz eğitimi');
   await form.getByLabel('Ayrı rutin gerekçesi').fill('Farklı bir ekip için eğitim planlandı.');
-  await form.getByRole('combobox').selectOption(user.id);
+  await form.getByRole('combobox').selectOption(previous ? previous.id : user.id);
   const time = form.locator('#routine-time');
   if (await time.evaluate(el => el.tagName === 'BUTTON')) {
     await time.click();
@@ -91,18 +100,41 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
   const height = (await submit.boundingBox()).height;
   assert.ok(height >= 44);
   await capture('confirm');
+  if (previous) await db.query('UPDATE users SET is_active=false WHERE id=$1', [previous.id]);
   await submit.click();
+  if (previous) {
+    await form.locator('#routine-issue').waitFor();
+    assert.equal(writes[0].status, 403);
+    assert.equal(writes[0].body.assignedTo, previous.id);
+    assert.equal(await form.getByRole('combobox').inputValue(), '');
+    assert.equal(await form.locator('option[value="' + previous.id + '"]').count(), 0);
+    assert.ok(!await confirm.isChecked());
+    assert.equal(writes.length, 1);
+    await form.getByRole('combobox').selectOption(user.id);
+    await confirm.check();
+    await submit.click();
+  }
   if (mode === 'phone-390') {
     const retry = form.getByRole('button', { name: 'Özgün isteği tekrar dene' });
     await retry.waitFor();
     await capture('retry');
+    await form.getByRole('button', { name: 'Kapat' }).click();
+    assert.equal(await form.count(), 0);
+    await panel.getByRole('button', { name: 'Oluşturma sonucunu incele' }).click();
+    assert.equal(writes.length, 1);
+    assert.ok(await form.getByRole('combobox').isDisabled());
     await retry.click();
   }
   const receipt = panel.getByRole('link', { name: 'İlk ziyareti görüntüle' });
   await receipt.waitFor();
   await page.getByText('Yeni cihaz eğitimi', { exact: true }).first().waitFor();
   await capture('receipt');
-  assert.deepEqual(writes.map(w => w.status), mode === 'phone-320' ? [409, 200] : mode === 'phone-390' ? [200, 200] : [200]);
+  assert.deepEqual(writes.map(w => w.status), mode === 'phone-320' ? [409, 200] : mode === 'phone-390' ? [200, 200] : previous ? [403, 200] : [200]);
+  if (previous) {
+    const [first, next] = writes.map(write => write.body);
+    assert.notEqual(first.clientActionId, next.clientActionId);
+    assert.deepEqual(next, { ...first, clientActionId: next.clientActionId, assignedTo: user.id });
+  }
   if (mode === 'phone-390') assert.deepEqual(writes[1], writes[0]);
   if (mode === 'phone-320') {
     assert.notEqual(writes[0].body.clientActionId, writes[1].body.clientActionId);

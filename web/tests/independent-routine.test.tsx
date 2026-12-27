@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CustomerDetailScreen } from '../src/CustomerDetail';
+import type { CurrentUser } from '../src/services/api';
 import { IndependentRoutine } from '../src/jobs/IndependentRoutine';
 import { localDateTimeToIso } from '../src/jobs/scheduling';
 import { stubMatchMedia } from './helpers/match-media';
@@ -226,5 +228,244 @@ describe('Independent customer routine', () => {
     await act(async () => resolve(success(JSON.stringify(posts()[0]))));
     expect(created).not.toHaveBeenCalled();
     expect(host.textContent).not.toContain('İlk ziyaret planlandı');
+  });
+});
+
+const realtime = vi.hoisted(() => ({ invalidate: () => {} }));
+vi.mock('../src/realtime/RealtimeProvider', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/realtime/RealtimeProvider')>(),
+  useRealtimeInvalidation: (_keys: string[], callback: () => void) => { realtime.invalidate = callback; },
+}));
+
+function deferred() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+describe('Customer detail · independent routine session', () => {
+  const customerRead = vi.fn(), staffRead = vi.fn(), planRead = vi.fn(), write = vi.fn();
+  const record = (version = 1) => Response.json({ ...customer, version, customerType: 'clinic',
+    taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
+    assignedStaffUserId: person.id, assignedStaffName: person.name, primaryContact: null,
+    contacts: [], hasOperationHistory: true, openJobCount: 1, completedJobCount: 0 });
+  const roster = (...people: Props['staff']) => Response.json(people.map(user => ({
+    id: user.id, user: { ...user, email: 'test@example.invalid', version: 1, mustChangePassword: false,
+      lastLoginAt: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+    title: null, phone: null, region: null, managerUserId: null, managerName: null, version: 1,
+    counters: { open: 0, waitingApproval: 0, revisionRequested: 0, completedThisMonth: 0, overdue: 0 },
+  })));
+  const invalidate = async () => act(async () => realtime.invalidate());
+  const send = async () => act(async () => element<HTMLFormElement>('.routine-start form').requestSubmit());
+  const view = async (actor = manager) => act(async () => root.render(<MemoryRouter>
+    <CustomerDetailScreen customerId={customer.id} user={actor as CurrentUser} />
+  </MemoryRouter>));
+  const panel = () => element('.routine-start');
+  const link = () => element('.routine-start a[href="/jobs/' + uuid(7) + '"]');
+  async function prepare() {
+    await click('.routine-start > button');
+    await change('#routine-purpose', 'Cihaz eğitimi');
+    await change('#routine-reason', 'Yeni ekip');
+    await change('#routine-assignedTo', person.id);
+    await change('#routine-time', inputTime);
+    await click('#routine-confirmed');
+  }
+  async function conflict() {
+    await click('.customer-edit-disclosure summary');
+    customerRead.mockResolvedValueOnce(record(2));
+    await invalidate();
+    expect(element('.conflict-actions button')).toBeTruthy();
+  }
+  beforeEach(async () => {
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    stubMatchMedia();
+    customerRead.mockReset().mockImplementation(async () => record());
+    staffRead.mockReset().mockImplementation(async () => roster(person));
+    planRead.mockReset().mockImplementation(async () => Response.json(review));
+    write.mockReset().mockImplementation(async body => success(body));
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url === endpoint) return init.method === 'POST' ? write(init.body) : planRead();
+      if (url === '/api/staff?status=active') return staffRead();
+      if (url === '/api/customers/' + customer.id) return customerRead();
+      if (url.includes('/operational-summary?')) return Response.json({ latestInteraction: null, nextPlannedWork: null,
+        pendingReview: { waitingApprovalCount: 0, revisionRequestedCount: 0 }, latestMeetingOutcome: null, followUp: null });
+      if (url.includes('/jobs?')) return Response.json({ items: [], limit: 20, offset: 0, total: 0 });
+      throw new Error(url);
+    });
+    await view();
+    await prepare();
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['lost receipt', 'not committed'])('keeps only the original attempt after reload and reopen · %s', async outcome => {
+    await conflict();
+    write.mockRejectedValueOnce(new Error('network'));
+    await send();
+    await click('.conflict-actions button');
+    expect(panel().textContent).toContain('Özgün isteği tekrar dene');
+    await click('.routine-start .secondary-button');
+    expect(panel().textContent).toContain('Oluşturma sonucunu incele');
+    expect(element('.routine-start form')).toBeNull();
+    await click('.routine-start > button');
+    expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(true);
+    expect(write).toHaveBeenCalledTimes(1);
+    if (outcome === 'not committed') write.mockResolvedValueOnce(failure(409));
+    await send();
+    expect(write.mock.calls[1]).toEqual(write.mock.calls[0]);
+    if (outcome === 'lost receipt') expect(link()).toBeTruthy();
+    else expect(panel().textContent).toContain('Planları yenile');
+  });
+
+  it('locks dismissal and double submission through a same-customer edit conflict while pending', async () => {
+    await conflict();
+    const post = deferred();
+    write.mockReturnValueOnce(post.promise);
+    await send();
+    await click('.conflict-actions button');
+    expect(element<HTMLButtonElement>('.routine-start .secondary-button')?.disabled).toBe(true);
+    await send();
+    expect(write).toHaveBeenCalledTimes(1);
+    await act(async () => post.resolve(success(write.mock.calls[0]![0])));
+    expect(link()).toBeTruthy();
+  });
+
+  it.each(['inactive', 'changed role', 'removed'])('recovers the draft after an assignee is %s', async kind => {
+    const replacement = { ...person, id: uuid(10), name: 'Bora' };
+    const invalid = kind === 'inactive' ? { ...person, isActive: false } : { ...person, role: 'MANAGER' as const };
+    staffRead.mockImplementation(async () => roster(replacement, ...(kind === 'removed' ? [] : [invalid])));
+    planRead.mockImplementation(async () => Response.json({ ...review, reviewId: 'b'.repeat(64) }));
+    write.mockResolvedValueOnce(kind === 'removed' ? failure(404, 'ASSIGNEE_NOT_FOUND') : failure(403, 'FORBIDDEN'));
+    await send();
+    expect(element('#routine-purpose')?.value).toBe('Cihaz eğitimi');
+    expect(element('#routine-reason').value).toBe('Yeni ekip');
+    expect(element('#routine-time').value).toBe(inputTime);
+    expect(element('#routine-confirmed').checked).toBe(false);
+    expect(element('#routine-assignedTo').value).toBe('');
+    expect(element('#routine-assignedTo').textContent).toContain('Bora');
+    expect(element('#routine-assignedTo').textContent).not.toContain('Ayşe');
+    await send();
+    expect(write).toHaveBeenCalledTimes(1);
+    await change('#routine-assignedTo', replacement.id);
+    await click('#routine-confirmed');
+    await send();
+    const [first, second] = write.mock.calls.map(([body]) => JSON.parse(body));
+    expect(second.clientActionId).not.toBe(first.clientActionId);
+    expect(second).toEqual({ ...first, assignedTo: replacement.id, reviewId: 'b'.repeat(64), clientActionId: second.clientActionId });
+  });
+
+  it.each([403, 404])('requires renewed reader authority before revealing a draft after FORBIDDEN · %i', async status => {
+    const read = deferred();
+    planRead.mockReturnValueOnce(read.promise);
+    write.mockResolvedValueOnce(failure(403, 'FORBIDDEN'));
+    await send();
+    expect(planRead).toHaveBeenCalledTimes(3);
+    expect(element('#routine-purpose')).toBeNull();
+    await act(async () => read.resolve(failure(status)));
+    expect(element('.routine-start form')).toBeNull();
+    expect(host.textContent).not.toContain(plan.title);
+    expect(host.textContent).not.toContain('Özgün isteği');
+  });
+
+  it.each([401, 403, 404])('clears even a confirmed receipt on customer GET %i until fresh access', async status => {
+    customerRead.mockResolvedValueOnce(failure(status));
+    await send();
+    expect(link()).toBeNull();
+    expect(host.textContent).not.toContain('Cihaz eğitimi');
+    expect(panel()).toBeNull();
+    await click('main button');
+    expect(panel().textContent).toContain('Planları incele');
+    expect(link()).toBeNull();
+    expect(planRead).toHaveBeenCalledTimes(3);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['staff denial', 'unavailable', 'offline'])('preserves the receipt on %s without a second POST', async kind => {
+    if (kind === 'staff denial') staffRead.mockResolvedValueOnce(failure(403));
+    if (kind === 'unavailable') customerRead.mockResolvedValueOnce(failure(503));
+    if (kind === 'offline') customerRead.mockRejectedValueOnce(new Error('offline'));
+    await send();
+    expect(link()).toBeTruthy();
+    await invalidate();
+    expect(link()).toBeTruthy();
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('never resurrects the plan after access denial racing a late success · denialFirst=%s', async denialFirst => {
+    const first = deferred(), second = deferred();
+    customerRead.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await invalidate();
+    await invalidate();
+    await act(async () => (denialFirst ? second : first).resolve(denialFirst ? failure(403) : record()));
+    await act(async () => (denialFirst ? first : second).resolve(denialFirst ? record() : failure(403)));
+    expect(panel()).toBeNull();
+    expect(host.textContent).not.toContain(plan.title);
+  });
+
+  it('revokes access before a slow staff read and ignores stale POST completion', async () => {
+    const post = deferred(), slow = deferred();
+    write.mockReturnValueOnce(post.promise);
+    await send();
+    staffRead.mockReturnValueOnce(slow.promise);
+    customerRead.mockResolvedValueOnce(failure(403));
+    await invalidate();
+    expect(panel()).toBeNull();
+    await act(async () => { slow.resolve(roster(person)); post.resolve(success(write.mock.calls[0]![0])); });
+    expect(link()).toBeNull();
+    expect(panel()).toBeNull();
+    expect(customerRead).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['review', 'staff'])('retries only reads when reassignment stalls at %s', async stage => {
+    write.mockResolvedValueOnce(failure(403, 'FORBIDDEN'));
+    if (stage === 'review') planRead.mockResolvedValueOnce(failure(503));
+    else staffRead.mockResolvedValueOnce(failure(403));
+    await send();
+    expect(element('#routine-purpose')).toBeNull();
+    expect(panel().textContent).not.toContain(plan.title);
+    await click('.routine-start > button');
+    expect(element('#routine-purpose').value).toBe('Cihaz eğitimi');
+    expect(element('#routine-assignedTo').value).toBe('');
+    expect(element('#routine-confirmed').checked).toBe(false);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a folded attempt on actor change and ignores the previous customer read', async () => {
+    const old = deferred();
+    write.mockRejectedValueOnce(new Error('offline'));
+    await send();
+    await click('.routine-start .secondary-button');
+    customerRead.mockReturnValueOnce(old.promise);
+    await invalidate();
+    await view({ ...manager, id: uuid(14) });
+    await act(async () => old.resolve(failure(403)));
+    expect(panel().textContent).toContain('Planları incele');
+    await click('.routine-start > button');
+    expect(element('#routine-purpose').value).toBe('');
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('staff failure cannot mask customer denial or revive a frozen command · first=%s', async staffFirst => {
+    const customerResponse = deferred(), profiles = deferred();
+    write.mockRejectedValueOnce(new Error('offline'));
+    await send();
+    customerRead.mockReturnValueOnce(customerResponse.promise);
+    staffRead.mockReturnValueOnce(profiles.promise);
+    await invalidate();
+    if (staffFirst) await act(async () => profiles.resolve(failure(403)));
+    await act(async () => customerResponse.resolve(failure(404)));
+    expect(panel()).toBeNull();
+    if (!staffFirst) await act(async () => profiles.resolve(failure(403)));
+    customerRead.mockResolvedValueOnce(failure(503));
+    await click('main button');
+    expect(panel()).toBeNull();
+    await click('main button');
+    expect(panel().textContent).toContain('Planları incele');
+    expect(write).toHaveBeenCalledTimes(1);
   });
 });

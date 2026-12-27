@@ -17,6 +17,7 @@ type Props = {
   user: Pick<CurrentUser, 'id' | 'organizationId' | 'role' | 'isActive'>;
   staff: Pick<StaffProfile['user'], 'id' | 'name' | 'isActive' | 'organizationId' | 'role'>[];
   onCreated: () => void;
+  refreshStaff?: () => Promise<boolean>;
 };
 
 const labels = {
@@ -56,13 +57,14 @@ const blank = { purpose: '', reason: '', assignedTo: '', local: '', confirmed: f
 type ReviewState = RoutineReview | 'loading' | 'error' | 'unavailable' | 'denied';
 type Issue = { field?: keyof typeof blank; message: string };
 
-function RoutinePanel({ customer, user, staff, onCreated }: Props) {
+function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props) {
   const [review, setReview] = useState<ReviewState>('loading');
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(blank);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [retry, setRetry] = useState<RoutineCommand | null>(null);
   const [pending, setPending] = useState(false);
+  const [reassign, setReassign] = useState(false);
   const [stale, setStale] = useState(false);
   const [created, setCreated] = useState<{ id: string; purpose: string; scheduledAt: string } | null>(null);
   const lock = useRef(false);
@@ -83,8 +85,16 @@ function RoutinePanel({ customer, user, staff, onCreated }: Props) {
   useEffect(() => {
     if (review !== 'loading') return;
     const abort = new AbortController();
-    readRoutineReview({ id, organizationId }, customer.id, abort.signal).then(result => {
-      if (!abort.signal.aborted) setReview(result);
+    readRoutineReview({ id, organizationId }, customer.id, abort.signal).then(async result => {
+      if (abort.signal.aborted) return;
+      if (reassign) {
+        const loaded = await refreshStaff?.();
+        if (abort.signal.aborted) return;
+        if (!loaded) return setReview('error');
+        setReassign(false);
+        setIssue({ field: 'assignedTo', message: 'Atama yapılamadı. Sorumlu personeli yeniden seçip planı teyit edin.' });
+      }
+      setReview(result);
     }, error => {
       if (abort.signal.aborted) return;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
@@ -93,7 +103,7 @@ function RoutinePanel({ customer, user, staff, onCreated }: Props) {
       } else setReview('error');
     });
     return () => abort.abort();
-  }, [review, open, id, organizationId, customer.id]);
+  }, [review, open, id, organizationId, customer.id, reassign, refreshStaff]);
 
   useEffect(() => {
     if (open && review !== 'loading') heading.current?.focus();
@@ -118,12 +128,15 @@ function RoutinePanel({ customer, user, staff, onCreated }: Props) {
   }
 
   function close() {
+    if (lock.current) return;
+    setOpen(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+    if (retry) return;
+    setReassign(false);
     setDraft(blank);
     setCreated(null);
-    setOpen(false);
     setStale(false);
     setIssue(null);
-    requestAnimationFrame(() => trigger.current?.focus());
   }
 
   async function submit() {
@@ -156,7 +169,15 @@ function RoutinePanel({ customer, user, staff, onCreated }: Props) {
       setRetry(null);
       setDraft(blank);
     } catch (error) {
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+      // FORBIDDEN can describe either the actor or the assignee. Hide the
+      // draft until the customer-specific reader authorizes a fresh review.
+      if (error instanceof ApiError && ((error.status === 403 && error.code === 'FORBIDDEN')
+        || (error.status === 404 && error.code === 'ASSIGNEE_NOT_FOUND'))) {
+        setRetry(null);
+        setDraft(d => ({ ...d, assignedTo: '', confirmed: false }));
+        setReassign(true);
+        setReview('loading');
+      } else if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         setReview('denied');
         setRetry(null);
         setDraft(blank);
@@ -186,9 +207,13 @@ function RoutinePanel({ customer, user, staff, onCreated }: Props) {
     {review === 'denied' ? <p role="alert">Bu müşterinin ziyaret planlarına artık erişilemiyor.</p>
       : review === 'loading' ? <p role="status">Güncel ziyaretler yükleniyor…</p>
       : review === 'error' ? <>
-        <p role="alert">Ziyaret planları doğrulanamadı.</p>
+        <p role="alert">{reassign ? 'Ziyaret planları veya personel listesi doğrulanamadı.' : 'Ziyaret planları doğrulanamadı.'}</p>
         <button ref={trigger} className="secondary-button" type="button" onClick={refresh}>Planları tekrar yükle</button>
         {open && <button className="secondary-button" type="button" onClick={close}>Vazgeç</button>}
+      </> : !open && retry ? <>
+        <p>İlk ziyaretin oluşturulup oluşturulmadığı doğrulanamadı.</p>
+        <button ref={trigger} type="button" className="secondary-button" onClick={() => setOpen(true)}>
+          Oluşturma sonucunu incele</button>
       </> : !open ? <>
         <p>Farklı bir amaç için mevcut işleri değiştirmeden yeni bir ziyaret dizisi planlayın.</p>
         <button ref={trigger} type="button" className="secondary-button" onClick={() => { setOpen(true); refresh(); }}>
@@ -233,7 +258,7 @@ function RoutinePanel({ customer, user, staff, onCreated }: Props) {
           </fieldset>
           {issue && <p id="routine-issue" role={issue.field ? undefined : 'alert'} ref={alert} tabIndex={-1} className="form-error">{issue.message}</p>}
           <div className="form-actions">
-            <button className="secondary-button" type="button" disabled={pending || !!retry} onClick={close}>Vazgeç</button>
+            <button className="secondary-button" type="button" disabled={pending} onClick={close}>{retry ? 'Kapat' : 'Vazgeç'}</button>
             {stale ? <button className="primary-button" type="button" onClick={refresh}>Planları yenile</button>
               : <button className="primary-button" type="submit" disabled={pending}>
                 {pending ? 'Kontrol ediliyor…' : retry ? 'Özgün isteği tekrar dene' : 'İlk ziyareti planla'}</button>}
