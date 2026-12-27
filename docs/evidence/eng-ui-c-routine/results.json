@@ -1,0 +1,109 @@
+[
+  {
+    "mode": "phone-390",
+    "width": 390,
+    "height": 844,
+    "role": "MANAGER",
+    "statuses": [
+      200,
+      200
+    ],
+    "openBefore": 2,
+    "openAfter": 3,
+    "roots": 1,
+    "cycles": 0,
+    "submitHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "phone-320",
+    "width": 320,
+    "height": 800,
+    "role": "MANAGER",
+    "statuses": [
+      409,
+      200
+    ],
+    "openBefore": 2,
+    "openAfter": 3,
+    "roots": 1,
+    "cycles": 0,
+    "submitHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "tablet",
+    "width": 768,
+    "height": 1024,
+    "role": "ADMIN",
+    "statuses": [
+      200
+    ],
+    "openBefore": 2,
+    "openAfter": 3,
+    "roots": 1,
+    "cycles": 0,
+    "submitHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "desktop",
+    "width": 1440,
+    "height": 900,
+    "role": "MANAGER",
+    "statuses": [
+      200
+    ],
+    "openBefore": 2,
+    "openAfter": 3,
+    "roots": 1,
+    "cycles": 0,
+    "submitHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "text-200",
+    "width": 1280,
+    "height": 900,
+    "role": "MANAGER",
+    "statuses": [
+      200
+    ],
+    "openBefore": 2,
+    "openAfter": 3,
+    "roots": 1,
+    "cycles": 0,
+    "submitHeight": 88,
+    "overflow": 0
+  },
+  {
+    "mode": "reflow-400",
+    "width": 320,
+    "height": 225,
+    "role": "MANAGER",
+    "statuses": [
+      200
+    ],
+    "openBefore": 2,
+    "openAfter": 3,
+    "roots": 1,
+    "cycles": 0,
+    "submitHeight": 47.75,
+    "overflow": 0
+  },
+  {
+    "mode": "reduced-motion",
+    "width": 390,
+    "height": 844,
+    "role": "MANAGER",
+    "statuses": [
+      200
+    ],
+    "openBefore": 2,
+    "openAfter": 3,
+    "roots": 1,
+    "cycles": 0,
+    "submitHeight": 47.75,
+    "overflow": 0
+  }
+]
