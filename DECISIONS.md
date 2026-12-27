@@ -4749,6 +4749,14 @@ The product formerly called Servora-Med is named **OPNEX**.
 - New documents use OPNEX. Agents do not bulk-rename historical documents or
   technical identifiers.
 
+## PROD-002 — OPNEX product constitution
+
+**2026-12-27 · Product owner decision.** Use the [12 product principles](docs/product/opnex-constitution.md) to guide OPNEX workflows, the [PHIL register](docs/product/opnex-principles.md) to locate the applicable rule and the [agent guide and roadmap](docs/product/opnex-agent-guide.md) to plan and verify changes. Preserve [document authority](AGENTS.md#15-document-authority-and-reading-map), applicable feature contracts and the existing UI-009 review fields.
+
+Keep real work moving within authorization and evidence boundaries. Restrict the affected action when a prerequisite is missing. Explain the safe next step. Never manufacture completion, consent, evidence or a reason. Reduce repeated input without hiding consequences or weakening an independent approval.
+
+The 76 entries retain their different evidence classes. Product direction, synthesis and research candidates do not create new mandatory controls. [The D03-5 amendment](#opnex-decisions-and-user-effort) governs the two changed inputs. No other domain requirement, technical contract, pricing term, release or implementation scope changes here.
+
 ## SALE-003 — Late delivery and delivery attempts for an approved sale
 
 - **Date:** 2026-12-03

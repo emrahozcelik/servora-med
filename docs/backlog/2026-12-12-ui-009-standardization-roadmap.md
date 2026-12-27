@@ -267,6 +267,8 @@ Proposed guard-readiness work: inventory actual coverage and duplicates first; u
 
 ### Review user effort in the same four PR fields
 
+Use the [OPNEX agent guide](../product/opnex-agent-guide.md#acceptance-cases) for applicable scenarios. Reference relevant [PHIL entries](../product/opnex-principles.md) in these fields without adding a second checklist.
+
 Apply [Decisions and user effort](../../DESIGN.md#decisions-and-user-effort) to every affected path, including handoffs, empty states, errors and recovery. This check belongs to the existing review. It adds no operator checklist, component family or extra sign-off.
 
 1. **Rule and scope.** State the role, starting record and intended result in business language. For each required input, identify its source and what would be lost by removing it. Separate facts, decisions, exceptions and protected actions. Flag duplicate entry, a single forced option, a generic acknowledgement of a system rule or a reason requested on the ordinary path without a business need.

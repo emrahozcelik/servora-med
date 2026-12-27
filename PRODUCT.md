@@ -32,6 +32,10 @@ Başarı şu sonuçlarla ölçülür:
 
 ## OPNEX genel uygulama ilkeleri
 
+[Ürün Anayasası](docs/product/opnex-constitution.md) · [PHIL uygulama dizini](docs/product/opnex-principles.md) · [Ajan çalışması ve kabul](docs/product/opnex-agent-guide.md)
+
+Önkoşul eksikse yalnız ona bağlı işlemi durdur. Yetki ve kanıt sınırları içinde kalan işi sürdür. Kullanıcıya güvenli devam yolunu göster.
+
 OPNEX, sahada yapılan işi güvenilir biçimde kaydeder ve bir sonraki adımı hazırlar. Uygulamanın kendi sürecindeki bir eksiklik, gerçek bir ticari faaliyetin kayda alınmasını engellememeli. Personel günlük planını görebilmeli. Yönetici hangi işin neden beklediğini ve kimin kararına ihtiyaç olduğunu anlayabilmeli. Gecikmeyi gösterirken kişiyi suçlamadan nedeni ve çözüm yolunu anlat. Bu ilkeler çekirdek akışlar, isteğe bağlı modüller ve aralarındaki geçişler için geçerlidir.
 
 1. **Gerçek işi takip et.** Yönetici bir adımı atladığında, gerçekleşmiş ziyareti kaydetmek için ikinci bir kart açtırma veya başlangıç saati uydurma. Uygun olduğunda yetkili düzeltme yolunu aynı kayıtta sun. Planlanan, gerçekleşen, bildirilen ve onaylanan bilgileri ayrı tut. Ödeme tek başına teslimatı kanıtlamaz.
