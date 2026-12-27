@@ -125,7 +125,6 @@ import {
 import {
   type FollowUpDraft,
 } from './jobs/FollowUpProposalSection';
-import { MeetingDetailsSection } from './jobs/MeetingDetails';
 import { CustomerCompletenessAction } from './jobs/CustomerCompletenessAction';
 import { SalesMeetingEditForm } from './jobs/SalesMeetingEditForm';
 import { DeliveryAssigneeEditForm } from './jobs/DeliveryAssigneeEditForm';
@@ -1834,6 +1833,7 @@ export type LoadedJobDetail =
     kind: 'SALES_MEETING';
     job: JobCard & { type: 'SALES_MEETING' };
     meetingDetails: MeetingDetails | null;
+    MeetingDetailsSection: typeof import('./jobs/MeetingDetails').MeetingDetailsSection | null;
   };
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
   | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
@@ -1860,12 +1860,22 @@ async function loadJobDetailOnce(jobId: string): Promise<LoadedJobDetail> {
   if (job.type === 'SALE') {
     return { kind: 'SALE', job: { ...job, type: 'SALE' }, saleDetails: await getSaleDetails(jobId) };
   }
-  const viewMeeting = job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT');
+  const card = { ...job, type: job.type };
+  if (!job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
+    return { kind: job.type, job: card, meetingDetails: null, MeetingDetailsSection: null };
+  }
+  // Load the editor alongside the authorized GET. An asset failure must not
+  // hide an access denial or publish a partial card without its editor.
+  const editor = import('./jobs/MeetingDetails').catch(() => null);
+  const meetingDetails = job.workflowContext.submissionReadiness?.draftReadiness
+    ? await getDeclaredMeeting(jobId) : await getMeetingDetails(jobId);
+  const section = await editor;
+  if (!section) throw new ApiError(503, 'MEETING_VIEW_UNAVAILABLE', 'Görüşme yüklenemedi. Tekrar deneyin.', true);
   return {
     kind: job.type,
-    job: { ...job, type: job.type },
-    meetingDetails: !viewMeeting ? null : job.workflowContext.submissionReadiness?.draftReadiness
-      ? await getDeclaredMeeting(jobId) : await getMeetingDetails(jobId),
+    job: card,
+    meetingDetails,
+    MeetingDetailsSection: section.MeetingDetailsSection,
   };
 }
 async function loadJobDetail(jobId: string) {
@@ -5353,7 +5363,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             deadlineExtensionError={deadlineExtensionError}
             onCancel={() => setEditing(false)} onSave={saveGeneralTask} />
           : null}
-    {showMeetingResult && detail.kind === 'SALES_MEETING' && detail.meetingDetails && <MeetingDetailsSection
+    {showMeetingResult && detail.kind === 'SALES_MEETING' && detail.meetingDetails && detail.MeetingDetailsSection && <detail.MeetingDetailsSection
       job={detail.job}
       details={detail.meetingDetails}
       user={user}

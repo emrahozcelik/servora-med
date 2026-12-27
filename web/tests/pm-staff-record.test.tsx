@@ -432,6 +432,8 @@ describe('PM staff action: Görüşmeyi yaptım', () => {
     });
     await flush();
 
+    // Recording the visit first grants access to the meeting editor.
+    await act(async () => vi.dynamicImportSettled());
     // Drawer closed, button disappeared, confirmed receipt and refreshed state shown
     expect(document.querySelector('.past-meeting-record-drawer')).toBeNull();
     expect(host.querySelector('[data-past-meeting-record-trigger="true"]')).toBeNull();

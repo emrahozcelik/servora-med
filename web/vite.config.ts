@@ -12,21 +12,6 @@ export default defineConfig({
   define: {
     __SERVORA_APP_VERSION__: JSON.stringify(packageVersion),
   },
-  // Preload the editor with JobDetail. Keep its CSS and submit gate alongside
-  // it to avoid a circular import back into the route chunk.
-  build: {
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          groups: [{
-            name: 'job-meeting',
-            test: /[/\\]src[/\\]jobs[/\\](Meeting(Details|Declaration)\.tsx|meeting-submit-gate\.ts|meeting-details\.css)$/,
-            includeDependenciesRecursively: false,
-          }],
-        },
-      },
-    },
-  },
   server: {
     port: 5173,
     allowedHosts: ['.trycloudflare.com'],

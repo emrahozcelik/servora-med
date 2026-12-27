@@ -369,6 +369,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    if (card.type === 'SALES_MEETING') await act(async () => vi.dynamicImportSettled());
     return fetch;
   }
 
@@ -718,6 +719,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    if (card.type === 'SALES_MEETING') await act(async () => vi.dynamicImportSettled());
     return fetch;
   }
 

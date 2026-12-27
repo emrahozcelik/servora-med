@@ -281,6 +281,7 @@ describe('JobDetail suggestion failure semantics', () => {
   }
 
   async function openSubmitDialog(host: HTMLElement) {
+    await act(async () => vi.dynamicImportSettled());
     const submit = Array.from(host.querySelectorAll('button'))
       .find((button) => button.textContent === 'Kontrole gönder')!;
     await act(async () => { submit.click(); await flush(); await flush(); });
@@ -449,6 +450,7 @@ describe('JobDetail Staff AUTO submit integration', () => {
   }
 
   async function openSubmitDialog(host: HTMLElement) {
+    await act(async () => vi.dynamicImportSettled());
     const submit = Array.from(host.querySelectorAll('button'))
       .find((button) => button.textContent === 'Kontrole gönder')!;
     await act(async () => { submit.click(); await flush(); await flush(); });
