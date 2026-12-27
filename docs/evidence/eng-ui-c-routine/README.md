@@ -1,4 +1,47 @@
 # ENG-UI-C · Müşteri detayından bağımsız rutin başlangıcı
+## 27 December 2026 · C2–C3 customer plans and ACTIVE_MEMBER
+
+Local web `5b50fc824e6561d47f8661c5b381bc9220b2099b` includes `0a01f358`
+and the subsequent ENG Space P2/P3 fixes. It ran with separate server
+`e0ad4d00fd74d3581fea000edb19334112a42e0d` (acceptance changes only
+over `33095312`). Calendar was off. No deployed switches changed.
+
+- Customer detail keeps the P-03 header, summary, general details and contacts,
+  P-09 visits before history, P-02 inline form, P-12 time picker, P-01 actions
+  and P-08 feedback. Previously the customer panel could only link to a job.
+  With a movable follow-up, select its action, enter one earlier time and
+  submit once using the shared bring-forward form. A manager sees the
+  acceptance consequence before submitting. No second confirmation.
+  For a different purpose choose new visit, then supply the same three
+  values as C1. No empty review step. Staff have no independent start.
+- Discovery compares all pages with the authorized review. Missing, transient
+  or inconsistent follow-up data disables moving and offers retry. Independent
+  planning still requires V2. A primary access denial masks the plans.
+  Tests reproduced 404, 503 and missing closed-history information before
+  the fix. They also cover duplicate rows, stale card/cycle versions, 429,
+  draft retention, primary 403 and history with no open visits. The C3 receipt
+  keeps the original assignee identity or a fallback if unavailable.
+- [Customer plans](customer-plans.json) and [independent start](results.json)
+  passed seven Chrome modes each with synthetic CRM/auth, built AppShell,
+  Fastify injection and isolated PG17. One to seven active follow-ups included
+  a second page. Every move kept the card, cycle and count. Staff replay
+  returned the same receipt at 390 px. A manager retained the time after 409
+  at 320 px. Tablet and desktop exercised acceptance reset. Desktop also
+  created exactly one separate root without altering earlier cards.
+  Zero horizontal overflow. C1 measurements remained byte-identical.
+- Separate loopback HTTP and PG17 checks rejected the wrong cycle without
+  effects, verified ACCEPTED to NEW with one version increment and preserved
+  membership, evidence and previous work. Replaying the command before and
+  after restore added no effects. Five platform cases passed including
+  prerequisites, 44 filtered. Four web suites passed 176 tests. Build and
+  bundle checks passed with 132 JavaScript chunks. The UI-009 pattern run
+  passed 118 checks across 40 synthetic surfaces.
+- Local K-4 archive `eng-ui-c23-7f15573a.zip` contains C1 baseline and final
+  captures, measurements, versions and verified hashes. SHA-256
+  `c5f992270b9ad7aed9164b7855dd8307a5ede62e1d0cfc71e887aad1bd130f4e`.
+  Images stay local. Hosted CI, physical devices, WebKit, assistive technology
+  and full ENG-ACCEPT were not run for this pair. The Space review of
+  `0a01f358` predates the follow-up fixes.
 
 ## 27 December 2026 · CRM roster recovery and C1
 
