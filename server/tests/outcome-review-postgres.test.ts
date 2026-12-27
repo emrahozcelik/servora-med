@@ -11,15 +11,24 @@ import { PostgresOperatorRepository } from '../src/modules/operator/repository.j
 import { legacyModuleValues, takeOverInstallationModules } from '../src/modules/installation-modules/takeover.js';
 import { outcomePrerequisites } from '../src/modules/job-cards/outcome-admission.js';
 import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
+import { Pool } from 'pg';
+import { bindFixture, restoreLogin } from './support/outcome-restore.js';
+import { validateRestoredDatabase } from '../src/modules/backup/restore/postgres.js';
+import type { FieldVerificationInput } from '../src/modules/job-cards/field-verification.js';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
+import { assertRestoredCallbackApprovals } from '../src/modules/job-cards/callback-approval-restore.js';
 import { OutcomeService } from '../src/modules/job-cards/outcome-service.js';
 import { currentWeeklyReportPeriod } from '../src/modules/weekly-reports/reference.js';
 import { weekInstants } from '../src/modules/weekly-reports/source-work.js';
 import type { WeeklyReportDetail } from '../src/modules/weekly-reports/types.js';
 import { MINUTE_MS, readDbBaseline } from './support/db-clock-baseline.js';
 import { MIGRATIONS_DIRECTORY, customerCallback, callJobRoute, buildPmService, databaseUrl, seedPmOrg, seedVisitJob, seedChangeRequest, withPmSchema } from './support/pm-harness.js';
+
+async function checkCallbackArchive(pool: Pool) {
+  const { rows: [row] } = await pool.query('SELECT current_schema() AS name');
+  await assertRestoredCallbackApprovals(pool, row.name);
+}
 
 const ago = (minutes: number) => new Date(Date.now()-minutes*60000);
 const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) => ({
@@ -270,7 +279,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
     const independent=scenario==='INDEPENDENT'||scenario==='EXISTING';
     const kind=scenario==='HOLD'||scenario==='REPLACE'||scenario==='NO_FOLLOW_UP'||independent||scenario==='E1_AGED'||scenario==='E1_FLOOR'||scenario==='E1_EXPIRED'?'E1':scenario==='S1_EXPIRED'?'S1':scenario;
     await withPmSchema('or_visit',async pool=>{
-      const {staff,manager,active,id,disabled,service}=await meeting(pool,kind,scenario==='E1_AGED'?15.05:200);
+      const {staff,manager,customerId,active,id,disabled,service}=await meeting(pool,kind,scenario==='E1_AGED'?15.05:200);
       if (scenario==='E1_AGED') {
         await pool.query("UPDATE job_cards SET version=7 WHERE id=$1",[id]);
         await pool.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,old_value,new_value)
@@ -430,8 +439,18 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
       }
       if (scenario==='REPLACE'||scenario==='NO_FOLLOW_UP') {
         const newPlan=scenario==='REPLACE'?{followUp:{...proposal,scheduledAt:ago(-780).toISOString()}}:{};
+        let fieldVerification: FieldVerificationInput = await customerCallback(service, manager, id);
+        if (scenario === 'REPLACE') {
+          const { CrmService } = await import('../src/modules/crm/service.js');
+          const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+          const own = await new CrmService(new PostgresCrmRepository(pool)).createContact(manager, customerId, {
+            name: 'Appointment desk', title: null, phone: '+902120000009', email: null,
+          });
+          fieldVerification = { ...await customerCallback(service, manager, id), contactId: own.id,
+            source: { kind: 'SWITCHBOARD', description: 'Klinik santrali' } };
+        }
         const approval={...newPlan,clientActionId:randomUUID(),expectedVersion:submitted.version,releaseHeldSlot:true as const,
-          fieldVerification:await customerCallback(service,manager,id),
+          fieldVerification,
           note:'Manager explicitly releases the original appointment'};
         await expect(service.approve(manager,id,{...approval,note:' '})).rejects.toMatchObject({statusCode:400});
         const {releaseHeldSlot,...without}=approval;
@@ -442,6 +461,7 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
         expect((await service.approve(manager,id,approval)).status).toBe('COMPLETED');
         await service.approve(manager,id,approval);
         await expect(service.approve(manager,id,without)).rejects.toMatchObject({statusCode:409});
+        await checkCallbackArchive(pool);
         expect(await children()).toBe(scenario==='REPLACE'?1:0);
         expect((await pool.query(`SELECT state,release_reason FROM job_outcome_plans WHERE job_card_id=$1
           AND approval_intent_id IS NOT NULL`,[id])).rows).toEqual([{state:'RELEASED',release_reason:approval.note}]);
@@ -991,7 +1011,9 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         expect((await pool.query(`SELECT event_type FROM job_card_activity_logs
           WHERE job_card_id=$1 AND event_type IN ('JOB_APPROVED','JOB_SUBMITTED_FOR_APPROVAL') ORDER BY event_type`, [id])).rows)
           .toEqual([{ event_type: 'JOB_APPROVED' }, { event_type: 'JOB_SUBMITTED_FOR_APPROVAL' }]);
-        expect((await service.fieldVerification(manager, id)).review).toMatchObject({
+        const history = (await service.fieldVerification(manager, id)).review;
+        expect(history?.approval).not.toHaveProperty('callbackBaseHash');
+        expect(history).toMatchObject({
           contacts: [], callbackAction: null,
           approval: {
             manager: manager.id, contactName: 'Clinic reception',
@@ -1019,10 +1041,45 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         await client.query(`CREATE TEMP TABLE outcome_restore_keys(organization_id uuid,job_card_id uuid) ON COMMIT DROP;
           CREATE TRIGGER restored_proof AFTER INSERT ON pg_temp.outcome_restore_keys
             FOR EACH ROW EXECUTE FUNCTION outcome_commit_guard()`);
-        const replay = () => client.query('INSERT INTO pg_temp.outcome_restore_keys VALUES ($1,$2)', [organizationId, id]);
+        const replay = async () => {
+          await client.query('INSERT INTO pg_temp.outcome_restore_keys VALUES ($1,$2)', [organizationId, id]);
+          await assertRestoredCallbackApprovals(client, schema);
+        };
         await replay();
         await client.query('INSERT INTO pg_temp.outcome_restore_keys VALUES ($1,$2)', [legacy.organizationId, legacy.id]);
         await client.query('ALTER TABLE job_field_verifications DISABLE TRIGGER USER');
+        // The 089 trigger accepts either replacement as structurally valid.
+        for (const [key, value] of [
+          ['description', 'Another valid clinic directory'],
+          ['kind', 'OFFICIAL_WEBSITE'],
+        ]) {
+          await client.query('SAVEPOINT altered');
+          const changed = await client.query(`UPDATE job_field_verifications
+            SET evidence=jsonb_set(evidence,ARRAY['callbackSource',$2::text],to_jsonb($3::text))
+            WHERE job_card_id=$1 AND evidence#>>ARRAY['callbackSource',$2::text]<>$3`, [id, key, value]);
+          expect(changed.rowCount).toBe(1);
+          await expect(replay()).rejects.toThrow('CALLBACK_APPROVAL_INCONSISTENT');
+          await client.query('ROLLBACK TO altered');
+        }
+        // Both original anchors must agree. A pre-fix source with no basis
+        // cannot be treated as ordinary source-free legacy evidence.
+        for (const change of [
+          "UPDATE job_field_verifications SET evidence=evidence-'callbackBaseHash' WHERE job_card_id=$1",
+          `UPDATE job_field_verifications SET evidence=jsonb_set(evidence,'{callbackBaseHash}',to_jsonb(repeat('0',64)))
+             WHERE job_card_id=$1`,
+          `UPDATE job_card_lifecycle_intents SET request_hash=repeat('1',64)
+             WHERE id=(SELECT intent_id FROM job_field_verifications WHERE job_card_id=$1)`,
+          `UPDATE processed_actions p SET request_hash=repeat('2',64)
+             FROM job_card_lifecycle_intents i JOIN job_field_verifications v ON v.intent_id=i.id
+             WHERE v.job_card_id=$1 AND (p.organization_id,p.user_id,p.client_action_id,p.operation_key)=
+               (i.organization_id,i.user_id,i.client_action_id,i.operation_key)`,
+        ]) {
+          await client.query('SAVEPOINT broken_binding');
+          expect((await client.query(change, [id])).rowCount).toBe(1);
+          await expect(replay()).rejects.toThrow('CALLBACK_APPROVAL_INCONSISTENT');
+          await client.query('ROLLBACK TO broken_binding');
+        }
+        await replay();
         await client.query("UPDATE job_field_verifications SET evidence=evidence-'callbackSource' WHERE job_card_id=$1", [id]);
         await expect(replay()).rejects.toMatchObject({ code: '23514', message: 'FIELD_VERIFICATION_REQUIRED' });
       } finally {
@@ -1033,6 +1090,58 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       await checkHistory();
     }, prefix);
   }, 30000);
+
+  it('JOB-019 rejects a valid replacement source through the bound database restore gate', async () => {
+    const runner = new Pool({ connectionString: databaseUrl, max: 1 });
+    const database = 'servora_med_test_recovery_' + randomUUID().replaceAll('-', '');
+    const loader = restoreLogin(databaseUrl!);
+    const url = new URL(loader.url);
+    url.pathname = '/' + database;
+    const pool = new Pool({ connectionString: url.toString() });
+    let createdLoader = false;
+    let createdDatabase = false;
+    try {
+      await loader.create(runner);
+      createdLoader = true;
+      await runner.query('CREATE DATABASE ' + database + ' OWNER ' + loader.role);
+      createdDatabase = true;
+      await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store: new PostgresMigrationStore(pool) });
+      const { CrmService } = await import('../src/modules/crm/service.js');
+      const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+      const { manager, customerId, id, service, approval } = await submitDelivery(pool);
+      const own = await new CrmService(new PostgresCrmRepository(pool)).createContact(manager, customerId, {
+        name: 'Delivery office', title: null, phone: '+902120000009', email: null,
+      });
+      const source = { kind: 'OTHER_INDEPENDENT', description: 'Confirmed office directory' };
+      await service.approve(manager, id, { ...approval, fieldVerification: {
+        ...await customerCallback(service, manager, id), contactId: own.id, source,
+      } });
+      const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
+      const binding = await bindFixture(pool, database);
+      const manifest = { database: { engine: 'postgresql' as const, serverVersion: '17',
+        dumpVersion: '17', dumpToolVersion: '17', schemaVersion: catalog.head!.version } };
+      const validate = () => validateRestoredDatabase(url.toString(), manifest, catalog, binding);
+      await expect(validate()).resolves.toMatchObject({ schemaVersion: catalog.head!.version });
+      // Simulate COPY before triggers exist. Restore the full trigger inventory
+      // before validation so the rejection cannot come from a disabled guard.
+      const replace = async (description: string) => {
+        await pool.query('ALTER TABLE job_field_verifications DISABLE TRIGGER USER');
+        expect((await pool.query(`UPDATE job_field_verifications
+          SET evidence=jsonb_set(evidence,'{callbackSource,description}',to_jsonb($2::text))
+          WHERE job_card_id=$1`, [id, description])).rowCount).toBe(1);
+        await pool.query('ALTER TABLE job_field_verifications ENABLE TRIGGER USER');
+      };
+      await replace('Different office directory');
+      await expect(validate()).rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
+      await replace(source.description);
+      await expect(validate()).resolves.toMatchObject({ schemaVersion: catalog.head!.version });
+    } finally {
+      await pool.end();
+      if (createdDatabase) await runner.query('DROP DATABASE ' + database);
+      if (createdLoader) await loader.end(runner);
+      await runner.end();
+    }
+  }, 30_000);
 
   it('JOB-019 excludes a contact with duplicate creation audits and rejects approval even with fresh proof', async () => {
     await withPmSchema('callback_duplicate', async pool => {
@@ -1102,6 +1211,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       expect((await pool.query('SELECT FROM job_field_verifications WHERE job_card_id=$1', [id])).rowCount).toBe(0);
       await pool.query('DROP TRIGGER corrupt_source ON job_field_verifications');
       expect((await approve(current)).status).toBe('COMPLETED');
+      await checkCallbackArchive(pool);
     });
   });
 
@@ -1572,6 +1682,7 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
         fieldVerification: { ...paired, source: { kind: 'OFFICIAL_WEBSITE', description: 'Office contact page' } },
       });
       expect(approved.status).toBe('COMPLETED');
+      await checkCallbackArchive(pool);
       expect((await pool.query('SELECT status FROM job_cards WHERE id=$1', [sale.id])).rows).toEqual([{ status: 'COMPLETED' }]);
     });
   });

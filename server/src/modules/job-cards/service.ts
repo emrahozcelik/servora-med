@@ -20,7 +20,7 @@ import {
 } from './meeting-history-reader.js';
 import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
-import { parseFieldVerification, type FieldVerificationInput } from './field-verification.js';
+import { fieldApprovalIdentity, parseFieldVerification, type FieldVerificationInput } from './field-verification.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -443,10 +443,7 @@ function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: Fie
     const { id, version } = definition.expectedVisitCycle;
     base = createHash('sha256').update(JSON.stringify(['VISIT_CYCLE', base, id, version])).digest('hex');
   }
-  if (evidence) base = createHash('sha256').update(JSON.stringify(['FIELD_VERIFICATION', base, evidence])).digest('hex');
-  if (!releaseHeldSlot) return { requestHash: base };
-  return { releaseHeldSlot, requestHash: createHash('sha256')
-    .update(JSON.stringify(['RELEASE_HELD_SLOT', base, releaseHeldSlot])).digest('hex') };
+  return fieldApprovalIdentity(base, evidence, releaseHeldSlot);
 }
 
 type PairLifecycleDefinition = LifecycleDefinition & { command: SalePairCommand };
@@ -468,6 +465,7 @@ type PairPlan =
 
 /** SALE-002 §4.6: everything one pair command's work callback reads. */
 type PairLifecycleContext = {
+  callbackBaseHash?: string;
   actor: JobCardActor;
   plan: Extract<PairPlan, { kind: 'pair' }>;
   definition: LifecycleDefinition;
@@ -7551,6 +7549,7 @@ export class JobCardService {
     // finalize transaction re-proves it under the sorted JobCard locks.
     let lockedVisitSnapshot: JobCard | null = null;
     const context: PairLifecycleContext = {
+      callbackBaseHash: claim.callbackBaseHash,
       actor, plan, definition, requestTime,
       clientActionId: input.clientActionId,
       expectedVersion: input.expectedVersion,
@@ -7990,7 +7989,7 @@ export class JobCardService {
   ): Promise<CriticalActionWorkResult<JobCardMutationReceipt>> {
     const { context } = input;
     const { actor, definition, requestTime } = context;
-    await tx.recordFieldVerification?.(actor, input.visit.id, definition.fieldVerification, context.clientActionId);
+    await tx.recordFieldVerification?.(actor, input.visit.id, definition.fieldVerification, context.clientActionId, context.callbackBaseHash);
     const approval = await this.resolveApproveFollowUp(
       tx, actor, input.visit, definition.approveFollowUp, requestTime, input.lockedAssignees,
     );
@@ -8299,7 +8298,7 @@ export class JobCardService {
             lockedAssignees, submission, definition));
         }
         if (definition.command === 'APPROVE') {
-          await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId);
+          await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId, claim.callbackBaseHash);
           approval = await this.resolveApproveFollowUp(
             tx, actor, job, definition.approveFollowUp, requestTime, lockedAssignees,
           );
