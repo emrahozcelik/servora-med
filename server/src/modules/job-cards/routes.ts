@@ -53,7 +53,11 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
         reply.header('cache-control', 'private, no-store');
         const customerId = uuidString(request.params.customerId, 'customerId');
         const pagination = page(request.query, 25);
-        return plans(jobCardActor(request), customerId, pagination, options.bringForwardEnabled === true);
+        const enabled = options.bringForwardEnabled === true;
+        const result = await plans(jobCardActor(request), customerId, pagination, enabled);
+        // A manager can review timing even on a discovery-only installation.
+        if (enabled) reply.header('x-bring-forward-enabled', 'true');
+        return result;
       });
   }
   if (plans && options.bringForwardEnabled) {

@@ -81,3 +81,26 @@
   .job-create-form .form-actions { flex-direction: column; }
   .job-create-form .form-actions > button { width: 100%; }
 }
+
+.meeting-follow-ups {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--rule);
+}
+.meeting-follow-ups h3 { margin: 0; font-size: 1rem; }
+.meeting-follow-ups > ul { margin: 0; padding: 0; list-style: none; }
+.meeting-follow-ups > ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.meeting-follow-ups > ul > li + li { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.meeting-follow-ups > ul > li > div { flex: 1 1 17rem; min-width: 0; }
+.meeting-follow-ups > ul > li p { margin: 0.25rem 0 0; }
+.meeting-follow-ups > .inline-action { justify-self: start; }
+.meeting-create .job-create-section { overflow-wrap: anywhere; }

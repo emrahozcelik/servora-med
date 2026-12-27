@@ -88,7 +88,7 @@ function serviceDouble() {
 
 async function createApp(authenticated = true, role: JobCardActor['role'] = 'STAFF',
   followUpPlans?: JobCardRoutesOptions['followUpPlans'],
-  timing: Pick<JobCardRoutesOptions, 'draftFollowUpTimeEnabled' | 'draftTimePreferenceEnabled'> = {}) {
+  timing: Pick<JobCardRoutesOptions, 'draftFollowUpTimeEnabled' | 'draftTimePreferenceEnabled' | 'bringForwardEnabled'> = {}) {
   const app = Fastify({ logger: false }); const service = serviceDouble();
   app.setErrorHandler((error, _request, reply) => { const response = toErrorResponse(error); reply.code(response.statusCode).send(response.body); });
   const authenticate = async (request: FastifyRequest, _reply: FastifyReply) => {
@@ -607,7 +607,12 @@ describe('JobCard routes', () => {
     const result = await app.inject({ method: 'GET', url });
     expect(result.statusCode).toBe(200);
     expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(result.headers['x-bring-forward-enabled']).toBeUndefined();
     expect(read).toHaveBeenCalledWith(actor, customer, { limit: 25, offset: 0 }, false);
+    const enabled = await createApp(true, 'STAFF', read, { bringForwardEnabled: true });
+    const page = await enabled.app.inject({ method: 'GET', url: url + '?limit=6&offset=6' });
+    expect(page.headers['x-bring-forward-enabled']).toBe('true');
+    expect(read).toHaveBeenLastCalledWith(actor, customer, { limit: 6, offset: 6 }, true);
     expect((await app.inject({ method: 'POST', url: `/api/job-cards/${customer}/bring-forward`,
       payload: {} })).statusCode).toBe(404);
   });

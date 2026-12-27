@@ -35,6 +35,7 @@ const matrix = [
   ['reduced-motion', 390, 844],
 ];
 const measurements = [];
+const planning = process.env.ENG_UI_PLANS === '1';
 const decision = process.env.ENG_UI_MANAGER === '1';
 const revision = process.env.ENG_UI_REVISION === '1';
 if (decision) matrix.unshift(['one-off', 390, 844], ['manual', 1280, 900], ['revision', 390, 844]);
@@ -54,11 +55,15 @@ try {
     VALUES ($1,'Ayşe Örnek','staff@eng.invalid','synthetic','STAFF')`, [organizationId]);
   const manager = await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
     VALUES ($1,'Yönetici Örnek','manager@eng.invalid','synthetic','MANAGER')`, [organizationId]);
+  const admin = planning && await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
+    VALUES ($1,'Sistem Yöneticisi','admin@eng.invalid','synthetic','ADMIN')`, [organizationId]);
   const customerId = await id(`INSERT INTO customers(organization_id,name,customer_type,status)
     VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]);
   const user = { id: staff, organizationId, name: 'Ayşe Örnek', email: 'staff@eng.invalid', isActive: true,
     role: 'STAFF', version: 1, mustChangePassword: false,
     capabilities: { calendar: false, messaging: false, overviewDashboard: false } };
+  const asUser = actor => actor === manager ? { ...user, id: manager, role: 'MANAGER', name: 'Yönetici Örnek' }
+    : admin && actor === admin ? { ...user, id: admin, role: 'ADMIN', name: 'Sistem Yöneticisi' } : user;
   app = Fastify();
   app.setErrorHandler((error, _req, reply) => {
     const { statusCode, body } = toErrorResponse(error);
@@ -69,14 +74,16 @@ try {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
-    ...(decision && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
+    ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
-      req.currentUser = req.headers['x-test-actor'] === manager ? { ...user, id: manager, role: 'MANAGER' } : user;
+      req.currentUser = asUser(req.headers['x-test-actor']);
     } });
   web = await preview({ root, configFile: false, logLevel: 'error',
     build: { outDir: process.env.ENG_UI_BASELINE ?? 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
   browser = await chromium.launch({ headless: true, executablePath: process.env.JCID_BROWSER_EXECUTABLE });
   for (const [mode, width, height] of matrix) {
+    const actor = planning && mode === 'tablet' ? admin
+      : decision || (planning && ['desktop', 'text-200'].includes(mode)) ? manager : staff;
     const oneOff = mode === 'one-off';
     const engagement = oneOff ? 'TRAINING' : 'CUSTOMER_VISIT';
     const card = await id(`INSERT INTO job_cards(organization_id,type,title,customer_id,assigned_to,created_by,
@@ -93,7 +100,7 @@ try {
         'Dolu saat',$2,$3,$3,'CUSTOMER_VISIT','NEW','2099-03-09T07:00:00Z','2099-03-09T08:00:00Z')`,
       [organizationId, customerId, staff]);
     }
-    if (mode === 'text-200' && !revision && !decision && !process.env.ENG_UI_BASELINE) {
+    if (mode === 'text-200' && !planning && !revision && !decision && !process.env.ENG_UI_BASELINE) {
       await db.query(`UPDATE job_card_meeting_details SET meeting_at=now()-interval '1 hour',
         next_follow_up_at=now()-interval '30 minutes' WHERE job_card_id=$1`, [card]);
     }
@@ -115,8 +122,7 @@ try {
       const { pathname, search } = new URL(req.url());
       const method = req.method();
       const reply = json => route.fulfill({ json });
-      if (pathname === '/api/auth/me') return reply({ user: decision
-        ? { ...user, id: manager, role: 'MANAGER', name: 'Yönetici Örnek' } : user });
+      if (pathname === '/api/auth/me') return reply({ user: asUser(actor) });
       const decisionRoute = decision && [path + '/approve', path + '/request-revision', path + '/follow-ups'].includes(pathname);
       if (decisionRoute || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
         || pathname === path + '/meeting-submissions' || pathname.startsWith(path + '/meeting-submissions/')) {
@@ -161,6 +167,15 @@ try {
     };
     try {
       const url = 'http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card;
+      if (planning) {
+        const { checkPlans } = await import('./eng-ui-plans.mjs');
+        const result = await checkPlans({ page, url, mode, app, db, staff, manager, actor: asUser(actor), send, path, patchUrl, capture,
+          writes, customerId, index: measurements.length });
+        assert.deepEqual(errors, []);
+        measurements.push({ mode, width, height, ...result });
+        console.log(measurements.at(-1));
+        continue;
+      }
       if (decision) {
         const { checkDecision } = await import('./eng-ui-manager.mjs');
         const result = await checkDecision({ page, url, mode, app, manager, send, path, patchUrl, capture, writes });

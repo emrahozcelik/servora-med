@@ -15,6 +15,7 @@ import {
   pickCustomerByName,
   searchCustomer,
   settleCustomerSearch,
+  stubMissingFollowUpReader,
 } from './customer-search-select-harness';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -101,6 +102,7 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
   let onCreated: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    stubMissingFollowUpReader();
     vi.clearAllMocks();
     resizeTo(1024);
     scheduling.isoInstantToLocalDateTime.mockImplementation(() => '2026-08-10T09:30');

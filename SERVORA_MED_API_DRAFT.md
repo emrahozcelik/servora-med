@@ -587,6 +587,10 @@ For unstarted `NEW` cards, the shared JOB-010 offer intervention rule takes
 precedence over `REVIEW_TIMING`, including when both the response deadline and
 the scheduled start have passed. Started and historical cards retain `OPEN_JOB`.
 
+A successful page includes `X-Bring-Forward-Enabled: true` only when the
+command is installed. Without this header, even a manager receiving
+`REVIEW_EARLIER_TIME` can only inspect the plan. The client offers a move
+only with both signals. The command rechecks eligibility under lock.
 Discovery grants no new permissions and reserves no time. The current scheduled
 interval carries no inference about customer confirmation or D03-6 preferences.
 
