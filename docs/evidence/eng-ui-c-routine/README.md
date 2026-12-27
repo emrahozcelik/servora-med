@@ -1,4 +1,22 @@
 # ENG-UI-C · Müşteri detayından bağımsız rutin başlangıcı
+## 27 December 2026 · Staff prospect visibility
+
+Web `eaa3a3b3af8bff182387d7bbcfd4eda3f105b334` and separate server
+`e0ad4d00fd74d3581fea000edb19334112a42e0d`. The prospect regression
+failed before the change. Active and prospect customers now share the
+scoped staff panel. Inactive customers trigger no discovery. No new
+role, action, field or confirmation. Six web suites passed 256 tests.
+Build and bundle budget passed with 132 JavaScript chunks.
+
+Run the customer plan script with ENG_UI_CUSTOMER_PLANS=1 and
+ENG_UI_PROSPECT=1 using the paired builds. [Seven Chrome modes](prospect-plans.json)
+matched the active baseline. Synthetic CRM and authentication, real
+Fastify handlers via injection, isolated PG17, Calendar off. Staff moved
+their own follow-up with no new root. A second staff account received
+zero items and zero total for the same prospect. No physical device,
+WebKit or assistive technology run. Local K-4 archive
+`eng-prospect-eaa3a3b3.zip` SHA-256
+`915bcee524c10b9d087b165dcdca801782a3dfe63b81b0ec273bcf6de2114297`.
 ## 27 December 2026 · Space follow-up and full platform run
 
 Web `7ed6ce120e831a9d06d51e3465c6ce59168845da` with separate server
