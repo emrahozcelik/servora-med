@@ -36,8 +36,8 @@ Bu rehber [AGENTS.md §15](../../AGENTS.md#15-document-authority-and-reading-map
 | Sıra | Çalışma ve sorumlu | Başlama koşulu ve beklenen sonuç |
 | --- | --- | --- |
 | 1 · Belge uyumu | Belge sorumlusu üç seviyeyi bağlar, eski REPORT-001 atfını düzeltir. | #850 incelemesinde 12 ilke, 76 kayıt, geçerli karar bağlantıları ve açık kapsamlar doğrulanır. Eski ticari araştırma ayrı depoda tarihsel olarak işaretlenmeyi bekler. |
-| 2 · ENG kararları | Ürün, tasarım ve API sorumluları A, B ve C adımlarındaki her teyidin nedenini inceler. | Alan gereksinimleri ile mevcut sözleşme karşılaştırılır. D03-5 için eski ve yeni istemci, sunucu, işlem kimliği, tekrar ve geri yükleme birlikte planlanır. |
-| 3 · Saha kabulü | Uygulama ve bağımsız inceleme sorumluları aynı klinikte iki farklı amacı sınar. | İlgili değişiklikler kendi onayıyla hazır olduğunda tek kart taşınır, bağımsız plan korunur. Revizyonda ve kayıp yanıtta ikinci takip doğmaz. |
+| 2 · ENG kararları | Ürün, tasarım ve API sorumluları ENG-UI-A (personel), ENG-UI-B (yönetici) ve ENG-UI-C (müşteri) ekranlarında her teyidin nedenini inceler. | Alan gereksinimleri ile mevcut sözleşme karşılaştırılır. D03-5 için eski ve yeni istemci, sunucu, işlem kimliği, tekrar ve geri yükleme birlikte planlanır. |
+| 3 · Saha kabulü | Uygulama ve bağımsız inceleme sorumluları aynı klinikte iki farklı amacı sınar. | ENG-B.1 Bring Forward aynı kartı taşır. ENG-UI-C üzerinden farklı amaçla bağımsız başlangıç yalnız bir yeni kök oluşturur. Diğer planlar korunur. Revizyonda takip oluşmaz. Yanıt kaybı işlemi çoğaltmaz. |
 | 4 · İşletme profili | MOD-012 sorumlusu kalıcı Genel Bakış geçişini ve 14 alanın bağımlılıklarını inceler. | Kullanılmayan, erişilemeyen ve yetkisiz durumlar ayrılır. Açık işin tamamlanması ve geri açmada borç üretilmemesi sınanır. ENG’den bağımsız ilerleyebilir. |
 | 5 · Yardım ve ölçüm | Yardım ve raporlama sorumluları aynı görevde yardım, gösterge ve geri dönüşü sınar. | İlgili akış hazır olduğunda kullanıcı taslağını korur. Yönetici göstergeyle aynı kapsamdaki izinli kayıtlara ulaşır. |
 | 6 · Araştırma | Ürün araştırması sorumlusu otomasyon, çevrimdışı kayıt ve entegrasyon adaylarını karşılaştırır. | Mevcut yöntemi aynı görevle ölçer. Süre, tekrar giriş, yanlış seçim ve kayıt kaybını birlikte sunar. Pilot için kapsam ayrıca kararlaştırılır. |
@@ -46,14 +46,16 @@ Araştırma hattında rakip ve açık kaynak örneklerini aynı saha görevinde 
 
 ## Acceptance cases
 
+Use the [ENG roadmap, steps 6a–6c](../backlog/2026-12-01-flow-001a-eng-a/ENG-yol-haritasi-ve-karar-kaydi.md#8-uygulama-sırası-ve-kabul) for UI scope. The [ENG-B.1 bring-forward command](../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-bring-forward) can be offered from the customer view. Test its effect separately from [starting an independent routine](../backlog/2026-12-01-flow-001a-eng-a/ENG-UI-uygulama-handoff.md#4-müşteri--döngüyü-tanıma-ve-bağımsız-rutin-başlatma).
+
 Use applicable cases in the owning feature tests. These examples define review targets. No runtime or visual result is claimed here.
 
 | Case | Expected evidence |
 | --- | --- |
-| ENG-A · Save and revise | An uncertain or unsaved declaration cannot be submitted. Valid edits survive a recoverable error. A returned submission identifies the requested change. |
-| ENG-B · Review a proposal | Compare the original proposal, the current plan and the selected effect. No decision is preselected. Revision creates no follow-up. A qualifying approval creates one. |
-| ENG-C · Move one plan | Two purposes remain distinct. A move keeps the chosen card, removes the old date from future obligations and explains any acceptance reset. An obsolete selection fails safely. |
-| D03-5 · Plan separately | Test the current contract and proposed interaction separately. Preserve other plans. Reject a duplicate or stale review. Never synthesize a reason or attestation. Verify old receipts, mixed versions, replay and restore before changing the contract. |
+| ENG-UI-A · Staff declaration and revision | An uncertain or unsaved declaration cannot be submitted. Valid edits survive a recoverable error. A returned submission identifies the requested change. |
+| ENG-UI-B · Manager review and approval | Compare the original proposal, the current plan and the selected effect. No decision is preselected. Revision creates no follow-up. A qualifying approval creates one. |
+| ENG-UI-C · Customer and independent start (D03-5) | Staff see only permitted customer data. The independent review and start commands require MANAGER or ADMIN. For a distinct purpose, a manager or admin creates one new root. Preserve other plans. Reject duplicates and stale reviews. Test current and proposed inputs separately. Never synthesize a reason or attestation. Verify old receipts, mixed versions, replay and restore before changing the contract. |
+| ENG-B.1 Bring Forward · AK-03 | Move the selected follow-up without creating a card. Preserve its identity and the other plan. Remove the old date from future obligations. Explain any acceptance reset. Reject an obsolete selection. Retrying after a lost response has no second effect. |
 | Delivery · Record the event | With 10 planned and 6 handed over, never infer delivery of 10, a new shipment of 4 or a warehouse return. Payment cannot confirm the handover. This example does not enable partial fulfillment. |
 | Recovery · Retry and access | A lost response reconciles to the original operation. A retry has one effect. Revocation hides protected data. The declarant cannot approve their own historical statement. |
 | Installation · Maintain continuity | Unused processes add no new obligation. Open work retains an authorized resolution path. Unavailable data and measured zero remain distinct. |
