@@ -123,6 +123,7 @@ export function JobWorkflowDialog(props: {
    * submit / approve / revision dialogs, and appended to the withdraw
    * confirmation details. Presentation only; the server owns coordination.
    */
+  meetingReview?: { content: ReactNode; label?: string };
   pairNote?: ReactNode;
   pairDetails?: readonly string[];
   /**
@@ -215,7 +216,7 @@ export function JobWorkflowDialog(props: {
   const dialogContext = compact && approval ? (
     <>
       <strong className="workflow-dialog-subject">{approval.title}</strong>
-      <p className="workflow-dialog-meta">{[approval.customer, approval.assignee].filter(Boolean).join(' · ')}</p>
+      {!props.meetingReview && <p className="workflow-dialog-meta">{[approval.customer, approval.assignee].filter(Boolean).join(' · ')}</p>}
     </>
   ) : dialog.kind === 'cancel' && cancelTarget ? (
     <>
@@ -231,7 +232,8 @@ export function JobWorkflowDialog(props: {
   const description: ReactNode = dialog.kind === 'submit'
     ? dialog.presentation.consequence
     : dialog.kind === 'approve'
-      ? compact ? approvalConsequence : dialog.presentation.consequence
+      ? props.meetingReview ? 'Gönderimi inceleyip uygulanacak planı seçin.'
+        : compact ? approvalConsequence : dialog.presentation.consequence
       : dialog.kind === 'revision'
         ? 'Personelin neyi düzeltmesi gerektiğini açıklayın.'
         : dialog.kind === 'decline' || dialog.kind === 'release'
@@ -259,7 +261,7 @@ export function JobWorkflowDialog(props: {
     ? (dialog.presentation.confirmation?.confirmLabel ?? dialog.presentation.label)
     : dialog.kind === 'approve'
       ? approval?.saleRead ? 'İşi onayla'
-        : (deliveryCopy?.confirmLabel ?? dialog.presentation.confirmation?.confirmLabel ?? 'İşi tamamla')
+        : props.meetingReview?.label ?? (deliveryCopy?.confirmLabel ?? dialog.presentation.confirmation?.confirmLabel ?? 'İşi tamamla')
       : dialog.kind === 'revision'
         ? 'Düzeltme için geri gönder'
         : dialog.kind === 'decline'
@@ -325,8 +327,8 @@ export function JobWorkflowDialog(props: {
     ? <SaleApprovalDeliverySection {...saleDelivery} />
     : undefined;
   const hold = dialog.kind==='approve' ? props.heldSlot : undefined;
-  const prelude = props.fieldVerification || pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
-    ? <>{approval?.saleRead && pairNote}{props.fieldVerification}{!approval?.saleRead && pairNote}
+  const prelude = props.meetingReview || props.fieldVerification || pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
+    ? <>{props.meetingReview?.content}{approval?.saleRead && pairNote}{props.fieldVerification}{!approval?.saleRead && pairNote}
         {followUpStatusContent}{preludeContent}{deliveryContent}
         {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
           <legend>Ayrılan takip randevusu</legend>

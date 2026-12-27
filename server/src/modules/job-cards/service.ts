@@ -14,7 +14,7 @@ import {
   meetingSubmissionNotFound,
   parseMeetingContractVersion,
   parseMeetingHistoryPage,
-  projectSubmissionDetail,
+  projectSubmissionDetail, projectApprovedPlan,
   projectSubmissionListItem,
   type MeetingDetailsV2Response,
 } from './meeting-history-reader.js';
@@ -3734,6 +3734,15 @@ export class JobCardService {
     if (snapshot) {
       const cycle = await snapshot.activeVisitCycle(job);
       if (cycle) response.visitCycle = cycle;
+      // Use the last submit on this card and its immutable APPROVE, never
+      // today's child schedule or a prior revision. No sale or preference fields.
+      if (snapshot.resolvedSubmission && model.typed.detailFormat === 1 && job.status === 'COMPLETED'
+        && model.lastSubmitSubmissionResolved && model.lastSubmitSubmissionId) {
+        const raw = await snapshot.resolvedSubmission(actor.organizationId, job.id, model.lastSubmitSubmissionId);
+        if (raw?.submission.source === 'TYPED' && raw.resolution?.resolution_kind === 'APPROVE') {
+          response.approvedPlan = projectApprovedPlan(raw);
+        }
+      }
     }
     if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
     if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
@@ -3742,6 +3751,10 @@ export class JobCardService {
       if (!snapshot) {
         const current = await this.findReadableMeetingJob(actor, jobCardId);
         if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+      }
+      if (snapshot?.managerReview && job.status === 'WAITING_APPROVAL' && isManagementRole(actor.role)
+        && model.openSubmissionId) {
+        response.managerReview = await snapshot.managerReview(job, model.openSubmissionId);
       }
       return { ...response, draftReadiness: readiness.draftReadiness,
         effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };

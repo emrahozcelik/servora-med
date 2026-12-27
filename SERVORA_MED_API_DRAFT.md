@@ -1729,11 +1729,27 @@ type guard, meeting-result visibility); only then is the version or paging input
   `409 MEETING_CONTRACT_UPGRADE_REQUIRED`. A stored legacy value that contradicts K3 returns
   `500 MEETING_HISTORY_INTEGRITY_VIOLATION`.
 - `meetingContractVersion=2` returns `{ contractVersion: 2, jobCardId, jobCardVersion,
-  detailFormat, legacy, declaration, effectConfirmation, classification, history }`, read in
-  one statement. `classification` is one of `TYPED`, `NOT_ENTERED`, `LEGACY_HELD`,
+  detailFormat, legacy, declaration, effectConfirmation, classification, history }`.
+  With the controlled ledger, the base row and optional decision evidence share one
+  read-only repeatable-read snapshot. `classification` is one of `TYPED`, `NOT_ENTERED`, `LEGACY_HELD`,
   `LEGACY_NOT_HELD_2A`, `UNKNOWN_LEGACY`; `UNKNOWN_LEGACY` is a valid result, not an error.
   `history` is `{ openSubmissionId, writerCoverage: 'NONE' | 'PARTIAL' }`. Any other value
   returns `400 MEETING_CONTRACT_VERSION_UNSUPPORTED`.
+- In the controlled ledger with draft writes enabled, a manager or admin reading a typed
+  `WAITING_APPROVAL` visit also receives `managerReview`. Its `submission` is the open
+  snapshot (A), with the original preference when present, excluding sale fields.
+  `currentProposal` (B) and `proposalChanges` are checked against the stored change chain
+  and current card. `source` identifies the visit class. `targetDays` is the automatic
+  continuation target for a routine review without a proposed time. It reserves no slot.
+  Only active members send the returned `visitCycle` as `expectedVisitCycle` on approval.
+  Both typed approval and revision bind `meetingSubmissionId` and use query version 2.
+  Revision sends neither a cycle nor a decision.
+- On a completed typed ledger visit, authorized readers get `approvedPlan` from the latest
+  submission's APPROVE resolution. It includes `decision`, `proposedAt`, `reviewedAt`,
+  `scheduledAt`, `assignedTo`, `preapprovalOperationalChange`, `managerAdjusted` and
+  `systemRescheduled`. The committed time and assignee (C) remain historical even when
+  the child is later rescheduled. A no-visit resolution has null time and assignee.
+  This projection carries no staff preference explanation, sale, delivery or receipt IDs.
 - `GET /:jobCardId/meeting-submissions?limit=&beforeVersion=` returns
   `{ items, nextBeforeVersion, writerCoverage }`, newest `submittedVersion` first. `limit` is
   1–50 (default 20); `beforeVersion` is a positive integer. A malformed, repeated or unknown

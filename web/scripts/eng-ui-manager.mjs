@@ -1,0 +1,111 @@
+// ENG_UI_MANAGER=1 via eng-ui-a.mjs. Real V2 HTTP routes and a disposable PG17 ledger.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
+export async function checkDecision({ page, url, mode, app, manager, send, path, patchUrl, capture, writes }) {
+  const ok = async request => {
+    const response = await request;
+    assert.equal(response.statusCode, 200, response.body.slice(0, 500));
+    return response.json();
+  };
+  const command = expectedVersion => ({ expectedVersion, clientActionId: randomUUID() });
+  const end = mode === 'desktop' || mode === 'tablet';
+  const proposal = mode === 'phone-320' || mode === 'reduced-motion';
+  const original = 'Klinik ekibiyle görüşüldü.';
+  const saved = await ok(send(patchUrl, 'PATCH', { ...command(3), meetingSummary: original,
+    meetingAt: new Date(Date.now() - 3600000).toISOString(), draft: { occurrence: 'HELD',
+      typedOutcome: 'INTERESTED', followUpIntent: end ? 'REQUEST_ROUTINE_END'
+        : proposal ? 'CONFIRM_ROUTINE_PLAN' : 'NO_ADDITIONAL_FOLLOW_UP',
+      ...(end && { endRequestReason: 'Klinik kapanıyor.' }) } }));
+  const confirmed = saved.draftReadiness.preview?.confirmation ? await ok(send(patchUrl, 'PATCH', {
+    ...command(saved.jobCardVersion), draft: { confirmEffect: saved.draftReadiness.preview.confirmation } })) : saved;
+  const sent = await ok(send(path + '/submit-for-approval?meetingContractVersion=2', 'POST',
+    { ...command(confirmed.jobCardVersion), note: 'İlk gönderim' }));
+  const read = path + '/meeting-details?meetingContractVersion=2';
+  assert.equal((await ok(send(read))).managerReview, undefined);
+  const review = (await ok(app.inject({ url: read, headers: { 'x-test-actor': manager } }))).managerReview;
+  assert.equal(review.submission.id, sent.meetingSubmissionId);
+  assert.equal(review.submission.meetingSummary, original);
+  assert.equal(review.targetDays, end ? 7 : 14);
+  assert.equal(!!review.currentProposal, proposal);
+  await page.goto(url);
+  if (mode === 'text-200') await page.addStyleTag({ content: 'html {font-size:200%!important}' });
+  if (mode === 'revision') {
+    await page.getByRole('button', { name: 'Düzeltme için personele geri gönder' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText(original, { exact: true }).first().waitFor();
+    assert.equal(await dialog.getByRole('radio').count(), 0);
+    const reason = 'Görüşülen kişiyi açıklayın.';
+    await dialog.getByRole('textbox').first().fill(reason);
+    await capture('revision');
+    await dialog.getByRole('button', { name: 'Düzeltme için geri gönder' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(writes.length, 1);
+    const [revision] = writes;
+    assert.equal(new URL(revision.url, url).searchParams.get('meetingContractVersion'), '2');
+    assert.equal(revision.body.revisionReason, reason);
+    assert.equal(revision.body.meetingSubmissionId, sent.meetingSubmissionId);
+    assert.equal(revision.body.meetingDecision, undefined);
+    assert.equal(revision.body.expectedVisitCycle, undefined);
+    assert.equal(revision.result.status, 'REVISION_REQUESTED');
+    return { decision: 'REVISION', responses: [revision.status] };
+  }
+  await page.getByRole('button', { name: 'Kontrolü tamamla ve işi kapat' }).click();
+  const modal = page.getByRole('dialog');
+  await modal.getByText(original, { exact: true }).first().waitFor();
+  assert.equal(await modal.locator('input[type=radio]:checked').count(), 0);
+  assert.ok(await modal.getByRole('button', { name: 'Kararı onayla' }).isDisabled());
+  await capture('review');
+  const close = mode === 'desktop';
+  const manual = mode === 'manual';
+  const oneOff = mode === 'one-off';
+  const label = manual ? 'Farklı tarihle onayla' : oneOff ? 'Takipsiz tamamla' : close ? 'Sonlandırmayı onayla' : end ? 'Talebi reddet ve rutin planı sürdür'
+    : proposal ? 'İncelenen öneriyle onayla' : 'Rutin planla onayla';
+  await modal.getByRole('radio', { name: label }).check();
+  if (manual) {
+    const confirm = modal.getByRole('button', { name: label, exact: true });
+    assert.ok(await confirm.isDisabled());
+    const field = modal.locator('#manager-visit');
+    await field.fill('2099-03-09T10:00');
+    await confirm.click();
+    await modal.getByText(/Farklı bir saat seçin veya/).waitFor();
+    assert.equal(writes[0].status, 409);
+    assert.equal((await ok(send(read))).history.openSubmissionId, sent.meetingSubmissionId);
+    await field.fill('2099-03-10T10:00');
+  }
+  await modal.getByText('Onaylarsanız').scrollIntoViewIfNeeded();
+  await capture('effect');
+  await modal.getByRole('button', { name: label, exact: true }).click();
+  if (mode === 'phone-390') await modal.getByRole('button', { name: 'Özgün isteği tekrar dene' }).click();
+  await modal.waitFor({ state: 'hidden' });
+  assert.equal(writes.length, mode === 'phone-390' || manual ? 2 : 1);
+  const first = writes[manual ? 1 : 0];
+  if (manual) assert.notEqual(first.body.clientActionId, writes[0].body.clientActionId);
+  const request = new URL(first.url, url);
+  assert.equal(request.pathname, path + '/approve');
+  assert.equal(request.searchParams.get('meetingContractVersion'), '2');
+  assert.equal(first.body.meetingContractVersion, undefined);
+  assert.equal(first.body.meetingSubmissionId, sent.meetingSubmissionId);
+  assert.equal(first.body.expectedVersion, sent.version);
+  assert.equal(first.body.meetingDecision, manual ? 'ROUTINE_CONTINUE_RESCHEDULED'
+    : oneOff ? 'NON_ROUTINE_NO_FOLLOW_UP' : close ? 'ROUTINE_END_ACCEPTED' : end ? 'ROUTINE_END_REJECTED' : 'ROUTINE_CONTINUE');
+  assert.equal(first.body.followUp?.scheduledAt, manual ? '2099-03-10T07:00:00.000Z' : review.currentProposal?.proposedAt);
+  assert.equal(first.status, 200);
+  assert.equal(first.result.status, 'COMPLETED');
+  assert.equal(!!first.result.followUpJobCardId, !close && !oneOff);
+  if (mode === 'phone-390') assert.deepEqual(writes[1], first);
+  const after = await ok(send(read));
+  assert.equal(after.managerReview, undefined);
+  assert.equal(after.approvedPlan.decision, first.body.meetingDecision);
+  assert.equal(after.approvedPlan.managerAdjusted, manual);
+  if (manual || proposal) assert.equal(after.approvedPlan.scheduledAt, first.body.followUp.scheduledAt);
+  if (oneOff) await page.reload();
+  const resultPlan = page.locator('.meeting-result-preview');
+  await resultPlan.getByText(close ? 'Rutin ziyaret döngüsü sonlandırıldı.' : oneOff ? 'Görüşme takipsiz tamamlandı.'
+    : /^Planlanan ziyaret ·/).first().waitFor();
+  if (manual || oneOff || close) {
+    await resultPlan.scrollIntoViewIfNeeded();
+    await capture('approved');
+  }
+  return { decision: first.body.meetingDecision, responses: writes.map(w => w.status) };
+}

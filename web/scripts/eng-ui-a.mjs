@@ -34,7 +34,9 @@ const matrix = [
   ['reduced-motion', 390, 844],
 ];
 const measurements = [];
+const decision = process.env.ENG_UI_MANAGER === '1';
 const revision = process.env.ENG_UI_REVISION === '1';
+if (decision) matrix.unshift(['one-off', 390, 844], ['manual', 1280, 900], ['revision', 390, 844]);
 let db, app, browser, web, started;
 try {
   execFileSync(join(bin, 'initdb'), ['-D', join(dir, 'data'), '--no-locale', '-E', 'UTF8',
@@ -73,15 +75,23 @@ try {
     build: { outDir: process.env.ENG_UI_BASELINE ?? 'dist' }, preview: { host: '127.0.0.1', port: 0 } });
   browser = await chromium.launch({ headless: true, executablePath: process.env.JCID_BROWSER_EXECUTABLE });
   for (const [mode, width, height] of matrix) {
+    const oneOff = mode === 'one-off';
+    const engagement = oneOff ? 'TRAINING' : 'CUSTOMER_VISIT';
     const card = await id(`INSERT INTO job_cards(organization_id,type,title,customer_id,assigned_to,created_by,
       engagement_kind,status,started_at,accepted_at,accepted_by,version) VALUES ($1,'SALES_MEETING',
-      'Klinik görüşmesi',$2,$3,$3,'CUSTOMER_VISIT','IN_PROGRESS',now()-interval '2 hours',now()-interval '3 hours',$3,3)`,
-    [organizationId, customerId, staff]);
+      'Klinik görüşmesi',$2,$3,$3,$4,'IN_PROGRESS',now()-interval '2 hours',now()-interval '3 hours',$3,3)`,
+    [organizationId, customerId, staff, engagement]);
     await db.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
       VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, card, staff,
-      visitOrigin('ROUTINE_START', customerId, 'CUSTOMER_VISIT'), randomUUID()]);
+      visitOrigin(oneOff ? 'NON_ROUTINE' : 'ROUTINE_START', customerId, engagement), randomUUID()]);
     await db.query('INSERT INTO job_card_meeting_details(organization_id,job_card_id) VALUES ($1,$2)', [organizationId, card]);
-    if (mode === 'text-200' && !revision && !process.env.ENG_UI_BASELINE) {
+    if (mode === 'manual') {
+      await db.query(`INSERT INTO job_cards(organization_id,type,title,customer_id,assigned_to,created_by,
+        engagement_kind,status,scheduled_at,scheduled_ends_at) VALUES ($1,'SALES_MEETING',
+        'Dolu saat',$2,$3,$3,'CUSTOMER_VISIT','NEW','2099-03-09T07:00:00Z','2099-03-09T08:00:00Z')`,
+      [organizationId, customerId, staff]);
+    }
+    if (mode === 'text-200' && !revision && !decision && !process.env.ENG_UI_BASELINE) {
       await db.query(`UPDATE job_card_meeting_details SET meeting_at=now()-interval '1 hour',
         next_follow_up_at=now()-interval '30 minutes' WHERE job_card_id=$1`, [card]);
     }
@@ -103,13 +113,16 @@ try {
       const { pathname, search } = new URL(req.url());
       const method = req.method();
       const reply = json => route.fulfill({ json });
-      if (pathname === '/api/auth/me') return reply({ user });
-      if (pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
+      if (pathname === '/api/auth/me') return reply({ user: decision
+        ? { ...user, id: manager, role: 'MANAGER', name: 'Yönetici Örnek' } : user });
+      if ((decision && [path + '/approve', path + '/request-revision'].includes(pathname)) || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
         || pathname === path + '/meeting-submissions' || pathname.startsWith(path + '/meeting-submissions/')) {
         const body = req.postDataJSON() ?? undefined;
-        const response = await send(pathname + search, method, body);
+        const response = decision ? await app.inject({ method, url: pathname + search, payload: body,
+          headers: { 'x-test-actor': manager } }) : await send(pathname + search, method, body);
         if (method !== 'GET') {
-          writes.push({ url: pathname + search, body, status: response.statusCode });
+          writes.push({ url: pathname + search, body, status: response.statusCode,
+            ...(decision && { result: response.json() }) });
           const loseSave = !revision && mode === 'phone-390' && writes.length === 1;
           const loseSubmit = method === 'POST' && (revision
             ? mode === 'phone-390' && writes.length === 2
@@ -145,6 +158,14 @@ try {
     };
     try {
       const url = 'http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card;
+      if (decision) {
+        const { checkDecision } = await import('./eng-ui-manager.mjs');
+        const result = await checkDecision({ page, url, mode, app, manager, send, path, patchUrl, capture, writes });
+        assert.deepEqual(errors, []);
+        measurements.push({ mode, width, height, ...result });
+        console.log(measurements.at(-1));
+        continue;
+      }
       if (revision) {
         const { checkRevision } = await import('./eng-ui-revision.mjs');
         const result = await checkRevision({ page, url, mode, app, manager, send, path, patchUrl, capture, writes });

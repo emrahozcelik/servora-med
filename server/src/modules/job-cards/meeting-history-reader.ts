@@ -95,7 +95,21 @@ export function assertCurrentCycleIntegrity(model: MeetingReadModel) {
 
 export type MeetingHistoryWriterCoverage = 'NONE' | 'PARTIAL';
 
+export type ManagerMeetingReview = {
+  targetDays: 7 | 14;
+  source: ReturnType<import('./meeting-submission.js').MeetingSource>;
+  submission: Record<string, unknown>;
+  currentProposal: import('./meeting-history-evidence.js').EngHistoryProposalFields | null;
+  proposalChanges: number;
+};
+
 export type MeetingDetailsV2Response = {
+  managerReview?: ManagerMeetingReview;
+  approvedPlan?: {
+    decision: string; scheduledAt: string | null; assignedTo: string | null;
+    proposedAt: string | null; reviewedAt: string | null;
+    managerAdjusted: boolean; systemRescheduled: boolean; preapprovalOperationalChange: boolean;
+  };
   visitCycle?: import('./types.js').VisitCycleRef;
   draftReadiness?: ReturnType<typeof import('./meeting-draft.js').evaluateDraft>;
   contractVersion: 2;
@@ -328,6 +342,20 @@ export type MeetingHistoryAccess = {
   canReadSale: (saleJobCardId: string) => boolean;
   canReadDelivery: (deliveryJobCardId: string) => boolean;
 };
+
+export function projectApprovedPlan(raw: MeetingSubmissionRaw) {
+  const r = raw.resolution;
+  if (verifySubmissionEvidence(raw) !== 'TYPED' || r?.resolution_kind !== 'APPROVE'
+    || typeof r.decision_kind !== 'string' || typeof r.manager_adjusted !== 'boolean'
+    || typeof r.system_rescheduled !== 'boolean' || typeof r.preapproval_operational_change !== 'boolean'
+    || (r.c_assignee_id !== null && typeof r.c_assignee_id !== 'string')) throw meetingHistoryIntegrityViolation();
+  return {
+    decision: r.decision_kind, scheduledAt: instant(r.c_scheduled_at), assignedTo: r.c_assignee_id,
+    proposedAt: instant(raw.submission.a_proposed_at), reviewedAt: instant(r.b_proposed_at),
+    managerAdjusted: r.manager_adjusted, systemRescheduled: r.system_rescheduled,
+    preapprovalOperationalChange: r.preapproval_operational_change,
+  };
+}
 
 export function projectSubmissionListItem(raw: MeetingSubmissionRaw) {
   const classification = verifySubmissionEvidence(raw);

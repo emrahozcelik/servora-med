@@ -2,26 +2,12 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../services/api';
 import { getRevisionMeeting, type SubmittedMeeting } from './jobs-api';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
-import type { JobCard, MeetingDetails, MeetingDraft, PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode } from './jobs-api';
+import type { JobCard, MeetingDetails, MeetingDraft, PatchMeetingDetailsInput } from './jobs-api';
 import { isoInstantToLocalDateTime } from './scheduling';
 
-export const reasonLabels: Record<UnsuccessfulVisitReasonCode, string> = {
-  CONTACT_NOT_AVAILABLE: 'İlgili kişi mevcut değil',
-  CONTACT_BUSY: 'İlgili kişi meşgul',
-  CUSTOMER_UNREACHABLE: 'Müşteriye ulaşılamadı',
-  REQUESTED_LATER: 'Daha sonra görüşülmesi istendi',
-  OTHER: 'Diğer',
-};
-const observations = {
-  INTERESTED: 'Olumlu ilgi bildirdi', DECISION_PENDING: 'Karar bekleniyor', NOT_INTERESTED: 'İlgilenmedi',
-  NONCOMMERCIAL_COMPLETED: 'Ticari olmayan çalışma tamamlandı', OTHER: 'Diğer',
-};
-const intents = {
-  CONFIRM_ROUTINE_PLAN: 'Rutin ziyaret planını sürdür',
-  REQUEST_FOLLOW_UP: 'Takip planlanmasını istiyorum',
-  NO_ADDITIONAL_FOLLOW_UP: 'Bu görüşmeye özel ek takip önermiyorum',
-  REQUEST_ROUTINE_END: 'Rutin ziyaret döngüsünün sonlandırılmasını talep ediyorum',
-};
+import { reasonLabels, observations, intents } from './meeting-labels';
+export { reasonLabels } from './meeting-labels';
+
 const intentOptions: Record<keyof typeof intents, string> = {
   CONFIRM_ROUTINE_PLAN: 'Rutini sürdür', REQUEST_FOLLOW_UP: 'Takip iste',
   NO_ADDITIONAL_FOLLOW_UP: 'Ek takip önerme', REQUEST_ROUTINE_END: 'Rutini bitirmeyi iste',
@@ -148,7 +134,8 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty }: {
   locked: boolean; dirty: boolean;
 }) {
   const draft = details.draft!;
-  const readiness = job.workflowContext.submissionReadiness?.draftReadiness;
+  const approved = job.status === 'COMPLETED' ? details.approvedPlan : undefined;
+  const readiness = job.status === 'COMPLETED' ? undefined : job.workflowContext.submissionReadiness?.draftReadiness;
   const preview = readiness?.preview;
   const format = (instant: string, timeZone?: string) => new Intl.DateTimeFormat('tr-TR',
     { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(instant));
@@ -173,6 +160,21 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty }: {
       {draft.customerConfirmedAt && !plan && <div><dt>Kesinleşen zaman</dt><dd>{format(draft.customerConfirmedAt)}</dd></div>}
       {draft.requestedChannel && <div><dt>Takip yöntemi</dt><dd>{channels[draft.requestedChannel]}</dd></div>}
     </dl>
+    {approved && <div className="meeting-result-preview">
+      <h3>Yönetici kararı</h3>
+      {approved.proposedAt && <p>Gönderilen öneri · {format(approved.proposedAt)}</p>}
+      {approved.preapprovalOperationalChange && <p>Onay öncesinde personel değişti.</p>}
+      {approved.reviewedAt && <p>İncelenen öneri · {format(approved.reviewedAt)}</p>}
+      {approved.decision === 'ROUTINE_END_ACCEPTED' && <p>Rutin ziyaret döngüsü sonlandırıldı.</p>}
+      {approved.decision === 'ROUTINE_END_REJECTED' && <p>Sonlandırma talebi reddedildi. Rutin ziyaretler sürecek.</p>}
+      {approved.decision === 'NON_ROUTINE_NO_FOLLOW_UP' && <p>Görüşme takipsiz tamamlandı.</p>}
+      {approved.managerAdjusted && <p>Yönetici planı değiştirdi.</p>}
+      {approved.systemRescheduled && <p>Sistem uygun bir saate taşıdı.</p>}
+      {approved.scheduledAt && <p>Planlanan ziyaret · {approved.assignedTo === job.assignedTo && job.assignee.name + ' · '}
+        {format(approved.scheduledAt)}</p>}
+      {draft.customerConfirmedAt && approved.scheduledAt && draft.customerConfirmedAt !== approved.scheduledAt &&
+        <p>Planlanan saat müşteriyle teyit edilmedi.</p>}
+    </div>}
     {dirty ? <p role="status">Değişiklikler kaydedilince plan yeniden değerlendirilecek.</p> : <>
       {plan && preview && <div className="meeting-result-preview">
         <h3>Önerilen takip</h3>
