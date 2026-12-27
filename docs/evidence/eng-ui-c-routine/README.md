@@ -1,4 +1,22 @@
 # ENG-UI-C · Müşteri detayından bağımsız rutin başlangıcı
+## 27 December 2026 · Space follow-up and full platform run
+
+Web `7ed6ce120e831a9d06d51e3465c6ce59168845da` with separate server
+`e0ad4d00fd74d3581fea000edb19334112a42e0d`. Two regression tests
+failed before the fix. Nonmovable verified plans now use the shared
+next-step guidance. An explicit CUSTOMER_NOT_FOUND masks the review.
+Generic NOT_FOUND and REQUEST_FAILED still allow authorized independent
+planning. No new action, permission or confirmation was added.
+
+Six web suites passed 253 tests. Build and bundle budget passed (132 chunks).
+Seven Chrome customer-plan runs matched [the prior measurements](customer-plans.json).
+One unfiltered 327.56 s run passed all 49 platform checks with no skips
+(46 PostgreSQL 17.12 database tests and three catalog tests). Two isolated
+clusters were stopped. Durable membership and replay after restore passed
+in 82.961 s under the unchanged 120 s limit. Local evidence only.
+
+K-4 archive `eng-pg17-7ed6ce12.zip` includes per-test results and browser
+captures. SHA-256 `9ee685ba47a62793f3de3c4b04e1003348ace08ad2e81d253a330f2e5d7b738f`.
 ## 27 December 2026 · C2–C3 customer plans and ACTIVE_MEMBER
 
 Local web `5b50fc824e6561d47f8661c5b381bc9220b2099b` includes `0a01f358`
