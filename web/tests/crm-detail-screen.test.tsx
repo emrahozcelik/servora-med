@@ -544,6 +544,57 @@ describe('CRM detail screen concurrency', () => {
     await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles:true,cancelable:true})));
     expect(crm.createEnrichmentContact).not.toHaveBeenCalled();
   });
+  it.each([503, 403])('preserves an unsaved assignment across a roster %i and validates it before PATCH', async status => {
+    const current = { ...customer('customer-1', 'Synthetic clinic'), assignedStaffUserId: 'a', assignedStaffName: 'Ada' };
+    const roster = [{ user: { id: 'a', name: 'Ada' } }, { user: { id: 'b', name: 'Bora' } }];
+    crm.getCustomer.mockResolvedValue(current);
+    people.listStaff.mockResolvedValue(roster);
+    crm.updateCustomer.mockResolvedValueOnce({ ...current, assignedStaffUserId: 'b', version: 2 });
+    const router = createMemoryRouter([{ path: '/customers/:customerId', element: <CustomerRoute user={manager}/> }],
+      { initialEntries: ['/customers/customer-1'] });
+    await act(async () => root.render(<RealtimeProvider eventSourceFactory={() => null}>
+      <Suspense fallback={null}><RouterProvider router={router}/></Suspense></RealtimeProvider>));
+    await settle();
+    await act(async () => (container.querySelector('.customer-edit-disclosure > summary') as HTMLElement).click());
+    const select = container.querySelector<HTMLSelectElement>('#detail-customer-staff')!;
+    const phone = container.querySelector<HTMLInputElement>('#detail-customer-phone')!;
+    await act(async () => {
+      select.value = 'b';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      setNativeValue(phone, 'santral 555');
+    });
+    async function refresh() {
+      await act(async () => window.dispatchEvent(new Event('focus')));
+      await settle();
+    }
+    people.listStaff.mockRejectedValueOnce(new ApiError(status, 'ROSTER', 'Unavailable'));
+    await refresh();
+    expect(crm.getCustomer).toHaveBeenCalledTimes(2);
+    expect(select.value).toBe('b');
+    expect(phone.value).toBe('santral 555');
+    expect(button('Bilgileri kaydet').disabled).toBe(true);
+    await act(async () => select.form!.requestSubmit());
+    expect(crm.updateCustomer).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain('Bora');
+    people.listStaff.mockResolvedValueOnce(roster.slice(0, 1));
+    await act(async () => button('Personel listesini yenile').click());
+    expect(crm.getCustomer).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain('Personel listesi yüklenemedi.');
+    expect(select.value).toBe('b');
+    expect(button('Bilgileri kaydet').disabled).toBe(true);
+    await refresh();
+    expect(select.value).toBe('b');
+    expect(button('Bilgileri kaydet').disabled).toBe(false);
+    await act(async () => button('Bilgileri kaydet').click());
+    expect(crm.updateCustomer).toHaveBeenCalledExactlyOnceWith(current.id,
+      expect.objectContaining({ assignedStaffUserId: 'b', phone: 'santral 555' }));
+    crm.getCustomer.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Denied'));
+    await refresh();
+    expect(container.textContent).toContain('Müşteriye erişilemiyor');
+    expect(container.textContent).not.toContain(current.name);
+    expect(container.querySelector('#detail-customer-staff')).toBeNull();
+  });
+
   it('applies same-version contact detail refreshes while preserving the manager editing draft', async () => {
     const current = customer('customer-1', 'Synthetic clinic');
     crm.getCustomer.mockResolvedValueOnce(current).mockResolvedValueOnce({...current, contacts:[contact('contact-new', 'Concurrent contact')]});

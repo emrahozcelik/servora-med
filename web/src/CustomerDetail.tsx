@@ -205,10 +205,17 @@ function OperationalSummarySection({ summary, loading, error, errorKind = null }
   </section>;
 }
 
-function CustomerEditForm({ customer, staff, pending, blocked, onSave, onCancel }: { customer: CustomerDetail; staff: StaffProfile[]; pending: boolean; blocked: boolean; onSave: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
+function CustomerEditForm({ customer, staff, refreshStaff, pending, blocked, onSave, onCancel }: { customer: CustomerDetail; staff: StaffProfile[]; refreshStaff?: () => Promise<boolean>; pending: boolean; blocked: boolean; onSave: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
   // UI-GUARD-001 phase 5: keep the same form and guard mounted while folded.
   const form = useGuardedForm(pending, 'Müşteri bilgileri', { sameRecord: samePathname });
-  return <form ref={form.ref} className="record-form" onSubmit={onSave}><label className="field-group" htmlFor="detail-customer-name">Müşteri adı<input id="detail-customer-name" name="name" defaultValue={customer.name} required disabled={pending} /></label>
+  // A disappearing option must never turn an unsaved reassignment into a clear.
+  const [assignment, setAssignment] = useState(customer.assignedStaffUserId ?? '');
+  const unverified = !!assignment && assignment !== customer.assignedStaffUserId
+    && !staff.some(profile => profile.user.id === assignment);
+  return <form ref={form.ref} className="record-form" onSubmit={event => {
+    if (blocked || pending || unverified) event.preventDefault();
+    else onSave(event);
+  }}><label className="field-group" htmlFor="detail-customer-name">Müşteri adı<input id="detail-customer-name" name="name" defaultValue={customer.name} required disabled={pending} /></label>
     <label className="field-group" htmlFor="detail-customer-type">Müşteri türü<select id="detail-customer-type" name="customerType" defaultValue={customer.customerType} disabled={pending}>{Object.entries(customerTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     <div className="customer-form-pair"><label className="field-group" htmlFor="detail-customer-tax">Vergi numarası<input id="detail-customer-tax" name="taxNumber" defaultValue={customer.taxNumber ?? ''} disabled={pending} /></label>
       {/* A plain field on purpose: the edit contract preserves historical free-text
@@ -220,11 +227,19 @@ function CustomerEditForm({ customer, staff, pending, blocked, onSave, onCancel 
     <div className="customer-form-pair"><label className="field-group" htmlFor="detail-customer-city">Şehir<input id="detail-customer-city" name="city" defaultValue={customer.city ?? ''} disabled={pending} /></label>
       <label className="field-group" htmlFor="detail-customer-district">İlçe<input id="detail-customer-district" name="district" defaultValue={customer.district ?? ''} disabled={pending} /></label></div>
     <label className="field-group" htmlFor="detail-customer-address">Adres<textarea id="detail-customer-address" name="address" rows={3} defaultValue={customer.address ?? ''} disabled={pending} /></label>
-    <label className="field-group" htmlFor="detail-customer-staff">Sorumlu personel<select id="detail-customer-staff" name="assignedStaffUserId" defaultValue={customer.assignedStaffUserId ?? ''} disabled={pending}><option value="">Atanmadı</option>
+    <label className="field-group" htmlFor="detail-customer-staff">Sorumlu personel<select id="detail-customer-staff" name="assignedStaffUserId" value={assignment}
+      onChange={event => setAssignment(event.target.value)} disabled={pending}
+      aria-describedby={unverified ? 'assignment-error' : undefined}><option value="">Atanmadı</option>
       {customer.assignedStaffUserId && !staff.some((profile) => profile.user.id === customer.assignedStaffUserId) && <option value={customer.assignedStaffUserId}>{customer.assignedStaffName ?? 'Mevcut sorumlu'}</option>}
+      {unverified && <option value={assignment} disabled>Seçilen sorumlu doğrulanamadı</option>}
       {staff.map((profile) => <option key={profile.user.id} value={profile.user.id}>{profile.user.name}</option>)}</select></label>
+    {unverified && <div className="form-error" role="alert" id="assignment-error">
+      Seçiminiz korundu. Personel listesini yenileyin veya başka bir sorumlu seçin.
+      {refreshStaff && <button type="button" className="secondary-button" disabled={pending}
+        onClick={() => void refreshStaff()}>Personel listesini yenile</button>}
+    </div>}
     <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel} disabled={pending}>Vazgeç</button>
-      <button className="primary-button compact-button" type="submit" disabled={pending || blocked}>Bilgileri kaydet</button></div></form>;
+      <button className="primary-button compact-button" type="submit" disabled={pending || blocked || unverified}>Bilgileri kaydet</button></div></form>;
 }
 
 export function CustomerDetailView({ customer, user, staff, onRoutineCreated, refreshStaff, reloading, pending, error, notice, conflict = false, formRevision = 0, editOpen = false, onEditOpenChange = () => {}, editTriggerRef, historyStatus = 'all', historyPage = null, historyLoading = false, historyError = '', summary = null, summaryLoading = false, summaryError = '', summaryErrorKind = null, onHistoryStatusChange = () => {}, onHistoryPageChange = () => {}, errorRef, createContactButtonRef, deleteConfirmOpen = false, deletePending = false, deleteTriggerRef, onSave, onCreateContact, onOpenContact, onReloadCurrent, onRequestDelete = () => {}, onConfirmDelete = () => {}, onCancelDelete = () => {}, enrichmentScope = null, enrichmentEditing = false, enrichmentScopeError = '', enrichmentScopeLoading = false, onRetryEnrichmentScope = () => {}, enrichmentTriggerRef, onOpenEnrichment = () => {}, onCancelEnrichment = () => {}, onSaveEnrichment = (event) => event.preventDefault() }: {
@@ -279,7 +294,7 @@ export function CustomerDetailView({ customer, user, staff, onRoutineCreated, re
               if (editOpen) setEditFolded(!editFolded);
               else { setEditFolded(false); onEditOpenChange(true); }
             }}>{editOpen && editFolded ? 'Genel bilgileri düzenle · Devam et' : 'Genel bilgileri düzenle'}</summary>
-            {editOpen && <CustomerEditForm key={`${customer.id}:${formRevision}`} customer={customer} staff={staff} pending={pending} blocked={conflict} onSave={onSave} onCancel={() => onEditOpenChange(false)} />}
+            {editOpen && <CustomerEditForm key={`${customer.id}:${formRevision}`} customer={customer} staff={staff} refreshStaff={refreshStaff} pending={pending} blocked={conflict} onSave={onSave} onCancel={() => onEditOpenChange(false)} />}
           </details>}
         </section>
         {user.role === 'STAFF' && enrichmentScopeError && <div className="form-error" role="alert">{enrichmentScopeError}
@@ -398,15 +413,20 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
       if (enrichmentScopeGate.current.isCurrent(generation)) setEnrichmentScopeLoading(false);
     }
   }
+  const [staffError, setStaffError] = useState(false);
   const refreshStaff = useCallback(async () => {
     const generation = staffGate.current.next();
     try {
       const profiles = user.role === 'STAFF' ? [] : await listStaff('active');
       if (!staffGate.current.isCurrent(generation)) return false;
+      setStaffError(false);
       setStaff(profiles);
       return true;
     } catch {
-      if (staffGate.current.isCurrent(generation)) setStaff([]);
+      if (staffGate.current.isCurrent(generation)) {
+        setStaff([]);
+        setStaffError(true);
+      }
       return false;
     }
   }, [user.role]);
@@ -427,9 +447,8 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
     try {
       const record = await getCustomer(customerId);
       if (accessOnly) return;
-      const staffReady = await profiles;
+      await profiles;
       if (!requestGate.current.isCurrent(generation)) return;
-      if (!staffReady) setError('Personel listesi yüklenemedi.');
       if (!background) setConflict(false);
       const draft = draftSnapshot.current;
       if (background && draft.customer && draft.editing) {
@@ -596,7 +615,7 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
       setDeletePending(false);
     }
   }
-  return <><CustomerDetailView customer={customer} user={user} staff={staff} refreshStaff={refreshStaff} reloading={loading} pending={pending || loading} error={error || editError} notice={notice} conflict={conflict} formRevision={formRevision}
+  return <><CustomerDetailView customer={customer} user={user} staff={staff} refreshStaff={refreshStaff} reloading={loading} pending={pending || loading} error={error || editError || (staffError ? 'Personel listesi yüklenemedi.' : '')} notice={notice} conflict={conflict} formRevision={formRevision}
     onRoutineCreated={() => { void load('routine'); void loadHistory(historyStatus, 0); void loadSummary(); }}
     editOpen={editOpen} onEditOpenChange={changeEditOpen} editTriggerRef={editTriggerRef}
     historyStatus={historyStatus} historyPage={historyPage} historyLoading={historyLoading} historyError={historyError}
