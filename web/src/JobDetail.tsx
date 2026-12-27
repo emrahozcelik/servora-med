@@ -2433,7 +2433,6 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (detail.kind !== 'SALES_MEETING' || !detail.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
       retainMeetingAttempt(null);
     }
-    if (current === null) accessLostRef.current = false;
     latestCanonicalDetail.current = detail;
     accessLostRef.current = false;
     setState({ kind: 'ready', detail });
