@@ -2262,6 +2262,50 @@ function parseMeetingDraft(value: unknown): MeetingDraft {
   };
 }
 
+export type SubmittedMeeting = Pick<MeetingDetails, 'meetingAt' | 'meetingSummary' | 'metContactId' | 'nextFollowUpAt'>
+  & { metContactName: string | null; draft: MeetingDraft };
+
+/** The history reader has partial coverage. Never walk back to an older
+ * revision if the latest entry doesn't match the visible submission. */
+export async function getRevisionMeeting(job: JobCard, signal: AbortSignal): Promise<SubmittedMeeting | null> {
+  const lifecycle = job.workflowContext.lifecycle;
+  const path = `${jobPath(job.id)}/meeting-submissions`;
+  const page = object(await request(path + '?limit=1', { signal }));
+  const entries = array(page.items, 'items');
+  if (entries.length === 0) return null;
+  const item = object(entries[0]);
+  if (item.source === 'LEGACY') return null;
+  const id = string(item.id, 'submission.id');
+  const closure = object(item.resolution);
+  const submitted = positiveSafeInteger(item.submittedVersion, 'submittedVersion');
+  const resolved = positiveSafeInteger(closure.resolvedVersion, 'resolvedVersion');
+  if (entries.length !== 1 || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)
+    || item.source !== 'TYPED' || item.classification !== 'TYPED'
+    || canonicalInstant(item.submittedAt, 'submittedAt') !== lifecycle.submittedAt
+    || string(item.submittedBy, 'submittedBy') !== lifecycle.submittedBy?.id || closure.resolutionKind !== 'REQUEST_REVISION'
+    || submitted >= resolved || resolved > job.version) invalid('revision');
+  const v = object(await request(path + '/' + segment(id), { signal }));
+  const resolution = object(v.resolution);
+  if (v.id !== id || v.jobCardId !== job.id || v.snapshotVersion !== 1
+    || v.source !== item.source || v.classification !== item.classification
+    || v.submittedVersion !== submitted || v.submittedAt !== item.submittedAt || v.submittedBy !== item.submittedBy
+    || resolution.id !== string(closure.id, 'resolution.id') || resolution.resolutionKind !== closure.resolutionKind
+    || resolution.resolvedAt !== canonicalInstant(closure.resolvedAt, 'resolvedAt')
+    || resolution.resolvedVersion !== resolved
+    || string(resolution.resolvedBy, 'resolvedBy') !== lifecycle.revisionRequestedBy?.id
+    || resolution.reason !== lifecycle.revisionReason) invalid('revision');
+  const draft = parseMeetingDraft(v);
+  if (!draft.occurrence || v.validationBranch !== item.validationBranch
+    || v.validationBranch !== 'TYPED_' + draft.occurrence) invalid('revision.occurrence');
+  return {
+    draft, meetingAt: nullableCanonicalInstant(v.meetingAt, 'meetingAt'),
+    nextFollowUpAt: nullableCanonicalInstant(v.legacyNextFollowUpAt, 'legacyNextFollowUpAt'),
+    meetingSummary: nullableString(v.meetingSummary, 'meetingSummary'),
+    metContactId: nullableString(v.metContactId, 'metContactId'),
+    metContactName: nullableString(v.metContactName, 'metContactName'),
+  };
+}
+
 export async function getDeclaredMeeting(id: string): Promise<MeetingDetails> {
   const v = object(await request(`${jobPath(id)}/meeting-details?meetingContractVersion=2`));
   if (v.contractVersion !== 2 || v.jobCardId !== id || v.detailFormat !== 1

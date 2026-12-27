@@ -308,6 +308,7 @@ describe('UI-010 JobDetail clean-state auto-refresh', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    if (card.type === 'SALES_MEETING') await act(async () => vi.dynamicImportSettled());
     return fetch;
   }
 

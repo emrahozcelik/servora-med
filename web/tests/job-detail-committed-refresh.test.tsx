@@ -256,6 +256,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    if (card.type === 'SALES_MEETING') await act(async () => vi.dynamicImportSettled());
   }
 
   async function settle() {

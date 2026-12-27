@@ -426,6 +426,7 @@ describe('JobDetail follow-up proposal integration', () => {
         root.render(<JobDetailScreen jobId="job-1" user={manager} onBack={() => {}} onChanged={() => {}} />);
         await flush();
       });
+      await act(async () => vi.dynamicImportSettled());
       const approve = Array.from(host.querySelectorAll('button'))
         .find((button) => button.textContent === 'Kontrolü tamamla ve işi kapat')!;
       await act(async () => { approve.click(); await flush(); });

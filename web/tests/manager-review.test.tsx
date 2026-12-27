@@ -383,6 +383,7 @@ describe('Manager review', () => {
         root.render(<JobDetailScreen jobId="job-1" user={user} onBack={() => {}} onChanged={() => {}} />);
         await flush();
       });
+      await act(async () => vi.dynamicImportSettled());
       await act(async () => {
         buttonByName(host, openLabel)!.click();
         await flush();

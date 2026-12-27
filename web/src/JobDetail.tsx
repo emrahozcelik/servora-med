@@ -125,7 +125,6 @@ import {
 import {
   type FollowUpDraft,
 } from './jobs/FollowUpProposalSection';
-import { MeetingDetailsSection } from './jobs/MeetingDetails';
 import { CustomerCompletenessAction } from './jobs/CustomerCompletenessAction';
 import { SalesMeetingEditForm } from './jobs/SalesMeetingEditForm';
 import { DeliveryAssigneeEditForm } from './jobs/DeliveryAssigneeEditForm';
@@ -1082,7 +1081,7 @@ export function JobDetailPanel({
   messageIsInfo = false,
   feedbackRef, onCommand, onRecordEdit, pastMeetingRecord, onSaveSchedule, onSaveDeliveredAt,
   onSaveAllDeliveredAtNow, scheduleShiftSignal, scheduleCommit, onScheduleEditingChange, onRequestChange,
-  meetingDetails = null, records, realtimeStaleNotice, realtimeStale = false, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
+  meetingDetails = null, records, realtimeStaleNotice, realtimeStale = false, revisionCurrent = true, committedStaleNotice, suggestionStale = false, meetingAttemptNotice, notes, timeline, children,
   pendingLabel, pendingCommand, continuity, submissionLateness, earlyStart, managerRecovery,
   changeRequest, assignmentOffer, outcomeReview,
   overdueHistory, onCreateFollowUp, existingChildrenCount, messagingAction,
@@ -1127,6 +1126,7 @@ export function JobDetailPanel({
   meetingAttemptNotice?: ReactNode;
   realtimeStaleNotice?: ReactNode;
   realtimeStale?: boolean;
+  revisionCurrent?: boolean;
   /** UI-FEEDBACK/A: committed mutation whose canonical re-read failed. */
   committedStaleNotice?: ReactNode;
   suggestionStale?: boolean;
@@ -1423,7 +1423,7 @@ export function JobDetailPanel({
           disabled={localMutationPending}
         />
       )}
-      {presentation.revisionLoop && (
+      {revisionCurrent && presentation.revisionLoop && (
         <div data-job-detail-section="revision">
           <RevisionLoopPanel
             loop={presentation.revisionLoop}
@@ -1833,6 +1833,7 @@ export type LoadedJobDetail =
     kind: 'SALES_MEETING';
     job: JobCard & { type: 'SALES_MEETING' };
     meetingDetails: MeetingDetails | null;
+    MeetingDetailsSection: typeof import('./jobs/MeetingDetails').MeetingDetailsSection | null;
   };
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
   | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
@@ -1859,12 +1860,22 @@ async function loadJobDetailOnce(jobId: string): Promise<LoadedJobDetail> {
   if (job.type === 'SALE') {
     return { kind: 'SALE', job: { ...job, type: 'SALE' }, saleDetails: await getSaleDetails(jobId) };
   }
-  const viewMeeting = job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT');
+  const card = { ...job, type: job.type };
+  if (!job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
+    return { kind: job.type, job: card, meetingDetails: null, MeetingDetailsSection: null };
+  }
+  // Load the editor alongside the authorized GET. An asset failure must not
+  // hide an access denial or publish a partial card without its editor.
+  const editor = import('./jobs/MeetingDetails').catch(() => null);
+  const meetingDetails = job.workflowContext.submissionReadiness?.draftReadiness
+    ? await getDeclaredMeeting(jobId) : await getMeetingDetails(jobId);
+  const section = await editor;
+  if (!section) throw new ApiError(503, 'MEETING_VIEW_UNAVAILABLE', 'Görüşme yüklenemedi. Tekrar deneyin.', true);
   return {
     kind: job.type,
-    job: { ...job, type: job.type },
-    meetingDetails: !viewMeeting ? null : job.workflowContext.submissionReadiness?.draftReadiness
-      ? await getDeclaredMeeting(jobId) : await getMeetingDetails(jobId),
+    job: card,
+    meetingDetails,
+    MeetingDetailsSection: section.MeetingDetailsSection,
   };
 }
 async function loadJobDetail(jobId: string) {
@@ -2034,9 +2045,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // managers below the 64rem gate only (DECISIONS.md UI-005).
   const narrowDetail = useNarrowDetail();
   const setRouteRuntimeLabel = useSetRouteRuntimeLabel();
-  useEffect(() => {
-    setRouteRuntimeLabel(state.kind === 'ready' ? state.detail.job.title : undefined);
-  }, [setRouteRuntimeLabel, state]);
+  // A definitive denial unmounts the record, including open forms. Keep
+  // the write guard synchronous until a later canonical read settles.
+  const blockedRevision = useRef<number | null>(null);
+  const [revisionAccessBlocked, setRevisionAccessBlocked] = useState(false);
+  const [revisionRetryVersion, setRevisionRetryVersion] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    setRouteRuntimeLabel(state.kind === 'ready' && !revisionAccessBlocked ? state.detail.job.title : undefined);
+  }, [setRouteRuntimeLabel, state, revisionAccessBlocked]);
   const [messagingLookupKey, setMessagingLookupKey] = useState(0);
   const reassignmentSync = useReassignmentConversationSync(jobId, {
     onSynced: () => {
@@ -2272,11 +2288,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // A terminal error replaces the record and the control that held focus;
   // keep keyboard and screen-reader users on the explanation, not on <body>.
   useLayoutEffect(() => {
-    if (state.kind !== 'error' || state.retryable) return;
+    if (!revisionAccessBlocked && (state.kind !== 'error' || state.retryable)) return;
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
     terminalStateRef.current?.focus();
-  }, [state]);
+  }, [state, revisionAccessBlocked]);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
   const recordEditorOpen = editing || scheduleEditorOpen || outcomeEditing || pastMeetingDrawerOpen;
   /**
@@ -2405,11 +2421,24 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * false; callers must not treat it as a reconciled or fresh answer.
    */
   const latestCanonicalDetail = useRef<LoadedJobDetail | null>(null);
+  // A live invalidation can take over an initial load or same-session retry.
+  // Only the read that settles the opening may acknowledge the notification.
+  const openingPending = useRef(false);
 
-  function commitCanonicalDetail(detail: LoadedJobDetail): boolean {
+  function commitCanonicalDetail(detail: LoadedJobDetail, generationAtStart: number): boolean {
     const current = latestCanonicalDetail.current;
     if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
       return false;
+    }
+    if (blockedRevision.current !== null) {
+      if (generationAtStart !== realtimeInvalidationGeneration.current || detail.kind !== 'SALES_MEETING'
+        || detail.job.id !== jobId || detail.job.organizationId !== user.organizationId
+        || detail.job.assignedTo !== user.id || detail.job.version < blockedRevision.current) return false;
+      // The card is readable again. Do not automatically reissue the
+      // denied history request on remount for the same version.
+      setRevisionRetryVersion(blockedRevision.current);
+      blockedRevision.current = null;
+      setRevisionAccessBlocked(false);
     }
     if (detail.kind !== 'SALES_MEETING' || !detail.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
       retainMeetingAttempt(null);
@@ -2417,6 +2446,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     latestCanonicalDetail.current = detail;
     accessLostRef.current = false;
     setState({ kind: 'ready', detail });
+    if (openingPending.current) {
+      openingPending.current = false;
+      // Notification reconciliation must never fail the loaded job view.
+      markNotificationsReadByEntity('job-card', jobId).catch(() => {});
+    }
     // Every accepted canonical detail (initial load, realtime drain, reconnect
     // reconcile, explicit reload, mutation settle) advances this counter.
     setCanonicalRevision((value) => value + 1);
@@ -2486,7 +2520,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
 
   function startMutationOperation(meetingInput?: PatchMeetingDetailsInput) {
-    if (saleCorrectionLockedRef.current
+    if (blockedRevision.current !== null || saleCorrectionLockedRef.current
       || (meetingAttemptRef.current !== null && meetingAttemptRef.current !== meetingInput)) return null;
     const sessionToken = sessionLifetime.current.token;
     if (!sessionLifetime.current.active) return null;
@@ -2514,6 +2548,28 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       runPendingAccessRecheck();
     }
   }
+
+  // History can lose access independently of realtime. A new generation
+  // prevents an already-running read from settling this denial. The page's
+  // serialized read owns session/epoch checks and terminal access cleanup.
+  const recheckRevisionAccess = useCallback((error: ApiError) => {
+    // A previous operation's accessLostRef can outlive its terminal view.
+    // A fresh canonical read restores the record even without a new write.
+    if (!sessionLifetime.current.active || latestCanonicalDetail.current?.job.id !== jobId
+      || state.kind !== 'ready' || state.detail.job.id !== jobId) return;
+    // A history-only 403 still needs a scope check. A lost session or
+    // an inaccessible card must disappear before that read even starts.
+    if (error.status === 401 || error.code === 'JOB_CARD_NOT_FOUND') {
+      blockedRevision.current = state.detail.job.version;
+      setRevisionAccessBlocked(true);
+      setMeetingOpenRequest(null);
+      setDialog(null);
+      setRealtimeStaleReason(null);
+    }
+    realtimeInvalidationGeneration.current += 1;
+    accessRecheckPending.current = true;
+    if (mutationOwner.current === null) runPendingAccessRecheck();
+  }, [jobId, state]);
 
   /**
    * A deferred 403/404 that no newer reconciled read superseded is rechecked
@@ -2584,27 +2640,44 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pastMeetingReturnFocusRef.current = null;
   }, [jobId]);
 
+  function failOpening(error?: unknown) {
+    openingPending.current = false;
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+      enterTerminalAccessLostState(error.message, error.status === 401);
+      return;
+    }
+    setState({
+      kind: 'error',
+      message: error instanceof ApiError ? error.message
+        : error === undefined ? 'Erişim doğrulanamadı.' : 'İş yüklenemedi.',
+      retryable: error instanceof ApiError ? error.retryable : true,
+    });
+  }
+
   useEffect(() => {
-    let active = true; setState({ kind: 'loading' });
+    setState({ kind: 'loading' });
+    openingPending.current = true;
     latestCanonicalDetail.current = null;
+    const sessionToken = sessionLifetime.current.token;
+    // A retry while the current card is already being read joins that read.
+    if (realtimeDrain.current?.sessionToken === sessionToken) return;
+    let active = true;
+    const epochAtStart = mutationEpoch.current;
+    const generationAtStart = realtimeInvalidationGeneration.current;
+    const isCurrent = () => active && isOperationCurrent(sessionToken, jobId)
+      && mutationEpoch.current === epochAtStart
+      && realtimeInvalidationGeneration.current === generationAtStart;
     loadJobDetail(jobId)
       .then((detail) => {
-        if (!active) return;
-        commitCanonicalDetail(detail);
-        // Entity-view notification reconciliation is a secondary consistency
-        // side effect: it must never fail the successfully loaded job view.
-        markNotificationsReadByEntity('job-card', jobId).catch(() => {});
+        if (!isCurrent()) return;
+        if (!commitCanonicalDetail(detail, generationAtStart)) {
+          failOpening();
+          return;
+        }
+        markReconciledThrough(generationAtStart);
       })
       .catch((error) => {
-        if (active) {
-          latestCanonicalDetail.current = null;
-          setState({
-            kind: 'error',
-            sessionExpired: error instanceof ApiError && error.status === 401,
-            message: error instanceof ApiError ? error.message : 'İş yüklenemedi.',
-            retryable: error instanceof ApiError ? error.retryable : true,
-          });
-        }
+        if (isCurrent()) failOpening(error);
       });
     return () => { active = false; };
   }, [jobId, reloadKey]);
@@ -2670,7 +2743,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
     // RESCUE-004/D1: an older same-record evaluation was not committed, so it
     // cannot certify freshness or settle a committed receipt.
-    if (!commitCanonicalDetail(detail)) return 'rejected';
+    if (!commitCanonicalDetail(detail, generationAtStart)) return 'rejected';
     setTimelineKey((value) => value + 1);
     setLifecycleNoteKey((value) => value + 1);
     markReconciledThrough(generationAtStart);
@@ -2818,7 +2891,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (!isOperationCurrent(operationSession, operationJobId)) return;
       // RESCUE-004/D1: an older same-record read keeps the screen and must not
       // advance the reconciled generation.
-      if (commitCanonicalDetail(detail)) {
+      if (commitCanonicalDetail(detail, generationAtStart)) {
         setTimelineKey((value) => value + 1);
         setLifecycleNoteKey((value) => value + 1);
         markReconciledThrough(generationAtStart);
@@ -2979,13 +3052,18 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   async function runRealtimeDrainChain(sessionToken: number, mode: 'background' | 'explicit'): Promise<boolean> {
     const operationJobId = jobId;
+    function failRead() {
+      if (openingPending.current) failOpening();
+      else markRealtimeStale('failed');
+    }
     // UI-010 P-4: the record the screen showed when this drain started decides
     // whether a committed read is a newer version worth announcing.
     const displayedVersion = latestCanonicalDetail.current?.job.version ?? null;
     let roundEpochAtStart = mutationEpoch.current;
+    let generationAtStart = realtimeInvalidationGeneration.current;
     try {
       for (let round = 0; round < MAX_REALTIME_DRAIN_ROUNDS; round += 1) {
-        const generationAtStart = realtimeInvalidationGeneration.current;
+        generationAtStart = realtimeInvalidationGeneration.current;
         const epochAtStart = mutationEpoch.current;
         roundEpochAtStart = epochAtStart;
         let detail: LoadedJobDetail | null = null;
@@ -3015,8 +3093,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         // An earlier version or evaluation cannot settle a canonical refresh.
         const currentVersion = latestCanonicalDetail.current?.job.version;
         if ((currentVersion !== undefined && detail.job.version < currentVersion)
-          || !commitCanonicalDetail(detail)) {
-          markRealtimeStale('failed');
+          || !commitCanonicalDetail(detail, generationAtStart)) {
+          failRead();
           return false;
         }
         markReconciledThrough(generationAtStart);
@@ -3026,7 +3104,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         return true;
       }
       if (isOperationCurrent(sessionToken, operationJobId)) {
-        markRealtimeStale('failed');
+        failRead();
       }
       return false;
     } catch (error) {
@@ -3048,7 +3126,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         return true;
       }
       if (isOperationCurrent(sessionToken, operationJobId)) {
-        if (state.kind === 'ready' && error instanceof ApiError
+        if (openingPending.current) {
+          // A later signal owns the opening, including its error state.
+          if (generationAtStart !== realtimeInvalidationGeneration.current) return true;
+          failOpening(error);
+        } else if (state.kind === 'ready' && error instanceof ApiError
           && [401, 403, 404].includes(error.status)) {
           accessLostRef.current = true;
           setEditing(false);
@@ -5094,6 +5176,19 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
   }
+  if (revisionAccessBlocked) {
+    const checking = !realtimeStaleReason || pending;
+    return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
+      <PageHeader fallbackTitle="İş detayı" />
+      {checking ? <LoadingSkeleton title="Erişim kontrol ediliyor" headingLevel={2} rows={3} />
+        : <ResultState status="warning" title="Erişim doğrulanamadı"
+          description={<span className="text-muted">İş bilgileri gizlendi. Bağlantınızı kontrol edip tekrar deneyin.</span>}
+          action={<button className="secondary-button" type="button" aria-disabled={realtimeReloadPending}
+            onClick={() => { if (!realtimeReloadPending) void reloadStaleTruth(); }}>
+            {realtimeReloadPending ? 'Erişim kontrol ediliyor…' : 'Erişimi tekrar kontrol et'}
+          </button>} />}
+    </main>;
+  }
   const { detail } = state;
   // Weekly reports render in their dedicated component: separate draft
   // editor, system activity list and submission history. Generic meeting /
@@ -5125,6 +5220,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     || invalidationMutation.kind === 'retry-ready';
   const meetingEditorLocked = pending || uncertain || invalidationMutationLocked
     || saleCorrectionLocked || recoveryBusy || committedStale !== null;
+  // Do not present the previous return as active while a resubmission
+  // is unresolved or a confirmed receipt is awaiting its canonical read.
+  const revisionCurrent = detail.kind !== 'SALES_MEETING' || user.role !== 'STAFF'
+    || (viewMeeting && !uncertain && pendingCommand !== 'SUBMIT_FOR_APPROVAL'
+      && committedStale === null && realtimeStaleReason === null);
   const meetingWriteUncertain = meetingAttempt !== null;
   const invalidationLocked = meetingEditorLocked || meetingWriteUncertain;
   const meetingSubmitGate = meetingSubmitGateFor(detail);
@@ -5263,12 +5363,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             deadlineExtensionError={deadlineExtensionError}
             onCancel={() => setEditing(false)} onSave={saveGeneralTask} />
           : null}
-    {showMeetingResult && detail.kind === 'SALES_MEETING' && detail.meetingDetails && <MeetingDetailsSection
+    {showMeetingResult && detail.kind === 'SALES_MEETING' && detail.meetingDetails && detail.MeetingDetailsSection && <detail.MeetingDetailsSection
       job={detail.job}
       details={detail.meetingDetails}
       user={user}
       canEdit={editMeeting}
       hidden={editing}
+      revisionCurrent={revisionCurrent}
+      onRevisionAccessDenied={recheckRevisionAccess}
+      revisionRetryRequired={revisionRetryVersion === detail.job.version}
       mutationPending={meetingEditorLocked}
       retainedAttempt={meetingAttempt}
       onDraftChange={setMeetingDraftDirty}
@@ -5314,6 +5417,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
     feedbackRef={feedbackRef}
     realtimeStale={realtimeStaleReason !== null}
+    revisionCurrent={revisionCurrent}
     realtimeStaleNotice={!committedStale ? (
       realtimeStaleReason !== null ? (
         <div

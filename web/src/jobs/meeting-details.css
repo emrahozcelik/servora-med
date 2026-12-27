@@ -91,3 +91,74 @@
   margin: 0 0 0.75rem;
   overflow-wrap: anywhere;
 }
+
+/* At enlarged text sizes the viewport media query can still select the
+   desktop rail. Keep room for the meeting and its comparison. */
+@container desktop-shell (width < 60rem) {
+  .job-detail-content--rail:has(.meeting-details) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .job-detail-content--rail:has(.meeting-details) > .job-detail-work-rail {
+    grid-column: 1;
+  }
+}
+
+.meeting-revision,
+.meeting-revision-request {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  background: var(--accent-soft);
+  overflow-wrap: anywhere;
+}
+
+.meeting-revision-request strong {
+  display: block;
+}
+
+.meeting-revision h3,
+.meeting-revision h4,
+.meeting-revision dl,
+.meeting-revision dd {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.meeting-revision p {
+  margin: 0.25rem 0 0;
+}
+
+.meeting-revision summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 0.75rem;
+  min-height: var(--control-height);
+}
+
+.meeting-revision summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.meeting-revision-field {
+  border-top: 1px solid var(--rule);
+  padding-block: 0.75rem;
+}
+
+.meeting-revision dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.meeting-revision dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.meeting-revision dd,
+.meeting-revision p,
+.meeting-revision-request {
+  white-space: pre-wrap;
+}

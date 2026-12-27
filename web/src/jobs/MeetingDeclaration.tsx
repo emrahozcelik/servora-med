@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { ApiError } from '../services/api';
+import { getRevisionMeeting, type SubmittedMeeting } from './jobs-api';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import type { JobCard, MeetingDetails, MeetingDraft, PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode } from './jobs-api';
 import { isoInstantToLocalDateTime } from './scheduling';
@@ -190,4 +193,81 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty }: {
         ?? 'Bu seçimle gönderim yapılamıyor. Takip kararını yöneticinizle değerlendirin.'}</p>}
     </>}
   </div>;
+}
+
+function revisionChanges(previous: SubmittedMeeting, current: MeetingDetails) {
+  const before = previous.draft;
+  const after = current.draft!;
+  const occurrence = { HELD: 'Gerçekleşti', NOT_HELD: 'Gerçekleşmedi' };
+  const format = (value: string) => new Date(value).toLocaleString('tr-TR');
+  const rows: { label: string; from: string; to: string }[] = [];
+  function compare<T extends string>(label: string, from: T | null, to: T | null,
+    display: (value: T) => string = value => value) {
+    if (from !== to) rows.push({ label, from: from ? display(from) : 'Belirtilmedi', to: to ? display(to) : 'Belirtilmedi' });
+  }
+  compare('Gerçekleşme', before.occurrence, after.occurrence, value => occurrence[value]);
+  compare('Görüşme zamanı', previous.meetingAt, current.meetingAt, format);
+  if (previous.metContactId !== current.metContactId) {
+    rows.push({ label: 'Görüşülen kişi', from: previous.metContactName ?? 'Belirtilmedi',
+      to: current.metContact?.name ?? 'Belirtilmedi' });
+  }
+  compare('Gözlem', before.typedOutcome, after.typedOutcome, value => observations[value]);
+  compare('Görüşmeme nedeni', before.notHeldReason, after.notHeldReason, value => reasonLabels[value]);
+  compare('Açıklama', before.otherExplanation, after.otherExplanation);
+  compare('Görüşme özeti', previous.meetingSummary, current.meetingSummary);
+  compare('Takip kararı', before.followUpIntent, after.followUpIntent, value => intents[value]);
+  compare('Gerekçe', before.endRequestReason, after.endRequestReason);
+  compare('Takip yöntemi', before.requestedChannel, after.requestedChannel, value => channels[value]);
+  compare('Önceki takip zamanı', previous.nextFollowUpAt, current.nextFollowUpAt, format);
+  compare('Tercih edilen zaman', before.preferredAt, after.preferredAt, format);
+  compare('Kesinleşen zaman', before.customerConfirmedAt, after.customerConfirmedAt, format);
+  return rows;
+}
+
+export function MeetingRevision({ job, details, pending, onAccessDenied, retryRequired }: {
+  job: JobCard; details: MeetingDetails; pending: boolean;
+  onAccessDenied?: (error: ApiError) => void; retryRequired?: boolean;
+}) {
+  const [previous, setPrevious] = useState<SubmittedMeeting | 'loading' | 'failed' | null>(
+    retryRequired ? 'failed' : 'loading',
+  );
+  useEffect(() => {
+    // Keyed by card scope and version. An authorized recheck of this
+    // version must not start another failed history read in a loop.
+    if (previous !== 'loading') return;
+    const controller = new AbortController();
+    getRevisionMeeting(job, controller.signal).then(
+      value => { if (!controller.signal.aborted) setPrevious(value); },
+      error => {
+        if (controller.signal.aborted) return;
+        setPrevious('failed');
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403
+          || (error.status === 404 && error.code === 'JOB_CARD_NOT_FOUND'))) onAccessDenied?.(error);
+      },
+    );
+    return () => controller.abort();
+  }, [job, previous, onAccessDenied]);
+  const rows = previous && typeof previous === 'object' ? revisionChanges(previous, details) : [];
+  const reason = job.workflowContext.lifecycle.revisionReason;
+  return <section className="meeting-revision" aria-label="Düzeltme isteği">
+    <h3>Düzeltme isteği</h3>
+    {reason && <p>{reason}</p>}
+    {pending ? <p>Karşılaştırma kayıt doğrulandıktan sonra güncellenir.</p>
+      : previous === 'loading' ? <p role="status">Son gönderim yükleniyor…</p>
+      : previous === 'failed' ? <>
+        <p role="status">Son gönderim karşılaştırılamadı.</p>
+        <button type="button" className="secondary-button" onClick={() => setPrevious('loading')}>Karşılaştırmayı tekrar dene</button>
+      </> : !previous ? <p>Karşılaştırılabilecek bir gönderim bulunamadı.</p>
+      : rows.length === 0 ? <p>Görüşme bilgileri son gönderimle aynı.</p>
+      : <details>
+        <summary>Son gönderimden sonra değişenler · {rows.length === 1 ? rows[0].label : rows.length + ' alan'}</summary>
+        {rows.map(row => <div className="meeting-revision-field" key={row.label}>
+          {rows.length > 1 && <h4>{row.label}</h4>}
+          <dl>
+            <div><dt>Gönderilen</dt><dd>{row.from}</dd></div>
+            <div><dt>Kayıtlı</dt><dd>{row.to}</dd></div>
+          </dl>
+        </div>)}
+      </details>}
+  </section>;
 }

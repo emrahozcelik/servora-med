@@ -304,6 +304,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     });
     await settle();
 
+    await act(async () => vi.dynamicImportSettled());
     const approveBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.trim() === 'Kontrolü tamamla ve işi kapat',
     )!;

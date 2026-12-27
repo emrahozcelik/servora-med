@@ -369,6 +369,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    if (card.type === 'SALES_MEETING') await act(async () => vi.dynamicImportSettled());
     return fetch;
   }
 
@@ -718,6 +719,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    if (card.type === 'SALES_MEETING') await act(async () => vi.dynamicImportSettled());
     return fetch;
   }
 
@@ -4417,6 +4419,333 @@ describe('Staff JobCard detail', () => {
     expect(Boolean(host.querySelector('.meeting-summary-header button'))).toBe(enabled);
     expect(host.querySelector('.meeting-result-form')).toBeNull();
     expect(writes).toEqual([]);
+  });
+
+  function readyDraft(version: number) {
+    return { version, policyVersion: 1, cell: 'G7', fields: [], confirmed: true,
+      blocker: null, ready: true, preview: meetingEffect(version, staffUser.id, 7),
+      projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null } };
+  }
+
+  describe('AK-05 revision access', () => {
+    describe.each(['initial load', 'session retry'])('canonical read race during %s', opening => {
+      it.each([
+        [404, 'live first'], [404, 'opening first'],
+        [200, 'live first'], [200, 'opening first'],
+        [503, 'live first'], [503, 'opening first'],
+      ] as const)('honors the newer realtime %i (%s)', async (status, order) => {
+        const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+        const fresh = { ...card, title: 'Güncel görüşme' };
+        const source = new FakeRealtimeEventSource();
+        const fallback = mockDetailFetch(fresh);
+        const expired = () => Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
+        let releaseOpening!: (response: Response) => void;
+        let releaseLive!: (response: Response) => void;
+        const openingMeeting = new Promise<Response>(resolve => { releaseOpening = resolve; });
+        const liveCard = new Promise<Response>(resolve => { releaseLive = resolve; });
+        const first = opening === 'session retry' ? 2 : 1;
+        let reads = 0;
+        let meetings = 0;
+        let notifications = 0;
+        const writes: string[] = [];
+        const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = withoutSaleCapability(String(input));
+          if (url.includes('/notifications/')) {
+            notifications++;
+            return Response.json({ markedCount: 0 });
+          }
+          if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+          if (detailUrlMatches(url, card.id)) {
+            reads++;
+            if (reads < first) return expired();
+            if (reads === first) return Response.json(card);
+            if (reads === first + 1) return liveCard;
+          }
+          if (url.includes('/meeting-details') && ++meetings === 1) return openingMeeting;
+          return fallback(input);
+        });
+        await renderRealtimeScreen(card, source, fetch);
+        if (opening === 'session retry') {
+          expect(host.textContent).toContain('Oturum doğrulanamadı');
+          await act(async () => buttonByName(host, 'Tekrar dene')!.click());
+        }
+        expect(meetings).toBe(1);
+        await act(async () => source.emitJobUpdate('1'));
+        expect(reads).toBe(first + 1);
+
+        // The old card and its meeting match in version, even after reassignment.
+        const finishOpening = () => act(async () => releaseOpening(status === 200 ? expired()
+          : Response.json({ ...meetingDetails, meetingSummary: 'Eski özel görüşme' })));
+        const expectMasked = () => {
+          expect(host.textContent).not.toContain(card.title);
+          expect(host.textContent).not.toContain('Eski özel görüşme');
+          expect(host.querySelector('.meeting-details, #meeting-summary')).toBeNull();
+          expect(notifications).toBe(0);
+        };
+        if (order === 'opening first') {
+          await finishOpening();
+          expectMasked();
+          expect(host.textContent).not.toContain('Oturum doğrulanamadı');
+        }
+        await act(async () => releaseLive(status === 200 ? Response.json(fresh)
+          : Response.json({ code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'UNAVAILABLE' }, { status })));
+        if (status === 200) {
+          expect(host.textContent).toContain(fresh.title);
+          await openMeetingDrawer(host);
+          const input = host.querySelector<HTMLTextAreaElement>('#meeting-summary')!;
+          await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Yeni taslak');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          });
+          if (order === 'live first') await finishOpening();
+          expect(host.querySelector('#meeting-summary')).toBe(input);
+          expect(input.value).toBe('Yeni taslak');
+          expect(notifications).toBe(1);
+        } else {
+          expect(host.textContent).toContain('İş yüklenemedi');
+          expectMasked();
+          if (order === 'live first') await finishOpening();
+          expectMasked();
+          expect(host.textContent).toContain('İş yüklenemedi');
+          if (status === 503) await act(async () => buttonByName(host, 'Tekrar dene')!.click());
+          else await act(async () => source.emitJobUpdate('2'));
+        }
+        expect(host.textContent).toContain(fresh.title);
+        expect(host.textContent).not.toContain('Eski özel görüşme');
+        expect(reads).toBe(first + (status === 200 ? 1 : 2));
+        expect(writes).toEqual([]);
+      });
+    });
+
+    it('joins an in-flight live read on session retry and drains a newer signal after a stale 401', async () => {
+      const card = inProgressMeeting();
+      const source = new FakeRealtimeEventSource();
+      const fallback = mockDetailFetch(card);
+      const expired = () => Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
+      let release!: (response: Response) => void;
+      const pending = new Promise<Response>(resolve => { release = resolve; });
+      let reads = 0;
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = withoutSaleCapability(String(input));
+        if (detailUrlMatches(url, card.id)) {
+          reads++;
+          if (reads === 1) return expired();
+          if (reads === 2) return pending;
+        }
+        return fallback(input);
+      });
+      await renderRealtimeScreen(card, source, fetch);
+      await act(async () => source.emitJobUpdate('1'));
+      expect(reads).toBe(2);
+      await act(async () => buttonByName(host, 'Tekrar dene')!.click());
+      await act(async () => source.emitJobUpdate('2'));
+      expect(reads).toBe(2);
+      await act(async () => release(expired()));
+      expect(reads).toBe(3);
+      expect(host.textContent).toContain(card.title);
+      expect(host.textContent).toContain(meetingDetails.meetingSummary);
+    });
+
+    it.each(['realtime', 'session'] as const)(
+      'blocks another history denial after a same-screen %s recovery', async recovery => {
+        const reason = 'Özel iade açıklaması';
+        const card = { ...revisionRequestedJob({ revisionReason: reason }), assignedTo: staffUser.id };
+        const source = new FakeRealtimeEventSource();
+        const fallback = mockDetailFetch(card);
+        const draftReadiness = readyDraft(card.version);
+        let reads = 0;
+        let histories = 0;
+        const writes: string[] = [];
+        let rejectOld!: (r: Response) => void;
+        let rejectCurrent!: (r: Response) => void;
+        const oldHistory = new Promise<Response>(resolve => { rejectOld = resolve; });
+        const currentHistory = new Promise<Response>(resolve => { rejectCurrent = resolve; });
+        const denied = () => Response.json({ code: 'JOB_CARD_NOT_FOUND' }, { status: 404 });
+        const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = withoutSaleCapability(String(input));
+          if (url.includes('/notifications/')) return Response.json({ markedCount: 0 });
+          if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+          if (url.includes('/meeting-submissions')) {
+            histories++;
+            if (histories === 1) return recovery === 'realtime' ? oldHistory
+              : Response.json({ code: 'FORBIDDEN' }, { status: 403 });
+            return currentHistory;
+          }
+          if (url.includes('/meeting-details')) return Response.json({
+            jobCardId: card.id, jobCardVersion: card.version, contractVersion: 2, classification: 'TYPED',
+            detailFormat: 1, legacy: meetingDetails, declaration: savedDeclaration, draftReadiness,
+          });
+          if (detailUrlMatches(url, card.id)) {
+            reads++;
+            if (reads === 2) return recovery === 'realtime' ? denied()
+              : Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
+            if (reads === 4 || reads === 5) return Response.json({}, { status: 503 });
+            return Response.json({ ...card, workflowContext: { ...card.workflowContext, submissionReadiness: {
+              evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness,
+            } } });
+          }
+          return fallback(input);
+        });
+        await renderRealtimeScreen(card, source, fetch);
+        if (recovery === 'realtime') await act(async () => source.emitJobUpdate('1'));
+        expect(host.textContent).toContain(recovery === 'realtime' ? 'İş yüklenemedi' : 'Oturum doğrulanamadı');
+        expect(host.textContent).not.toContain(reason);
+        await act(async () => {
+          if (recovery === 'realtime') source.emitJobUpdate('2');
+          else buttonByName(host, 'Tekrar dene')!.click();
+        });
+        expect(histories).toBe(2);
+        await openMeetingDrawer(host);
+        const input = host.querySelector<HTMLTextAreaElement>('#meeting-summary')!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Özel taslak');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          rejectOld(denied());
+        });
+        expect(host.querySelector('#meeting-summary')).toBe(input);
+        expect(reads).toBe(3);
+        await act(async () => rejectCurrent(denied()));
+        expect(host.textContent).toContain('Erişim doğrulanamadı');
+        expect(host.querySelector('.meeting-details, #meeting-summary')).toBeNull();
+        for (const text of [reason, card.title, meetingDetails.meetingSummary!]) expect(host.textContent).not.toContain(text);
+        const retry = buttonByName(host, 'Erişimi tekrar kontrol et')!;
+        retry.focus();
+        await act(async () => retry.click());
+        expect(host.querySelector('.meeting-details')).toBeNull();
+        expect(document.activeElement).toBe(buttonByName(host, 'Erişimi tekrar kontrol et'));
+        await act(async () => buttonByName(host, 'Erişimi tekrar kontrol et')!.click());
+        expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+        expect([reads, histories]).toEqual([6, 2]);
+        expect(writes).toEqual([]);
+      });
+
+    it.each([
+      ['list', 404, 'JOB_CARD_NOT_FOUND', 404],
+      ['detail', 403, 'FORBIDDEN', 403],
+      ['detail', 401, 'SESSION_EXPIRED', 401],
+      ['list', 401, 'UNAUTHENTICATED', 503],
+      ['detail', 404, 'JOB_CARD_NOT_FOUND', 'other-assignee'],
+      ['detail', 401, 'UNAUTHENTICATED', 'offline'],
+      ['list', 404, 'JOB_CARD_NOT_FOUND', 'offline'],
+      ['detail', 404, 'JOB_CARD_NOT_FOUND', 503],
+      ['detail', 404, 'MEETING_SUBMISSION_NOT_FOUND', 0],
+      ['list', 503, 'UNAVAILABLE', 0],
+      ['list', 403, 'FORBIDDEN', 200],
+      ['detail', 403, 'FORBIDDEN', 'no-view'],
+    ] as const)('handles %s %s %s with card access %s', async (stage, status, code, access) => {
+      const reason = 'Özette özel notu düzeltin.';
+      const revised = revisionRequestedJob({ revisionReason: reason });
+      const card = { ...revised, assignedTo: staffUser.id };
+      const lifecycle = card.workflowContext.lifecycle;
+      lifecycle.submittedBy = { id: staffUser.id, name: staffUser.name };
+      const entry = { id: '741014bd-fc55-4226-b7cb-79674168a42b', source: 'TYPED', classification: 'TYPED',
+        submittedAt: lifecycle.submittedAt, submittedBy: staffUser.id, submittedVersion: 3,
+        resolution: { id: 'r1', resolvedVersion: 4, resolutionKind: 'REQUEST_REVISION' } };
+      const draftReadiness = readyDraft(card.version);
+      let cards = 0;
+      let errors = 0;
+      const interrupted = access === 503 || access === 'offline' || access === 'other-assignee';
+      let finishRead!: () => void;
+      const pendingRead = new Promise<void>(resolve => { finishRead = resolve; });
+      let deny!: () => void;
+      const blocked = new Promise<Response>(resolve => {
+        deny = () => resolve(Response.json({ code, error: 'Okuma reddedildi.' }, { status }));
+      });
+      const writes: string[] = [];
+      const fallback = mockDetailFetch(card);
+      const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        if (url.includes('/notifications/')) return Response.json({ markedCount: 0 });
+        if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+        if (url.includes('/meeting-submissions')) {
+          if (stage === 'detail' && url.includes('?limit=1')) return Response.json({ items: [entry] });
+          errors++;
+          return blocked;
+        }
+        if (url.includes('/meeting-details')) return Response.json({
+          jobCardId: card.id, jobCardVersion: card.version, contractVersion: 2, classification: 'TYPED',
+          detailFormat: 1, legacy: meetingDetails, declaration: savedDeclaration, draftReadiness,
+        });
+        if (detailUrlMatches(url, card.id)) {
+          cards++;
+          if (cards === 2 && interrupted) {
+            await pendingRead;
+            if (access === 'offline') throw new TypeError('offline');
+            if (access === 'other-assignee') return Response.json({
+              ...card, assignedTo: 's2', assignee: { id: 's2', name: 'Başka personel' },
+              workflowContext: { ...card.workflowContext, allowedActions: [] },
+            });
+            return Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
+          }
+          if (cards > 1 && access === 'no-view') {
+            return Response.json({ ...card, workflowContext: { ...card.workflowContext, allowedActions: [] } });
+          }
+          if (cards === 2 && !interrupted && access && access !== 200) {
+            return Response.json({ code, error: 'Kart erişimi kaldırıldı.' }, { status: access });
+          }
+          return Response.json({ ...card, workflowContext: { ...card.workflowContext, submissionReadiness: {
+            evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness,
+          } } });
+        }
+        return fallback(input);
+      });
+      await renderScreen(card, staffUser, fetch);
+      expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+      expect(errors).toBe(1);
+      await openMeetingDrawer(host);
+      const input = host.querySelector<HTMLTextAreaElement>('#meeting-summary')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Gizli taslak');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => { deny(); await new Promise(resolve => setTimeout(resolve, 0)); });
+      if (interrupted) {
+        const expectMasked = () => {
+          expect(host.querySelector('.meeting-details, #meeting-summary, [data-job-decision-panel]')).toBeNull();
+          for (const text of [card.title, reason, meetingDetails.meetingSummary!, 'Gizli taslak']) {
+            expect(host.textContent).not.toContain(text);
+          }
+          expect(buttonByName(host, 'Taslağı kaydet')).toBeNull();
+          expect(writes).toEqual([]);
+        };
+        expect(cards).toBe(2);
+        expectMasked();
+        expect(host.textContent).toContain('Erişim kontrol ediliyor');
+        await act(async () => { finishRead(); await new Promise(resolve => setTimeout(resolve, 0)); });
+        expectMasked();
+        expect(host.textContent).toContain('Erişim doğrulanamadı');
+        expect(cards).toBe(2);
+        await act(async () => { buttonByName(host, 'Erişimi tekrar kontrol et')!.click(); });
+        expect(host.textContent).toContain(card.title);
+        expect(host.textContent).toContain(meetingDetails.meetingSummary);
+        expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+        expect(buttonByName(host, 'Karşılaştırmayı tekrar dene')).not.toBeNull();
+        await openMeetingDrawer(host);
+        expect(host.querySelector<HTMLTextAreaElement>('#meeting-summary')?.value).toBe(meetingDetails.meetingSummary);
+      } else if (access && access !== 200) {
+        expect(host.querySelector('.meeting-details')).toBeNull();
+        expect(host.querySelector('#meeting-summary')).toBeNull();
+        for (const text of [reason, meetingDetails.meetingSummary!, 'Gizli taslak']) {
+          expect(host.textContent).not.toContain(text);
+        }
+        if (access === 'no-view') expect(host.textContent).toContain(card.title);
+        else {
+          expect(host.textContent).not.toContain(card.title);
+          expect(host.textContent).toContain(access === 401 ? 'Oturum' : 'İş yüklenemedi');
+        }
+      } else {
+        expect(host.querySelector<HTMLTextAreaElement>('#meeting-summary')?.value).toBe('Gizli taslak');
+        expect(host.textContent).toContain(reason);
+      }
+      if (access === 401) {
+        await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); });
+        expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+        expect(host.querySelector('#meeting-summary')).toBeNull();
+      }
+      expect(cards).toBe(interrupted || access === 401 ? 3 : access ? 2 : 1);
+      expect(errors).toBe(1);
+      expect(writes).toEqual([]);
+    });
   });
 
   it('refreshes backend submission readiness after meeting result save', async () => {
@@ -8314,6 +8643,64 @@ describe('Staff JobCard detail', () => {
       expect(confirm.disabled).toBe(true);
       await act(async () => { confirm.click(); await settle(); });
       expect(writes).toEqual([]);
+    });
+
+    it('AK-05 hides both old revision surfaces until the resubmission receipt is reconciled', async () => {
+      const reason = 'Özette özel notu düzeltin.';
+      const returned = revisionRequestedJob({ revisionReason: reason });
+      const card = { ...inProgressMeeting({ ...returned.workflowContext.lifecycle,
+        submittedBy: { id: staffUser.id, name: staffUser.name } }), assignedTo: staffUser.id, version: 5 };
+      const waiting: JobCard = { ...card, version: 6, status: 'WAITING_APPROVAL',
+        workflowContext: staffContext('WAITING_APPROVAL', { ...card.workflowContext.lifecycle,
+          submittedAt: '2026-07-17T12:01:00.000Z' }) };
+      const writes: string[] = [];
+      const bodies: Record<string, unknown>[] = [];
+      const fallback = gateFetch(() => bodies.length ? waiting : card, () => meetingDetails, writes, body => {
+        bodies.push(body);
+        if (bodies.length === 1) throw new TypeError('lost response');
+        return Response.json(waiting);
+      });
+      let failed = false;
+      const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        if (url.includes('/meeting-submissions')) return Response.json({ items: [] });
+        if (detailUrlMatches(url, card.id)) {
+          if (!bodies.length) return Response.json({ ...card, workflowContext: { ...card.workflowContext,
+            submissionReadiness: { ...card.workflowContext.submissionReadiness, draftReadiness: readyDraft(5) } } });
+          if (bodies.length === 2 && !failed) {
+            failed = true;
+            return Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
+          }
+        }
+        if (url.includes('/meeting-details') && !bodies.length) return Response.json({
+          jobCardId: card.id, jobCardVersion: 5, contractVersion: 2, classification: 'TYPED',
+          detailFormat: 1, legacy: meetingDetails, declaration: savedDeclaration, draftReadiness: readyDraft(5),
+        });
+        return fallback(input, init);
+      });
+      await renderScreen(card, staffUser, fetch);
+      expect(host.querySelector('.meeting-revision')?.textContent).toContain(reason);
+      await act(async () => { buttonByName(decision(), 'Yeniden kontrole gönder')!.click(); await settle(); });
+      const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+      const note = dialog.querySelector('textarea')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, 'Düzeltildi');
+        note.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => { buttonByName(dialog, 'Kontrole gönder')!.click(); await settle(); });
+      expect(host.querySelector('.meeting-revision')).toBeNull();
+      await act(async () => { buttonByName(host, 'Özgün isteği tekrar dene')!.click(); await settle(); });
+      expect(failed).toBe(true);
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toEqual(bodies[0]);
+      expect(host.querySelector('[data-job-detail-committed-refresh]')?.textContent).toContain('İş yönetici kontrolüne gönderildi.');
+      expect(host.querySelector('.meeting-revision')).toBeNull();
+      expect(host.textContent).not.toContain(reason);
+      expect(buttonByName(host, 'Özgün isteği tekrar dene')).toBeNull();
+      await act(async () => { buttonByName(host, 'Güncel durumu yenile')!.click(); await settle(); });
+      expect(host.textContent).toContain('Yönetici kontrolünde');
+      expect(host.querySelector('[data-job-detail-committed-refresh], .meeting-revision')).toBeNull();
+      expect(writes).toHaveLength(2);
     });
 
     it('never gates the exact replay of an uncertain submit', async () => {

@@ -1,0 +1,83 @@
+[
+  {
+    "mode": "phone-390",
+    "width": 390,
+    "height": 844,
+    "comparison": true,
+    "heightPx": 72,
+    "lineEm": 20.375,
+    "changedFields": 1,
+    "frozen": true,
+    "resubmitted": "WAITING_APPROVAL",
+    "replay": true,
+    "failedReads": 1,
+    "nextRevision": true
+  },
+  {
+    "mode": "phone-320",
+    "width": 320,
+    "height": 800,
+    "comparison": true,
+    "heightPx": 72,
+    "lineEm": 16,
+    "changedFields": 1,
+    "frozen": true,
+    "resubmitted": "WAITING_APPROVAL"
+  },
+  {
+    "mode": "tablet",
+    "width": 768,
+    "height": 1024,
+    "comparison": true,
+    "heightPx": 48,
+    "lineEm": 44,
+    "changedFields": 1,
+    "frozen": true,
+    "resubmitted": "WAITING_APPROVAL"
+  },
+  {
+    "mode": "desktop",
+    "width": 1440,
+    "height": 900,
+    "comparison": true,
+    "heightPx": 48,
+    "lineEm": 44.5625,
+    "changedFields": 1,
+    "frozen": true,
+    "resubmitted": "WAITING_APPROVAL",
+    "accessLost": true
+  },
+  {
+    "mode": "text-200",
+    "width": 1280,
+    "height": 900,
+    "comparison": true,
+    "heightPx": 144,
+    "lineEm": 19,
+    "changedFields": 1,
+    "frozen": true,
+    "resubmitted": "WAITING_APPROVAL"
+  },
+  {
+    "mode": "reflow-400",
+    "width": 320,
+    "height": 225,
+    "comparison": true,
+    "heightPx": 72,
+    "lineEm": 16,
+    "changedFields": 1,
+    "frozen": true,
+    "resubmitted": "WAITING_APPROVAL"
+  },
+  {
+    "mode": "reduced-motion",
+    "width": 390,
+    "height": 844,
+    "comparison": true,
+    "heightPx": 72,
+    "lineEm": 20.375,
+    "changedFields": 1,
+    "frozen": true,
+    "resubmitted": "WAITING_APPROVAL"
+  }
+]
