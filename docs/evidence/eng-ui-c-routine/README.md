@@ -22,7 +22,7 @@ kullanan müşteri detayı. Sunucunun varsayılan ayarı değişmedi.
 
 ## Doğrulama
 
-[Kaynak commit](https://github.com/emrahozcelik/servora-med/commit/b2f631dbb2410368af5a20b98746fbada7740201),
+[Kaynak commit](https://github.com/emrahozcelik/servora-med/commit/727553e09a9d2fc7b0fe7253e5eafdb8de683363),
 [ölçümler](results.json) ve [tarayıcı senaryosu](../../../web/scripts/eng-ui-routine.mjs).
 27 Aralık 2026, Google Chrome 159.0.8154.112, Node 22.24, tr-TR, Europe/Istanbul.
 Tarayıcı saati senaryo başına 10–16 Şubat 2099 saat 10.00 olarak sabitlendi.
@@ -46,6 +46,10 @@ Calendar ve canlı akış kapalıydı. Bağımsız başlangıç sadece test sunu
   WebKit, ekran okuyucu, gerçek tarayıcı yakınlaştırması, tam kontrast taraması ve
   bağımsız görsel kabul çalıştırılmadı. ENG-ACCEPT ve üretim açılışı ayrıdır.
 
+C2 görsel kabul koşusunda (`cd web && npm run smoke:c2`) 40 ekranda 118 kontrol geçti.
+Yönetici müşteri detayında isteğe bağlı rota 404 verdiğinde bölümün gizli kaldığı
+390 ve 1440 pikselde sınandı. C2 kendi sentetik API yanıtlarını kullanır.
+
 ## Yeniden çalıştırma
 
 JCID_POSTGRES_BIN PostgreSQL 17 araç dizinini, JCID_BROWSER_EXECUTABLE Chrome yolunu belirtir.
@@ -61,7 +65,7 @@ git rev-parse HEAD:web HEAD:server/src
 ```
 
 ```text
-web e7d193160904b719154a14983a6bb6dd9185a7d8
+web 6419732747966fc413dbb8806bb45d5abfe7deb3
 server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 ```
 
@@ -72,8 +76,8 @@ server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 
 ```sh
 set -eu
-: "${archive:?eng-ui-c-routine-e7d19316.zip yolunu belirtin}"
-printf '%s  %s\n' '0c47a6837862064a8a39906abb8c77f4e137dfa684aab28c8766a69fa567ed42' "$archive" | sha256sum --check -
+: "${archive:?eng-ui-c-routine-64197327.zip yolunu belirtin}"
+printf '%s  %s\n' 'eb31b37d087af529b42157cfe2b874399332de8f6933edb1530116411d75aaf9' "$archive" | sha256sum --check -
 check=$(mktemp -d)
 unzip -q "$archive" -d "$check"
 (cd "$check" && sha256sum --check SHA256SUMS)
