@@ -8,7 +8,8 @@ uyarınca kart ve üyelik korunur. Tam döngü geçmişi ve bağımsız kök ba�
 ## Ekran
 
 Görüşme / ziyaret planla sayfasında müşteri seçiminin ardından açık takipler gelir.
-Kullanıcı bir kartı seçer veya ayrı iş formuyla devam eder. Öne alma adımında müşteri,
+Takip varsa kullanıcı bir kartı seçer veya “Ayrı iş oluştur” ile formu açar.
+Doğrulanmış boş listede doğrudan form açılır. Öne alma adımında müşteri,
 kapsam, sorumlu, mevcut zaman, yeni zaman ve işlem etkisi gösterilir. Sonuçta önceki
 ve yeni tarih ile aynı karta bağlantı vardır. Sunucu komutu etkinleştirmedikçe
 yalnız okuma yapılır. Takip sorgusu kayıtlı olmayan sunucuda normal oluşturma akışı korunur.
@@ -21,12 +22,12 @@ Seçim ve kayıt ayrıdır. Tek aday da otomatik seçilmez. Yükleme hatası bo�
 ## Kanıt
 
 [Ölçümler](results.json) ve [koşucu](../../../web/scripts/eng-ui-plans.mjs)
-[kaynak commit](https://github.com/emrahozcelik/servora-med/commit/e9f0bbdde162a7a8df6df6146a6df880122a2056)
+[kaynak commit](https://github.com/emrahozcelik/servora-med/commit/0d1622376d2241e7c0bbd8d9689f386a22c646b7)
 ile eşleşir. Üretim CSS ve AppShell, gerçek Fastify iş rotaları, geçici PostgreSQL 17,
 bekleyen ENG-B.1 şeması ve Chromium kullanıldı. 27 Aralık 2026 koşusunda Google Chrome 159.0.8154.112, tr-TR ve Node 22.24 kullanıldı.
 Tarayıcı saati senaryo başına sabitlendi.
 Veriler sentetik, saat dilimi Europe/Istanbul. Oturum, müşteri ve çevre listeleri taklit edildi.
-Yönetici onayı HTTP hazırlığıdır. Tarayıcı aktörü atanmış personeldir. Calendar ve canlı akış kapalıydı.
+Yönetici onayı HTTP hazırlığıdır. Tarayıcıda atanmış personel, yönetici ve sistem yöneticisi rolleri sınandı. Calendar ve canlı akış kapalıydı.
 
 - 390 × 844 ve 320 × 800 telefon, 768 × 1024 tablet, 1440 × 900 masaüstü,
   1280 × 900 yüzde 200 kök yazı boyutu, 320 × 225 yeniden akış ve azaltılmış hareket geçti.
@@ -35,12 +36,19 @@ Yönetici onayı HTTP hazırlığıdır. Tarayıcı aktörü atanmış personeld
   Geri ve ileri düğmelerinin hizası ve 44 piksel alt sınırı sınandı.
   Masaüstünde klavye ile seçim ve geçersiz tarih kontrol edildi.
 - 390 pikselde tarih seçici açıldı. POST tamamlandıktan sonra ilk başarılı yanıt
-  kesildi. Aynı anahtar, gövde ve makbuz doğrulandı. Her senaryoda kart sürümü bir arttı.
-  Yeniden okunan kartın durumu ve döngü sürümü korundu, fazladan takip oluşmadı.
+  kesildi. Aynı anahtar, gövde ve makbuz doğrulandı. Personelin kabulü korundu.
+- 320 pikselde yönetici aynı kartı önce değiştirdi. Personel 409 sonrasında listeyi yeniledi,
+  aynı kartı seçti ve korunan saati yeni anahtar ve güncel sürümle açıkça onayladı.
+  Her başarılı taşıma kart sürümünü bir artırdı. Döngü sürümü korundu, ek takip oluşmadı.
+- Yönetici ve sistem yöneticisi kabul edilmiş kartı taşırken kabulün kaldırılacağını
+  işlemden önce gördü. Makbuzdaki etki kartın NEW durumu ve boş kabul alanlarıyla doğrulandı.
+  Masaüstünde personel yeniden kabul ettikten sonra özgün yönetici isteği HTTP ile tekrarlandı.
+  İlk makbuz döndü. Yeni kabul, sürüm, saat, etkinlik ve bildirim sayıları değişmedi.
+  NEW kartta ve personelin kendi kartında kabul kaldırma mesajı gösterilmedi.
 - Fiziksel cihaz, WebKit, yardımcı teknoloji ve bağımsız görsel kabul bu koşuda sınanmadı.
   Yüzde 200 koşusunda kök yazı boyutu değiştirildi. Bu ölçüm tüm metinlerin iki kat
   büyüdüğünü kanıtlamaz. Yeni takip adımının önceki sürümde görsel karşılığı yoktu.
-  Eski sunucu uyumluluğu ve yönetici düzeltmesi bileşen testleriyle sınırlıdır.
+  Eski sunucu uyumluluğu bileşen testlerinde 404 ve eksik yetenek başlığı ile sınandı.
 
 ## Yeniden çalıştırma
 
@@ -58,19 +66,19 @@ git rev-parse HEAD:web HEAD:server/src
 ```
 
 ```text
-web 3417d5a90bd05442fdac111de65d3c07cafb9c64
+web ddf23eefd405a0369a84299138bce67c53f32b3f
 server/src b152f95b2ccfbaf06817aebfb7ffc81323f94be7
 ```
 
 ## K-4 yerel arşivi
 
-25 sentetik görüntü yalnız yerel arşivde saklanır. ZIP bütünlüğü, benzersiz 28 giriş
-ve 27 dosyanın SHA-256 değerleri doğrulandı. Yerel ZIP yoluyla proje kökünden kontrol edilebilir.
+26 sentetik görüntü yalnız yerel arşivde saklanır. ZIP bütünlüğü, benzersiz 29 giriş
+ve 28 dosyanın SHA-256 değerleri doğrulandı. Yerel ZIP yoluyla proje kökünden kontrol edilebilir.
 
 ```sh
 set -eu
-: "${archive:?eng-ui-c-plans-3417d5a9.zip yolunu belirtin}"
-printf '%s  %s\n' 'ce2c93e01e26480312238d26d7a837d9c14bf648b117aa5c8b7934a30be71b90' "$archive" | sha256sum --check -
+: "${archive:?eng-ui-c-plans-ddf23eef.zip yolunu belirtin}"
+printf '%s  %s\n' '9be36e6e342236abd50e66ea2b3038f2aac0126072bfbcc6509b4730d0bfadf8' "$archive" | sha256sum --check -
 check=$(mktemp -d)
 unzip -q "$archive" -d "$check"
 (cd "$check" && sha256sum --check SHA256SUMS)
