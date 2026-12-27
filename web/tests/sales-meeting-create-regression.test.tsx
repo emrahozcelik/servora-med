@@ -8,9 +8,11 @@ import { SalesMeetingCreateScreen } from '../src/SalesMeetingCreate';
 import { localDateTimeToIso } from '../src/jobs/scheduling';
 import { ApiError, type CurrentUser } from '../src/services/api';
 import {
+  clearCustomerSelection,
   pickCustomerByName,
   settleCustomerSearch,
   stubMatchMedia,
+  stubMissingFollowUpReader,
 } from './customer-search-select-harness';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -88,6 +90,7 @@ function change(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElem
 describe('Sales Meeting planning flow (preserved regression contracts)', () => {
   let root: Root; let container: HTMLDivElement; let onCreated: ReturnType<typeof vi.fn>;
   beforeEach(() => {
+    stubMissingFollowUpReader();
     vi.clearAllMocks();
     stubMatchMedia();
     scheduling.defaultScheduledLocalValue.mockReturnValue('2026-07-17T14:30');
@@ -380,6 +383,119 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
         ? Promise.resolve(Response.json({}, { status: 503 })) : api(url, init));
     });
 
+    const separate = () => container.querySelector<HTMLButtonElement>('.meeting-follow-ups > button')!;
+    const create = () => container.querySelector<HTMLFormElement>('form')!;
+    const primary = () => create().querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const time = () => container.querySelector<HTMLInputElement>('#earlier-follow-up')!;
+    async function prepareDraft() {
+      await act(async () => {
+        change(container.querySelector('#meeting-title')!, 'Eğitim');
+        change(container.querySelector('#meeting-engagement-kind')!, 'TRAINING');
+        change(container.querySelector('#meeting-scheduled-at')!, earlier);
+      });
+    }
+
+    it('gates keyboard and button creation on explicit choice, including a pending reread', async () => {
+      const delayed = deferred<Response>();
+      api.mockResolvedValueOnce(page([plan])).mockReturnValueOnce(delayed.promise);
+      await show();
+      expect(primary()?.disabled ?? true).toBe(true);
+      await act(async () => separate().click());
+      await prepareDraft();
+      await act(async () => container.querySelector<HTMLButtonElement>('.field-group > .inline-action')!.click());
+      await act(async () => create().requestSubmit());
+      expect(jobs.createJobCard).not.toHaveBeenCalled();
+      await act(async () => delayed.resolve(page([{ ...other, nextStep: 'OPEN_JOB' }])));
+      expect(choices()).toHaveLength(0);
+      expect(primary()?.disabled ?? true).toBe(true);
+      await act(async () => create().requestSubmit());
+      expect(jobs.createJobCard).not.toHaveBeenCalled();
+      await act(async () => separate().click());
+      expect(document.activeElement?.id).toBe('meeting-engagement-kind');
+      await act(async () => create().requestSubmit());
+      expect(jobs.createJobCard).toHaveBeenCalledTimes(1);
+      expect(jobs.createJobCard).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'c1', title: 'Eğitim' }));
+    });
+
+    it.each(['empty', 'legacy'])('permits ordinary creation on %s discovery without a separate decision', async kind => {
+      api.mockResolvedValueOnce(kind === 'empty' ? page([]) : Response.json({}, { status: 404 }));
+      await show();
+      await prepareDraft();
+      await act(async () => create().requestSubmit());
+      expect(jobs.createJobCard).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops a separate decision on a new customer or session', async () => {
+      api.mockImplementation(async () => page([plan]));
+      await show();
+      await act(async () => separate().click());
+      crm.listCustomers.mockResolvedValue({ items: [customer('c2', 'B Klinik')], total: 1, limit: 20, offset: 0 });
+      await clearCustomerSelection(container, 'meeting-customer');
+      await pickCustomerByName(container, 'meeting-customer', 'B Klinik');
+      await settle();
+      expect(api.mock.calls.at(-1)![0]).toContain('/customers/c2/follow-up-plans?');
+      expect(primary()?.disabled ?? true).toBe(true);
+      await act(async () => separate().click());
+      await show('c1', manager);
+      expect(primary()?.disabled ?? true).toBe(true);
+      expect(separate()).toBeTruthy();
+    });
+
+    it('keeps a valid time only for the same card, rechecks it and submits new versions on explicit confirmation', async () => {
+      const updated = { ...plan, version: 10, visitCycle: { ...plan.visitCycle, version: 4 },
+        scheduledAt: '2099-05-18T10:00:00.000Z', scheduledEndsAt: '2099-05-18T11:00:00.000Z' };
+      api.mockResolvedValueOnce(page([plan])).mockResolvedValueOnce(Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 }))
+        .mockResolvedValueOnce(page([other, updated])).mockResolvedValueOnce(Response.json({ ...receipt,
+          jobCardVersion: 11, visitCycle: updated.visitCycle, previousScheduledAt: updated.scheduledAt,
+          previousScheduledEndsAt: updated.scheduledEndsAt }));
+      await show();
+      await choose();
+      await act(async () => move().requestSubmit());
+      await act(async () => move().querySelector<HTMLButtonElement>('.secondary-button')!.click());
+      await act(async () => choices()[1]!.click());
+      expect(time().value).toBe(earlier);
+      expect(api).toHaveBeenCalledTimes(3);
+      await act(async () => move().requestSubmit());
+      const body = JSON.parse(api.mock.calls[3]![1].body);
+      expect(body).toMatchObject({ expectedVersion: 10, expectedVisitCycle: updated.visitCycle, scheduledAt });
+      expect(body.clientActionId).not.toBe(JSON.parse(api.mock.calls[1]![1].body).clientActionId);
+      expect(container.textContent).toContain('Takip öne alındı');
+    });
+
+    it.each(['other card', 'earlier schedule', 'customer', 'actor'])('does not reuse stale time for %s', async scenario => {
+      const refreshed = scenario === 'other card' ? other : scenario === 'earlier schedule'
+        ? { ...plan, scheduledAt: '2099-05-10T10:00:00.000Z' } : plan;
+      api.mockResolvedValueOnce(page([plan])).mockResolvedValueOnce(Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 }))
+        .mockImplementation(async () => page([refreshed]));
+      await show();
+      await choose();
+      await act(async () => move().requestSubmit());
+      await act(async () => move().querySelector<HTMLButtonElement>('.secondary-button')!.click());
+      if (scenario === 'customer') await show('c2');
+      if (scenario === 'actor') await show('c1', manager);
+      await act(async () => choices()[0]!.click());
+      expect(time().value).toBe('');
+    });
+
+    it.each(['MANAGER', 'ADMIN', 'STAFF'] as const)('shows the acceptance effect before and after an accepted move for %s', async role => {
+      api.mockResolvedValueOnce(page([plan])).mockResolvedValueOnce(Response.json(receipt));
+      await show('c1', role === 'STAFF' ? staff : { ...manager, role });
+      await choose();
+      expect(container.textContent!.includes('kabulü kaldırılacak')).toBe(role !== 'STAFF');
+      await act(async () => move().requestSubmit());
+      expect(container.textContent!.includes('kabulü kaldırıldı')).toBe(role !== 'STAFF');
+      expect(container.textContent!.includes('yeniden kabul')).toBe(role !== 'STAFF');
+    });
+
+    it('never promises an acceptance reset for a new offer', async () => {
+      api.mockResolvedValueOnce(page([{ ...plan, status: 'NEW' }])).mockResolvedValueOnce(Response.json(receipt));
+      await show('c1', manager);
+      await choose();
+      expect(container.textContent).not.toContain('kabulü kaldırılacak');
+      await act(async () => move().requestSubmit());
+      expect(container.textContent).not.toContain('kabulü kaldırıldı');
+    });
+
     it('does not convert a missing route or a failed request into a verified empty result', async () => {
       api.mockResolvedValueOnce(Response.json({}, { status: 404 }))
         .mockResolvedValueOnce(Response.json({}, { status: 503 })).mockResolvedValueOnce(page([]));
@@ -431,13 +547,11 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       await act(async () => container.querySelector<HTMLButtonElement>('.meeting-follow-ups > button')!.click());
       expect(document.activeElement?.id).toBe('meeting-engagement-kind');
       expect(choices()).toHaveLength(0);
+      await prepareDraft();
       await act(async () => container.querySelector<HTMLButtonElement>('.field-group > .inline-action')!.click());
-      await act(async () => change(container.querySelector('#meeting-title')!, 'Eğitim'));
-      await act(async () => change(container.querySelector('#meeting-scheduled-at')!, earlier));
       await act(async () => choices()[1]!.click());
       expect((container.querySelector('#earlier-follow-up') as HTMLInputElement).value).toBe(earlier);
       await act(async () => move().querySelector<HTMLButtonElement>('.secondary-button')!.click());
-      expect((container.querySelector('#meeting-title') as HTMLInputElement).value).toBe('Eğitim');
       await choose(1);
       await act(async () => move().requestSubmit());
       expect(api.mock.calls[3]![0]).toBe('/api/job-cards/card-b/bring-forward');
@@ -450,6 +564,8 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       await act(async () => refresh.click());
       expect(choices()).toHaveLength(1);
       expect(container.textContent).not.toContain(other.title);
+      await act(async () => separate().click());
+      expect(container.querySelector<HTMLInputElement>('#meeting-title')!.value).toBe('Eğitim');
       expect(jobs.createJobCard).not.toHaveBeenCalled();
     });
 
@@ -468,9 +584,9 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       expect(choices()).toHaveLength(0);
     });
 
-    it('lets a manager correct a conflict with a fresh command and retains the selected identity', async () => {
+    it.each(['CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'])('corrects %s with a fresh command for the same card', async code => {
       api.mockResolvedValueOnce(page([plan]))
-        .mockResolvedValueOnce(Response.json({ code: 'CALENDAR_CONFLICT', error: 'Dolu saat.' }, { status: 409 }))
+        .mockResolvedValueOnce(Response.json({ code, error: 'Dolu saat.' }, { status: 409 }))
         .mockResolvedValueOnce(Response.json(receipt));
       await show('c1', manager);
       await choose();
@@ -485,7 +601,7 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       expect(container.textContent).toContain('Takip öne alındı');
     });
 
-    it.each(['lost', 'wrong card', 'wrong cycle', 'wrong time'])('replays one unchanged attempt after %s', async reason => {
+    it.each(['lost', 'wrong card', 'wrong cycle', 'wrong time', 'skipped version'])('replays one unchanged attempt after %s', async reason => {
       const first = deferred<Response>();
       api.mockResolvedValueOnce(page([plan])).mockReturnValueOnce(first.promise).mockResolvedValueOnce(Response.json(receipt));
       await show();
@@ -501,7 +617,8 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       await act(async () => {
         if (reason === 'lost') first.reject(new Error('connection lost'));
         else first.resolve(Response.json({ ...receipt, ...(reason === 'wrong card' ? { jobCardId: 'other' }
-          : reason === 'wrong cycle' ? { visitCycle: null } : { scheduledAt: plan.scheduledAt }) }));
+          : reason === 'wrong cycle' ? { visitCycle: null }
+          : reason === 'skipped version' ? { jobCardVersion: 10 } : { scheduledAt: plan.scheduledAt }) }));
       });
       expect(container.textContent).toContain('Özgün isteği tekrar dene');
       await act(async () => move().requestSubmit());

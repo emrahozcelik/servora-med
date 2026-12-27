@@ -15,6 +15,7 @@ import {
   pickCustomerByName,
   pickCustomerByNameWithFakeTimers,
   stubMatchMedia,
+  stubMissingFollowUpReader,
 } from './customer-search-select-harness';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -127,6 +128,7 @@ const staffWarningEvaluation = {
 describe('Customer Scheduling preview in Sales Meeting planning', () => {
   let root: Root; let container: HTMLDivElement; let onCreated: ReturnType<typeof vi.fn>;
   beforeEach(() => {
+    stubMissingFollowUpReader();
     vi.clearAllMocks();
     stubMatchMedia();
     vi.useFakeTimers();

@@ -82,7 +82,7 @@ export async function moveFollowUp(plan: FollowUpPlan, body: ReturnType<typeof m
   const start = instant(receipt.scheduledAt);
   const end = instant(receipt.scheduledEndsAt);
   // A malformed success may still have committed. Retain the original attempt.
-  if (receipt.jobCardId !== plan.id || positive(receipt.jobCardVersion) <= plan.version
+  if (receipt.jobCardId !== plan.id || positive(receipt.jobCardVersion) !== body.expectedVersion + 1
     || ref?.id !== plan.visitCycle?.id || ref?.version !== plan.visitCycle?.version
     || Date.parse(previous) !== Date.parse(plan.scheduledAt!)
     || Date.parse(previousEnd) !== Date.parse(plan.scheduledEndsAt!)

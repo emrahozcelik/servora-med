@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { useUnsavedChanges } from '../navigation/unsaved-changes';
 import { paths } from '../paths';
-import { ApiError } from '../services/api';
+import { ApiError, type UserRole } from '../services/api';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { getFollowUpPlans, moveFollowUp, moveRequest, type FollowUpPlan } from './follow-up-plans';
@@ -38,46 +38,69 @@ function when(time: string) {
 
 type Page = Awaited<ReturnType<typeof getFollowUpPlans>>;
 
-export function FollowUpPlans({ customerId, onSelect, onSeparate }: {
+type PlanRead = Page | 'loading' | 'unsupported' | 'denied' | 'error' | 'separate';
+type PlanState = {
   customerId: string;
-  onSelect: (plan: FollowUpPlan) => void;
-  onSeparate: () => void;
-}) {
-  const [separate, setSeparate] = useState(false);
-  const [query, setQuery] = useState({ offset: 0 });
-  const [result, setResult] = useState<Page | 'loading' | 'unsupported' | 'denied' | 'error'>('loading');
-  function load(offset: number) {
-    setResult('loading');
-    setQuery({ offset });
-  }
+  offset: number;
+  result: PlanRead;
+  selected?: FollowUpPlan;
+  retained?: { cardId: string; local: string };
+};
+
+function loading(customerId: string, offset = 0): PlanState {
+  return { customerId, offset, result: 'loading' };
+}
+
+// The form and its submit handler must use the same customer-scoped decision.
+// MeetingPlanner is keyed by organization, actor and role.
+export function useFollowUpChoice(customerId: string) {
+  const [state, setState] = useState(() => loading(customerId));
+  if (state.customerId !== customerId) setState(loading(customerId));
+
   useEffect(() => {
+    if (!state.customerId || state.result !== 'loading') return;
     const abort = new AbortController();
-    getFollowUpPlans(customerId, query.offset, abort.signal).then(page => {
+    getFollowUpPlans(state.customerId, state.offset, abort.signal).then(page => {
       if (abort.signal.aborted) return;
-      if (page.offset && !page.plans.length) load(0);
-      else setResult(page);
+      if (page.offset && !page.plans.length) setState({ ...state, offset: 0 });
+      else setState({ ...state, result: page, retained: page.total ? state.retained : undefined });
     }, error => {
       if (abort.signal.aborted) return;
       // Standard servers do not register the controlled reader.
-      if (error instanceof ApiError && error.status === 404) setResult('unsupported');
-      else if (error instanceof ApiError && [401, 403].includes(error.status)) setResult('denied');
-      else setResult('error');
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        setState({ ...state, result: error.status === 404 ? 'unsupported' : 'denied', retained: undefined });
+      } else setState({ ...state, result: 'error' });
     });
     return () => abort.abort();
-  }, [customerId, query]);
+  }, [state]);
 
-  if (separate) return <div className="field-group">
+  const { result, selected, retained } = state;
+  return {
+    result, selected, offset: state.offset,
+    canCreate: !selected && (result === 'unsupported' || result === 'separate'
+      || (typeof result === 'object' && result.total === 0)),
+    retainedTime: selected && retained?.cardId === selected.id ? retained.local : undefined,
+    load: (offset: number) => setState({ ...loading(customerId, offset), retained }),
+    select: (plan: FollowUpPlan) => setState({ ...state, selected: plan }),
+    separate: () => setState({ customerId, offset: 0, result: 'separate' }),
+    back: (local?: string) => setState({
+      ...loading(customerId),
+      retained: selected && local ? { cardId: selected.id, local } : undefined,
+    }),
+  };
+}
+
+export function FollowUpPlans({ choice }: { choice: ReturnType<typeof useFollowUpChoice> }) {
+  const { result, load } = choice;
+  if (result === 'separate') return <div className="field-group">
     <p className="form-help" role="status">Ayrı bir iş planlıyorsunuz. Mevcut takipler değişmez.</p>
-    <button type="button" className="inline-action" onClick={() => {
-      setSeparate(false);
-      load(0);
-    }}>Açık takipleri göster</button>
+    <button type="button" className="inline-action" onClick={() => load(0)}>Açık takipleri göster</button>
   </div>;
   if (result === 'unsupported') return null;
   if (result === 'loading') return <p className="field-status" role="status">Açık takipler kontrol ediliyor…</p>;
   if (result === 'denied') return <p className="field-error" role="alert">Takipleri görüntüleme yetkiniz yok.</p>;
   if (result === 'error') return <p className="field-error" role="alert">Açık takipler doğrulanamadı.{' '}
-    <button type="button" className="inline-action" onClick={() => load(query.offset)}>Tekrar dene</button></p>;
+    <button type="button" className="inline-action" onClick={() => load(choice.offset)}>Tekrar dene</button></p>;
   if (!result.total) return <p className="form-help" role="status">Görüntüleyebileceğiniz açık takip yok.</p>;
 
   return <section className="meeting-follow-ups" aria-labelledby="open-follow-ups">
@@ -91,12 +114,12 @@ export function FollowUpPlans({ customerId, onSelect, onSeparate }: {
       </div>
       {plan.canMove
         ? <button type="button" className="secondary-button" aria-label={'Bu takibi öne al · ' + plan.title}
-            onClick={() => onSelect(plan)}>Bu takibi öne al</button>
+            onClick={() => choice.select(plan)}>Bu takibi öne al</button>
         : <p className="form-help">{guidance[plan.nextStep]}</p>}
     </li>)}</ul>
     <ServoraListPagination label="Açık takip sayfaları" itemName="takip"
       total={result.total} offset={result.offset} onOffsetChange={load} />
-    <button type="button" className="inline-action" onClick={() => { setSeparate(true); onSeparate(); }}>Ayrı iş oluştur</button>
+    <button type="button" className="inline-action" onClick={choice.separate}>Ayrı iş oluştur</button>
   </section>;
 }
 
@@ -111,9 +134,11 @@ function earlierTime(local: string, plan: FollowUpPlan) {
 type Attempt = ReturnType<typeof moveRequest>;
 type Receipt = Awaited<ReturnType<typeof moveFollowUp>>;
 
-export function BringForwardForm({ customerId, customerName, plan, initialTime, onBack }: {
-  customerId: string; customerName: string; plan: FollowUpPlan; initialTime: string; onBack: () => void;
+export function BringForwardForm({ customerId, customerName, role, plan, initialTime, onBack }: {
+  customerId: string; customerName: string; role: UserRole;
+  plan: FollowUpPlan; initialTime: string; onBack: (retainedTime?: string) => void;
 }) {
+  const clearsAcceptance = plan.status === 'ACCEPTED' && (role === 'MANAGER' || role === 'ADMIN');
   const [local, setLocal] = useState(() => earlierTime(initialTime, plan) ? initialTime : '');
   const preview = earlierTime(local, plan);
   const [pending, setPending] = useState(false);
@@ -157,7 +182,7 @@ export function BringForwardForm({ customerId, customerName, plan, initialTime, 
       } else {
         setRetry(null);
         const refresh = caught instanceof ApiError && caught.status === 409
-          && !['INVALID_FOLLOW_UP_TIME', 'CALENDAR_CONFLICT'].includes(caught.code);
+          && !['INVALID_FOLLOW_UP_TIME', 'CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'].includes(caught.code);
         setStale(refresh);
         setError(refresh ? 'Plan değişmiş olabilir. Takipleri yenileyip güncel takibi seçin.'
           : caught instanceof ApiError ? caught.message : 'Takip öne alınamadı.');
@@ -168,7 +193,7 @@ export function BringForwardForm({ customerId, customerName, plan, initialTime, 
     }
   }
 
-  const back = <button type="button" className="secondary-button" onClick={onBack}
+  const back = <button type="button" className="secondary-button" onClick={() => onBack(stale ? local : undefined)}
     disabled={pending || !!retry}>{stale ? 'Takipleri yenile' : receipt || denied ? 'Planlamaya devam et' : 'Vazgeç'}</button>;
   if (denied) return <section className="job-create-section">
     <h2 ref={heading} tabIndex={-1}>Takip artık görüntülenemiyor</h2>{back}
@@ -176,15 +201,16 @@ export function BringForwardForm({ customerId, customerName, plan, initialTime, 
   if (receipt) return <section className="job-create-section">
     <h2 ref={heading} tabIndex={-1}>Takip öne alındı</h2>
     <p role="status">Önceki zaman · {when(receipt.previous)}<br />Yeni zaman · {when(receipt.start)}</p>
+    {clearsAcceptance && <p>Bu değişiklikle personelin önceki kabulü kaldırıldı. Personelin işi yeniden kabul edip etmediğini iş kartından kontrol edin.</p>}
     <Link to={paths.job(plan.id)}>{plan.title}</Link>
     <div className="form-actions">{back}</div>
   </section>;
 
-  return <form className="task-form job-create-form" noValidate
+  return <form className="task-form job-create-form" aria-labelledby="move-heading" noValidate
     onSubmit={event => { event.preventDefault(); void submit(); }}>
     <fieldset disabled={pending || !!retry || stale}>
       <section className="job-create-section">
-        <h2 ref={heading} tabIndex={-1}>Takibi öne al</h2>
+        <h2 ref={heading} tabIndex={-1} id="move-heading">Takibi öne al</h2>
         <div className="field-group">
           <strong>{customerName} · {plan.title}</strong>
           <span>{JOB_CARD_ENGAGEMENT_LABELS.FOLLOW_UP} · {plan.assignee}</span>
@@ -197,13 +223,16 @@ export function BringForwardForm({ customerId, customerName, plan, initialTime, 
             onChange={value => { setLocal(value); setInvalid(false); setError(''); }} />
           {preview && <span className="form-help">Yeni zaman · {when(preview)}</span>}
         </div>
+        {clearsAcceptance && <p id="acceptance-effect">Personelin kabulü kaldırılacak.
+          Atanan personelin işi yeniden kabul etmesi gerekecek.</p>}
         <p id="move-effect" className="form-help">Seçtiğiniz kartın tarihi ve saati güncellenir. Yeni iş oluşturulmaz.
           Farklı bir amaç için ayrı iş oluşturun.</p>
       </section>
     </fieldset>
     {error && <p id="move-error" tabIndex={-1} ref={alert} className="form-error" role="alert">{error}</p>}
     <div className="form-actions">{back}
-      {!stale && <button type="submit" className="primary-button" disabled={pending}>
+      {!stale && <button type="submit" className="primary-button" disabled={pending}
+        aria-describedby={clearsAcceptance ? 'acceptance-effect' : undefined}>
         {pending ? 'Kontrol ediliyor…' : retry ? 'Özgün isteği tekrar dene' : 'Takibi öne al'}
       </button>}
     </div>

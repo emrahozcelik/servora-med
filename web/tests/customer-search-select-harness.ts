@@ -9,6 +9,13 @@ export function stubMatchMedia(): void {
   stubShellMatchMedia();
 }
 
+export function stubMissingFollowUpReader() {
+  // Ordinary create fixtures model the standard server without the optional reader.
+  const fetch = globalThis.fetch;
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => String(url).includes('/follow-up-plans?')
+    ? Promise.resolve(Response.json({}, { status: 404 })) : fetch(url, init));
+}
+
 export async function settle() {
   await act(async () => { await Promise.resolve(); });
 }
