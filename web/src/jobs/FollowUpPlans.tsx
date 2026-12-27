@@ -90,7 +90,9 @@ export function useFollowUpChoice(customerId: string) {
   };
 }
 
-export function FollowUpPlans({ choice }: { choice: ReturnType<typeof useFollowUpChoice> }) {
+export function FollowUpPlans({ choice, allowSeparate = true }: {
+  choice: ReturnType<typeof useFollowUpChoice>; allowSeparate?: boolean;
+}) {
   const { result, load } = choice;
   if (result === 'separate') return <div className="field-group">
     <p className="form-help" role="status">Ayrı bir iş planlıyorsunuz. Mevcut takipler değişmez.</p>
@@ -113,13 +115,13 @@ export function FollowUpPlans({ choice }: { choice: ReturnType<typeof useFollowU
         {plan.instructions && <p>{plan.instructions}</p>}
       </div>
       {plan.canMove
-        ? <button type="button" className="secondary-button" aria-label={'Bu takibi öne al · ' + plan.title}
+        ? <button type="button" className="secondary-button" aria-label={['Bu takibi öne al', plan.title, when(plan.scheduledAt!), plan.assignee].join(' · ')}
             onClick={() => choice.select(plan)}>Bu takibi öne al</button>
         : <p className="form-help">{guidance[plan.nextStep]}</p>}
     </li>)}</ul>
     <ServoraListPagination label="Açık takip sayfaları" itemName="takip"
       total={result.total} offset={result.offset} onOffsetChange={load} />
-    <button type="button" className="inline-action" onClick={choice.separate}>Ayrı iş oluştur</button>
+    {allowSeparate && <button type="button" className="inline-action" onClick={choice.separate}>Ayrı iş oluştur</button>}
   </section>;
 }
 
@@ -134,9 +136,9 @@ function earlierTime(local: string, plan: FollowUpPlan) {
 type Attempt = ReturnType<typeof moveRequest>;
 type Receipt = Awaited<ReturnType<typeof moveFollowUp>>;
 
-export function BringForwardForm({ customerId, customerName, role, plan, initialTime, onBack }: {
+export function BringForwardForm({ customerId, customerName, role, plan, initialTime, onBack, onMoved }: {
   customerId: string; customerName: string; role: UserRole;
-  plan: FollowUpPlan; initialTime: string; onBack: (retainedTime?: string) => void;
+  plan: FollowUpPlan; initialTime: string; onMoved?: () => void; onBack: (retainedTime?: string) => void;
 }) {
   const clearsAcceptance = plan.status === 'ACCEPTED' && (role === 'MANAGER' || role === 'ADMIN');
   const [local, setLocal] = useState(() => earlierTime(initialTime, plan) ? initialTime : '');
@@ -152,6 +154,12 @@ export function BringForwardForm({ customerId, customerName, role, plan, initial
   const heading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   useEffect(() => { heading.current?.focus(); }, [receipt, denied]);
+  const notified = useRef(false);
+  useEffect(() => {
+    if (!receipt || notified.current) return;
+    notified.current = true;
+    onMoved?.();
+  }, [receipt, onMoved]);
   useEffect(() => { if (error) alert.current?.focus(); }, [error, pending]);
   useUnsavedChanges(denied || receipt ? null : pending ? 'saving' : retry ? 'unconfirmed' : local ? 'dirty' : null,
     'Takibi öne al');
@@ -226,14 +234,14 @@ export function BringForwardForm({ customerId, customerName, role, plan, initial
         {clearsAcceptance && <p id="acceptance-effect">Personelin kabulü kaldırılacak.
           Atanan personelin işi yeniden kabul etmesi gerekecek.</p>}
         <p id="move-effect" className="form-help">Seçtiğiniz kartın tarihi ve saati güncellenir. Yeni iş oluşturulmaz.
-          Farklı bir amaç için ayrı iş oluşturun.</p>
+          {!onMoved && 'Farklı bir amaç için ayrı iş oluşturun.'}</p>
       </section>
     </fieldset>
     {error && <p id="move-error" tabIndex={-1} ref={alert} className="form-error" role="alert">{error}</p>}
     <div className="form-actions">{back}
       {!stale && <button type="submit" className="primary-button" disabled={pending}
         aria-describedby={clearsAcceptance ? 'acceptance-effect' : undefined}>
-        {pending ? 'Kontrol ediliyor…' : retry ? 'Özgün isteği tekrar dene' : 'Takibi öne al'}
+        {pending ? 'Kontrol ediliyor…' : retry ? 'Aynı işlemi tekrar dene' : 'Takibi öne al'}
       </button>}
     </div>
   </form>;

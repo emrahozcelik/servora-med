@@ -97,6 +97,87 @@ describe('Independent customer routine', () => {
     expect(host.textContent).toContain('Planları incele');
   });
 
+  const active = { ...plan, engagementKind: 'FOLLOW_UP' };
+  const other = { ...active, id: uuid(10), purpose: 'Farklı ihtiyaç', visitCycle: { id: uuid(11), version: 2 } };
+  const follow = (row: typeof active) => ({ ...row, assigneeName: person.name,
+    nextStep: 'REVIEW_EARLIER_TIME', followUpInstructions: 'İmplant' });
+  function discovery(reply: () => Response) {
+    api.mockImplementation(async (url, init) => {
+      if (url.includes('/follow-up-plans?')) return reply();
+      if (url === endpoint && init.method !== 'POST') return Response.json({ ...review, plans: [other, active] });
+      throw new Error('Unexpected request');
+    });
+  }
+  const page = (enabled = true, second = follow(active)) => Response.json({
+    items: [{ ...follow(other), nextStep: 'OPEN_JOB' }, second], total: 2, limit: 6, offset: 0,
+  }, { headers: enabled ? { 'x-bring-forward-enabled': 'true' } : {} });
+  const move = 'button[aria-label^="Bu takibi öne al"]';
+
+  it('moves the selected ACTIVE_MEMBER with the exact cycle, warns before resetting acceptance and retries once', async () => {
+    discovery(() => page());
+    await open();
+    expect(host.querySelectorAll(move)).toHaveLength(1);
+    expect(host.textContent).toContain(other.purpose);
+    expect(host.textContent).toContain('Yeni ziyaret oluştur');
+    expect(element('#routine-purpose')).toBeNull();
+    await click(move);
+    expect(host.textContent).toContain('kabulü kaldırılacak');
+    await change('#earlier-follow-up', '2099-03-01T11:00');
+    api.mockRejectedValueOnce(new Error('lost'));
+    await submit();
+    expect(host.textContent).toContain('Aynı işlemi tekrar dene');
+    const [body] = posts();
+    expect(body).toMatchObject({ customerId: customer.id, expectedVersion: active.version, expectedVisitCycle: active.visitCycle });
+    expect(api.mock.calls.at(-1)![0]).toBe('/api/job-cards/' + active.id + '/bring-forward');
+    api.mockResolvedValueOnce(Response.json({ jobCardId: active.id, jobCardVersion: active.version + 1,
+      visitCycle: active.visitCycle, previousScheduledAt: active.scheduledAt, previousScheduledEndsAt: active.scheduledEndsAt,
+      scheduledAt: body.scheduledAt, scheduledEndsAt: new Date(Date.parse(body.scheduledAt) + 3600000).toISOString() }));
+    await submit();
+    expect(posts()).toEqual([body, body]);
+    expect(created).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain('Takip öne alındı');
+  });
+
+  it('offers existing plans when only the controlled follow-up reader is installed', async () => {
+    api.mockImplementation(async url => url === endpoint ? failure(404, 'NOT_FOUND') : page());
+    await show();
+    expect(element(move)).toBeTruthy();
+    expect(element('#routine-purpose')).toBeNull();
+    expect(host.textContent).not.toContain('Ayrı iş oluştur');
+    expect(posts()).toEqual([]);
+  });
+
+  it('keeps a replay tied to the original assignee when the roster changes', async () => {
+    await open();
+    await fill();
+    api.mockRejectedValueOnce(new Error('offline'));
+    await submit();
+    await show({ staff: [{ ...person, id: uuid(14), name: 'Bora' }] });
+    await submit();
+    expect(posts()[1]).toEqual(posts()[0]);
+    expect(host.textContent).toContain('İlk sorumlu · Sorumlu bilgisi görüntülenemiyor');
+    expect(host.textContent).not.toContain('Bora');
+    expect(host.textContent).not.toContain(person.id);
+  });
+
+  it('never offers a move without the server capability', async () => {
+    discovery(() => page(false));
+    await open();
+    expect(element(move)).toBeNull();
+    expect(api.mock.calls.some(([url]) => url.includes('/follow-up-plans?'))).toBe(true);
+    expect(element('#routine-purpose')).toBeTruthy();
+  });
+
+  it.each(['failure', 'stale card', 'stale cycle'])('fails closed on follow-up discovery %s', async kind => {
+    discovery(() => kind === 'failure' ? failure(503) : page(true, { ...follow(active),
+      ...(kind === 'stale card' ? { version: 6 } : { visitCycle: { ...active.visitCycle, version: 4 } }) }));
+    await open();
+    expect(host.textContent).toContain('doğrulanamadı');
+    expect(element('form')).toBeNull();
+    expect(element(move)).toBeNull();
+    expect(posts()).toEqual([]);
+  });
+
   it.each([undefined, 1, '2', 3])('keeps planning read-only without explicit V2 support (%s)', async version => {
     api.mockImplementation(async () => Response.json({ ...review, routineStartVersion: version }));
     await open();
@@ -129,7 +210,7 @@ describe('Independent customer routine', () => {
     expect(host.textContent).not.toContain(plan.visitCycle.id);
     expect(host.textContent).toContain('Mevcut görüşme planları korunacak.');
     expect(element('textarea, input[type=checkbox]')).toBeNull();
-    expect(host.textContent).toContain('eski görüşmelerin');
+    expect(host.textContent).not.toContain('eski görüşmelerin');
     expect(element('a').getAttribute('href')).toBe('/jobs/' + plan.id);
     expect(host.querySelectorAll('option')).toHaveLength(2);
     await submit();

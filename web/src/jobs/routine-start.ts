@@ -1,4 +1,5 @@
 import { ApiError, boolean, json, nullableString, number, object, request, string, type CurrentUser } from '../services/api';
+import { getFollowUpPlans, type FollowUpPlan } from './follow-up-plans';
 import { ACTIVE_JOB_CARD_STATUSES } from './jobs-api';
 
 const sources = ['ROUTINE_ROOT', 'ACTIVE_MEMBER', 'NON_ROUTINE', 'HISTORICAL_MEMBER', 'UNKNOWN_LEGACY'] as const;
@@ -34,6 +35,7 @@ function plan(value: unknown, actor: Actor, customerId: string) {
   const end = time(row.scheduledEndsAt);
   if (end && (!start || Date.parse(end) <= Date.parse(start))) invalid();
   return {
+    followUp: row.engagementKind === 'FOLLOW_UP',
     id: uuid(row.id), version: version(row.version), title: string(row.title, 'title'),
     purpose: nullableString(row.purpose, 'purpose'), status, source, start, end,
     assignedTo: row.assignedTo === null ? null : uuid(row.assignedTo),
@@ -43,13 +45,35 @@ function plan(value: unknown, actor: Actor, customerId: string) {
 
 const path = (id: string) => '/api/job-cards/customers/' + encodeURIComponent(id) + '/routine-start';
 
-export async function readRoutineReview(actor: Actor, customerId: string, signal: AbortSignal) {
+// Discovery and routine review are separate snapshots. Match every follow-up
+// by identity and revision before offering any action, including across pages.
+async function readChoices(customerId: string, plans: ReturnType<typeof plan>[], signal: AbortSignal) {
+  const expected = new Map(plans.filter(p => p.followUp).map(p => [p.id, p]));
+  const choices = new Map<string, FollowUpPlan>();
+  while (choices.size < expected.size) {
+    const page = await getFollowUpPlans(customerId, choices.size, signal);
+    if (page.total !== expected.size || !page.plans.length) invalid();
+    for (const item of page.plans) {
+      const current = expected.get(item.id);
+      if (!current || choices.has(item.id) || current.version !== item.version
+        || current.assignedTo !== item.assignedTo || current.status !== item.status
+        || current.source !== item.source || current.cycle?.id !== item.visitCycle?.id
+        || current.cycle?.version !== item.visitCycle?.version
+        || current.start !== item.scheduledAt || current.end !== item.scheduledEndsAt) invalid();
+      choices.set(item.id, item);
+    }
+  }
+  return choices;
+}
+
+export async function readRoutineReview(actor: Actor, customerId: string, signal: AbortSignal, expanded = false) {
   const response = object(await request(path(customerId), { signal, cache: 'no-store' }));
   const reviewId = string(response.reviewId, 'reviewId');
   if (!/^[0-9a-f]{64}$/.test(reviewId) || !Array.isArray(response.plans)) invalid();
   const plans = response.plans.map(item => plan(item, actor, customerId));
   if (new Set(plans.map(p => p.id)).size !== plans.length) invalid();
-  return { reviewId, plans, canPlan: response.routineStartVersion === 2, hasLegacyHistory: boolean(response.hasLegacyHistory, 'hasLegacyHistory') };
+  const choices = expanded ? await readChoices(customerId, plans, signal) : new Map<string, FollowUpPlan>();
+  return { reviewId, plans, choices, canPlan: response.routineStartVersion === 2, hasLegacyHistory: boolean(response.hasLegacyHistory, 'hasLegacyHistory') };
 }
 
 export type RoutineReview = Awaited<ReturnType<typeof readRoutineReview>>;

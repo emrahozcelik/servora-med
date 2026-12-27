@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-export async function checkPlans({ page, url, mode, app, db, staff, manager, actor, send, path, patchUrl, capture,
+export async function checkPlans({ page, url, mode, app, db, staff, manager, customerPlans, user, actor, send, path, patchUrl, capture,
   writes, customerId, index }) {
   const ok = async request => {
     const response = await request;
@@ -52,6 +52,11 @@ export async function checkPlans({ page, url, mode, app, db, staff, manager, act
   });
   // Earlier matrix entries remain open and sort before the new March plan.
   await page.clock.setFixedTime(new Date('2099-02-' + (24 - index * 2) + 'T06:00:00Z'));
+  if (customerPlans) {
+    const { checkCustomerPlans } = await import('./eng-ui-customer-plans.mjs');
+    return checkCustomerPlans({ page, url, mode, db, user, actor, capture, customerId, before,
+      asViewer, writes, release, reset, approved, index, ok, child });
+  }
   await page.goto(new URL('/jobs/new-meeting?customerId=' + customerId, url).href);
   if (mode === 'text-200') await page.addStyleTag({ content: 'html {font-size:200%!important}' });
   const row = page.locator('.meeting-follow-ups li').filter({ has: page.locator('a[href="/jobs/' + before.id + '"]') });
@@ -130,7 +135,7 @@ export async function checkPlans({ page, url, mode, app, db, staff, manager, act
       assert.ok(await saving.isDisabled());
       await capture('pending');
     } finally { release(); }
-    const retry = page.getByRole('button', { name: 'Özgün isteği tekrar dene' });
+    const retry = page.getByRole('button', { name: 'Aynı işlemi tekrar dene' });
     await retry.waitFor();
     await capture('retry');
     await retry.click();

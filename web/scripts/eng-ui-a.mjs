@@ -36,7 +36,8 @@ const matrix = [
 ];
 const measurements = [];
 const routine = process.env.ENG_UI_ROUTINE === '1';
-const planning = process.env.ENG_UI_PLANS === '1';
+const customerPlans = process.env.ENG_UI_CUSTOMER_PLANS === '1';
+const planning = customerPlans || process.env.ENG_UI_PLANS === '1';
 const decision = process.env.ENG_UI_MANAGER === '1';
 const revision = process.env.ENG_UI_REVISION === '1';
 if (decision) matrix.unshift(['one-off', 390, 844], ['manual', 1280, 900], ['revision', 390, 844]);
@@ -75,7 +76,7 @@ try {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
-    independentRoutineEnabled: routine, routineStartV2Enabled: routine,
+    independentRoutineEnabled: routine || customerPlans, routineStartV2Enabled: routine || customerPlans,
     ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
       req.currentUser = asUser(req.headers['x-test-actor']);
@@ -87,7 +88,7 @@ try {
     const customerId = routine ? await id(`INSERT INTO customers(organization_id,name,customer_type,status)
       VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]) : defaultCustomerId;
     const actor = (routine || planning) && mode === 'tablet' ? admin
-      : routine ? manager
+      : routine || (customerPlans && !['phone-390', 'reflow-400'].includes(mode)) ? manager
       : decision || (planning && ['desktop', 'text-200'].includes(mode)) ? manager : staff;
     const oneOff = routine || mode === 'one-off';
     const engagement = oneOff ? 'TRAINING' : 'CUSTOMER_VISIT';
@@ -182,7 +183,7 @@ try {
       }
       if (planning) {
         const { checkPlans } = await import('./eng-ui-plans.mjs');
-        const result = await checkPlans({ page, url, mode, app, db, staff, manager, actor: asUser(actor), send, path, patchUrl, capture,
+        const result = await checkPlans({ page, url, mode, app, db, staff, manager, customerPlans, user, actor: asUser(actor), send, path, patchUrl, capture,
           writes, customerId, index: measurements.length });
         assert.deepEqual(errors, []);
         measurements.push({ mode, width, height, ...result });

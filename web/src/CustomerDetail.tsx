@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CustomerEnrichmentForm } from './CustomerEnrichmentForm';
 import { addContact, contactFieldsFromFormData, ContactCreateForm, ContactListView } from './ContactManagement';
-import { IndependentRoutine } from './jobs/IndependentRoutine';
+import { CustomerFollowUps, IndependentRoutine } from './jobs/IndependentRoutine';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import type { MeetingOutcome } from './jobs/jobs-api';
 import { paths } from './paths';
@@ -310,6 +310,10 @@ export function CustomerDetailView({ customer, user, staff, onRoutineCreated, re
           onRetry={() => {}} onCreate={onCreateContact} onOpenContact={onOpenContact} />
       </div>
       <div className="customer-detail-full">
+        {onRoutineCreated && user.role === 'STAFF' && user.isActive && customer.status === 'active'
+          && customer.organizationId === user.organizationId && <CustomerFollowUps
+            key={[user.organizationId, user.id, customer.id].join(':')} customer={customer} user={user}
+            onCreated={onRoutineCreated} />}
         {onRoutineCreated && <IndependentRoutine customer={customer} user={user}
           staff={staff.map(profile => profile.user)} onCreated={onRoutineCreated} refreshStaff={refreshStaff} />}
         <CustomerHistory customer={customer} status={historyStatus} page={historyPage} loading={historyLoading} error={historyError}

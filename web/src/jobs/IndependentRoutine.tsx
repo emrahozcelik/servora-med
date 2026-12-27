@@ -7,6 +7,8 @@ import { ApiError, type CurrentUser } from '../services/api';
 import type { Customer } from '../services/crm-api';
 import type { StaffProfile } from '../services/people-api';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
+import { BringForwardForm, FollowUpPlans, useFollowUpChoice } from './FollowUpPlans';
+import type { FollowUpPlan } from './follow-up-plans';
 import { jobCardStatusLabel } from './job-labels';
 import { isAmbiguousMutationError } from './mutation-attempt-error';
 import { readRoutineReview, startRoutine, type RoutineCommand, type RoutineReview } from './routine-start';
@@ -26,20 +28,40 @@ const labels = {
 };
 const when = (time: string) => new Date(time).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
 
-function OpenPlans({ review, staff }: { review: RoutineReview; staff: Props['staff'] }) {
+function OpenPlans({ review, staff, onMove }: {
+  review: RoutineReview; staff: Props['staff']; onMove?: (selected: FollowUpPlan) => void;
+}) {
+  if (!review.plans.length) return null;
   return <>
-    {!!review.plans.length && review.hasLegacyHistory && <p>Bazı eski görüşmelerin hangi rutine ait olduğu doğrulanamıyor.</p>}
-    {!!review.plans.length && <>
-      <h3>Açık görüşmeler ({review.plans.length})</h3>
-      <ul>{review.plans.map(plan => <li key={plan.id}>
+    <h3>Açık görüşmeler ({review.plans.length})</h3>
+    <ul>{review.plans.map(plan => {
+      const choice = review.choices.get(plan.id);
+      const name = choice?.assignee || staff.find(person => person.id === plan.assignedTo)?.name;
+      const time = plan.start ? when(plan.start) : 'Saat belirlenmedi';
+      const purpose = plan.purpose || choice?.instructions || plan.title;
+      return <li key={plan.id}>
         <Link to={paths.job(plan.id)}>{plan.title}</Link>
-        <p>{labels[plan.source]} · {jobCardStatusLabel(plan.status)}</p>
-        {plan.purpose && <p>İlk amaç · {plan.purpose}</p>}
-        <p>{plan.assignedTo ? staff.find(person => person.id === plan.assignedTo)?.name ?? 'Sorumlu bilgisi görüntülenemiyor'
-          : 'Atanmamış'} · {plan.start ? when(plan.start) : 'Saat belirlenmedi'}{plan.end && ' – ' + when(plan.end)}</p>
-      </li>)}</ul>
-    </>}
+        {purpose !== plan.title && <p>{purpose}</p>}
+        {choice?.instructions && choice.instructions !== purpose && <p>{choice.instructions}</p>}
+        <p>{jobCardStatusLabel(plan.status)} · {labels[plan.source]}</p>
+        <p>{plan.assignedTo ? name || 'Sorumlu bilgisi görüntülenemiyor' : 'Atanmamış'} · {time}</p>
+        {onMove && choice?.canMove && <button className="secondary-button" type="button"
+          aria-label={['Bu takibi öne al', purpose, time, name].filter(Boolean).join(' · ')}
+          onClick={() => onMove(choice)}>Bu takibi öne al</button>}
+      </li>;
+    })}</ul>
   </>;
+}
+
+// The scoped follow-up route can be installed without independent planning.
+export function CustomerFollowUps({ customer, user, onCreated }: Pick<Props, 'customer' | 'user' | 'onCreated'>) {
+  const choice = useFollowUpChoice(customer.id);
+  if (choice.result === 'unsupported' || (typeof choice.result === 'object' && !choice.result.total)) return null;
+  return <section className="record-section routine-start">
+    {choice.selected ? <BringForwardForm plan={choice.selected} role={user.role} customerId={customer.id}
+      customerName={customer.name} initialTime={choice.retainedTime ?? ''} onBack={choice.back} onMoved={onCreated} />
+      : <FollowUpPlans choice={choice} allowSeparate={false} />}
+  </section>;
 }
 
 export function IndependentRoutine(props: Props) {
@@ -50,12 +72,16 @@ export function IndependentRoutine(props: Props) {
 }
 
 const blank = { purpose: '', assignedTo: '', local: '' };
-type ReviewState = RoutineReview | 'loading' | 'error' | 'unavailable' | 'denied';
+type ReviewState = RoutineReview | 'followUpsOnly' | 'loading' | 'error' | 'unavailable' | 'denied';
 type Issue = { field?: keyof typeof blank; message: string };
 
 function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props) {
   const [review, setReview] = useState<ReviewState>('loading');
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<FollowUpPlan | null>(null);
+  const [retained, setRetained] = useState<{ id: string; local: string } | null>(null);
+  const [separate, setSeparate] = useState(false);
+  const purposeField = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(blank);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [retry, setRetry] = useState<RoutineCommand | null>(null);
@@ -81,7 +107,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   useEffect(() => {
     if (review !== 'loading') return;
     const abort = new AbortController();
-    readRoutineReview({ id, organizationId }, customer.id, abort.signal).then(async result => {
+    readRoutineReview({ id, organizationId }, customer.id, abort.signal, open).then(async result => {
       if (abort.signal.aborted) return;
       if (reassign) {
         const loaded = await refreshStaff?.();
@@ -95,7 +121,8 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
       if (abort.signal.aborted) return;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         setDraft(blank);
-        setReview(open ? 'denied' : 'unavailable');
+        const routeMissing = error.status === 404 && ['NOT_FOUND', 'REQUEST_FAILED'].includes(error.code);
+        setReview(open ? 'denied' : routeMissing ? 'followUpsOnly' : 'unavailable');
       } else setReview('error');
     });
     return () => abort.abort();
@@ -104,6 +131,9 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   useEffect(() => {
     if (open && review !== 'loading') heading.current?.focus();
   }, [open, review, created]);
+  useEffect(() => {
+    if (separate) purposeField.current?.focus();
+  }, [separate]);
   useEffect(() => {
     if (issue?.field) {
       const id = issue.field === 'local' ? 'routine-time' : 'routine-' + issue.field;
@@ -125,9 +155,11 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   function close() {
     if (lock.current) return;
     setOpen(false);
+    setRetained(null);
     requestAnimationFrame(() => trigger.current?.focus());
     if (retry) return;
     setReassign(false);
+    setSeparate(false);
     setDraft(blank);
     setCreated(null);
     setStale(false);
@@ -188,12 +220,24 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
     refreshCustomer.current?.();
   }
 
+  if (review === 'followUpsOnly') return <CustomerFollowUps customer={customer} user={user} onCreated={onCreated} />;
   if (review === 'unavailable' || (!open && review === 'loading')) return null;
+  if (selected) return <section className="record-section routine-start">
+    <BringForwardForm plan={selected} customerId={customer.id} customerName={customer.name}
+      role={user.role} initialTime={retained?.id === selected.id ? retained.local : ''}
+      onMoved={onCreated} onBack={local => {
+        setRetained(local ? { id: selected.id, local } : null);
+        setSelected(null);
+        refresh();
+      }} />
+  </section>;
+  const choosing = typeof review === 'object' && !separate && !dirty && !retry
+    && Array.from(review.choices.values()).some(choice => choice.canMove);
   const locked = pending || stale || !!retry;
   const feedback = (field: keyof typeof blank) => issue?.field === field
     ? { 'aria-invalid': true as const, 'aria-describedby': 'routine-issue' } : {};
   return <section className="record-section routine-start" aria-labelledby="routine-heading">
-    <h2 id="routine-heading" tabIndex={-1} ref={heading}>{created ? 'İlk ziyaret planlandı' : 'Bağımsız ziyaret rutini'}</h2>
+    <h2 id="routine-heading" tabIndex={-1} ref={heading}>{created ? 'İlk ziyaret planlandı' : 'Görüşme planları'}</h2>
     {review === 'denied' ? <p role="alert">Bu müşterinin ziyaret planlarına artık erişilemiyor.</p>
       : review === 'loading' ? <p role="status">Güncel ziyaretler yükleniyor…</p>
       : review === 'error' ? <>
@@ -205,7 +249,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         <button ref={trigger} type="button" className="secondary-button" onClick={() => setOpen(true)}>
           Oluşturma sonucunu incele</button>
       </> : !open ? <>
-        <p>Farklı bir amaç için mevcut işleri değiştirmeden yeni bir ziyaret dizisi planlayın.</p>
+        {review.canPlan && !!review.plans.length && <p>Mevcut görüşmeleri inceleyin veya farklı bir amaç için ziyaret planlayın.</p>}
         <button ref={trigger} type="button" className="secondary-button" onClick={() => { setOpen(true); refresh(); }}>
           {review.canPlan && !review.plans.length ? 'Yeni ziyaret oluştur' : 'Planları incele'}</button>
       </> : created ? <>
@@ -217,18 +261,21 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
           <button type="button" className="secondary-button" onClick={close}>Kapat</button>
         </div>
       </> : <>
-        <OpenPlans review={review} staff={eligible} />
+        <OpenPlans review={review} staff={eligible} onMove={choosing ? setSelected : undefined} />
         {!review.canPlan ? <>
           <p role="status">Yeni ziyaret planlama şu anda kullanılamıyor.</p>
           <button type="button" className="secondary-button" onClick={close}>Kapat</button>
-        </> :
+        </> : choosing ? <div className="form-actions">
+          <button type="button" className="secondary-button" onClick={close}>Kapat</button>
+          <button type="button" className="primary-button" onClick={() => setSeparate(true)}>Yeni ziyaret oluştur</button>
+        </div> :
         <form className="record-form" aria-labelledby="routine-heading" noValidate
           onSubmit={event => { event.preventDefault(); void submit(); }}>
           <fieldset disabled={locked}>
-            <legend>{customer.name} için ilk ziyaret</legend>
+            <legend>Yeni ziyaret oluştur</legend>
             {!!review.plans.length && <p className="form-help">Mevcut görüşme planları korunacak. Aynı amaç için mevcut planı açın.</p>}
             <label className="field-group">Yeni ziyaretin amacı
-              <input id="routine-purpose" required value={draft.purpose} {...feedback('purpose')} onChange={e => change({ purpose: e.target.value })} />
+              <input ref={purposeField} id="routine-purpose" required value={draft.purpose} {...feedback('purpose')} onChange={e => change({ purpose: e.target.value })} />
             </label>
             <label className="field-group">Sorumlu personel
               <select id="routine-assignedTo" required value={draft.assignedTo} {...feedback('assignedTo')} onChange={e => change({ assignedTo: e.target.value })}>

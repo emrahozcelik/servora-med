@@ -210,8 +210,9 @@ async function openSurface(path, role, viewport, scenario = 'baseline') {
         return send(pageOf([customer], requestUrl));
       }
       if (pathname === `/api/customers/${customerId}`) return send(customer);
-      // This fixture models the standard installation without the controlled start route.
-      if (role === 'MANAGER' && pathname === `/api/job-cards/customers/${customerId}/routine-start`) {
+      // Neither controlled visit route is registered in the standard installation.
+      if ((role === 'MANAGER' && pathname === `/api/job-cards/customers/${customerId}/routine-start`)
+        || pathname === `/api/job-cards/customers/${customerId}/follow-up-plans`) {
         return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
       }
       if (pathname === `/api/customers/${customerId}/operational-summary`) {
