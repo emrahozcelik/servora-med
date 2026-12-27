@@ -159,7 +159,7 @@ export function BringForwardForm({ customerId, customerName, plan, initialTime, 
         const refresh = caught instanceof ApiError && caught.status === 409
           && !['INVALID_FOLLOW_UP_TIME', 'CALENDAR_CONFLICT'].includes(caught.code);
         setStale(refresh);
-        setError(refresh ? 'Plan değişmiş olabilir. Listeye dönüp güncel takibi seçin.'
+        setError(refresh ? 'Plan değişmiş olabilir. Takipleri yenileyip güncel takibi seçin.'
           : caught instanceof ApiError ? caught.message : 'Takip öne alınamadı.');
       }
     } finally {
@@ -169,7 +169,7 @@ export function BringForwardForm({ customerId, customerName, plan, initialTime, 
   }
 
   const back = <button type="button" className="secondary-button" onClick={onBack}
-    disabled={pending || !!retry}>Planlamaya dön</button>;
+    disabled={pending || !!retry}>{stale ? 'Takipleri yenile' : receipt || denied ? 'Planlamaya devam et' : 'Vazgeç'}</button>;
   if (denied) return <section className="job-create-section">
     <h2 ref={heading} tabIndex={-1}>Takip artık görüntülenemiyor</h2>{back}
   </section>;
@@ -198,7 +198,7 @@ export function BringForwardForm({ customerId, customerName, plan, initialTime, 
           {preview && <span className="form-help">Yeni zaman · {when(preview)}</span>}
         </div>
         <p id="move-effect" className="form-help">Seçtiğiniz kartın tarihi ve saati güncellenir. Yeni iş oluşturulmaz.
-          Farklı bir amaç için planlamaya dönüp ayrı iş oluşturun.</p>
+          Farklı bir amaç için ayrı iş oluşturun.</p>
       </section>
     </fieldset>
     {error && <p id="move-error" tabIndex={-1} ref={alert} className="form-error" role="alert">{error}</p>}

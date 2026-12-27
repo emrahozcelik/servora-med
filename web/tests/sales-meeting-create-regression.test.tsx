@@ -443,7 +443,13 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       expect(api.mock.calls[3]![0]).toBe('/api/job-cards/card-b/bring-forward');
       expect(JSON.parse(api.mock.calls[3]![1].body)).toEqual({ clientActionId: expect.any(String), customerId: 'c1',
         expectedVersion: 8, expectedVisitCycle: null, type: 'SALES_MEETING', engagementKind: 'FOLLOW_UP', scheduledAt });
-      expect(container.textContent).toContain('güncel takibi seçin');
+      expect(container.textContent).toContain('Takipleri yenileyip güncel takibi seçin');
+      const refresh = move().querySelector<HTMLButtonElement>('.secondary-button')!;
+      expect(refresh.textContent).toBe('Takipleri yenile');
+      api.mockResolvedValueOnce(page([plan]));
+      await act(async () => refresh.click());
+      expect(choices()).toHaveLength(1);
+      expect(container.textContent).not.toContain(other.title);
       expect(jobs.createJobCard).not.toHaveBeenCalled();
     });
 
