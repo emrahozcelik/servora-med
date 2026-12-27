@@ -21,7 +21,7 @@ const plan = { organizationId: org, customerId: customer.id, id: uuid(5), versio
   title: 'Kontrol görüşmesi', purpose: 'Klinik eğitimi', status: 'ACCEPTED', assignedTo: person.id,
   scheduledAt: '2099-04-04T07:00:00Z', scheduledEndsAt: '2099-04-04T08:00:00Z',
   source: 'ACTIVE_MEMBER', visitCycle: { id: uuid(6), version: 3 } };
-const review = { reviewId: 'a'.repeat(64), plans: [plan], hasLegacyHistory: true };
+const review = { routineStartVersion: 2, reviewId: 'a'.repeat(64), plans: [plan], hasLegacyHistory: true };
 const endpoint = '/api/job-cards/customers/' + customer.id + '/routine-start';
 const api = vi.fn();
 const created = vi.fn();
@@ -33,7 +33,6 @@ let host: HTMLDivElement, root: Root;
 const element = <T extends HTMLElement = HTMLInputElement>(selector: string) => host.querySelector<T>(selector)!;
 const click = async (selector: string) => act(async () => element(selector).click());
 const submit = async () => act(async () => element<HTMLFormElement>('form').requestSubmit());
-const checked = 'input[type=checkbox]';
 const posts = () => api.mock.calls.filter(([, init]) => init.method === 'POST').map(([, init]) => JSON.parse(init.body));
 async function show(overrides: Partial<Props> = {}) {
   await act(async () => root.render(<MemoryRouter><IndependentRoutine customer={customer} user={manager}
@@ -52,7 +51,6 @@ async function open(overrides: Partial<Props> = {}) {
 }
 async function fill() {
   await change('input:not([type])', '  Yeni   cihaz  ');
-  await change('textarea', '  Yeni ekip  ');
   await change('select', person.id);
   await change('#routine-time', inputTime);
 }
@@ -99,12 +97,38 @@ describe('Independent customer routine', () => {
     expect(host.textContent).toContain('Planları incele');
   });
 
-  it('shows the current review and validates scope, person, time and fresh confirmation before one exact POST', async () => {
+  it.each([undefined, 1, '2', 3])('keeps planning read-only without explicit V2 support (%s)', async version => {
+    api.mockImplementation(async () => Response.json({ ...review, routineStartVersion: version }));
+    await open();
+    expect(host.textContent).toContain(plan.purpose);
+    expect(element('form')).toBeNull();
+    expect(posts()).toEqual([]);
+  });
+
+  it('plans a first visit without an empty review step or a technical attestation', async () => {
+    api.mockImplementation(async (_, init) => init.method === 'POST' ? success(init.body)
+      : Response.json({ ...review, hasLegacyHistory: false, plans: [] }));
+    await show();
+    expect(host.textContent).toContain('Yeni ziyaret oluştur');
+    await click('button');
+    expect(host.textContent).not.toContain('Mevcut görüşme planları korunacak.');
+    expect(element('textarea, input[type=checkbox]')).toBeNull();
+    await change('#routine-purpose', 'Eğitim');
+    await change('#routine-assignedTo', person.id);
+    await change('#routine-time', inputTime);
+    await submit();
+    expect(posts()).toEqual([{ commandVersion: 2, purpose: 'Eğitim', reviewId: review.reviewId,
+      clientActionId: expect.any(String), assignedTo: person.id, scheduledAt: localDateTimeToIso(inputTime) }]);
+  });
+
+  it('shows the current review and validates scope, person, time and capability before one exact POST', async () => {
     await open();
     expect(api.mock.calls[0]).toEqual([endpoint, expect.objectContaining({ cache: 'no-store', signal: expect.anything() })]);
     expect(document.activeElement).toBe(element('h2'));
     expect(host.textContent).toContain(plan.purpose);
-    expect(host.textContent).toContain(plan.visitCycle.id);
+    expect(host.textContent).not.toContain(plan.visitCycle.id);
+    expect(host.textContent).toContain('Mevcut görüşme planları korunacak.');
+    expect(element('textarea, input[type=checkbox]')).toBeNull();
     expect(host.textContent).toContain('eski görüşmelerin');
     expect(element('a').getAttribute('href')).toBe('/jobs/' + plan.id);
     expect(host.querySelectorAll('option')).toHaveLength(2);
@@ -116,23 +140,16 @@ describe('Independent customer routine', () => {
     await submit();
     expect(host.textContent).toContain('gelecekte');
     await change('#routine-time', inputTime);
-    await click(checked);
-    await change('textarea', 'Yeni ekip');
-    await submit();
-    expect(element(checked).checked).toBe(false);
-    expect(posts()).toEqual([]);
-    await click(checked);
     await act(async () => { const form = element<HTMLFormElement>('form'); form.requestSubmit(); form.requestSubmit(); });
-    expect(posts()).toEqual([{ purpose: 'Yeni cihaz', reason: 'Yeni ekip', reviewId: review.reviewId,
-      confirmIndependent: true, clientActionId: expect.any(String), assignedTo: person.id, scheduledAt: localDateTimeToIso(inputTime) }]);
+    expect(posts()).toEqual([{ purpose: 'Yeni cihaz', commandVersion: 2, reviewId: review.reviewId,
+      clientActionId: expect.any(String), assignedTo: person.id, scheduledAt: localDateTimeToIso(inputTime) }]);
     expect(created).toHaveBeenCalledTimes(1);
     expect(element('a').getAttribute('href')).toBe('/jobs/' + uuid(7));
   });
 
-  it.each(['VERSION_CONFLICT', 'CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'])('requires refresh and explicit reconfirmation for %s', async code => {
+  it.each(['VERSION_CONFLICT', 'CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'])('requires refresh and a fresh action for %s', async code => {
     await open();
     await fill();
-    await click(checked);
     api.mockResolvedValueOnce(failure(409, code)).mockResolvedValueOnce(failure(503))
       .mockResolvedValueOnce(Response.json({ ...review, plans: [], reviewId: 'b'.repeat(64) }));
     await submit();
@@ -141,12 +158,9 @@ describe('Independent customer routine', () => {
     await click('.primary-button');
     expect(element('form')).toBeNull();
     await click('button');
-    expect(element(checked).checked).toBe(false);
-    expect(element('textarea').value.trim()).toBe('Yeni ekip');
+    expect(element('#routine-purpose').value.trim()).toBe('Yeni   cihaz');
     expect(element('#routine-time').value).toBe(inputTime);
-    await submit();
     expect(posts()).toHaveLength(1);
-    await click(checked);
     await submit();
     const [first, second] = posts();
     expect(second.clientActionId).not.toBe(first.clientActionId);
@@ -154,10 +168,9 @@ describe('Independent customer routine', () => {
   });
 
   it.each(['offline', '503', 'processing', 'actorId', 'reviewId', 'purpose', 'scheduledAt', 'assignedTo',
-    'confirmIndependent', 'clientActionId', 'customerId', 'source', 'jobCardId', 'existing card'])('freezes request for %s', async kind => {
+    'commandVersion', 'reason', 'confirmIndependent', 'clientActionId', 'customerId', 'source', 'jobCardId', 'existing card'])('freezes request for %s', async kind => {
     await open();
     await fill();
-    await click(checked);
     api.mockImplementationOnce(async (_, init) => {
       if (kind === 'offline') throw new Error('offline');
       if (kind === '503') return failure(503);
@@ -167,7 +180,7 @@ describe('Independent customer routine', () => {
     await submit();
     expect(created).not.toHaveBeenCalled();
     expect(element<HTMLFieldSetElement>('fieldset').disabled).toBe(true);
-    expect(host.textContent).toContain('Özgün isteği tekrar dene');
+    expect(host.textContent).toContain('Aynı işlemi tekrar dene');
     await submit();
     expect(api.mock.calls[2]).toEqual(api.mock.calls[3]);
     expect(created).toHaveBeenCalledTimes(1);
@@ -176,7 +189,6 @@ describe('Independent customer routine', () => {
   it.each([401, 403, 404])('removes the review and retained retry on %i', async status => {
     await open();
     await fill();
-    await click(checked);
     api.mockResolvedValueOnce(failure(503)).mockResolvedValueOnce(failure(status));
     await submit();
     await submit();
@@ -186,7 +198,7 @@ describe('Independent customer routine', () => {
     expect(created).not.toHaveBeenCalled();
   });
 
-  it('drops late reads, drafts and confirmations across customer and actor changes', async () => {
+  it('drops late reads, and drafts across customer and actor changes', async () => {
     let resolve!: (result: Response) => void;
     api.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
     await show();
@@ -196,17 +208,14 @@ describe('Independent customer routine', () => {
     await act(async () => resolve(Response.json(review)));
     expect(host.textContent).not.toContain(plan.title);
     await fill();
-    await click(checked);
     await open({ customer: other, user: { ...manager, id: uuid(11), role: 'ADMIN' } });
-    expect(element(checked).checked).toBe(false);
-    expect(element('textarea').value).toBe('');
+    expect(element('#routine-purpose').value).toBe('');
     expect(posts()).toEqual([]);
   });
 
   it('requires a new review when reopening after success and never automatically resubmits', async () => {
     await open();
     await fill();
-    await click(checked);
     await submit();
     expect(host.textContent).toContain('İlk planlanan zaman');
     await click('button');
@@ -220,7 +229,6 @@ describe('Independent customer routine', () => {
   it('does not refresh a different customer when a previous POST returns late', async () => {
     await open();
     await fill();
-    await click(checked);
     let resolve!: (result: Response) => void;
     api.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
     await submit();
@@ -265,10 +273,8 @@ describe('Customer detail · independent routine session', () => {
   async function prepare() {
     await click('.routine-start > button');
     await change('#routine-purpose', 'Cihaz eğitimi');
-    await change('#routine-reason', 'Yeni ekip');
     await change('#routine-assignedTo', person.id);
     await change('#routine-time', inputTime);
-    await click('#routine-confirmed');
   }
   async function conflict() {
     await click('.customer-edit-disclosure summary');
@@ -309,7 +315,7 @@ describe('Customer detail · independent routine session', () => {
     write.mockRejectedValueOnce(new Error('network'));
     await send();
     await click('.conflict-actions button');
-    expect(panel().textContent).toContain('Özgün isteği tekrar dene');
+    expect(panel().textContent).toContain('Aynı işlemi tekrar dene');
     await click('.routine-start .secondary-button');
     expect(panel().textContent).toContain('Oluşturma sonucunu incele');
     expect(element('.routine-start form')).toBeNull();
@@ -344,16 +350,13 @@ describe('Customer detail · independent routine session', () => {
     write.mockResolvedValueOnce(kind === 'removed' ? failure(404, 'ASSIGNEE_NOT_FOUND') : failure(403, 'FORBIDDEN'));
     await send();
     expect(element('#routine-purpose')?.value).toBe('Cihaz eğitimi');
-    expect(element('#routine-reason').value).toBe('Yeni ekip');
     expect(element('#routine-time').value).toBe(inputTime);
-    expect(element('#routine-confirmed').checked).toBe(false);
     expect(element('#routine-assignedTo').value).toBe('');
     expect(element('#routine-assignedTo').textContent).toContain('Bora');
     expect(element('#routine-assignedTo').textContent).not.toContain('Ayşe');
     await send();
     expect(write).toHaveBeenCalledTimes(1);
     await change('#routine-assignedTo', replacement.id);
-    await click('#routine-confirmed');
     await send();
     const [first, second] = write.mock.calls.map(([body]) => JSON.parse(body));
     expect(second.clientActionId).not.toBe(first.clientActionId);
@@ -370,7 +373,7 @@ describe('Customer detail · independent routine session', () => {
     await act(async () => read.resolve(failure(status)));
     expect(element('.routine-start form')).toBeNull();
     expect(host.textContent).not.toContain(plan.title);
-    expect(host.textContent).not.toContain('Özgün isteği');
+    expect(host.textContent).not.toContain('Aynı işlemi');
   });
 
   it.each([401, 403, 404])('clears even a confirmed receipt on customer GET %i until fresh access', async status => {
@@ -450,7 +453,6 @@ describe('Customer detail · independent routine session', () => {
     await click('.routine-start > button');
     expect(element('#routine-purpose').value).toBe('Cihaz eğitimi');
     expect(element('#routine-assignedTo').value).toBe('');
-    expect(element('#routine-confirmed').checked).toBe(false);
     expect(write).toHaveBeenCalledTimes(1);
   });
 

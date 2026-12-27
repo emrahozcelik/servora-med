@@ -28,19 +28,15 @@ const when = (time: string) => new Date(time).toLocaleString('tr-TR', { dateStyl
 
 function OpenPlans({ review, staff }: { review: RoutineReview; staff: Props['staff'] }) {
   return <>
-    {review.hasLegacyHistory && <p>Bazı eski görüşmelerin hangi rutine ait olduğu doğrulanamıyor.</p>}
-    {!review.plans.length ? <p>Açık görüşme yok.</p> : <>
+    {!!review.plans.length && review.hasLegacyHistory && <p>Bazı eski görüşmelerin hangi rutine ait olduğu doğrulanamıyor.</p>}
+    {!!review.plans.length && <>
       <h3>Açık görüşmeler ({review.plans.length})</h3>
       <ul>{review.plans.map(plan => <li key={plan.id}>
         <Link to={paths.job(plan.id)}>{plan.title}</Link>
         <p>{labels[plan.source]} · {jobCardStatusLabel(plan.status)}</p>
         {plan.purpose && <p>İlk amaç · {plan.purpose}</p>}
-        <p>{plan.assignedTo ? staff.find(person => person.id === plan.assignedTo)?.name ?? plan.assignedTo
+        <p>{plan.assignedTo ? staff.find(person => person.id === plan.assignedTo)?.name ?? 'Sorumlu bilgisi görüntülenemiyor'
           : 'Atanmamış'} · {plan.start ? when(plan.start) : 'Saat belirlenmedi'}{plan.end && ' – ' + when(plan.end)}</p>
-        <details><summary>Kayıt bilgileri</summary>
-          <p>İş kartı · {plan.id} · Sürüm {plan.version}</p>
-          {plan.cycle && <p>Döngü · {plan.cycle.id} · Sürüm {plan.cycle.version}</p>}
-        </details>
       </li>)}</ul>
     </>}
   </>;
@@ -53,7 +49,7 @@ export function IndependentRoutine(props: Props) {
   return <RoutinePanel key={[user.organizationId, user.id, user.role, customer.id].join(':')} {...props} />;
 }
 
-const blank = { purpose: '', reason: '', assignedTo: '', local: '', confirmed: false };
+const blank = { purpose: '', assignedTo: '', local: '' };
 type ReviewState = RoutineReview | 'loading' | 'error' | 'unavailable' | 'denied';
 type Issue = { field?: keyof typeof blank; message: string };
 
@@ -66,7 +62,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   const [pending, setPending] = useState(false);
   const [reassign, setReassign] = useState(false);
   const [stale, setStale] = useState(false);
-  const [created, setCreated] = useState<{ id: string; purpose: string; scheduledAt: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; purpose: string; scheduledAt: string; assignedTo: string } | null>(null);
   const lock = useRef(false);
   // Refresh only the currently mounted customer and its current history filter.
   const refreshCustomer = useRef<(() => void) | null>(null);
@@ -92,7 +88,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         if (abort.signal.aborted) return;
         if (!loaded) return setReview('error');
         setReassign(false);
-        setIssue({ field: 'assignedTo', message: 'Atama yapılamadı. Sorumlu personeli yeniden seçip planı teyit edin.' });
+        setIssue({ field: 'assignedTo', message: 'Atama yapılamadı. Sorumlu personeli yeniden seçin.' });
       }
       setReview(result);
     }, error => {
@@ -116,14 +112,13 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   }, [issue]);
 
   function refresh() {
-    setDraft(d => ({ ...d, confirmed: false }));
     setIssue(null);
     setStale(false);
     setReview('loading');
   }
 
   function change(patch: Partial<typeof blank>) {
-    setDraft(d => ({ ...d, confirmed: false, ...patch }));
+    setDraft(d => ({ ...d, ...patch }));
     setIssue(null);
   }
 
@@ -140,15 +135,12 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   }
 
   async function submit() {
-    if (lock.current || stale || created || typeof review !== 'object') return;
+    if (lock.current || stale || created || typeof review !== 'object' || !review.canPlan) return;
     let command = retry;
     if (!command) {
       const purpose = draft.purpose.trim().normalize('NFC').replace(/\s+/gu, ' ');
-      const reason = draft.reason.trim();
       if (!purpose || [...purpose].length > 255 || [...draft.purpose.trim()].length > 255)
         return setIssue({ field: 'purpose', message: 'Yeni ziyaret amacını 1 ile 255 karakter arasında yazın.' });
-      if (!reason || [...reason].length > 1000)
-        return setIssue({ field: 'reason', message: 'Ayrı rutin gerekçesini 1 ile 1000 karakter arasında yazın.' });
       if (!eligible.some(person => person.id === draft.assignedTo))
         return setIssue({ field: 'assignedTo', message: 'Aktif bir sorumlu personel seçin.' });
       let scheduledAt: string;
@@ -156,16 +148,15 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         scheduledAt = localDateTimeToIso(draft.local);
         if (Date.parse(scheduledAt) <= Date.now() || isoInstantToLocalDateTime(scheduledAt) !== draft.local) throw new Error();
       } catch { return setIssue({ field: 'local', message: 'İlk ziyaret için gelecekte bir tarih ve saat seçin.' }); }
-      if (!draft.confirmed) return setIssue({ field: 'confirmed', message: 'Bağımsız başlangıcı teyit edin.' });
-      command = { purpose, reason, assignedTo: draft.assignedTo, scheduledAt, reviewId: review.reviewId,
-        confirmIndependent: true, clientActionId: crypto.randomUUID() };
+      command = { commandVersion: 2, purpose, assignedTo: draft.assignedTo, scheduledAt, reviewId: review.reviewId,
+        clientActionId: crypto.randomUUID() };
     }
     lock.current = true;
     setPending(true);
     setIssue(null);
     try {
       const card = await startRoutine(user, customer.id, review, command);
-      setCreated({ id: card, purpose: command.purpose, scheduledAt: command.scheduledAt });
+      setCreated({ id: card, assignedTo: command.assignedTo, purpose: command.purpose, scheduledAt: command.scheduledAt });
       setRetry(null);
       setDraft(blank);
     } catch (error) {
@@ -174,7 +165,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
       if (error instanceof ApiError && ((error.status === 403 && error.code === 'FORBIDDEN')
         || (error.status === 404 && error.code === 'ASSIGNEE_NOT_FOUND'))) {
         setRetry(null);
-        setDraft(d => ({ ...d, assignedTo: '', confirmed: false }));
+        setDraft(d => ({ ...d, assignedTo: '' }));
         setReassign(true);
         setReview('loading');
       } else if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
@@ -186,7 +177,6 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         setIssue({ message: 'Sonuç doğrulanamadı. Aynı isteği tekrar göndererek kaydı kontrol edin.' });
       } else {
         setRetry(null);
-        setDraft(d => ({ ...d, confirmed: false }));
         setStale(error instanceof ApiError && error.status === 409);
         setIssue({ message: error instanceof ApiError ? error.message : 'İlk ziyaret planlanamadı.' });
       }
@@ -217,26 +207,28 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
       </> : !open ? <>
         <p>Farklı bir amaç için mevcut işleri değiştirmeden yeni bir ziyaret dizisi planlayın.</p>
         <button ref={trigger} type="button" className="secondary-button" onClick={() => { setOpen(true); refresh(); }}>
-          Planları incele</button>
+          {review.canPlan && !review.plans.length ? 'Yeni ziyaret oluştur' : 'Planları incele'}</button>
       </> : created ? <>
         <p role="status">{customer.name} için ayrı bir iş kartı oluşturuldu. Mevcut işler değişmedi.</p>
         <p>{created.purpose} · İlk planlanan zaman · {when(created.scheduledAt)}</p>
+        <p>İlk sorumlu · {eligible.find(person => person.id === created.assignedTo)?.name ?? 'Sorumlu bilgisi görüntülenemiyor'}</p>
         <div className="form-actions">
           <Link to={paths.job(created.id)}>İlk ziyareti görüntüle</Link>
           <button type="button" className="secondary-button" onClick={close}>Kapat</button>
         </div>
       </> : <>
         <OpenPlans review={review} staff={eligible} />
+        {!review.canPlan ? <>
+          <p role="status">Yeni ziyaret planlama şu anda kullanılamıyor.</p>
+          <button type="button" className="secondary-button" onClick={close}>Kapat</button>
+        </> :
         <form className="record-form" aria-labelledby="routine-heading" noValidate
           onSubmit={event => { event.preventDefault(); void submit(); }}>
           <fieldset disabled={locked}>
             <legend>{customer.name} için ilk ziyaret</legend>
-            <p className="form-help">Tüm alanlar zorunludur. Aynı amaçla açık bir görüşme varsa o iş kartından devam edin.</p>
+            {!!review.plans.length && <p className="form-help">Mevcut görüşme planları korunacak. Aynı amaç için mevcut planı açın.</p>}
             <label className="field-group">Yeni ziyaretin amacı
               <input id="routine-purpose" required value={draft.purpose} {...feedback('purpose')} onChange={e => change({ purpose: e.target.value })} />
-            </label>
-            <label className="field-group">Ayrı rutin gerekçesi
-              <textarea id="routine-reason" required rows={3} value={draft.reason} {...feedback('reason')} onChange={e => change({ reason: e.target.value })} />
             </label>
             <label className="field-group">Sorumlu personel
               <select id="routine-assignedTo" required value={draft.assignedTo} {...feedback('assignedTo')} onChange={e => change({ assignedTo: e.target.value })}>
@@ -250,20 +242,15 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
                 value={draft.local} onChange={local => change({ local })} disabled={locked}
                 invalid={issue?.field === 'local'} aria-describedby={feedback('local')['aria-describedby']} />
             </div>
-            <div className="form-checkbox-row">
-              <input id="routine-confirmed" type="checkbox" required checked={draft.confirmed}
-                {...feedback('confirmed')} onChange={e => change({ confirmed: e.target.checked })} />
-              <label htmlFor="routine-confirmed">Yeni rutinin önceki işleri devralmayacağını veya kapatmayacağını teyit ediyorum.</label>
-            </div>
           </fieldset>
           {issue && <p id="routine-issue" role={issue.field ? undefined : 'alert'} ref={alert} tabIndex={-1} className="form-error">{issue.message}</p>}
           <div className="form-actions">
             <button className="secondary-button" type="button" disabled={pending} onClick={close}>{retry ? 'Kapat' : 'Vazgeç'}</button>
             {stale ? <button className="primary-button" type="button" onClick={refresh}>Planları yenile</button>
               : <button className="primary-button" type="submit" disabled={pending}>
-                {pending ? 'Kontrol ediliyor…' : retry ? 'Özgün isteği tekrar dene' : 'İlk ziyareti planla'}</button>}
+                {pending ? 'Kontrol ediliyor…' : retry ? 'Aynı işlemi tekrar dene' : 'Yeni ziyareti planla'}</button>}
           </div>
-        </form>
+        </form>}
       </>}
   </section>;
 }

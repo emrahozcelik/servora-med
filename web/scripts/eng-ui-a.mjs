@@ -75,7 +75,7 @@ try {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
-    independentRoutineEnabled: routine,
+    independentRoutineEnabled: routine, routineStartV2Enabled: routine,
     ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
       req.currentUser = asUser(req.headers['x-test-actor']);

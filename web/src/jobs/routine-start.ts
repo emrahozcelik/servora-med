@@ -49,19 +49,21 @@ export async function readRoutineReview(actor: Actor, customerId: string, signal
   if (!/^[0-9a-f]{64}$/.test(reviewId) || !Array.isArray(response.plans)) invalid();
   const plans = response.plans.map(item => plan(item, actor, customerId));
   if (new Set(plans.map(p => p.id)).size !== plans.length) invalid();
-  return { reviewId, plans, hasLegacyHistory: boolean(response.hasLegacyHistory, 'hasLegacyHistory') };
+  return { reviewId, plans, canPlan: response.routineStartVersion === 2, hasLegacyHistory: boolean(response.hasLegacyHistory, 'hasLegacyHistory') };
 }
 
 export type RoutineReview = Awaited<ReturnType<typeof readRoutineReview>>;
 export type RoutineCommand = {
   clientActionId: string; reviewId: string; assignedTo: string; purpose: string;
-  reason: string; scheduledAt: string; confirmIndependent: true;
+  scheduledAt: string; commandVersion: 2;
 };
 
 export async function startRoutine(actor: Actor, customerId: string, review: RoutineReview, command: RoutineCommand) {
+  if (!review.canPlan || command.reviewId !== review.reviewId) invalid();
   const receipt = object(await request(path(customerId), json('POST', command)));
   // A replay describes the original creation, even if this card has since moved.
   if (receipt.actorId !== actor.id || receipt.customerId !== customerId || receipt.source !== 'ROUTINE_ROOT'
+    || 'reason' in receipt || 'confirmIndependent' in receipt
     || Object.entries(command).some(([key, value]) => receipt[key] !== value)) invalid();
   const id = uuid(receipt.jobCardId);
   if (review.plans.some(p => p.id === id)) invalid();

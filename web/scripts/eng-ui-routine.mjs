@@ -11,6 +11,7 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
     return result.json();
   };
   const initial = await read();
+  assert.equal(initial.routineStartVersion, 2);
   assert.equal(initial.hasLegacyHistory, true);
   assert.deepEqual(initial.plans.map(p => p.source).sort(), ['NON_ROUTINE', 'UNKNOWN_LEGACY']);
   const writes = [];
@@ -64,7 +65,8 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
   await panel.locator('h2').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
   await capture('review');
   await form.getByLabel('Yeni ziyaretin amacı').fill('Yeni cihaz eğitimi');
-  await form.getByLabel('Ayrı rutin gerekçesi').fill('Farklı bir ekip için eğitim planlandı.');
+  assert.equal(await form.locator('textarea, input[type=checkbox]').count(), 0);
+  assert.match(await panel.innerText(), /Mevcut görüşme planları korunacak/);
   await form.getByRole('combobox').selectOption(previous ? previous.id : user.id);
   const time = form.locator('#routine-time');
   if (await time.evaluate(el => el.tagName === 'BUTTON')) {
@@ -74,16 +76,7 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
     if (mode === 'phone-390') await capture('wheel');
     await picker.getByRole('button', { name: 'Tamam' }).click();
   } else await time.fill('2099-02-' + (11 + index) + 'T10:00');
-  const submit = form.getByRole('button', { name: 'İlk ziyareti planla' });
-  if (mode === 'desktop') {
-    await submit.click();
-    await form.locator('#routine-issue').waitFor();
-    assert.ok(await form.getByRole('checkbox').evaluate(el => el === document.activeElement));
-    assert.equal(writes.length, 0);
-    await capture('missing-confirmation');
-  }
-  const confirm = form.getByRole('checkbox');
-  await confirm.check();
+  const submit = form.getByRole('button', { name: 'Yeni ziyareti planla' });
   if (mode === 'phone-320') {
     await db.query("UPDATE job_cards SET title='Güncel görüşme',version=version+1 WHERE customer_id=$1 AND status='NEW'", [customerId]);
     await submit.click();
@@ -92,14 +85,12 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
     await capture('conflict');
     await refresh.click();
     await panel.getByText('Güncel görüşme', { exact: true }).waitFor();
-    assert.ok(!await confirm.isChecked());
     assert.equal(await form.getByLabel('Yeni ziyaretin amacı').inputValue(), 'Yeni cihaz eğitimi');
-    await confirm.check();
   }
   await submit.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   const height = (await submit.boundingBox()).height;
   assert.ok(height >= 44);
-  await capture('confirm');
+  await capture('ready-to-plan');
   if (previous) await db.query('UPDATE users SET is_active=false WHERE id=$1', [previous.id]);
   await submit.click();
   if (previous) {
@@ -108,14 +99,12 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
     assert.equal(writes[0].body.assignedTo, previous.id);
     assert.equal(await form.getByRole('combobox').inputValue(), '');
     assert.equal(await form.locator('option[value="' + previous.id + '"]').count(), 0);
-    assert.ok(!await confirm.isChecked());
     assert.equal(writes.length, 1);
     await form.getByRole('combobox').selectOption(user.id);
-    await confirm.check();
     await submit.click();
   }
   if (mode === 'phone-390') {
-    const retry = form.getByRole('button', { name: 'Özgün isteği tekrar dene' });
+    const retry = form.getByRole('button', { name: 'Aynı işlemi tekrar dene' });
     await retry.waitFor();
     await capture('retry');
     await form.getByRole('button', { name: 'Kapat' }).click();
@@ -128,6 +117,11 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
   const receipt = panel.getByRole('link', { name: 'İlk ziyareti görüntüle' });
   await receipt.waitFor();
   await page.getByText('Yeni cihaz eğitimi', { exact: true }).first().waitFor();
+  assert.ok((await panel.innerText()).includes('İlk sorumlu · ' + user.name));
+  for (const { body } of writes) {
+    assert.equal(body.commandVersion, 2);
+    assert.ok(!('reason' in body || 'confirmIndependent' in body));
+  }
   await capture('receipt');
   assert.deepEqual(writes.map(w => w.status), mode === 'phone-320' ? [409, 200] : mode === 'phone-390' ? [200, 200] : previous ? [403, 200] : [200]);
   if (previous) {
