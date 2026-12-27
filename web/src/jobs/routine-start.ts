@@ -66,6 +66,10 @@ async function readChoices(customerId: string, plans: ReturnType<typeof plan>[],
   return choices;
 }
 
+export function isMissingPlanRoute(error: ApiError) {
+  return error.status === 404 && ['NOT_FOUND', 'REQUEST_FAILED'].includes(error.code);
+}
+
 export async function readRoutineReview(actor: Actor, customerId: string, signal: AbortSignal, expanded = false) {
   const response = object(await request(path(customerId), { signal, cache: 'no-store' }));
   const reviewId = string(response.reviewId, 'reviewId');
@@ -75,7 +79,7 @@ export async function readRoutineReview(actor: Actor, customerId: string, signal
   // An unavailable or inconsistent optional reader cannot authorize a move.
   // Only the primary review supplies the independent command's reviewId.
   const choices = expanded ? await readChoices(customerId, plans, signal).catch((error: unknown) => {
-    if (error instanceof ApiError && !signal.aborted && (error.status === 404 || error.status === 429
+    if (error instanceof ApiError && !signal.aborted && (isMissingPlanRoute(error) || error.status === 429
       || error.retryable || error.code === 'INVALID_RESPONSE' && error.status === 0)) return null;
     throw error;
   }) : new Map<string, FollowUpPlan>();

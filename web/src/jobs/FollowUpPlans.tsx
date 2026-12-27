@@ -24,7 +24,7 @@ function continuityLabel(plan: FollowUpPlan) {
   return continuity[plan.source];
 }
 
-const guidance = {
+export const followUpGuidance = {
   REVIEW_ASSIGNMENT: 'Atama durumunu inceleyin.',
   REVIEW_TIMING: 'Karttaki planı kontrol edin.',
   CONTACT_MANAGEMENT: 'Saat değişikliği için yöneticinizle görüşün.',
@@ -117,7 +117,7 @@ export function FollowUpPlans({ choice, allowSeparate = true }: {
       {plan.canMove
         ? <button type="button" className="secondary-button" aria-label={['Bu takibi öne al', plan.title, when(plan.scheduledAt!), plan.assignee].join(' · ')}
             onClick={() => choice.select(plan)}>Bu takibi öne al</button>
-        : <p className="form-help">{guidance[plan.nextStep]}</p>}
+        : <p className="form-help">{followUpGuidance[plan.nextStep]}</p>}
     </li>)}</ul>
     <ServoraListPagination label="Açık takip sayfaları" itemName="takip"
       total={result.total} offset={result.offset} onOffsetChange={load} />

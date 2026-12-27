@@ -168,6 +168,34 @@ describe('Independent customer routine', () => {
     expect(element('#routine-purpose')).toBeTruthy();
   });
 
+  it('shows verified next steps only for nonmovable follow-ups', async () => {
+    discovery(() => page());
+    await open();
+    const rows = host.querySelectorAll('li');
+    expect(rows[0].textContent).toContain('İş kartından devam edin.');
+    expect(rows[0].querySelector(move)).toBeNull();
+    expect(rows[1].textContent).not.toContain('Bu plan yalnızca görüntülenebilir.');
+    expect(rows[1].querySelector(move)).toBeTruthy();
+  });
+
+  it('masks the review on explicit customer denial from discovery', async () => {
+    discovery(() => failure(404, 'CUSTOMER_NOT_FOUND'));
+    await open();
+    expect(host.textContent).toContain('artık erişilemiyor');
+    expect(host.textContent).not.toContain(other.purpose);
+    expect(element('form')).toBeNull();
+    expect(element(move)).toBeNull();
+    expect(posts()).toEqual([]);
+  });
+
+  it('retains independent planning on a generic missing route response', async () => {
+    discovery(() => failure(404, 'REQUEST_FAILED'));
+    await open();
+    expect(host.textContent).toContain(other.purpose);
+    expect(element('#routine-purpose')).toBeTruthy();
+    expect(element(move)).toBeNull();
+  });
+
   it.each([404, 429, 503])('keeps verified plans and independent creation when discovery returns %i', async status => {
     discovery(() => failure(status, status === 404 ? 'NOT_FOUND' : 'TEMPORARILY_UNAVAILABLE'));
     await open();

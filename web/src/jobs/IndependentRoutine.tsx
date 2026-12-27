@@ -7,11 +7,11 @@ import { ApiError, type CurrentUser } from '../services/api';
 import type { Customer } from '../services/crm-api';
 import type { StaffProfile } from '../services/people-api';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
-import { BringForwardForm, FollowUpPlans, useFollowUpChoice } from './FollowUpPlans';
+import { BringForwardForm, followUpGuidance, FollowUpPlans, useFollowUpChoice } from './FollowUpPlans';
 import type { FollowUpPlan } from './follow-up-plans';
 import { jobCardStatusLabel } from './job-labels';
 import { isAmbiguousMutationError } from './mutation-attempt-error';
-import { readRoutineReview, startRoutine, type RoutineCommand, type RoutineReview } from './routine-start';
+import { isMissingPlanRoute, readRoutineReview, startRoutine, type RoutineCommand, type RoutineReview } from './routine-start';
 import { isoInstantToLocalDateTime, localDateTimeToIso } from './scheduling';
 
 type Props = {
@@ -45,6 +45,7 @@ function OpenPlans({ review, staff, onMove }: {
         {choice?.instructions && choice.instructions !== purpose && <p>{choice.instructions}</p>}
         <p>{jobCardStatusLabel(plan.status)} · {labels[plan.source]}</p>
         <p>{plan.assignedTo ? name || 'Sorumlu bilgisi görüntülenemiyor' : 'Atanmamış'} · {time}</p>
+        {choice && !choice.canMove && <p className="form-help">{followUpGuidance[choice.nextStep]}</p>}
         {onMove && choice?.canMove && <button className="secondary-button" type="button"
           aria-label={['Bu takibi öne al', purpose, time, name].filter(Boolean).join(' · ')}
           onClick={() => onMove(choice)}>Bu takibi öne al</button>}
@@ -121,7 +122,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
       if (abort.signal.aborted) return;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         setDraft(blank);
-        const routeMissing = error.status === 404 && ['NOT_FOUND', 'REQUEST_FAILED'].includes(error.code);
+        const routeMissing = isMissingPlanRoute(error);
         setReview(open ? 'denied' : routeMissing ? 'followUpsOnly' : 'unavailable');
       } else setReview('error');
     });
