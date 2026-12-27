@@ -48,6 +48,8 @@
 .sale-delivery-summary-title {
   font-weight: 650;
 }
+.sale-delivery-review { overflow-wrap: anywhere; }
+.sale-delivery-review ul,
 .sale-delivery-summary ul {
   margin: 0.25rem 0 0;
   padding-left: 1.1rem;
@@ -64,6 +66,11 @@
 .sale-delivery-body .product-select {
   min-width: 0;
   margin-top: 0;
+}
+/* WebKit counts a long native option in the dialog's scroll width even
+   when the select fits the grid. Keep its paint inside the control. */
+.sale-delivery-body select {
+  contain: paint;
 }
 .sale-delivery-body .product-select-selected-list {
   container: sale-delivery-products / inline-size;

@@ -141,7 +141,7 @@ function callbackEntry(summary: Summary, draft: Draft) {
   return { input, error: undefined, next: undefined };
 }
 
-type AccessLost = (status: number, revision?: string) => void;
+type AccessLost = (status: number, revision?: string, code?: 'JOB_CARD_NOT_FOUND') => void;
 type AccessRevision = () => string;
 
 // A child endpoint can be forbidden even when the job itself is still readable.
@@ -173,7 +173,10 @@ function useVerificationRead(onAccessLost?: AccessLost, accessRevision?: AccessR
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401) onAccessLost?.(401);
-        else if (error.status === 403 || error.status === 404) await confirmAccess();
+        else if (error.status === 404 && error.code === 'JOB_CARD_NOT_FOUND' && onAccessLost) {
+          // Only the parent can mask the whole card and serialize its recovery.
+          onAccessLost(404, undefined, 'JOB_CARD_NOT_FOUND');
+        } else if (error.status === 403 || error.status === 404) await confirmAccess();
       }
       throw error;
     }
@@ -552,7 +555,8 @@ export function CallbackSummary({ value, customer }: {
   );
 }
 
-export function FieldVerificationAudit({ job, enabled, onAccessLost, accessRevision }: {
+export function FieldVerificationAudit({ job, enabled, onAccessLost, accessRevision, retryRequired }: {
+  retryRequired?: boolean;
   job: { id: string; version: number }; enabled: boolean; onAccessLost?: AccessLost; accessRevision?: AccessRevision;
 }) {
   const read = useVerificationRead(onAccessLost, accessRevision);
@@ -570,6 +574,11 @@ export function FieldVerificationAudit({ job, enabled, onAccessLost, accessRevis
     }
     const abort = new AbortController();
     const key = { id: job.id, version: job.version, attempt: retry };
+    // A fresh card grant must not restart a denied audit GET in a loop.
+    if (retryRequired && retry === 0) {
+      setRecord({ ...key, result: 'failed' });
+      return;
+    }
     void read(job.id, abort.signal)
       .then(value => {
         if (abort.signal.aborted) return;
@@ -584,7 +593,7 @@ export function FieldVerificationAudit({ job, enabled, onAccessLost, accessRevis
         if (!abort.signal.aborted) setRecord({ ...key, result: 'failed' });
       });
     return () => abort.abort();
-  }, [enabled, job.id, job.version, retry]);
+  }, [enabled, job.id, job.version, retry, retryRequired]);
 
   useLayoutEffect(() => {
     if (restoreFocus.current && document.activeElement === document.body) history.current?.focus();
