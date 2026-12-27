@@ -411,11 +411,13 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
     }
   }, [user.role]);
 
-  async function load(background = false) {
-    if (denied) return;
-    // A background read must not supersede a pending customer mutation.
-    // Its access verdict still applies, including after routine creation.
-    const accessOnly = background && (pending || enrichmentInFlightRef.current || deleteInFlightRef.current);
+  async function load(reason: 'reload' | 'realtime' | 'routine' = 'reload') {
+    const saving = pending || enrichmentInFlightRef.current || deleteInFlightRef.current;
+    if (denied || (reason === 'realtime' && saving)) return;
+    const background = reason !== 'reload';
+    // Only routine completion needs an access verdict during a pending save.
+    // Do not supersede the mutation or replace its draft with the read result.
+    const accessOnly = reason === 'routine' && saving;
     const generation = accessOnly ? requestGate.current.current() : requestGate.current.next();
     if (!background) {
       setLoading(true); setError(''); setEditError(''); setNotice(''); setDeleteConfirmOpen(false); setEnrichmentScope(null); setEnrichmentEditing(false); setCreatingContact(false); setContactError('');
@@ -482,7 +484,7 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
   useEffect(() => { void load(); return () => { requestGate.current.next(); enrichmentScopeGate.current.next(); }; }, [customerId, user.role]);
   useEffect(() => { void loadHistory(historyStatus, 0); return () => { historyGate.current.next(); }; }, [customerId, historyStatus]);
   useEffect(() => { void loadSummary(); return () => { summaryGate.current.next(); }; }, [customerId]);
-  useRealtimeInvalidation([`customer-detail:${customerId}`], () => { void load(true); void loadHistory(historyStatus, historyPage?.offset ?? 0); void loadSummary(); });
+  useRealtimeInvalidation([`customer-detail:${customerId}`], () => { void load('realtime'); void loadHistory(historyStatus, historyPage?.offset ?? 0); void loadSummary(); });
   useEffect(() => { if (error || editError) errorRef.current?.focus(); }, [error, editError]);
   if (denied) return <main className="customer-detail"><ResultState status="error" title="Müşteriye erişilemiyor"
     description="Bu müşteri için erişim doğrulanamadı." headingLevel={1}
@@ -595,7 +597,7 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
     }
   }
   return <><CustomerDetailView customer={customer} user={user} staff={staff} refreshStaff={refreshStaff} reloading={loading} pending={pending || loading} error={error || editError} notice={notice} conflict={conflict} formRevision={formRevision}
-    onRoutineCreated={() => { void load(true); void loadHistory(historyStatus, 0); void loadSummary(); }}
+    onRoutineCreated={() => { void load('routine'); void loadHistory(historyStatus, 0); void loadSummary(); }}
     editOpen={editOpen} onEditOpenChange={changeEditOpen} editTriggerRef={editTriggerRef}
     historyStatus={historyStatus} historyPage={historyPage} historyLoading={historyLoading} historyError={historyError}
     summary={summary} summaryLoading={summaryLoading} summaryError={summaryError} summaryErrorKind={summaryErrorKind}

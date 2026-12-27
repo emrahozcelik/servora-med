@@ -244,7 +244,7 @@ function deferred() {
 }
 
 describe('Customer detail · independent routine session', () => {
-  const customerRead = vi.fn(), staffRead = vi.fn(), planRead = vi.fn(), write = vi.fn();
+  const customerRead = vi.fn(), customerSave = vi.fn(), staffRead = vi.fn(), planRead = vi.fn(), write = vi.fn();
   const record = (version = 1) => Response.json({ ...customer, version, customerType: 'clinic',
     taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
     assignedStaffUserId: person.id, assignedStaffName: person.name, primaryContact: null,
@@ -281,6 +281,7 @@ describe('Customer detail · independent routine session', () => {
     document.body.append(host);
     root = createRoot(host);
     stubMatchMedia();
+    customerSave.mockReset();
     customerRead.mockReset().mockImplementation(async () => record());
     staffRead.mockReset().mockImplementation(async () => roster(person));
     planRead.mockReset().mockImplementation(async () => Response.json(review));
@@ -288,7 +289,7 @@ describe('Customer detail · independent routine session', () => {
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       if (url === endpoint) return init.method === 'POST' ? write(init.body) : planRead();
       if (url === '/api/staff?status=active') return staffRead();
-      if (url === '/api/customers/' + customer.id) return customerRead();
+      if (url === '/api/customers/' + customer.id) return init.method === 'PATCH' ? customerSave() : customerRead();
       if (url.includes('/operational-summary?')) return Response.json({ latestInteraction: null, nextPlannedWork: null,
         pendingReview: { waitingApprovalCount: 0, revisionRequestedCount: 0 }, latestMeetingOutcome: null, followUp: null });
       if (url.includes('/jobs?')) return Response.json({ items: [], limit: 20, offset: 0, total: 0 });
@@ -405,6 +406,24 @@ describe('Customer detail · independent routine session', () => {
     await act(async () => (denialFirst ? first : second).resolve(denialFirst ? record() : failure(403)));
     expect(panel()).toBeNull();
     expect(host.textContent).not.toContain(plan.title);
+  });
+
+  it('suppresses focus refresh during customer save but still verifies access on routine completion', async () => {
+    const save = deferred();
+    customerSave.mockReturnValueOnce(save.promise);
+    await click('.customer-edit-disclosure summary');
+    await act(async () => element<HTMLFormElement>('.customer-edit-disclosure form').requestSubmit());
+    expect(customerSave).toHaveBeenCalledTimes(1);
+    await invalidate();
+    expect(customerRead).toHaveBeenCalledTimes(1);
+    customerRead.mockResolvedValueOnce(failure(403));
+    await send();
+    expect(customerRead).toHaveBeenCalledTimes(2);
+    expect(panel()).toBeNull();
+    await act(async () => save.resolve(record(2)));
+    expect(panel()).toBeNull();
+    expect(link()).toBeNull();
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it('revokes access before a slow staff read and ignores stale POST completion', async () => {
