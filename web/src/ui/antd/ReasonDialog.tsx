@@ -39,6 +39,10 @@ export type ReasonDialogProps = {
   destructive?: boolean;
   prelude?: ReactNode;
   validatePrelude?: () => string | null;
+  compactDecision?: boolean;
+  hideConfirm?: boolean;
+  beforeActions?: ReactNode;
+  nextAction?: { id: string; label: string; onNavigate: () => void };
   confirmDisabled?: boolean;
   /** A background check blocks submission without dropping keyboard focus. */
   confirmSuspended?: boolean;
@@ -80,6 +84,10 @@ export function ReasonDialog({
   destructive = false,
   prelude,
   validatePrelude,
+  compactDecision = false,
+  hideConfirm = false,
+  beforeActions,
+  nextAction,
   confirmDisabled = false,
   confirmSuspended = false,
   initialFocusRef,
@@ -104,6 +112,7 @@ export function ReasonDialog({
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [reason, setReason] = useState('');
+  const [showNote, setShowNote] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -113,15 +122,16 @@ export function ReasonDialog({
       return;
     }
     setReason('');
+    setShowNote(false);
     setError('');
     openerRef.current = returnFocusRef?.current
       ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    focusOverlay(dialogRef.current, cancelRef.current);
+    focusOverlay(dialogRef.current, dialogRef.current?.hasAttribute('data-compact-decision') ? null : cancelRef.current);
 
     function keepFocusInside(event: FocusEvent) {
       if (dialogRef.current?.contains(event.target as Node)) return;
       if (focusMovedToUpperModal(dialogRef.current, event.target)) return;
-      focusOverlay(dialogRef.current, cancelRef.current);
+      focusOverlay(dialogRef.current, dialogRef.current?.hasAttribute('data-compact-decision') ? null : cancelRef.current);
     }
     document.addEventListener('focusin', keepFocusInside);
     return () => {
@@ -218,6 +228,7 @@ export function ReasonDialog({
       <div
         ref={dialogRef}
         className="workflow-dialog reason-dialog product-dialog"
+        data-compact-decision={compactDecision || undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -225,7 +236,13 @@ export function ReasonDialog({
         tabIndex={-1}
         onKeyDown={handleKeyDown}
       >
-        <h2 id={titleId}>{title}</h2>
+        {compactDecision ? (
+          <div className="approval-heading">
+            <h2 id={titleId}>{title}</h2>
+            <button type="button" className="secondary-button compact-button" disabled={pending || inputsDisabled}
+              onClick={handleCancel} aria-label="Onay ekranını kapat">Kapat</button>
+          </div>
+        ) : <h2 id={titleId}>{title}</h2>}
         {context && <div id={contextId} className="workflow-dialog-context">{context}</div>}
         {descriptionParagraphs ? (
           <div id={descriptionId} className="reason-dialog-description">
@@ -243,7 +260,13 @@ export function ReasonDialog({
         )}
         {prelude}
         <form onSubmit={submit} noValidate>
-          <div className="field-group">
+          {compactDecision && !required && !showNote && (
+            <button type="button" className="secondary-button approval-add-note" disabled={pending || inputsDisabled}
+              onClick={() => { setShowNote(true); requestAnimationFrame(() => reasonRef.current?.focus()); }}>
+              Onay notu ekle
+            </button>
+          )}
+          <div className="field-group" hidden={compactDecision && !required && !showNote}>
             <label htmlFor={reasonId}>
               <span>{reasonLabel}{required && <span className="field-required-tag"> · Zorunlu</span>}</span>
             </label>
@@ -262,6 +285,7 @@ export function ReasonDialog({
                 shownError ? errorId : null,
               ].filter(Boolean).join(' ')}
               onChange={(event) => {
+                setShowNote(true);
                 setReason(event.target.value);
                 onReasonChange?.(event.target.value);
                 setError(Array.from(event.target.value.trim()).length > maxLength
@@ -278,6 +302,7 @@ export function ReasonDialog({
           {shownError && (
             <p id={errorId} className="field-error" role="alert">{shownError}</p>
           )}
+          {beforeActions}
           <div className="review-buttons product-dialog-actions review-buttons--dom-order">
             <button
               ref={cancelRef}
@@ -288,14 +313,21 @@ export function ReasonDialog({
             >
               {cancelLabel}
             </button>
-            <button
+            {nextAction ? (
+              <button type="button" className="primary-button compact-button" onClick={() => {
+                nextAction.onNavigate();
+                const target = dialogRef.current?.querySelector<HTMLElement>('#' + nextAction.id);
+                target?.focus();
+                target?.scrollIntoView?.({ block: 'center' });
+              }}>{nextAction.label}</button>
+            ) : !hideConfirm && <button
               className={destructive ? 'destructive-button compact-button' : 'primary-button compact-button'}
               type="submit"
               disabled={pending || Boolean(confirmDisabled)}
               aria-disabled={confirmSuspended || undefined}
             >
               {pending ? pendingLabel : confirmLabel}
-            </button>
+            </button>}
           </div>
         </form>
       </div>

@@ -892,17 +892,17 @@ describe.skipIf(!databaseUrl)('Outcome review lifecycle interlocks',()=>{
   });
 });
 
-describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
-  async function submitDelivery(pool: Pool, kind: 'T1' | 'T2' = 'T1') {
-    const sample = await delivery(pool, kind);
-    const { manager, staff, id, active, item } = sample;
-    await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
-    const apply = command(await active.read(staff, id), 'APPLY');
-    const receipt = await active.execute(staff, id, { ...apply, physicalDelivery:true,
-      lines:[{ id:item, quantity:'1.000', deliveredAt:ago(80).toISOString() }] });
-    return { ...sample, approval:{ clientActionId:randomUUID(), expectedVersion:receipt.jobVersion } };
-  }
+async function submitDelivery(pool: Pool, kind: 'T1' | 'T2' = 'T1') {
+  const sample = await delivery(pool, kind);
+  const { manager, staff, id, active, item } = sample;
+  await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+  const apply = command(await active.read(staff, id), 'APPLY');
+  const receipt = await active.execute(staff, id, { ...apply, physicalDelivery:true,
+    lines:[{ id:item, quantity:'1.000', deliveredAt:ago(80).toISOString() }] });
+  return { ...sample, approval:{ clientActionId:randomUUID(), expectedVersion:receipt.jobVersion } };
+}
 
+describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
   it.each([87, 88])('JOB-019 upgrades 0%i and approves the same pending visit once without resubmission', async head => {
     const prefix = await mkdtemp(join(tmpdir(), 'callback-'));
     onTestFinished(() => rm(prefix, { recursive: true, force: true }));
@@ -1102,6 +1102,61 @@ describe.skipIf(!databaseUrl)('Historical field verification safety', () => {
       expect((await pool.query('SELECT FROM job_field_verifications WHERE job_card_id=$1', [id])).rowCount).toBe(0);
       await pool.query('DROP TRIGGER corrupt_source ON job_field_verifications');
       expect((await approve(current)).status).toBe('COMPLETED');
+    });
+  });
+
+  it('serializes flagged management contact creation so one concurrent duplicate phone conflicts and unflagged creation stays free-form', async () => {
+    await withPmSchema('contact_phone_dup', async pool => {
+      const { CrmService } = await import('../src/modules/crm/service.js');
+      const { PostgresCrmRepository } = await import('../src/modules/crm/repository.js');
+      const crm = new CrmService(new PostgresCrmRepository(pool));
+      const { organizationId, customerId, manager, admin } = await seedPmOrg(pool);
+      const attempts = await Promise.allSettled([
+        crm.createContact(manager, customerId, {
+          name: 'Manager duplicate attempt', title: null, phone: '0532 123 45 67', email: null,
+          rejectDuplicatePhone: true,
+        }),
+        crm.createContact(admin, customerId, {
+          name: 'Admin duplicate attempt', title: null, phone: '+90 (532) 123 45 67', email: null,
+          rejectDuplicatePhone: true,
+        }),
+      ]);
+      expect(attempts.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(attempts.filter((result) => result.status === 'rejected')).toHaveLength(1);
+      const winner = attempts.find((result) => result.status === 'fulfilled');
+      const conflict = attempts.find((result) => result.status === 'rejected');
+      if (winner === undefined || conflict === undefined
+        || winner.status !== 'fulfilled' || conflict.status !== 'rejected') {
+        throw new Error('Expected one winning and one conflicting management contact create');
+      }
+      expect(conflict.reason).toMatchObject({ statusCode: 409, code: 'CONTACT_PHONE_EXISTS' });
+      expect(conflict.reason.message).toBe('Bu telefon numarası bu müşterinin aktif bir ilgili kişisinde zaten kayıtlı.');
+      expect(conflict.reason.message).not.toMatch(/\d/);
+      for (const identifier of [customerId, winner.value.id, manager.id, admin.id]) {
+        expect(conflict.reason.message).not.toContain(identifier);
+      }
+      expect(winner.value.phone).toBe('+905321234567');
+      const stored = await pool.query<{ id: string; phone: string | null; is_active: boolean }>(
+        `SELECT id, phone, is_active FROM contacts
+          WHERE organization_id=$1 AND customer_id=$2 AND phone=$3`,
+        [organizationId, customerId, '+905321234567'],
+      );
+      expect(stored.rows).toEqual([{ id: winner.value.id, phone: '+905321234567', is_active: true }]);
+      const audits = await pool.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM audit_events
+          WHERE organization_id=$1 AND subject_type='CONTACT' AND subject_id=$2 AND event_type='CONTACT_CREATED'`,
+        [organizationId, winner.value.id],
+      );
+      expect(audits.rows[0]!.count).toBe(1);
+
+      const unflaggedDuplicate = await crm.createContact(manager, customerId, {
+        name: 'Unflagged duplicate', title: null, phone: '0532 123 45 67', email: null,
+      });
+      expect(unflaggedDuplicate.phone).toBe('0532 123 45 67');
+      const freeForm = await crm.createContact(admin, customerId, {
+        name: 'Free-form extension', title: null, phone: 'dahili 12', email: null,
+      });
+      expect(freeForm.phone).toBe('dahili 12');
     });
   });
 
@@ -1700,7 +1755,78 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       return token.rawToken;
     };
     const cases=[];
-    for(const k of ['T1','T2','E1','S1','G1','G2','G3','G4','G5','G6'] as const) {
+    const callbacks = process.env.JOB019_BROWSER === '1';
+    if (callbacks) {
+      for (const engine of ['chromium', 'webkit']) {
+        const { id, staff, manager, customerId, active, service } = await meeting(pool, 'G');
+        await pool.query('UPDATE contacts SET is_active=false WHERE customer_id=$1', [customerId]);
+        await pool.query("UPDATE job_cards SET title='Klinik ziyareti' WHERE id=$1", [id]);
+        await pool.query("UPDATE users SET name='Deniz Kaya' WHERE id=$1", [staff.id]);
+        const report = await active.execute(staff, id, {
+          ...command(await active.read(staff, id), 'DIRECT_REPORT'), reason: 'Sahada bağlantı kurulamadı.',
+          meetingAt: ago(120).toISOString(), channel: 'IN_PERSON', contact: 'Klinik danışması',
+        });
+        const details = await service.patchMeetingDetails(staff, id, {
+          clientActionId: randomUUID(), expectedVersion: report.jobVersion,
+          outcome: 'POSITIVE', meetingSummary: 'Yeni tarayıcının tanıtımı için randevu istendi.',
+        });
+        await service.submitForApproval(staff, id, {
+          clientActionId: randomUUID(), expectedVersion: details.jobCardVersion, note: 'Ziyaret tamamlandı.',
+        });
+        cases.push({ k: 'visit', engine, id, manager: await issue(manager.id) });
+        const receipt = await submitDelivery(pool);
+        cases.push({ k: 'delivery', engine, id: receipt.id, manager: await issue(receipt.admin.id) });
+
+        // An existing historical visit and sale await one manager decision.
+        const pm = await meeting(pool, 'G');
+        await seedChangeRequest(pool, { organizationId: pm.organizationId, jobCardId: pm.id, requestedBy: pm.staff.id,
+          requestedAt: ago(160), jobStatusAtRequest: 'ACCEPTED', state: 'OPEN' });
+        const recorded = await pm.service.recordPastMeeting(pm.staff, pm.id, {
+          clientActionId: randomUUID(), expectedVersion: 1, meetingAt: ago(180).toISOString(),
+        });
+        const pmDetails = await pm.service.patchMeetingDetails(pm.staff, pm.id, {
+          clientActionId: randomUUID(), expectedVersion: recorded.version, outcome: 'POSITIVE',
+          metContactId: pm.metContactId, meetingSummary: 'Klinik ürünleri aldı ve tanıtım istedi.',
+        });
+        const created = await callJobRoute(pm.staff, {
+          method: 'POST', url: `/api/job-cards/${pm.id}/sales?includeSaleCapability=true`,
+          payload: { clientActionId: randomUUID(), expectedSourceVersion: pmDetails.jobCardVersion,
+            title: 'Klinik ürün satışı', soldAt: ago(180).toISOString(), saleContactId: pm.metContactId,
+            items: [{ productId: pm.products[0]!, quantity: 1 }] },
+        }, pm.service, { pool });
+        expect(created.statusCode).toBe(201);
+        const saleId = created.json().jobCardId as string;
+        const version = async (jobId: string) => (await pool.query<{ version: number }>(
+          'SELECT version FROM job_cards WHERE id=$1', [jobId])).rows[0]!.version;
+        await pm.service.submitForApproval(pm.staff, pm.id, {
+          clientActionId: randomUUID(), expectedVersion: await version(pm.id),
+          expectedSaleVersion: await version(saleId), note: 'Klinik ziyareti ve satışı.',
+        });
+        expect((await pool.query(`SELECT id FROM job_cards WHERE id IN ($1,$2)
+          AND assigned_to=$3 AND status='WAITING_APPROVAL'`, [pm.id, saleId, pm.staff.id])).rowCount).toBe(2);
+        cases.push({ k: 'paired', engine, id: pm.id, manager: await issue(pm.manager.id),
+          saleId, saleVersion: await version(saleId) });
+
+        for (const k of ['normal', 'race-receipt', 'race-denied', 'race-allowed']) {
+          const normal = await seedPmOrg(pool);
+          const regular = await seedVisitJob(pool, { organizationId: normal.organizationId, customerId: normal.customerId,
+            assignedTo: normal.staff.id, createdBy: normal.manager.id, status: 'ACCEPTED',
+            acceptedAt: ago(120), scheduledAt: ago(30), scheduledEndsAt: ago(-30) });
+          const started = await service.start(normal.staff, regular.id, {
+            clientActionId: randomUUID(), expectedVersion: 1,
+            locationCapture: { outcome: 'unavailable', reason: 'PERMISSION_DENIED' },
+          });
+          const meetingDetails = await service.patchMeetingDetails(normal.staff, regular.id, {
+            clientActionId: randomUUID(), expectedVersion: started.version, meetingAt: ago(15).toISOString(),
+            metContactId: normal.metContactId, outcome: 'NOT_INTERESTED', meetingSummary: 'Görüşme tamamlandı.',
+          });
+          await service.submitForApproval(normal.staff, regular.id, {
+            clientActionId: randomUUID(), expectedVersion: meetingDetails.jobCardVersion, note: 'Kontrole gönderildi.',
+          });
+          cases.push({ k, engine, id: regular.id, manager: await issue(normal.manager.id) });
+        }
+      }
+    } else for(const k of ['T1','T2','E1','S1','G1','G2','G3','G4','G5','G6'] as const) {
       const sample=k==='T1'||k==='T2'?await delivery(pool,k):await meeting(pool,k==='E1'||k==='S1'?k:'G');
       cases.push({k,id:sample.id,staff:await issue(sample.staff.id),manager:await issue(sample.manager.id)});
     }
@@ -1735,7 +1861,7 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
         headers: { origin: config.corsOrigin, cookie: 'servora_operator_session=' + token.rawToken },
         payload: { enabled: false, expectedVersion: 1 } });
       expect(staleSwitch.statusCode).toBe(404);
-      const child=spawn(process.execPath,['scripts/outcome-browser.mjs'],{
+      const child=spawn(process.execPath,[callbacks ? 'scripts/callback-approval-browser.mjs' : 'scripts/outcome-browser.mjs'],{
         cwd:fileURLToPath(new URL('../../web/',import.meta.url)),stdio:['pipe','inherit','inherit'],
         env:{PATH:process.env.PATH,HOME:process.env.HOME,OUTCOME_OLD_WEB:process.env.OUTCOME_OLD_WEB,
           OUTCOME_BROWSER_DIR:process.env.OUTCOME_BROWSER_DIR,
@@ -1746,7 +1872,24 @@ if (databaseUrl && process.env.OUTCOME_BROWSER_DIR) it('real outcome HTTP sessio
       await assertCoreBridgeReady(pool, true);
       for(const sample of cases) {
         const actual=await pool.query('SELECT status,started_at FROM job_cards WHERE id=$1',[sample.id]);
-        expect(actual.rows).toEqual([{status:'COMPLETED',started_at:null}]);
+        expect(actual.rows).toEqual([{ status: 'COMPLETED', started_at: sample.k === 'normal' || sample.k.startsWith('race-') ? expect.any(Date) : null }]);
+        if ('saleId' in sample) {
+          expect((await pool.query('SELECT status FROM job_cards WHERE id=$1', [sample.saleId])).rows)
+            .toEqual([{ status: 'COMPLETED' }]);
+          expect((await pool.query('SELECT follow_up_instructions FROM job_cards WHERE source_job_card_id=$1', [sample.id])).rows)
+            .toEqual([{ follow_up_instructions: 'Klinik tanıtımını planlayın.' }]);
+          expect((await pool.query('SELECT id FROM job_cards WHERE delivery_source_sale_id=$1', [sample.saleId])).rowCount).toBe(1);
+          expect((await pool.query('SELECT 1 FROM job_field_verifications WHERE job_card_id=$1', [sample.id])).rowCount).toBe(1);
+        }
+        if (callbacks && sample.k === 'visit') {
+          expect((await pool.query(`SELECT c.name, c.is_primary FROM contacts c JOIN job_cards j
+            ON j.customer_id=c.customer_id WHERE j.id=$1 AND c.is_active`, [sample.id])).rows)
+            .toEqual([{ name: 'Selin Akın', is_primary: true }]);
+          expect((await pool.query('SELECT follow_up_instructions FROM job_cards WHERE source_job_card_id=$1', [sample.id])).rows)
+            .toEqual([{ follow_up_instructions: 'Tanıtım için kliniği arayın.' }]);
+          expect((await pool.query(`SELECT evidence->'callbackSource'->>'kind' AS source
+            FROM job_field_verifications WHERE job_card_id=$1`, [sample.id])).rows).toEqual([{ source: 'SWITCHBOARD' }]);
+        }
       }
     } finally {await app.close();}
   });

@@ -266,7 +266,7 @@ export const listContacts = async (customerId: string, filters: ContactFilters =
 );
 export const getContact = async (customerId: string, contactId: string) =>
   parseContact(await request(contactPath(customerId, contactId)));
-export const createContact = async (customerId: string, input: ContactFields) =>
+export const createContact = async (customerId: string, input: ContactFields & { rejectDuplicatePhone?: true }) =>
   parseContact(await request(contactPath(customerId), json('POST', input)));
 export const updateContact = async (customerId: string, contactId: string, input: UpdateContactInput) =>
   parseContact(await request(contactPath(customerId, contactId), json('PATCH', input)));

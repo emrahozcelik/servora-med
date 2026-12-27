@@ -256,6 +256,12 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     vi.restoreAllMocks();
   });
 
+  function noLinkedSale() {
+    return json({ sourceVisitId: 'job-1', sourceVersion: 5, eligible: false,
+      blockedReason: 'SOURCE_NOT_ELIGIBLE', customer: null, assignee: { id: 'staff-1', name: 'Ayşe Personel' },
+      plannedContact: null, metContact: null, activeSale: null });
+  }
+
   async function openHeldSlotApproval() {
     const job = makeJob();
     const serverMessage = 'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.';
@@ -272,6 +278,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       if (path === '/api/notifications/read-by-entity') return json({});
       if (path === '/api/job-cards/job-1/submission-lateness') return json({ open: null });
       if (method === 'GET' && path === '/api/job-cards/job-1') return json(job, 200, { 'x-job-outcome-review': '1' });
+      if (path === '/api/job-cards/job-1/sale-create-context') return noLinkedSale();
       if (method === 'GET' && path === '/api/job-cards/job-1/meeting-details') {
         return json({
           jobCardId: 'job-1', jobCardVersion: 5, meetingAt: '2026-12-01T09:30:00.000Z',
@@ -370,6 +377,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       if (path === '/api/notifications/read-by-entity') return json({});
       if (path === '/api/job-cards/job-1/submission-lateness') return json({ open: null });
       if (method === 'GET' && path === '/api/job-cards/job-1') return json(job, 200, { 'x-job-outcome-review': '1' });
+      if (path === '/api/job-cards/job-1/sale-create-context') return noLinkedSale();
       if (method === 'GET' && path === '/api/job-cards/job-1/meeting-details') {
         return json({
           jobCardId: 'job-1', jobCardVersion: 5, meetingAt: '2026-12-01T09:30:00.000Z',
