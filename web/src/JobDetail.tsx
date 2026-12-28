@@ -2531,6 +2531,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * server evaluation (`recoveryTiming.evaluatedAt`). A rejected read returns
    * false; callers must not treat it as a reconciled or fresh answer.
    */
+  const minimumDeliveryVersion = useRef(0);
   const latestCanonicalDetail = useRef<LoadedJobDetail | null>(null);
   // A live invalidation can take over an initial load or same-session retry.
   // Only the read that settles the opening may acknowledge the notification.
@@ -2547,6 +2548,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }, []);
 
   function commitCanonicalDetail(detail: LoadedJobDetail, generationAtStart: number): boolean {
+    if (detail.job.version < minimumDeliveryVersion.current) return false;
     const current = latestCanonicalDetail.current;
     if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
       return false;
@@ -4740,6 +4742,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       endMutationOperation(owner);
     }
   }
+  function handleDeliveryAccessLoss(caught: unknown) {
+    if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403
+      || (caught.status === 404 && caught.code === 'JOB_CARD_NOT_FOUND'))) {
+      enterTerminalAccessLostState(caught.message, caught.status === 401);
+      return true;
+    }
+    return false;
+  }
+
   async function saveDeliveredAt(itemId: string, deliveredAt: string) {
     if (state.kind !== 'ready' || state.detail.kind !== 'PRODUCT_DELIVERY'
       || mutationOwner.current?.sessionToken === sessionLifetime.current.token) {
@@ -4774,11 +4785,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       onChanged();
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
-      if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403
-        || (caught.status === 404 && caught.code === 'JOB_CARD_NOT_FOUND'))) {
-        enterTerminalAccessLostState(caught.message, caught.status === 401);
-        return;
-      }
+      if (handleDeliveryAccessLoss(caught)) return;
       const ambiguous = isAmbiguousMutationError(caught);
       if (ambiguous || (caught instanceof ApiError && (caught.status === 404 || caught.code === 'VERSION_CONFLICT'))) {
         const unknown = 'Teslim zamanının sonucu doğrulanamadı.';
@@ -4853,6 +4860,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         });
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
         expectedVersion = updated.jobCardVersion;
+        minimumDeliveryVersion.current = expectedVersion;
         savedCount += 1;
       }
       const read = await refreshAfterCommit(receipt);
@@ -4874,6 +4882,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         ? `${savedCount}/${entries.length} kalem kaydedildi. ${outcome}`
         : ambiguous ? 'Teslim zamanının sonucu doğrulanamadı.' : '');
       try {
+        if (handleDeliveryAccessLoss(caught)) return;
         const read = await refreshAfterRejection();
         if (read === 'inactive') return;
         if (read === 'rejected') markRealtimeStale('failed');
