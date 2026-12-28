@@ -1892,8 +1892,16 @@ function isReadOnlyDeclaration(job: JobCard, details: MeetingDetails | null) {
   return !!details?.draft && (!details.draftWritesEnabled || !job.workflowContext.submissionReadiness?.draftReadiness);
 }
 
+// The card and its child records can independently return 404.
+class MissingParentCard extends ApiError {}
+
 async function loadJobDetailOnce(jobId: string): Promise<LoadedJobDetail> {
-  const job = await getJobCard(jobId, { includeSubmitLocationCapability: true });
+  const job = await getJobCard(jobId, { includeSubmitLocationCapability: true }).catch(error => {
+    if (error instanceof ApiError && error.status === 404) {
+      throw new MissingParentCard(error.status, error.code, error.message, error.retryable, error.details);
+    }
+    throw error;
+  });
   if (job.type === 'PRODUCT_DELIVERY') {
     return {
       kind: job.type,
@@ -2149,12 +2157,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [notesRealtimeKey, setNotesRealtimeKey] = useState(0);
   const [messagingActionVisible, setMessagingActionVisible] = useState(false);
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
+  const [elapsedApprovalVersion, setElapsedApprovalVersion] = useState<number | null>(null);
   const [holdRevision, setHoldRevision] = useState(0);
   const [heldVersion,setHeldVersion] = useState<number|null>(null);
   const heldVersionRef = useRef<number|null>(null);
   const [releaseHeldSlot, setReleaseHeldSlot] = useState<boolean | null>(null);
   const [holdState, setHoldState] = useState<'ELAPSED' | 'EXPIRED'>();
   const updateHeldVersion = useCallback((version: number | null, state?: 'ELAPSED' | 'EXPIRED') => {
+    if (state === 'EXPIRED') setElapsedApprovalVersion(null);
     setHoldState(state);
     if (heldVersionRef.current !== version) {
       heldVersionRef.current = version;
@@ -2185,7 +2195,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     && (heldVersion === state.detail.job.version || fieldVerificationHeldPlan !== null);
   const heldSlotExpired = fieldVerificationHeldPlan?.state === 'EXPIRED'
     || (heldVersion === displayedVersion && holdState === 'EXPIRED');
-  const mustExpireHold = heldVersion === displayedVersion && holdState === 'ELAPSED' && !heldSlotExpired;
+  // A failed or delegated outcome read cannot undo an authoritative expiry conflict.
+  const mustExpireHold = displayedVersion !== null && !heldSlotExpired
+    && (elapsedApprovalVersion === displayedVersion || (heldVersion === displayedVersion && holdState === 'ELAPSED'));
   /**
    * SALE-002 §4.2/§8.1: pair commands answered with a coded redirect or a
    * non-coordinated pair state. Rendered as the server-named next action so a
@@ -2900,6 +2912,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   function enterTerminalAccessLostState(errorMessage: string, sessionExpired = false) {
     accessLostRef.current = true;
+    setElapsedApprovalVersion(null);
     retainMeetingAttempt(null);
     // Terminal: an older read still in flight must not reopen the record.
     mutationEpoch.current += 1;
@@ -3552,7 +3565,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if ((command === 'APPROVE' || command === 'REQUEST_REVISION') && !lifecycleAttempt.current
       && decision && (!decision.input || approvalPairRead || !isPairReadCurrent())) return;
     if (command === 'APPROVE' && !lifecycleAttempt.current
-      && (approvalPairRead || deliveryBlocked || !isPairReadCurrent())) return;
+      && (mustExpireHold || approvalPairRead || deliveryBlocked || !isPairReadCurrent())) return;
     // VISIT-SUBMIT-001: only a new submission is gated; a retained attempt is
     // the exact replay of an uncertain request and must stay reachable.
     if (command === 'SUBMIT_FOR_APPROVAL' && !lifecycleAttempt.current
@@ -3890,7 +3903,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         const structured = structuredVersionConflictReason(caught);
         if (command === 'APPROVE' && structured === 'HELD_SLOT_ELAPSED') {
           // The reservation can age out without a card edit or a realtime event.
-          setHoldState('ELAPSED');
+          setElapsedApprovalVersion(input.expectedVersion);
           setReleaseHeldSlot(null);
           setHoldRevision(value => value + 1);
         }
@@ -3899,8 +3912,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           if (!(await requestRealtimeDrain())) return;
           setMessage(versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.'));
           if (structured) setMessageIsError(true);
-        } catch {
+        } catch (readError) {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+          if (readError instanceof ApiError && [401, 403, 404].includes(readError.status)) {
+            settleAccessLostLifecycleAttempt(command);
+            if (readError.status === 404 && !(readError instanceof MissingParentCard)) {
+              recheckCardAccess('detail');
+              return;
+            }
+            enterTerminalAccessLostState(readError.message, readError.status === 401);
+            return;
+          }
           markRealtimeStale('failed');
           setMessage('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
           setMessageIsError(true);
@@ -5902,9 +5924,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         && pairCurrent && pairState.kind === 'none'
         ? detail.meetingDetails.meetingSummary ?? undefined : undefined}
       meetingReview={decision ?? undefined}
-      heldSlot={hasHeldSlot && (fieldVerification.current?.status === 'normal' || fieldVerificationHeldPlan)
+      heldSlot={mustExpireHold || (hasHeldSlot && (fieldVerification.current?.status === 'normal' || fieldVerificationHeldPlan))
         ? { release: mustExpireHold ? null : releaseHeldSlot, expired: heldSlotExpired,
-            mustExpire: mustExpireHold, change: setReleaseHeldSlot }
+            mustExpire: mustExpireHold, needsRefresh: mustExpireHold && holdState !== 'ELAPSED',
+            change: setReleaseHeldSlot }
         : undefined}
       dialog={dialog}
       pending={pending}

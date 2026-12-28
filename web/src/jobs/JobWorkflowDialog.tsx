@@ -118,7 +118,7 @@ export function JobWorkflowDialog(props: {
     next?: { id: string; label: string; onNavigate: () => void };
   };
   fieldVerification?: ReactNode;
-  heldSlot?: { release: boolean | null; expired?: boolean; mustExpire?: boolean; change: (value: boolean) => void };
+  heldSlot?: { release: boolean | null; expired?: boolean; mustExpire?: boolean; needsRefresh?: boolean; change: (value: boolean) => void };
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
    * submit / approve / revision dialogs, and appended to the withdraw
@@ -339,7 +339,9 @@ export function JobWorkflowDialog(props: {
       {props.meetingReview?.content}{approval?.saleRead && pairNote}{props.fieldVerification}{!approval?.saleRead && pairNote}
         {followUpStatusContent}{preludeContent}{deliveryContent}
         {hold?.mustExpire && <p role="status" className="workflow-dialog-warning">
-          Onaydan önce bu pencereyi kapatıp “Süresi dolan rezervasyonu kaydet” seçeneğini kullanın.
+          {hold.needsRefresh
+            ? 'Ayrılan saat artık kullanılamıyor. Pencereyi kapatıp güncel rezervasyon bilgisini yükleyin.'
+            : 'Onaydan önce bu pencereyi kapatıp “Süresi dolan rezervasyonu kaydet” seçeneğini kullanın.'}
         </p>}
         {hold && !hold.mustExpire && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
           <legend>Ayrılan takip randevusu</legend>

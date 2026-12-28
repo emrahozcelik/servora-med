@@ -267,6 +267,8 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
   async function openHeldSlotApproval(verification?: Promise<Response>, expired = false, elapsed = false) {
     let job = makeJob();
     const serverMessage = 'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.';
+    const childRead = vi.fn<() => Response | undefined>();
+    const cardRead = vi.fn(() => json(job, 200, { 'x-job-outcome-review': '1' }));
     const reviewRead = vi.fn(() => json({
       actions: elapsed && !expired ? ['EXPIRE_HOLD'] : [], jobVersion: job.version, reviewId: null, reviewVersion: 0, proof: 'p',
       phase: 'APPLIED', plan: 'FOLLOW_UP_HOLD', items: [], reason: null, slotState: expired ? 'EXPIRED' : 'HELD',
@@ -292,10 +294,10 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       const method = (init?.method ?? 'GET').toUpperCase();
       if (path === '/api/notifications/read-by-entity') return json({});
       if (path === '/api/job-cards/job-1/submission-lateness') return json({ open: null });
-      if (method === 'GET' && path === '/api/job-cards/job-1') return json(job, 200, { 'x-job-outcome-review': '1' });
+      if (method === 'GET' && path === '/api/job-cards/job-1') return cardRead();
       if (path === '/api/job-cards/job-1/sale-create-context') return noLinkedSale();
       if (method === 'GET' && path === '/api/job-cards/job-1/meeting-details') {
-        return json({
+        return childRead() ?? json({
           jobCardId: 'job-1', jobCardVersion: job.version, meetingAt: '2026-12-01T09:30:00.000Z',
           outcome: 'NOT_INTERESTED', unsuccessfulReason: null, meetingSummary: 'Özet',
           nextFollowUpAt: null, metContactId: null, metContact: null,
@@ -329,7 +331,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     await act(async () => approveBtn.click());
     await settle();
 
-    return { reviewRead, approve, serverMessage, expire };
+    return { reviewRead, approve, serverMessage, expire, cardRead, childRead };
   }
 
   it('withholds hold choices while field verification is pending', async () => {
@@ -382,6 +384,59 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     await openHeldSlotApproval(undefined, true);
     expect(document.body.textContent).not.toContain('Ayrılan saati koru');
     expect(document.body.textContent).toContain('Süresi dolan saati bırak');
+  });
+
+  async function submitElapsed(approve: ReturnType<typeof vi.fn>) {
+    approve.mockImplementationOnce(() => json({ code: 'VERSION_CONFLICT',
+      error: 'Süre doldu.', details: { reason: 'HELD_SLOT_ELAPSED' } }, 409));
+    await act(async () => document.body.querySelector<HTMLButtonElement>('.held-slot-actions button')!.click());
+    await act(async () => document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type=submit]')!.click());
+    await settle();
+    expect(approve).toHaveBeenCalledOnce();
+  }
+
+  it.each([401, 403, 404, 503])('handles parent %i on the post-conflict card read', async status => {
+    const { cardRead, approve } = await openHeldSlotApproval();
+    cardRead.mockImplementationOnce(() => json({ code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'UNAVAILABLE',
+      error: 'Kart okunamadı.' }, status));
+    await submitElapsed(approve);
+    expect(host.textContent?.includes('ABC Klinik Ziyareti')).toBe(status === 503);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    if (status !== 503) expect(host.querySelector('.meeting-details')).toBeNull();
+  });
+
+  it('hides child data and retries access after a child 404 and a transient parent read failure', async () => {
+    const { cardRead, childRead, approve } = await openHeldSlotApproval();
+    childRead.mockReturnValueOnce(json({ code: 'JOB_CARD_NOT_FOUND', error: 'İş bulunamadı.' }, 404));
+    cardRead.mockReturnValueOnce(json(makeJob(), 200, { 'x-job-outcome-review': '1' }))
+      .mockReturnValueOnce(json({ code: 'UNAVAILABLE' }, 503));
+    await submitElapsed(approve);
+    await settle();
+    expect(host.textContent).not.toContain('ABC Klinik Ziyareti');
+    expect(host.textContent).toContain('Erişimi tekrar kontrol et');
+    expect(approve).toHaveBeenCalledOnce();
+  });
+
+  it('retains the elapsed decision across a failed review until the next successful read', async () => {
+    const { approve, reviewRead } = await openHeldSlotApproval();
+    reviewRead.mockImplementationOnce(() => json({ code: 'UNAVAILABLE' }, 503));
+    await submitElapsed(approve);
+    const click = async (label: string) => {
+      const button = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.trim() === label)!;
+      await act(async () => button.click());
+      await settle();
+    };
+    await click('Kontrolü tamamla ve işi kapat');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.querySelector('.held-slot-actions')).toBeNull();
+    expect(dialog.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
+    await click('Vazgeç');
+    reviewRead.mockImplementationOnce(() => json({ actions: [], jobVersion: 5, reviewId: null, reviewVersion: 0,
+      proof: 'p', phase: 'EXPIRED', plan: 'FOLLOW_UP_HOLD', items: [], reason: null, slotState: 'EXPIRED' }));
+    await click('Sonuç seçeneklerini yeniden yükle');
+    await click('Kontrolü tamamla ve işi kapat');
+    expect(document.body.textContent).toContain('Süresi dolan saati bırak');
+    expect(approve).toHaveBeenCalledOnce();
   });
 
   it('refreshes the same-version review when a held slot crosses the approval threshold', async () => {
@@ -447,7 +502,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     expect(approve).toHaveBeenCalledWith(expect.objectContaining({ releaseHeldSlot: true, note }));
   });
 
-  it('exposes expired hold even with an open change request', async () => {
+  it.each(['EXPIRED', 'HELD'] as const)('protects a %s hold with an open change request', async planState => {
     const job = makeJob({
       changeRequest: {
         id: 'cr-1',
@@ -485,13 +540,15 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
         });
       }
       if (method === 'GET' && path === '/api/job-cards/job-1/field-verification') {
-        return json(historicalFieldVerification('EXPIRED'));
+        return json(historicalFieldVerification(planState));
       }
       if (method === 'GET' && path === '/api/job-cards/job-1/follow-up-suggestion') {
         return json({ followUpRequired: false, reasonCode: 'NOT_REQUIRED', defaultScheduledAt: null, defaultScheduledEndsAt: null, defaultAssigneeId: 'staff-1', defaultAssigneeName: 'Ayşe Personel', assignees: [] });
       }
       if (method === 'POST' && path === '/api/job-cards/job-1/approve') {
         approveBodies.push(JSON.parse(String(init?.body ?? '{}')));
+        if (planState === 'HELD') return json({ code: 'VERSION_CONFLICT',
+          error: 'Süre doldu.', details: { reason: 'HELD_SLOT_ELAPSED' } }, 409);
         return json({ ...job, status: 'COMPLETED', version: 6 });
       }
       return json({ items: [], total: 0, limit: 25, offset: 0 });
@@ -509,7 +566,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     await settle();
 
     const dialogEl = document.body.querySelector('[role="dialog"]')!;
-    expect(dialogEl.textContent).toContain('Ayrılan takip randevusunun süresi doldu.');
+    if (planState === 'EXPIRED') expect(dialogEl.textContent).toContain('Ayrılan takip randevusunun süresi doldu.');
 
     // Fill required field verification first; submit stays disabled until the expired slot is released.
     await act(async () => {
@@ -541,6 +598,14 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     await act(async () => confirmBtn.click());
     await settle();
 
+    if (planState === 'HELD') {
+      await act(async () => Array.from(host.querySelectorAll('button')).find(b =>
+        b.textContent?.trim() === 'Kontrolü tamamla ve işi kapat')!.click());
+      await settle();
+      expect(document.body.querySelector('.held-slot-actions')).toBeNull();
+      expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Ayrılan saat artık kullanılamıyor');
+      expect(document.body.querySelector('[role="dialog"] button[type=submit]:enabled')).toBeNull();
+    }
     expect(approveBodies).toHaveLength(1);
     expect(approveBodies[0]).toMatchObject({ releaseHeldSlot: true, note: 'Süresi dolan saat serbest bırakıldı.' });
   });
