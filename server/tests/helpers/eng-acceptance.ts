@@ -463,7 +463,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(await send({ ...second, payload: { ...second.payload, assignedTo: staff, scheduledAt: first.payload.scheduledAt } }))
       .toMatchObject({ status: 409, body: { code: 'CUSTOMER_VISIT_DUPLICATE' } });
     const competing = { ...second, payload: { ...second.payload, clientActionId: randomUUID(), assignedTo: staff } };
-    const attempts = [second, competing];
+    const attempts = [second, competing].map(request => ({ ...request, calendarEnabled: true }));
     // Before either enabled writer claims its key, an identical retry on a
     // paused instance can win and roll back. Exercise both potential winners.
     const pausedReplies = new Map<string, Awaited<ReturnType<typeof send>>>();
@@ -480,6 +480,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         holder.release();
       }
     }
+    // Manual calendar entries do not change the customer plan review.
+    // A same-key retry can lose to a conflict which later moves away.
+    async function retryWithCalendarConflict() {
+      const events = await db.query(`INSERT INTO calendar_events
+        (organization_id,assigned_user_id,title,starts_at,ends_at,timezone,created_by,updated_by)
+        SELECT $1,person,'Temporary appointment',$2,$3,'UTC',$4,$4 FROM unnest($5::uuid[]) AS person
+        RETURNING id`, [organizationId, second.payload.scheduledAt, '2099-01-15T11:00:00.000Z', admin, [staff, other]]);
+      const replies = await Promise.all(attempts.map(request => send(request)));
+      await db.query(`UPDATE calendar_events SET starts_at=starts_at + interval '30 days',
+        ends_at=ends_at + interval '30 days' WHERE id=ANY($1::uuid[])`, [events.rows.map(row => row.id)]);
+      return replies;
+    }
+    let calendarReplies: ReturnType<typeof retryWithCalendarConflict> | undefined;
     // Both enabled requests stop before claiming their keys. Identical
     // enabled retries see NOWAIT contention, then the unchanged lock is released.
     let early: ReturnType<typeof retryUnderLock> | undefined;
@@ -491,6 +504,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         await waitFor(async () => pausedReplies.size === attempts.length, 5000, 'both enabled writers reach pre-claim');
         early ??= retryUnderLock();
         await early;
+        calendarReplies ??= retryWithCalendarConflict();
+        await calendarReplies;
       }
       if (sql === 'before commit' && !late) {
         // Reverse order: the winning key is claimed but still uncommitted.
@@ -504,6 +519,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       }
     })));
     expect(await early).toMatchObject([busy, busy]);
+    const calendarConflict = { status: 409, body: { code: 'CALENDAR_CONFLICT' } };
+    expect(await calendarReplies).toMatchObject([calendarConflict, calendarConflict]);
     for (const request of attempts) expect(pausedReplies.get(request.payload.clientActionId)).toMatchObject(paused);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     const won = results.findIndex(r => r.status === 200);
