@@ -599,6 +599,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         WHERE job_card_id=$1 AND event_type='JOB_CREATED'`, [root.jobCardId]);
       expect(creation.rows).toMatchObject([{ actor_id: manager, client_action_id: first.payload.clientActionId,
         metadata: { independentRoutine: first.payload, engSource: { kind: 'ROUTINE_START', customerId } } }]);
+      // Reuse the completed legacy key with only its wire version changed.
+      // The original receipt must survive on both the source and the restored database.
+      const { clientActionId, reviewId, purpose, assignedTo, scheduledAt } = first.payload;
+      const beforeReuse = await effects(db, true);
+      expect(await send({ ...first, routineV2: true, payload: {
+        commandVersion: 2, clientActionId, reviewId, purpose, assignedTo, scheduledAt,
+      } })).toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+      expect(await effects(db, true)).toEqual(beforeReuse);
+      expect(await ok({ ...first, routineV2: true })).toEqual(root);
+      expect(await effects(db, true)).toEqual(beforeReuse);
       expect(await ok(first)).toEqual(root);
       expect(await ok(attempts[won]!)).toEqual(next);
       expect(await ok({ ...winner, routineV2: false })).toEqual(next);
