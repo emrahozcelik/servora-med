@@ -264,11 +264,11 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       plannedContact: null, metContact: null, activeSale: null });
   }
 
-  async function openHeldSlotApproval(verification?: Promise<Response>, expired = false) {
+  async function openHeldSlotApproval(verification?: Promise<Response>, expired = false, elapsed = false) {
     const job = makeJob();
     const serverMessage = 'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.';
     const reviewRead = vi.fn(() => json({
-      actions: [], jobVersion: 5, reviewId: null, reviewVersion: 0, proof: 'p',
+      actions: elapsed ? ['EXPIRE_HOLD'] : [], jobVersion: 5, reviewId: null, reviewVersion: 0, proof: 'p',
       phase: 'APPLIED', plan: 'FOLLOW_UP_HOLD', items: [], reason: null, slotState: expired ? 'EXPIRED' : 'HELD',
     }));
     const approve = vi.fn((_body: unknown) =>
@@ -324,6 +324,15 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     expect(approve).not.toHaveBeenCalled();
     await act(async () => release(json({ review: null })));
     expect(document.body.querySelector('.held-slot-actions button:enabled')).not.toBeNull();
+  });
+
+  it('requires recording elapsed time before making a hold decision', async () => {
+    const { approve } = await openHeldSlotApproval(undefined, false, true);
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Süresi dolan rezervasyonu kaydet');
+    expect(dialog.querySelector('.held-slot-actions')).toBeNull();
+    expect(dialog.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
+    expect(approve).not.toHaveBeenCalled();
   });
 
   it('respects an expired outcome hold even without a historical verification plan', async () => {

@@ -2152,9 +2152,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [heldVersion,setHeldVersion] = useState<number|null>(null);
   const heldVersionRef = useRef<number|null>(null);
   const [releaseHeldSlot, setReleaseHeldSlot] = useState<boolean | null>(null);
-  const [expiredHoldVersion, setExpiredHoldVersion] = useState<number | null>(null);
-  const updateHeldVersion = useCallback((version: number | null, expired = false) => {
-    setExpiredHoldVersion(expired ? version : null);
+  const [holdState, setHoldState] = useState<'ELAPSED' | 'EXPIRED'>();
+  const updateHeldVersion = useCallback((version: number | null, state?: 'ELAPSED' | 'EXPIRED') => {
+    setHoldState(state);
     if (heldVersionRef.current !== version) {
       heldVersionRef.current = version;
       setHeldVersion(version);
@@ -2183,7 +2183,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     && state.detail.job.status === 'WAITING_APPROVAL'
     && (heldVersion === state.detail.job.version || fieldVerificationHeldPlan !== null);
   const heldSlotExpired = fieldVerificationHeldPlan?.state === 'EXPIRED'
-    || (expiredHoldVersion !== null && expiredHoldVersion === displayedVersion);
+    || (heldVersion === displayedVersion && holdState === 'EXPIRED');
+  const mustExpireHold = heldVersion === displayedVersion && holdState === 'ELAPSED' && !heldSlotExpired;
   /**
    * SALE-002 §4.2/§8.1: pair commands answered with a coded redirect or a
    * non-coordinated pair state. Rendered as the server-named next action so a
@@ -5894,7 +5895,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         ? detail.meetingDetails.meetingSummary ?? undefined : undefined}
       meetingReview={decision ?? undefined}
       heldSlot={hasHeldSlot && (fieldVerification.current?.status === 'normal' || fieldVerificationHeldPlan)
-        ? { release: releaseHeldSlot, expired: heldSlotExpired, change: setReleaseHeldSlot }
+        ? { release: mustExpireHold ? null : releaseHeldSlot, expired: heldSlotExpired,
+            mustExpire: mustExpireHold, change: setReleaseHeldSlot }
         : undefined}
       dialog={dialog}
       pending={pending}
