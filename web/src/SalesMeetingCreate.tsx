@@ -266,8 +266,8 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
     } catch (caught) {
       if (checkOriginal) {
         setAckError(isPastStartAcknowledgementRequired(caught)
-          ? 'Başlangıç saati geçti. İlk kaydı tekrar kontrol edebilir veya müşteriyle görüştüyseniz teyit verebilirsiniz.'
-          : 'İlk kayıt doğrulanamadı. Tekrar kontrol edin.');
+          ? 'Başlangıç saati geçti. Müşteriyle görüştüyseniz teyit verebilirsiniz.'
+          : 'İlk kayıt doğrulanamadı. Tekrar deneyin.');
         return;
       }
       // A delayed original can win the claim before its acknowledged variant.
@@ -435,7 +435,7 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
       open={ackRequest !== null}
       title={recoverOriginal ? 'Görüşme kaydını kontrol edin' : undefined}
       description={recoverOriginal
-        ? 'İlk kayıt daha önce işleme alındı. Sonradan yazdığınız teyit eklenmedi. İlk kaydı kontrol ederek görüşmeyi açabilirsiniz.'
+        ? 'Sonradan yazdığınız teyit eklenmedi. Kaydedilen görüşmeyi açmak için ilk işlemi tekrar deneyin.'
         : 'Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın.'}
       guardedByParent
       pending={ackPending}

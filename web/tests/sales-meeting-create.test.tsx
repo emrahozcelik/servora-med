@@ -229,7 +229,7 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     change(form.querySelector('textarea')!, 'Müşteri bekliyor.');
     await act(async () => form.requestSubmit());
     if (lost) await act(async () => form.requestSubmit());
-    expect(form.textContent).toContain('İlk kaydı kontrol et');
+    expect(form.textContent).toContain('İlk işlemi tekrar dene');
     expect(form.querySelector('button[type=button]:enabled,select:enabled,textarea:enabled')).toBeNull();
     await act(async () => form.requestSubmit());
     expect(onCreated).not.toHaveBeenCalled();
@@ -253,7 +253,7 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     for (let i = 0; i < 3; i++) {
       expect(onCreated).not.toHaveBeenCalled();
       const check = form.querySelector<HTMLButtonElement>('button[type=button]:enabled')!;
-      expect(check.textContent).toBe('İlk kaydı kontrol et');
+      expect(check.textContent).toBe('İlk işlemi tekrar dene');
       await act(async () => check.click());
     }
     expect(jobs.createJobCard.mock.calls).toEqual(Array(5).fill(jobs.createJobCard.mock.calls[0]));
@@ -269,7 +269,7 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     await flush();
     await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
     const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
-    expect(form.querySelector('button[type=button]:enabled')?.textContent).toBe('İlk kaydı kontrol et');
+    expect(form.querySelector('button[type=button]:enabled')?.textContent).toBe('İlk işlemi tekrar dene');
     expect(jobs.createJobCard.mock.calls[1]).toEqual(jobs.createJobCard.mock.calls[0]);
     change(form.querySelector('select')!, 'CUSTOMER_WAITING');
     change(form.querySelector('textarea')!, 'Müşteri bekliyor.');

@@ -19,6 +19,20 @@ export async function checkAck({ page, url, app, db, user, manager, capture, cus
     title: null, phone: null, region: null, managerUserId: null, managerName: null, version: 1,
     counters: { open: 0, waitingApproval: 0, revisionRequested: 0, completedJobCount: 0, completedThisMonth: 0, overdue: 0 },
   }] }));
+  const reads = [];
+  await page.route(/\/api\/job-cards\/[0-9a-f-]{36}(?:\/meeting-details)?(?:\?|$)/, async route => {
+    const { pathname, search } = new URL(route.request().url());
+    const result = await app.inject({ method: 'GET', url: pathname + search, headers: { 'x-test-actor': manager } });
+    if (!pathname.endsWith('/meeting-details')) reads.push({ status: result.statusCode, id: result.json().id });
+    return route.fulfill({ status: result.statusCode, json: result.json() });
+  });
+  async function verifyDetail() {
+    await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/);
+    const id = calls.at(-1).id;
+    assert.equal(new URL(page.url()).pathname, '/jobs/' + id);
+    await page.getByRole('heading', { name: title, exact: true }).first().waitFor();
+    assert.deepEqual(reads.at(-1), { status: 200, id });
+  }
   await page.route('**/api/job-cards', async route => {
     const body = route.request().postDataJSON();
     if (race && !original) {
@@ -49,10 +63,10 @@ export async function checkAck({ page, url, app, db, user, manager, capture, cus
   if (race) await page.locator('[data-original-retry]').click();
   const form = page.locator('.past-start-acknowledgement-form');
   if (race === 'lookup') {
-    const check = form.getByRole('button', { name: 'İlk kaydı kontrol et' });
+    const check = form.getByRole('button', { name: 'İlk işlemi tekrar dene' });
     await check.waitFor({ timeout: 5000 });
     await check.click();
-    await form.getByText('Başlangıç saati geçti. İlk kaydı tekrar kontrol edebilir veya müşteriyle görüştüyseniz teyit verebilirsiniz.').waitFor();
+    await form.getByText('Başlangıç saati geçti. Müşteriyle görüştüyseniz teyit verebilirsiniz.').waitFor();
     await capture('status-choice');
     await check.click();
   } else {
@@ -65,13 +79,13 @@ export async function checkAck({ page, url, app, db, user, manager, capture, cus
   }
   if (race) {
     if (race === 'original') {
-      const recover = form.getByRole('button', { name: 'İlk kaydı kontrol et' });
+      const recover = form.getByRole('button', { name: 'İlk işlemi tekrar dene' });
       await recover.waitFor({ timeout: 5000 });
       assert.equal(await form.locator('select, textarea, button[type=button]').count(), 0);
       await capture('original-recovery');
       await recover.click();
     }
-    await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/);
+    await verifyDetail();
     assert.deepEqual(calls.map(c => c.status), race !== 'confirmed' ? [201, 409, 409, 201] : [409, 409, 201]);
     assert.deepEqual(calls[0].body, calls[1].body);
     if (race !== 'confirmed') assert.deepEqual(calls[0], calls[3]);
@@ -96,6 +110,7 @@ export async function checkAck({ page, url, app, db, user, manager, capture, cus
   await capture('ack-retry');
   await retry.click();
   await form.waitFor({ state: 'hidden' });
+  await verifyDetail();
   assert.deepEqual(calls.map(c => c.status), [409, 201, 201]);
   assert.deepEqual(calls[1], calls[2]);
   const { rows } = await db.query(`SELECT j.id, a.ack_code, a.ack_text FROM job_cards j

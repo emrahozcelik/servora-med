@@ -130,7 +130,7 @@ export function PastStartAcknowledgementDrawer({
       >
         <p className="form-help">{description}</p>
         {resolving && !onRetry && <p role="status" className="form-help">
-          İlk kaydın sonucu henüz belli değil. Yeni kayıt açmadan aynı görüşme için devam edin.
+          Tekrar denerseniz mevcut görüşme açılır. Henüz kaydedilmediyse ilk işlem tamamlanabilir.
         </p>}
         {!recoverOriginal && <>
           <div className="field-group">
@@ -182,7 +182,7 @@ export function PastStartAcknowledgementDrawer({
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="review-buttons review-buttons--dom-order">
           {onCheckOriginal && <button type="button" className="secondary-button" disabled={pending} onClick={onCheckOriginal}>
-            İlk kaydı kontrol et
+            İlk işlemi tekrar dene
           </button>}
           {onShiftToFuture && !resolving && (
             <button
@@ -204,7 +204,7 @@ export function PastStartAcknowledgementDrawer({
             type="submit"
             disabled={pending || submitDisabled}
           >
-            {pending ? 'Kaydediliyor…' : recoverOriginal ? 'İlk kaydı kontrol et' : onRetry ? 'Aynı işlemi tekrar dene' : 'Onayla ve devam et'}
+            {pending ? 'Kaydediliyor…' : recoverOriginal ? 'İlk işlemi tekrar dene' : onRetry ? 'Aynı işlemi tekrar dene' : 'Onayla ve devam et'}
           </button>
         </div>
       </form>
