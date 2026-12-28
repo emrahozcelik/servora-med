@@ -5906,7 +5906,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     onScheduleEditingChange={setScheduleEditorOpen}
     onRequestChange={() => setChangeRequestSignal((value) => value + 1)}
     onSaveDeliveredAt={detail.kind === 'PRODUCT_DELIVERY' ? saveDeliveredAt : undefined}
-    onSaveAllDeliveredAtNow={detail.kind === 'PRODUCT_DELIVERY' ? saveAllDeliveredAtNow : undefined}
+    onSaveAllDeliveredAtNow={detail.kind === 'PRODUCT_DELIVERY' && !realtimeStaleReason ? saveAllDeliveredAtNow : undefined}
     deadlineExtensionError={deadlineExtensionError}
     onCreateFollowUp={onCreateFollowUp}
     existingChildrenCount={followUpChildrenCount}

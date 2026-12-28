@@ -1998,6 +1998,10 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
       expect(host.textContent).not.toContain('En güncel durum gösteriliyor.');
       expect(buttonByName(host, 'Tekrar dene')).toBeTruthy();
+      const bulk = host.querySelector<HTMLButtonElement>('.delivery-bulk-action')!;
+      expect(bulk.disabled).toBe(true);
+      await act(async () => { bulk.click(); await settle(); });
+      expect(itemPatches).toBe(2);
       await act(async () => { source.emitJobUpdate('2'); await settle(); });
     }
     if (status === 'firstUnknown' || status === 'firstDrain') {
@@ -2030,7 +2034,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(host.textContent).not.toContain('doğrulanamadı');
   });
 
-  it.each([200, 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown', 'drain403', 'drain404', 'offline', 'firstDrain'] as const)('parent %s after batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async status => {
+  it.each([200, 'bothSaved', 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown', 'drain403', 'drain404', 'offline', 'firstDrain'] as const)('parent %s after batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async status => {
     const source = new FakeRealtimeEventSource();
     const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
       workflowContext: staffContext('IN_PROGRESS', {}, {
@@ -2062,8 +2066,9 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         return Response.json({}, { status: 404 });
       }
       if (url.endsWith('/delivery-items')) {
-        const items = status === 200 && detailGets >= 3
-          ? [{ ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' }, pendingItems[1]]
+        const items = (status === 200 || status === 'bothSaved') && detailGets >= 3
+          ? [{ ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
+            status === 'bothSaved' ? { ...pendingItems[1], deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItems[1]]
           : pendingItems;
         return Response.json({ items });
       }
@@ -2075,7 +2080,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         if (detailGets === 2 && ['firstDrain', 'drain403', 'drain404'].includes(String(status))) {
           source.emitJobUpdate('1');
         }
-        if (detailGets === 3 && typeof status === 'string') {
+        if (detailGets === 3 && typeof status === 'string' && status !== 'bothSaved') {
           return Response.json({}, { status: status === 'retry' ? 503 : status === 'child403' || status === 'drain403' ? 403 : 404 });
         }
         if (detailGets === 2 && status === 'firstUnknown') return Response.json({}, { status: 403 });
@@ -2104,9 +2109,9 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       return;
     }
     expect(itemPatches).toBe(2);
-    expect(detailGets).toBe(typeof status === 'string' ? 3 : 2);
+    expect(detailGets).toBe(typeof status === 'string' && status !== 'bothSaved' ? 3 : 2);
     expect(changed).toHaveBeenCalledTimes(1);
-    if (status !== 200) {
+    if (status !== 200 && status !== 'bothSaved') {
       expect(host.textContent).toContain('1/2 kalem kaydedildi. Sonraki kalemin sonucu doğrulanamadı.');
       expect(host.textContent).not.toContain('İmplant Seti');
       expect(host.textContent).not.toContain('Abutment Seti');
@@ -2141,14 +2146,17 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
 
     // The newly read rows and the previous attempt have different meanings.
     expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.value).toBeTruthy();
-    expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')?.value).toBe('');
+    const secondTime = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!.value;
+    expect(Boolean(secondTime)).toBe(status === 'bothSaved');
     const history = host.querySelector('[data-job-detail-section="feedback"]');
     expect(history?.textContent).toBe('Önceki işlemde 1/2 kalem kaydedildi. Sonraki kalemin sonucu doğrulanamadı.');
     expect(history?.classList.contains('detail-feedback-info')).toBe(true);
     expect(committedNotice(host)).toBeNull();
     expect(host.textContent).not.toContain('için gerçekleşen teslim zamanı kaydedildi.');
     expect(itemPatches).toBe(2);
-    expect((host.querySelector('.delivery-bulk-action') as HTMLButtonElement).disabled).toBe(false);
+    const action = host.querySelector<HTMLButtonElement>('.delivery-bulk-action');
+    if (status === 'bothSaved') expect(action).toBeNull();
+    else expect(action?.disabled).toBe(false);
   });
 
   it('styles the notice with warning tokens, rem type and a 44px-class action', () => {
