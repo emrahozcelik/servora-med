@@ -513,6 +513,8 @@ describe('Customer detail · independent routine session', () => {
     const body = write.mock.calls[0][0];
     const closed = { ...JSON.parse(body), source: 'ROUTINE_NOT_STARTED', actorId: manager.id, customerId: customer.id };
     if (outcome === 'lost control response') resolve.mockRejectedValueOnce(new Error('offline'));
+    const nextReviewId = outcome === 'closed' ? review.reviewId : 'b'.repeat(64);
+    planRead.mockResolvedValueOnce(Response.json({ ...review, reviewId: nextReviewId }));
     resolve.mockResolvedValueOnce(outcome === 'created' ? success(body) : Response.json(closed));
     await click('.routine-start button[data-resolve-routine]');
     if (outcome === 'lost control response') {
@@ -526,6 +528,12 @@ describe('Customer detail · independent routine session', () => {
       expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(false);
       expect(element('#routine-purpose').value).toBe('Cihaz eğitimi');
       expect(panel().textContent).toContain('Ziyaret oluşturulmadı');
+      await send();
+      expect(write).toHaveBeenCalledTimes(3);
+      const next = JSON.parse(write.mock.calls[2][0]);
+      expect(next.clientActionId).not.toBe(JSON.parse(body).clientActionId);
+      expect(next).toEqual({ ...JSON.parse(body), reviewId: nextReviewId, clientActionId: next.clientActionId });
+      expect(link()).toBeTruthy();
     }
   });
 
