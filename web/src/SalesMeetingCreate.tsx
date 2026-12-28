@@ -207,7 +207,7 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
         setError('');
         return;
       }
-      setError(assignmentWindowErrorMessage(
+      setError(!definitive ? 'Görüşmenin planlanıp planlanmadığını doğrulayamadık.' : assignmentWindowErrorMessage(
         caught,
         caught instanceof Error ? caught.message : 'Görüşme veya ziyaret planlanamadı. Tekrar deneyin.',
       ));
@@ -391,7 +391,7 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
     </fieldset><div className="form-actions">
       <button data-cancel-meeting className="secondary-button" type="button" onClick={onCancel} disabled={pending || ambiguous}>Vazgeç</button>
       {ambiguous && <button data-original-retry className="secondary-button" type="button" disabled={pending}
-        onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt.input); }}>Özgün isteği tekrar dene</button>}
+        onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt.input); }}>Aynı işlemi tekrar dene</button>}
       {showCreate && <button className="primary-button" type="submit" disabled={pending || ambiguous || referencesUnavailable}>
         {pending ? 'Planlanıyor…' : 'Görüşme / ziyareti planla'}</button>}</div></form>
     </div>

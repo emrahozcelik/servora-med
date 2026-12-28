@@ -207,7 +207,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         setDraft(blank);
       } else if (isAmbiguousMutationError(error)) {
         setRetry(command);
-        setIssue({ message: 'Sonuç doğrulanamadı. Aynı isteği tekrar göndererek kaydı kontrol edin.' });
+        setIssue({ message: 'Ziyaretin planlanıp planlanmadığını doğrulayamadık.' });
       } else {
         setRetry(null);
         setStale(error instanceof ApiError && error.status === 409);
@@ -269,7 +269,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
             Takipleri tekrar kontrol et
           </button>
         </>}
-        {review.hasLegacyHistory &&
+        {review.hasLegacyHistory && !review.plans.some(plan => plan.source === 'UNKNOWN_LEGACY') &&
           <p className="form-help">Bazı eski görüşmelerin rutin bağlantısı belirsiz.</p>}
         {!review.canPlan ? <>
           <p role="status">Yeni ziyaret planlama şu anda kullanılamıyor.</p>

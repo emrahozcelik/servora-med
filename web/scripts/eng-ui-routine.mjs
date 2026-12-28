@@ -61,7 +61,7 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
   assert.ok(await panel.locator('h2').evaluate(el => el === document.activeElement));
   assert.equal(await panel.locator('li').count(), 2);
   assert.match(await panel.innerText(), /Tek seferlik görüşme/);
-  assert.match(await panel.innerText(), /Rutin bağlantısı belirsiz/);
+  assert.equal((await panel.innerText()).match(/rutin bağlantısı belirsiz/gi)?.length, 1);
   await panel.locator('h2').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
   await capture('review');
   await form.getByLabel('Yeni ziyaretin amacı').fill('Yeni cihaz eğitimi');

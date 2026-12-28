@@ -186,7 +186,7 @@ export function BringForwardForm({ customerId, customerName, role, plan, initial
         setRetry(null);
       } else if (isAmbiguousMutationError(caught)) {
         setRetry(body);
-        setError('Sonuç doğrulanamadı. Aynı isteği tekrar deneyerek kaydı kontrol edin.');
+        setError('Takibin öne alınıp alınmadığını doğrulayamadık.');
       } else {
         setRetry(null);
         const refresh = caught instanceof ApiError && caught.status === 409
@@ -231,8 +231,7 @@ export function BringForwardForm({ customerId, customerName, role, plan, initial
             onChange={value => { setLocal(value); setInvalid(false); setError(''); }} />
           {preview && <span className="form-help">Yeni zaman · {when(preview)}</span>}
         </div>
-        {clearsAcceptance && <p id="acceptance-effect">Personelin kabulü kaldırılacak.
-          Atanan personelin işi yeniden kabul etmesi gerekecek.</p>}
+        {clearsAcceptance && <p id="acceptance-effect">Atanan personel işi yeniden kabul etmeli.</p>}
         <p id="move-effect" className="form-help">Seçtiğiniz kartın tarihi ve saati güncellenir. Yeni iş oluşturulmaz.
           {!onMoved && 'Farklı bir amaç için ayrı iş oluşturun.'}</p>
       </section>

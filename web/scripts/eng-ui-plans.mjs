@@ -118,7 +118,7 @@ export async function checkPlans({ page, url, mode, app, db, staff, manager, cus
     assert.equal(writes.length, 0);
     await field.fill(old);
   }
-  assert.equal(await page.getByText(/kabulü kaldırılacak/).count(), reset ? 1 : 0);
+  assert.equal(await page.getByText(/işi yeniden kabul etmeli/).count(), reset ? 1 : 0);
   if (mode === 'phone-320') {
     // Another actor wins after the selection. The proposed time still fits.
     const value = await page.locator('#earlier-follow-up').getAttribute('aria-label');

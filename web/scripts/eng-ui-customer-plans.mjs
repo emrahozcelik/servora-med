@@ -55,7 +55,7 @@ export async function checkCustomerPlans({ page, url, mode, db, user, actor, cap
   const heading = panel.getByRole('heading', { name: 'Takibi öne al' });
   await heading.waitFor();
   assert.ok(await heading.evaluate(el => document.activeElement === el));
-  assert.equal(await panel.getByText(/kabulü kaldırılacak/).count(), reset ? 1 : 0);
+  assert.equal(await panel.getByText(/işi yeniden kabul etmeli/).count(), reset ? 1 : 0);
   const time = panel.locator('#earlier-follow-up');
   if (await time.evaluate(el => el.tagName === 'BUTTON')) {
     await time.click();

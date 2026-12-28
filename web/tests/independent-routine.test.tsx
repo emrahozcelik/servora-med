@@ -71,6 +71,12 @@ describe('Independent customer routine', () => {
     vi.unstubAllGlobals();
   });
 
+  it('explains an uncertain link once on the affected plan', async () => {
+    api.mockImplementation(async () => Response.json({ ...review, plans: [{ ...plan, source: 'UNKNOWN_LEGACY', visitCycle: null }] }));
+    await open();
+    expect(host.textContent?.match(/rutin bağlantısı belirsiz/gi)).toHaveLength(1);
+  });
+
   it('does not discover or write as staff, inactive actors or invalid customer scopes', async () => {
     await show({ user: person });
     await show({ user: { ...manager, isActive: false } });
@@ -121,11 +127,12 @@ describe('Independent customer routine', () => {
     expect(host.textContent).toContain('Yeni ziyaret oluştur');
     expect(element('#routine-purpose')).toBeNull();
     await click(move);
-    expect(host.textContent).toContain('kabulü kaldırılacak');
+    expect(host.textContent).toContain('işi yeniden kabul etmeli');
     await change('#earlier-follow-up', '2099-03-01T11:00');
     api.mockRejectedValueOnce(new Error('lost'));
     await submit();
     expect(host.textContent).toContain('Aynı işlemi tekrar dene');
+    expect(host.textContent).toContain('Takibin öne alınıp alınmadığını doğrulayamadık.');
     const [body] = posts();
     expect(body).toMatchObject({ customerId: customer.id, expectedVersion: active.version, expectedVisitCycle: active.visitCycle });
     expect(api.mock.calls.at(-1)![0]).toBe('/api/job-cards/' + active.id + '/bring-forward');
@@ -331,6 +338,7 @@ describe('Independent customer routine', () => {
     expect(created).not.toHaveBeenCalled();
     expect(element<HTMLFieldSetElement>('fieldset').disabled).toBe(true);
     expect(host.textContent).toContain('Aynı işlemi tekrar dene');
+    expect(host.textContent).toContain('Ziyaretin planlanıp planlanmadığını doğrulayamadık.');
     await submit();
     expect(api.mock.calls[2]).toEqual(api.mock.calls[3]);
     expect(created).toHaveBeenCalledTimes(1);
