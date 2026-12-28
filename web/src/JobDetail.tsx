@@ -4874,8 +4874,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         ? `${savedCount}/${entries.length} kalem kaydedildi. ${outcome}`
         : ambiguous ? 'Teslim zamanının sonucu doğrulanamadı.' : '');
       try {
-        if ((await refreshAfterRejection()) !== 'fresh') return;
-        if (!(await requestRealtimeDrain())) return;
+        const read = await refreshAfterRejection();
+        if (read === 'inactive') return;
+        if (read === 'rejected') markRealtimeStale('failed');
+        else if (!(await requestRealtimeDrain())) return;
       } catch {
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
         markRealtimeStale('failed');
