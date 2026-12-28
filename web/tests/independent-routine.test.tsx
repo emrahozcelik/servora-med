@@ -307,10 +307,10 @@ describe('Independent customer routine', () => {
     expect(element('a').getAttribute('href')).toBe('/jobs/' + uuid(7));
   });
 
-  it.each(['VERSION_CONFLICT', 'ROUTINE_START_PAUSED', 'CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'])('requires refresh and a fresh action for %s', async code => {
+  it.each(['VERSION_CONFLICT', 'ROUTINE_START_PAUSED', 'ROUTINE_PLAN_BUSY', 'CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'])('requires refresh and a fresh action for %s', async code => {
     await open();
     await fill();
-    const rejection = code === 'ROUTINE_START_PAUSED'
+    const rejection = code === 'ROUTINE_START_PAUSED' || code === 'ROUTINE_PLAN_BUSY'
       ? Response.json({ code: 'VERSION_CONFLICT', error: 'Planlama durduruldu.', details: { reason: code } }, { status: 409 })
       : failure(409, code);
     api.mockResolvedValueOnce(rejection).mockResolvedValueOnce(failure(503))
@@ -474,9 +474,9 @@ describe('Customer detail · independent routine session', () => {
     vi.unstubAllGlobals();
   });
 
-  it('retains the original request if a paused retry arrives before the enabled writer commits', async () => {
+  it.each(['ROUTINE_START_PAUSED', 'ROUTINE_PLAN_BUSY'])('retains the original request on %s before the writer commits', async reason => {
     write.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(Response.json({
-      code: 'VERSION_CONFLICT', error: 'Planlama durduruldu.', details: { reason: 'ROUTINE_START_PAUSED' },
+      code: 'VERSION_CONFLICT', error: 'Planlama durduruldu.', details: { reason },
     }, { status: 409 }));
     await send();
     await send();
