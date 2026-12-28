@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 export async function checkPlans({ page, url, mode, app, db, staff, manager, customerPlans, user, actor, send, path, patchUrl, capture,
-  writes, customerId, index }) {
+  writes, customerId, index, staffPair }) {
   const ok = async request => {
     const response = await request;
     assert.equal(response.statusCode, 200, response.body.slice(0, 500));
@@ -30,6 +30,7 @@ export async function checkPlans({ page, url, mode, app, db, staff, manager, cus
   const reset = actor.role !== 'STAFF' && before.status === 'ACCEPTED';
   const asViewer = (url, method, payload) => app.inject({ url, method, payload, headers: { 'x-test-actor': actor.id } });
   const list = '/api/job-cards/customers/' + customerId + '/follow-up-plans';
+  const scopedReads = [];
   let release;
   const pending = new Promise(resolve => { release = resolve; });
   await page.route('**/api/job-cards/**', async route => {
@@ -42,6 +43,7 @@ export async function checkPlans({ page, url, mode, app, db, staff, manager, cus
     if (pathname !== list && pathname !== child + '/bring-forward') return route.fallback();
     const body = req.postDataJSON() ?? undefined;
     const response = await asViewer(pathname + search, req.method(), body);
+    if (staffPair && pathname === list) scopedReads.push(response.json());
     if (req.method() === 'POST') {
       writes.push({ body, status: response.statusCode, receipt: response.json() });
       if (mode === 'phone-390' && writes.length === 1) await pending;
@@ -54,8 +56,18 @@ export async function checkPlans({ page, url, mode, app, db, staff, manager, cus
   await page.clock.setFixedTime(new Date('2099-02-' + (24 - index * 2) + 'T06:00:00Z'));
   if (customerPlans) {
     const { checkCustomerPlans } = await import('./eng-ui-customer-plans.mjs');
-    return checkCustomerPlans({ page, url, mode, db, user, actor, capture, customerId, before,
+    const check = () => checkCustomerPlans({ page, url, mode, db, user, actor, capture, customerId, before,
       asViewer, writes, release, reset, approved, index, ok, child });
+    if (!staffPair) return check();
+    return { cardId: before.id, assignee: actor.id, check: async () => {
+      const result = await check();
+      assert.ok(scopedReads.length > 0);
+      for (const { total, items } of scopedReads) {
+        assert.equal(total, 1);
+        assert.deepEqual(items.map(item => [item.id, item.assignedTo]), [[before.id, actor.id]]);
+      }
+      return { ...result, scopedTotal: 1, ownCardOnly: true };
+    } };
   }
   await page.goto(new URL('/jobs/new-meeting?customerId=' + customerId, url).href);
   if (mode === 'text-200') await page.addStyleTag({ content: 'html {font-size:200%!important}' });
