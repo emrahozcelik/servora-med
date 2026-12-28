@@ -5728,7 +5728,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     {detail.kind !== 'SALE' && isManagementUser(user) && <FollowUpChildrenPanel sourceId={jobId} onCountChange={setFollowUpChildrenCount} />}
     {dialog && <JobWorkflowDialog
       submissionSummary={dialog.kind === 'submit' && detail.kind === 'SALES_MEETING' && viewMeeting
-        && detail.meetingDetails?.draft && pairCurrent && pairState.kind === 'none'
+        && detail.meetingDetails?.draft && detail.meetingDetails.supportsOptionalUnpairedNote
+        && pairCurrent && pairState.kind === 'none'
         ? detail.meetingDetails.meetingSummary ?? undefined : undefined}
       meetingReview={decision ?? undefined}
       heldSlot={hasHeldSlot

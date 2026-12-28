@@ -4487,6 +4487,36 @@ describe('Staff JobCard detail', () => {
       projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null } };
   }
 
+  it.each([false, true])('requires a note unless the server advertises optional submission (%s)', async optional => {
+    const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+    const draftReadiness = readyDraft(card.version);
+    const fallback = mockDetailFetch(card);
+    await renderScreen(card, staffUser, vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      if (url.includes('/sale-create-context')) return Response.json({
+        sourceVisitId: card.id, sourceVersion: card.version, eligible: true, blockedReason: null,
+        customer: { id: 'c1', name: 'ABC Klinik' }, assignee: { id: staffUser.id, name: staffUser.name },
+        plannedContact: null, metContact: null, activeSale: null,
+      });
+      if (url.split('?')[0].endsWith('/sales')) return Response.json({ items: [], total: 0, limit: 20, offset: 0 });
+      if (url.includes('/follow-up-time?')) return Response.json({}, { status: 404 });
+      if (url.includes('/meeting-details')) return Response.json({
+        jobCardId: card.id, jobCardVersion: card.version, contractVersion: 2, classification: 'TYPED',
+        detailFormat: 1, legacy: { ...meetingDetails, meetingSummary: 'Teklif görüşüldü.' },
+        declaration: savedDeclaration, draftReadiness, ...(optional && { supportsOptionalUnpairedNote: true }),
+      });
+      if (detailUrlMatches(url, card.id)) return Response.json({ ...card, workflowContext: {
+        ...card.workflowContext, submissionReadiness: {
+          evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness,
+        } } });
+      return fallback(input, init);
+    }));
+    await act(async () => buttonByName(host, 'Kontrole gönder')!.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog?.textContent).toContain(optional ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu');
+    expect(dialog.querySelector('textarea')?.value).toBe('');
+  });
+
   describe('AK-05 revision access', () => {
     describe.each(['initial load', 'session retry'])('canonical read race during %s', opening => {
       it.each([

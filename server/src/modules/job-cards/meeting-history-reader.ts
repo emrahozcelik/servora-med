@@ -111,6 +111,7 @@ export type MeetingDetailsV2Response = {
     managerAdjusted: boolean; systemRescheduled: boolean; preapprovalOperationalChange: boolean;
   };
   visitCycle?: import('./types.js').VisitCycleRef;
+  supportsOptionalUnpairedNote?: true;
   draftReadiness?: ReturnType<typeof import('./meeting-draft.js').evaluateDraft>;
   contractVersion: 2;
   jobCardId: string;

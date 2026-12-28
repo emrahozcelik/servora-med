@@ -184,7 +184,7 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty, timeP
         <p>{plan.fixedAt ? `Müşteriyle kesinleşen zaman: ${format(plan.fixedAt, plan.timezone)} (${plan.timezone}).`
           : `Yaklaşık ${plan.flexibleDays} gün sonra.`} Ziyaret yönetici onayında planlanacak.</p>
         <p>{job.assignee.name} · {plan.durationMinutes} dakika</p>
-        {!plan.fixedAt && (readiness?.cell === 'G7' || readiness?.cell === 'G14') && timePreference}
+        {timePreference}
         {readiness?.confirmed && <p>Rutin plan teyit edildi.</p>}
         {chooseRoutine && <p>Bu seçim rutin ziyaretleri sürdürür.</p>}
         {(needsConfirmation || chooseRoutine) && onConfirm && <button type="button" className="primary-button"

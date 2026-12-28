@@ -315,6 +315,54 @@ describe('MeetingDetailsSection', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it.each(['slot', 'version', 'fixed'] as const)('invalidates a stale time choice after a %s change', async mode => {
+    const response = { jobCardId: job.id, jobCardVersion: 3, assignedTo: user.id,
+      contextId: 'f'.repeat(64), scheduledAt: '2099-04-10T09:00:00.000Z', lastPreference: null };
+    const fresh = { ...response, jobCardVersion: mode === 'slot' ? 3 : 4,
+      contextId: 'b'.repeat(64), scheduledAt: '2099-04-10T10:00:00.000Z' };
+    const times = vi.fn().mockResolvedValueOnce(Response.json(response)).mockResolvedValueOnce(Response.json(fresh));
+    vi.stubGlobal('fetch', async (url: string) => url.includes('/follow-up-time?') ? times() : Response.json({}));
+    const onSave = vi.fn().mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Zaman önerisini yenileyin.'))
+      .mockResolvedValueOnce(saved);
+    const dirty = vi.fn();
+    const render = (card: JobCard) => act(async () => root.render(<MeetingDetailsSection job={card}
+      details={{ ...saved, jobCardVersion: card.version, draftWritesEnabled: true }} user={user}
+      mutationPending={false} onDraftChange={dirty} onSave={onSave} />));
+    const button = (name: string) => [...container.querySelectorAll('button')].find(el => el.textContent === name)!;
+    try {
+      await render(typedJob);
+      await act(async () => button('Farklı zaman seç').click());
+      await act(async () => change(container.querySelector<HTMLInputElement>('#visit-preference')!, '2099-04-15T10:00'));
+      await act(async () => change(container.querySelector<HTMLSelectElement>('#visit-time-reason')!, 'OTHER'));
+      await act(async () => change(container.querySelector<HTMLTextAreaElement>('#visit-time-note')!, 'Eğitim'));
+      if (mode === 'slot') await act(async () => button('Tercihi kaydet').click());
+      else {
+        const next = structuredClone(typedJob);
+        next.version = 4;
+        const draft = next.workflowContext.submissionReadiness!.draftReadiness!;
+        draft.version = 4;
+        if (mode === 'fixed') draft.preview!.plan!.fixedAt = fresh.scheduledAt;
+        await render(next);
+        expect(onSave).not.toHaveBeenCalled();
+      }
+      expect(dirty).toHaveBeenLastCalledWith(false);
+      expect(container.querySelector('.meeting-summary-header button:disabled')).toBeNull();
+      expect(button('Tercihi kaydet')).toBeUndefined();
+      expect(container.textContent).toContain('Takip planı değişti');
+      if (mode === 'fixed') return;
+      expect(times).toHaveBeenCalledTimes(2);
+      await act(async () => button('Farklı zaman seç').click());
+      expect(container.querySelector('#visit-time-note')).toBeNull();
+      if (mode === 'slot') {
+        await act(async () => button('Tercihi kaydet').click());
+        expect(onSave).toHaveBeenCalledTimes(2);
+        expect(onSave.mock.calls[1][0]).toMatchObject({ expectedVersion: 3, timePreference: {
+          contextId: fresh.contextId, selectedAt: fresh.scheduledAt, reason: null, explanation: null,
+        } });
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('keeps the time choice separate from confirmation and retries the identical preference', async () => {
     const response = { jobCardId: job.id, jobCardVersion: 3, assignedTo: user.id,
       contextId: 'f'.repeat(64), scheduledAt: '2099-04-10T09:00:00.000Z', lastPreference: null };

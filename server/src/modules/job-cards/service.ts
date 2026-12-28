@@ -3745,6 +3745,7 @@ export class JobCardService {
       }
     }
     if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
+    response.supportsOptionalUnpairedNote = true;
     if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
     if (reader.meetingSource) {
       const { readiness } = await evaluateSubmission(reader, actor, job, this.now());

@@ -228,7 +228,9 @@ function MeetingDetailsForm({
   conflictNoticeShownByPage, revisionCurrent = true, onRevisionAccessDenied, revisionRetryRequired,
 }: MeetingDetailsProps) {
   // Keep the editor mounted at the card scope, including while the drawer body is closed.
-  const [editingTime, setEditingTime] = useState(false);
+  const [editingVersion, setEditingVersion] = useState<number | null>(null);
+  const [timeRefresh, setTimeRefresh] = useState(0);
+  const [timeChanged, setTimeChanged] = useState(false);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   // Where focus returns when the drawer closes: this section's trigger, or the
@@ -301,6 +303,17 @@ function MeetingDetailsForm({
   const ambiguous = retainedAttempt === undefined ? localAmbiguous : retainedAttempt !== null;
   const dirty = Boolean(canEdit) && (hasDraftChanges(form.draft, form.saved)
     || Object.values(contactDraft).some((value) => value !== ''));
+  const ready = job.workflowContext.submissionReadiness?.draftReadiness;
+  const offerTime = canEdit && details.draft && details.draftWritesEnabled && !dirty
+    && user.role === 'STAFF' && job.assignedTo === user.id && job.status === 'IN_PROGRESS'
+    && (ready?.cell === 'G7' || ready?.cell === 'G14') && ready.preview?.plan && !ready.preview.plan.fixedAt;
+  const editingTime = Boolean(offerTime) && editingVersion === job.version;
+  useLayoutEffect(() => {
+    if (editingVersion !== null && !editingTime && request !== 'meeting' && !ambiguous) {
+      setEditingVersion(null);
+      setTimeChanged(true);
+    }
+  }, [editingVersion, editingTime, request, ambiguous]);
   useLayoutEffect(() => { onDraftChange?.(dirty || editingTime); }, [dirty, editingTime, onDraftChange]);
   useLayoutEffect(() => () => { onDraftChange?.(false); }, [onDraftChange]);
   const showUnknown = ambiguous && request !== 'meeting';
@@ -438,7 +451,8 @@ function MeetingDetailsForm({
     setSavedHere(false);
     try {
       const confirmed = await onSave(input);
-      if ('timePreference' in input) setEditingTime(false);
+      setEditingVersion(null);
+      setTimeChanged(false);
       resolveAttempt(confirmed);
       // A successful attempt resolves the previous failure state: without
       // this, an error set by an earlier failed attempt (e.g. an ambiguous
@@ -461,6 +475,14 @@ function MeetingDetailsForm({
         resetDraft();
       }
       setFieldErrors(serverFieldErrors(caught));
+      if (definitive && conflict && 'timePreference' in input) {
+        // Another booking can change availability without bumping this card's version.
+        setEditingVersion(null);
+        setTimeChanged(true);
+        setTimeRefresh(value => value + 1);
+        setError('');
+        return;
+      }
       const pageOwnsConflict = definitive && conflict && conflictNoticeShownByPage?.();
       setError(!definitive || pageOwnsConflict ? ''
         : caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
@@ -586,11 +608,16 @@ function MeetingDetailsForm({
     </p>}
     {revision && !hidden && <MeetingRevision key={job.version} job={job} details={details} onAccessDenied={onRevisionAccessDenied}
       retryRequired={revisionRetryRequired} pending={dirty || ambiguous || request === 'meeting'} />}
+    {timeChanged && !ambiguous && <p role="status" className="detail-feedback">
+      Takip planı değişti. {offerTime ? 'Güncel zamanı kontrol edin.' : 'Önceki saat seçimi kaldırıldı.'}
+    </p>}
     {details.draft ? <SavedDeclaration job={job} details={details} dirty={dirty}
       locked={controlsLocked || ambiguous || hasConflictNotice || open || editingTime}
-      timePreference={canEdit && details.draftWritesEnabled && !hidden && user.role === 'STAFF' && job.assignedTo === user.id && job.status === 'IN_PROGRESS'
-        ? <VisitTimePreference id={job.id} assignedTo={user.id} version={job.version} locked={controlsLocked || ambiguous || open}
-            editing={editingTime} onEdit={setEditingTime} onSave={input => void sendAttempt(input)} /> : null}
+      timePreference={offerTime && (!hidden || editingTime)
+        ? <VisitTimePreference key={job.version + ':' + timeRefresh} id={job.id} assignedTo={user.id} version={job.version}
+            locked={controlsLocked || ambiguous || open || hasConflictNotice} editing={editingTime}
+            onEdit={active => { setTimeChanged(false); setEditingVersion(active ? job.version : null); }}
+            onSave={input => void sendAttempt(input)} /> : null}
       onConfirm={canEdit && !ambiguous && !hasConflictNotice ? (draft) => {
         if (dirty || open || draft.confirmEffect?.version !== details.jobCardVersion) return;
         drawerReturnRef.current = triggerRef.current;

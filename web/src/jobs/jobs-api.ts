@@ -778,6 +778,7 @@ export type MeetingDetails = {
   draft?: MeetingDraft;
   /** V2 returns draft readiness only while the typed writer is available. */
   draftWritesEnabled?: boolean;
+  supportsOptionalUnpairedNote?: boolean;
 };
 export type PatchMeetingDetailsInput = {
   draft?: Partial<MeetingDraft> & { confirmEffect?: MeetingConfirmation };
@@ -2409,6 +2410,7 @@ export async function getDeclaredMeeting(id: string, allowCompletedLegacy = fals
   return { ...details, draft: parseMeetingDraft(v.declaration),
     ...(v.approvedPlan !== undefined && { approvedPlan: parseApprovedPlan(v.approvedPlan) }),
     ...(v.managerReview !== undefined && { managerReview: parseManagerReview(v, details) }),
+    ...(v.draftReadiness !== undefined && v.supportsOptionalUnpairedNote === true && { supportsOptionalUnpairedNote: true }),
     draftWritesEnabled: v.draftReadiness !== undefined };
 }
 

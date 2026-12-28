@@ -195,7 +195,7 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
     sources.set([actor.organizationId, visit.id, visit.customer_id, kind].join('/'),
       cell === 'G0' ? 'NON_ROUTINE' : 'ROUTINE_ROOT');
     expect(await service.getMeetingDetails(actor, visit.id, v2)).toMatchObject({
-      draftReadiness: { cell, ready: true, blocker: null },
+      supportsOptionalUnpairedNote: true, draftReadiness: { cell, ready: true, blocker: null },
     });
     if (confirmEffect) {
       await expect(service.submitForApproval(actor, visit.id, { ...body, clientActionId: randomUUID() }))
