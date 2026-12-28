@@ -2227,14 +2227,16 @@ export class JobCardService {
     return this.repository.reviewRoutineStart(actor, uuidString(id, 'customerId').toLowerCase());
   }
 
-  async startIndependentRoutine(actor: JobCardActor, id: string, body: unknown, allowV2 = false) {
+  async startIndependentRoutine(actor: JobCardActor, id: string, body: unknown, allowV2 = false,
+    intent: 'start' | 'resolve' = 'start') {
     assertCanCreateFollowUp(actor);
     if (!this.repository.reviewRoutineStart) return routineUnavailable();
     const customerId = uuidString(id, 'customerId').toLowerCase();
     const start = parseRoutineStart(body);
+    if (intent === 'resolve' && !('commandVersion' in start)) throw validation('commandVersion');
     const operationKey = ROUTINE_START_OPERATION;
     try {
-      const result = await this.repository.executeCriticalAction({
+      const result = await this.repository.executeCriticalAction<Record<string, unknown>>({
         organizationId: actor.organizationId, userId: actor.id, clientActionId: start.clientActionId, operationKey,
         requestHash: routineStartHash(customerId, start),
       }, async tx => {
@@ -2244,6 +2246,16 @@ export class JobCardService {
           // request with the same key may still be waiting for a connection.
           throw new AppError('VERSION_CONFLICT', 409, 'Yeni ziyaret planlaması geçici olarak durduruldu.',
             { reason: 'ROUTINE_START_PAUSED' });
+        }
+        // The same unique claim serializes a delayed start and explicit
+        // resolution. Resolution can replay a visit but must never create one.
+        if (intent === 'resolve') {
+          if (!tx.lockUserForShare) return routineUnavailable();
+          await tx.lockUserForShare(actor.organizationId, actor.id);
+          const current = await tx.getAssignee(actor.organizationId, actor.id);
+          if (!current?.isActive || current.role !== actor.role) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+          await this.validateJobReferences(tx, actor.organizationId, customerId, null);
+          return { response: { ...start, actorId: actor.id, customerId, source: 'ROUTINE_NOT_STARTED' }, realtimeEvents: [] };
         }
         const end = canonicalScheduledEnd('SALES_MEETING', start.scheduledAt);
         if (!end) throw validation('scheduledAt');
@@ -2256,6 +2268,9 @@ export class JobCardService {
           actorId: actor.id, ...start } };
       });
       if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+      if (intent === 'start' && result.response.source === 'ROUTINE_NOT_STARTED') {
+        throw new AppError('ROUTINE_START_CLOSED', 409, 'Önceki istek kapatıldı. Ziyaret oluşturulmadı.');
+      }
       if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
       return result.response;
     } catch (caught) {

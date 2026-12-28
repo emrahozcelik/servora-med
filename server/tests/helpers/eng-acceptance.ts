@@ -189,7 +189,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     }
     try {
       const method = !request.payload ? 'GET' : (request.cardPatch || request.path.endsWith(patch)) ? 'PATCH' : 'POST';
-      if (scenario === 'independent' && /\/(routine-start|follow-up-plans|bring-forward)$/.test(request.path)) {
+      if (scenario === 'independent' && /\/(routine-start(?:\/resolve)?|follow-up-plans|bring-forward)$/.test(request.path)) {
         const address = await app.listen({ host: '127.0.0.1', port: 0 });
         const response = await fetch(address + '/api/' + request.path, {
           method, headers: request.payload ? { 'content-type': 'application/json' } : {},
@@ -492,6 +492,17 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         ends_at=ends_at + interval '30 days' WHERE id=ANY($1::uuid[])`, [events.rows.map(row => row.id)]);
       return replies;
     }
+    async function changeAndRestorePlans() {
+      const temporary = await ok({ ...first, payload: { ...first.payload, clientActionId: randomUUID(),
+        purpose: 'Temporary plan', scheduledAt: '2099-02-13T10:00:00.000Z', reviewId: (await ok(read)).reviewId } });
+      expect((await ok(secondRead)).reviewId).not.toEqual(review.reviewId);
+      const replies = await Promise.all(attempts.map(request => send(request)));
+      await ok({ actor: manager, path: 'job-cards/' + temporary.jobCardId + '/cancel', version: '',
+        payload: { clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Schedule changed' } });
+      expect((await ok(secondRead)).reviewId).toEqual(review.reviewId);
+      return replies;
+    }
+    let planReplies: ReturnType<typeof changeAndRestorePlans> | undefined;
     let calendarReplies: ReturnType<typeof retryWithCalendarConflict> | undefined;
     // Both enabled requests stop before claiming their keys. Identical
     // enabled retries see NOWAIT contention, then the unchanged lock is released.
@@ -506,6 +517,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         await early;
         calendarReplies ??= retryWithCalendarConflict();
         await calendarReplies;
+        planReplies ??= changeAndRestorePlans();
+        await planReplies;
       }
       if (sql === 'before commit' && !late) {
         // Reverse order: the winning key is claimed but still uncommitted.
@@ -518,6 +531,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         5000, 'same-key retry waits for the enabled routine writer');
       }
     })));
+    const changed = { status: 409, body: { code: 'VERSION_CONFLICT' } };
+    expect(await planReplies).toMatchObject([changed, changed]);
     expect(await early).toMatchObject([busy, busy]);
     const calendarConflict = { status: 409, body: { code: 'CALENDAR_CONFLICT' } };
     expect(await calendarReplies).toMatchObject([calendarConflict, calendarConflict]);
@@ -620,11 +635,32 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const moved = await ok(move);
     expect(moved).toMatchObject({ jobCardId: selectedId, jobCardVersion: selected.version + 1,
       scheduledAt: move.payload.scheduledAt, previousScheduledAt: selected.scheduledAt, visitCycle: selected.visitCycle });
+    // Resolve never starts a visit. It either returns the winning receipt
+    // or seals the key first, including when the original POST is still queued.
+    const unresolved = { ...second, payload: { ...second.payload, reviewId: (await ok(secondRead)).reviewId,
+      clientActionId: randomUUID(), scheduledAt: '2099-05-15T10:00:00.000Z', purpose: 'Unconfirmed visit' } };
+    const resolve = { ...unresolved, path: read.path + '/resolve' };
+    const sealed = { actorId: admin, customerId, source: 'ROUTINE_NOT_STARTED', ...unresolved.payload };
+    expect((await send({ ...resolve, actor: staff })).status).toBe(403);
+    expect((await send({ ...resolve, payload: first.payload })).status).toBe(400);
+    expect((await send({ ...resolve, routineV2: false })).status).toBe(409);
+    let resolution: Awaited<ReturnType<typeof send>> | undefined;
+    const delayed = await send(unresolved, async sql => {
+      if (sql === 'BEGIN' && !resolution) resolution = await send(resolve);
+    });
+    expect(resolution).toEqual({ status: 200, body: sealed });
+    expect(delayed).toMatchObject({ status: 409, body: { code: 'ROUTINE_START_CLOSED' } });
+    expect(await ids()).toEqual(originalIds);
     for (const restored of [false, true]) {
       if (restored) db = await restoreLedger('approved');
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       await assertRestoredMeetingHistory(db);
       const baseline = await effects(db, true);
+      expect(await ok(resolve)).toEqual(sealed);
+      expect(await ok({ ...winner, path: resolve.path })).toEqual(next);
+      expect(await send(unresolved)).toMatchObject({ status: 409, body: { code: 'ROUTINE_START_CLOSED' } });
+      expect(await send({ ...resolve, payload: { ...resolve.payload, purpose: 'Changed' } }))
+        .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
       expect(await ok(move)).toEqual(moved);
       expect(await ids()).toEqual(originalIds);
       const refreshed = (await ok(list)).items;

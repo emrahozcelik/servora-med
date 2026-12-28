@@ -686,6 +686,24 @@ refusal with either reason requires a fresh plan review.
 Never retry as legacy. Drain in-flight enabled requests before declaring
 the writer fully paused.
 
+After a lost reply, a later rejection (including a changed review or calendar
+conflict) settles only that attempt. A review can return to its earlier value.
+Keep the original command frozen. An explicit user choice to stop an unresolved
+V2 request sends the identical body to POST `/api/job-cards/customers/:customerId/routine-start/resolve`.
+This endpoint never creates or cancels a visit. It serializes on the same
+actor, organization, operation, action ID and request hash as the original POST.
+
+- If creation won, return its original 200 receipt.
+- If resolution won, record a completed 200 receipt containing exactly the V2
+  command, actorId, customerId and `source: ROUTINE_NOT_STARTED`, with no card
+  or creation event. Later starts for that key return 409 `ROUTINE_START_CLOSED`.
+  Only a verified negative receipt unlocks the retained draft for replanning.
+- Retry a lost resolution only on the resolution endpoint. Changed payloads,
+  legacy resolution and unauthorized callers are rejected. A writer pause
+  blocks fresh resolutions but preserves completed receipt replay.
+
+Deploy readers that validate both receipt forms before enabling any V2 writer.
+
 For a fresh command the server locks the actor and assignee in UUID order.
 An inactive actor or a role change since authentication returns 403 and
 rolls back the claim. A completed replay keeps the original receipt.

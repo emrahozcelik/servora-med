@@ -73,11 +73,32 @@ export async function assertRoutineStartEvidence(db: Pick<PoolClient, 'query'>,
       SELECT * FROM processed_actions WHERE operation_key=$1
         ${scope ? "AND organization_id=$2 AND response_body->>'customerId'=$3::uuid::text" : ''}
     )
-    SELECT a.*, p.status, p.status_code, p.completed_at, p.response_body, p.request_hash
+    SELECT a.*, p.status, p.status_code, p.completed_at, p.response_body, p.request_hash,
+      p.user_id AS receipt_actor, p.client_action_id AS receipt_key,
+      CASE WHEN p.response_body->>'source'='ROUTINE_NOT_STARTED' THEN EXISTS (
+        SELECT 1 FROM job_card_activity_logs e WHERE e.organization_id=p.organization_id
+          AND e.actor_id=p.user_id AND e.client_action_id=p.client_action_id
+          AND e.event_type='JOB_CREATED' AND e.metadata ? 'independentRoutine'
+      ) END AS has_creation
     FROM starts a FULL JOIN receipts p ON p.organization_id=a.organization_id
       AND p.user_id=a.actor_id AND p.client_action_id=a.client_action_id`,
   scope ? [ROUTINE_START_OPERATION, scope.organizationId, scope.customerId] : [ROUTINE_START_OPERATION]);
   for (const row of rows) {
+    if (row.response_body?.source === 'ROUTINE_NOT_STARTED') {
+      // Only a V2 negative receipt may stand alone. Never accept a
+      // rewritten receipt alongside a real JOB_CREATED event.
+      if (row.has_creation || row.job_card_id !== null || row.status !== 'completed' || row.status_code !== 200 || !row.completed_at) corrupt();
+      const { actorId, customerId, source, ...raw } = row.response_body;
+      let closed: RoutineStart;
+      try {
+        closed = parseRoutineStart(raw);
+        if (uuidString(customerId, 'customerId').toLowerCase() !== customerId) corrupt();
+      } catch { corrupt(); }
+      if (!('commandVersion' in closed) || closed.commandVersion !== 2 || actorId !== row.receipt_actor
+        || closed.clientActionId !== row.receipt_key || !isDeepStrictEqual(raw, closed)
+        || row.request_hash !== routineStartHash(customerId, closed)) corrupt();
+      continue;
+    }
     if (row.event_type !== 'JOB_CREATED' || !row.customer_id || row.actor_id !== row.created_by
       || row.type !== 'SALES_MEETING' || row.source_job_card_id !== null || row.engagement_kind !== 'CUSTOMER_VISIT'
       || row.status !== 'completed' || row.status_code !== 200 || !row.completed_at) corrupt();

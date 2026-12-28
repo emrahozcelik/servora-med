@@ -49,6 +49,8 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     });
     app.post<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, request =>
       options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body, v2));
+    app.post<{ Params: { customerId: string } }>(path + '/resolve', { preHandler: options.authenticate }, request =>
+      options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body, v2, 'resolve'));
   }
   if (plans) {
     app.get<{ Params: { customerId: string } }>('/customers/:customerId/follow-up-plans',

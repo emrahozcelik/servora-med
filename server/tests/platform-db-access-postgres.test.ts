@@ -1922,6 +1922,9 @@ esac
     [root.organization_id, root.customer_id]);
     expect(versioned.rowCount).toBe(1);
     const v2 = versioned.rows[0];
+    const closed = await c.query(`SELECT id FROM processed_actions WHERE operation_key='INDEPENDENT_ROUTINE_START'
+      AND response_body->>'source'='ROUTINE_NOT_STARTED' AND response_body->>'customerId'=$1`, [root.customer_id]);
+    expect(closed.rowCount).toBe(1);
     expect(root.scheduled_at.toISOString()).not.toBe(root.initial);
     expect(root.assigned_to).not.toBe(root.initial_assignee);
     const scope = { organizationId: root.organization_id, customerId: root.customer_id };
@@ -1934,6 +1937,9 @@ esac
       const assignment = 'job_card_assignment_history';
       const currentAssignee = '(SELECT assigned_to FROM job_cards WHERE id=$1)';
       const mutations = [
+        [`UPDATE processed_actions SET response_body=response_body || '{"jobCardId":"unexpected"}' WHERE id=$1`, closed.rows[0].id],
+        [`UPDATE processed_actions SET response_body=response_body - 'commandVersion' WHERE id=$1`, closed.rows[0].id],
+        [`UPDATE processed_actions SET response_body=(response_body - 'jobCardId') || '{"source":"ROUTINE_NOT_STARTED"}' WHERE id=$1`, v2.receipt],
         // Each mutation preserves the structural FKs and interval constraints.
         // The live plan differs from CREATE, including the assigned user.
         ...[
