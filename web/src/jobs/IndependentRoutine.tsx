@@ -205,7 +205,10 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         setReview('denied');
         setRetry(null);
         setDraft(blank);
-      } else if (isAmbiguousMutationError(error)) {
+      } else if (isAmbiguousMutationError(error)
+        // A paused retry can roll back before the original writer has claimed the key.
+        || (retry && error instanceof ApiError && error.status === 409
+          && error.code === 'VERSION_CONFLICT' && error.details?.reason === 'ROUTINE_START_PAUSED')) {
         setRetry(command);
         setIssue({ message: 'Ziyaretin planlanıp planlanmadığını doğrulayamadık.' });
       } else {

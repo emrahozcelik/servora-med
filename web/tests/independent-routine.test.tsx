@@ -307,10 +307,13 @@ describe('Independent customer routine', () => {
     expect(element('a').getAttribute('href')).toBe('/jobs/' + uuid(7));
   });
 
-  it.each(['VERSION_CONFLICT', 'CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'])('requires refresh and a fresh action for %s', async code => {
+  it.each(['VERSION_CONFLICT', 'ROUTINE_START_PAUSED', 'CALENDAR_CONFLICT', 'CUSTOMER_VISIT_DUPLICATE'])('requires refresh and a fresh action for %s', async code => {
     await open();
     await fill();
-    api.mockResolvedValueOnce(failure(409, code)).mockResolvedValueOnce(failure(503))
+    const rejection = code === 'ROUTINE_START_PAUSED'
+      ? Response.json({ code: 'VERSION_CONFLICT', error: 'Planlama durduruldu.', details: { reason: code } }, { status: 409 })
+      : failure(409, code);
+    api.mockResolvedValueOnce(rejection).mockResolvedValueOnce(failure(503))
       .mockResolvedValueOnce(Response.json({ ...review, plans: [], reviewId: 'b'.repeat(64) }));
     await submit();
     await submit();
@@ -469,6 +472,21 @@ describe('Customer detail · independent routine session', () => {
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  });
+
+  it('retains the original request if a paused retry arrives before the enabled writer commits', async () => {
+    write.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(Response.json({
+      code: 'VERSION_CONFLICT', error: 'Planlama durduruldu.', details: { reason: 'ROUTINE_START_PAUSED' },
+    }, { status: 409 }));
+    await send();
+    await send();
+    expect(write.mock.calls[1]).toEqual(write.mock.calls[0]);
+    expect(panel().textContent).toContain('Aynı işlemi tekrar dene');
+    expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(true);
+    await send();
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(write.mock.calls[2]).toEqual(write.mock.calls[0]);
+    expect(link()).toBeTruthy();
   });
 
   it.each(['lost receipt', 'not committed'])('keeps only the original attempt after reload and reopen · %s', async outcome => {
