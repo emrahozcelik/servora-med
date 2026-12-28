@@ -240,6 +240,42 @@ export function redactWebhookUrl(url) {
 // Health probe
 // ---------------------------------------------------------------------------
 
+const PROVIDER_STATES = new Set(['healthy', 'stale', 'failed', 'unavailable', 'disabled']);
+const HOST_RUN_STATES = new Set(['RUNNING', 'SUCCESS', 'FAILED']);
+const RUN_STATES = new Set(['QUEUED', 'RUNNING', 'SUCCESS', 'FAILED', 'CANCELLED']);
+
+function validInstant(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
+  const ms = Date.parse(value);
+  const canonical = value.length === 20 ? value.slice(0, -1) + '.000Z' : value;
+  return Number.isFinite(ms) && new Date(ms).toISOString() === canonical;
+}
+
+// This version identifies the public backup projection, not the webhook or
+// the evidence format. Never infer a provider or coerce an invalid status.
+function validProjection(b) {
+  const host = b?.provider === 'host-observation';
+  const runStates = host ? HOST_RUN_STATES : RUN_STATES;
+  // The host evaluator gives either failed attempt precedence. BR5 evaluates
+  // scheduled failure separately, independent of a later manual failure.
+  return b?.schemaVersion === 1
+    && ['br5-r2', 'host-observation', 'none'].includes(b.provider)
+    && PROVIDER_STATES.has(b.providerStatus)
+    && (b.provider !== 'none' || b.providerStatus === 'disabled')
+    && b.status === (b.providerStatus === 'healthy' ? 'ok' : 'unavailable')
+    && [b.latestRunStatus, b.latestScheduledRunStatus].every(v => v === null || runStates.has(v))
+    && (!host || b.providerStatus !== 'healthy'
+      || (b.latestRunStatus !== 'FAILED' && b.latestScheduledRunStatus !== 'FAILED'))
+    && [b.latestVerifiedAt, b.latestScheduledVerifiedAt, b.workerHeartbeatAt, b.schedulerLastTickAt]
+      .every(v => v === null || validInstant(v));
+}
+
+function hasScheduledBaseline(b) {
+  return b.latestVerifiedAt !== null && b.latestScheduledVerifiedAt !== null
+    && b.latestRunStatus !== null && b.latestScheduledRunStatus !== null
+    && b.latestScheduledRunStatus !== 'FAILED';
+}
+
 export async function probeHealth(config, deps) {
   const started = deps.now();
   const result = { ok: false, httpStatus: null, timeout: false, errorCategory: null, latencyMs: null, backup: null };
@@ -268,18 +304,11 @@ export async function probeHealth(config, deps) {
       return result;
     }
     const backup = body?.backup;
-    if (backup && typeof backup === 'object') {
-      result.backup = {
-        provider: backup.provider === 'host-observation' ? 'host-observation' : null,
-        providerStatus: typeof backup.providerStatus === 'string' ? backup.providerStatus : null,
-        status: backup.status === 'ok' ? 'ok' : 'unavailable',
-        latestVerifiedAt: typeof backup.latestVerifiedAt === 'string' ? backup.latestVerifiedAt : null,
-        latestScheduledVerifiedAt: typeof backup.latestScheduledVerifiedAt === 'string' ? backup.latestScheduledVerifiedAt : null,
-        latestRunStatus: typeof backup.latestRunStatus === 'string' ? backup.latestRunStatus : null,
-        latestScheduledRunStatus: typeof backup.latestScheduledRunStatus === 'string' ? backup.latestScheduledRunStatus : null,
-        workerHeartbeatAt: typeof backup.workerHeartbeatAt === 'string' ? backup.workerHeartbeatAt : null,
-        schedulerLastTickAt: typeof backup.schedulerLastTickAt === 'string' ? backup.schedulerLastTickAt : null,
-      };
+    if (validProjection(backup)) {
+      const { schemaVersion, provider, providerStatus, status, latestVerifiedAt, latestScheduledVerifiedAt,
+        latestRunStatus, latestScheduledRunStatus, workerHeartbeatAt, schedulerLastTickAt } = backup;
+      result.backup = { schemaVersion, provider, providerStatus, status, latestVerifiedAt, latestScheduledVerifiedAt,
+        latestRunStatus, latestScheduledRunStatus, workerHeartbeatAt, schedulerLastTickAt };
     }
     // A 503 may still carry the host provider's UNKNOWN decision. Retain it so
     // orchestration cannot fall back to a UTC-only local-directory scan.
@@ -302,13 +331,20 @@ export async function probeHealth(config, deps) {
 
 /** Host freshness is decided by the backend's trusted-time evaluator only. */
 export function evaluateHostBackup(healthResult) {
-  const backup=healthResult?.backup;
-  const ok=healthResult?.ok===true&&backup?.provider==='host-observation'&&backup.status==='ok'
-    &&backup.providerStatus==='healthy'&&typeof backup.latestScheduledVerifiedAt==='string'
-    &&Number.isFinite(Date.parse(backup.latestScheduledVerifiedAt));
-  return {ok,errorCategory:ok?null:'host-backup-unavailable',latestProblem:ok?null:backup?.providerStatus??'unavailable',
-    ageHours:null,basename:null,checksumValid:null,latestBackupTimestamp:backup?.latestScheduledVerifiedAt??null,
-    workerHeartbeatAt:null,schedulerLastTickAt:null};
+  const backup = healthResult?.backup;
+  const valid = validProjection(backup);
+  const expected = valid && backup.provider === 'host-observation';
+  const problem = valid && backup.providerStatus === 'disabled' ? 'disabled'
+    : expected && backup.providerStatus !== 'healthy' ? backup.providerStatus : 'unavailable';
+  const ok = healthResult?.ok === true && expected && backup.providerStatus === 'healthy'
+    && hasScheduledBaseline(backup);
+  return {
+    ok, errorCategory: ok ? null : 'host-backup-unavailable',
+    latestProblem: ok ? null : problem,
+    ageHours: null, basename: null, checksumValid: null,
+    latestBackupTimestamp: expected ? backup.latestScheduledVerifiedAt : null,
+    workerHeartbeatAt: null, schedulerLastTickAt: null,
+  };
 }
 
 export function evaluateVerifiedBackup(config, healthResult, deps) {
@@ -324,7 +360,13 @@ export function evaluateVerifiedBackup(config, healthResult, deps) {
     schedulerLastTickAt: null,
   };
   const evidence = healthResult?.backup;
-  if (!healthResult?.ok || !evidence) {
+  if (!validProjection(evidence) || evidence.provider !== 'br5-r2') {
+    result.errorCategory = 'health-unavailable';
+    result.latestProblem = evidence?.providerStatus === 'disabled' ? 'disabled' : 'unavailable';
+    return result;
+  }
+  if (evidence.providerStatus !== 'healthy') result.latestProblem = evidence.providerStatus;
+  if (healthResult?.ok !== true) {
     result.errorCategory = 'health-unavailable';
     return result;
   }
@@ -335,14 +377,16 @@ export function evaluateVerifiedBackup(config, healthResult, deps) {
     result.latestProblem = 'FAILED';
     return result;
   }
-  const verifiedAt = evidence.latestScheduledVerifiedAt
-    ? new Date(evidence.latestScheduledVerifiedAt)
-    : null;
-  if (!verifiedAt || !Number.isFinite(verifiedAt.getTime())) {
+  if (evidence.providerStatus !== 'healthy') {
+    result.errorCategory = evidence.providerStatus === 'unavailable' ? 'worker-unavailable' : evidence.providerStatus;
+    return result;
+  }
+  if (!hasScheduledBaseline(evidence)) {
     result.errorCategory = 'no-verified-backup';
     result.latestProblem = evidence.latestScheduledRunStatus ?? 'no-scheduled-success';
     return result;
   }
+  const verifiedAt = new Date(evidence.latestScheduledVerifiedAt);
   const now = deps.now();
   if (verifiedAt.getTime() > now) {
     result.errorCategory = 'invalid-backup';
@@ -351,8 +395,8 @@ export function evaluateVerifiedBackup(config, healthResult, deps) {
   }
   result.latestBackupTimestamp = verifiedAt.toISOString();
   result.ageHours = (now - verifiedAt.getTime()) / 3_600_000;
-  result.ok = evidence.status === 'ok' && result.ageHours <= config.backupMaxAgeHours;
-  result.errorCategory = result.ok ? null : (evidence.status === 'ok' ? 'stale' : 'worker-unavailable');
+  result.ok = result.ageHours <= config.backupMaxAgeHours;
+  result.errorCategory = result.ok ? null : 'stale';
   return result;
 }
 

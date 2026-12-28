@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { createDefaultDeps, runMonitor } from '../../ops/scripts/operator-alerting.mjs';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 import type { HealthReadinessPort } from '../src/modules/health/service.js';
@@ -183,10 +184,10 @@ describe('GET /api/health readiness', () => {
     const now = new Date('2026-08-23T02:00:00.000Z');
     const pool = {
       query: async (sql: string) => {
-        if (sql.includes("origin = 'SCHEDULED'") && sql.includes('verified_at')) {
+        if (sql.includes('SELECT status FROM backup_runs')) return { rows: [{ status: 'SUCCESS' }] };
+        if (sql.includes('SELECT verified_at FROM backup_runs')) {
           return { rows: [{ verified_at: new Date('2026-08-23T01:00:00.000Z') }] };
         }
-        if (sql.includes("origin = 'SCHEDULED'")) return { rows: [{ status: 'SUCCESS' }] };
         if (sql.includes('worker_heartbeat_at')) {
           return {
             rows: [{
@@ -195,10 +196,50 @@ describe('GET /api/health readiness', () => {
             }],
           };
         }
-        return { rows: [{ verified_at: new Date('2026-08-23T01:00:00.000Z') }] };
+        throw new Error('Unexpected backup health query');
       },
     };
     const health = createPostgresBackupHealth(pool as never, { workerEnabled: true, now: () => now });
+    const app = await buildApp(testConfig, {
+      healthReadiness: { check: async () => 'ok' },
+      backupHealthReadiness: health,
+    });
+    apps.push(app);
+    const response = await app.inject('/api/health');
+    const aggregate = response.json().backup;
+    expect(aggregate).toMatchObject({
+      schemaVersion: 1, provider: 'br5-r2', providerStatus: 'healthy',
+      latestRunStatus: 'SUCCESS', latestScheduledRunStatus: 'SUCCESS',
+    });
+    expect((await app.inject('/api/health/backup')).json()).toEqual(aggregate);
+    // Exercise the actual serialized API body through the monitor and its persisted incident.
+    const stateDir = await mkdtemp(path.join(tmpdir(), 'health-monitor-'));
+    try {
+      const config = {
+        backupSource: 'verified-runs', backupMaxAgeHours: 26, failureThreshold: 1, cooldownMs: 60000,
+        stateDir, healthUrl: 'https://api.invalid/api/health', webhookUrl: 'https://receiver.invalid/',
+        timeoutMs: 1000, diskPath: stateDir, diskMinFreePercent: 1,
+      };
+      const check = (body: string) => runMonitor(config, {
+        ...createDefaultDeps(),
+        now: () => now.getTime(),
+        statfs: () => ({ blocks: 100n, bavail: 80n, bsize: 4096n }),
+        fetch: async (url: string) => url === config.healthUrl
+          ? new Response(body, { status: response.statusCode }) : new Response(null, { status: 204 }),
+      });
+      for (const change of [{ schemaVersion: 0 }, { provider: 'host-observation' }, { schemaVersion: 2 }]) {
+        const denied = await check(JSON.stringify({ ...response.json(), backup: { ...aggregate, ...change } }));
+        expect(denied.state.checks.backup.alertActive).toBe(true);
+        expect(denied.events).not.toContainEqual(expect.objectContaining({ check: 'backup', event: 'recovery' }));
+      }
+      const recovered = await check(response.body);
+      expect(recovered.outcomes.backup.ok).toBe(true);
+      expect(recovered.state.checks.backup.alertActive).toBe(false);
+      expect(recovered.events).toEqual([expect.objectContaining({ check: 'backup', event: 'recovery' })]);
+      expect((await check(response.body)).events).toEqual([]);
+    } finally {
+      await rm(stateDir, { recursive: true, force: true });
+    }
     await expect(health.check()).resolves.toMatchObject({
       status: 'ok',
       latestVerifiedAt: '2026-08-23T01:00:00.000Z',

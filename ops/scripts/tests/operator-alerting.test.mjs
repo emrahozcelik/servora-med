@@ -51,8 +51,18 @@ import {
   writeState,
 } from '../operator-alerting.mjs';
 
+function healthyProjection(provider) {
+  const at = '2026-08-05T12:00:00Z';
+  return {
+    schemaVersion: 1, provider, providerStatus: 'healthy', status: 'ok',
+    latestVerifiedAt: at, latestScheduledVerifiedAt: at,
+    latestRunStatus: 'SUCCESS', latestScheduledRunStatus: 'SUCCESS',
+    workerHeartbeatAt: null, schedulerLastTickAt: null,
+  };
+}
+
 it('TT-B host alerting consumes backend UNKNOWN/STALE without a wall-clock promotion',()=>{
-  const backup={provider:'host-observation',providerStatus:'healthy',status:'ok',
+  const backup={...healthyProjection('host-observation'),providerStatus:'healthy',status:'ok',
     latestScheduledVerifiedAt:'2026-10-27T09:00:00Z',latestScheduledRunStatus:'SUCCESS'};
   assert.equal(evaluateHostBackup({ok:true,backup}).ok,true);
   for(const change of [{providerStatus:'unavailable',status:'unavailable'},
@@ -377,6 +387,16 @@ it('PR394-P2 config accepts the explicit host-observation source',()=>{
 });
 
 describe('verified-runs backup source', () => {
+  for (const [age, category] of [[-1, 'invalid-backup'], [26 * 3600000, null], [26 * 3600000 + 1, 'stale']]) {
+    it('keeps the scheduled age veto at ' + age + ' ms', () => {
+      const backup = healthyProjection('br5-r2');
+      const now = () => Date.parse(backup.latestScheduledVerifiedAt) + age;
+      const result = evaluateVerifiedBackup({ backupMaxAgeHours: 26 }, { ok: true, backup }, { now });
+      assert.equal(result.ok, category === null);
+      assert.equal(result.errorCategory, category);
+    });
+  }
+
   it('keeps legacy backup freshness authoritative until V1 is explicitly selected', () => {
     assert.equal(loadConfig(BASE_ENV).backupSource, 'legacy');
   });
@@ -390,6 +410,7 @@ describe('verified-runs backup source', () => {
     const result = evaluateVerifiedBackup(config, {
       ok: true,
       backup: {
+        schemaVersion: 1, provider: 'br5-r2', providerStatus: 'healthy',
         status: 'ok',
         latestVerifiedAt: '2026-08-23T00:00:00.000Z',
         latestScheduledVerifiedAt: '2026-08-23T00:00:00.000Z',
@@ -411,6 +432,7 @@ describe('verified-runs backup source', () => {
     const result = evaluateVerifiedBackup(config, {
       ok: true,
       backup: {
+        schemaVersion: 1, provider: 'br5-r2', providerStatus: 'healthy',
         status: 'ok',
         latestVerifiedAt: '2026-08-23T00:00:00.000Z',
         latestScheduledVerifiedAt: null,
@@ -433,6 +455,7 @@ describe('verified-runs backup source', () => {
     const result = evaluateVerifiedBackup(config, {
       ok: true,
       backup: {
+        schemaVersion: 1, provider: 'br5-r2', providerStatus: 'healthy',
         status: 'ok',
         latestVerifiedAt: '2026-08-23T00:00:00.000Z',
         latestScheduledVerifiedAt: '2026-08-23T00:00:00.000Z',
@@ -454,6 +477,7 @@ describe('verified-runs backup source', () => {
     const missingVerification = evaluateVerifiedBackup(config, {
       ok: true,
       backup: {
+        schemaVersion: 1, provider: 'br5-r2', providerStatus: 'healthy',
         status: 'ok',
         latestVerifiedAt: null,
         latestScheduledVerifiedAt: null,
@@ -469,6 +493,7 @@ describe('verified-runs backup source', () => {
     const staleWorker = evaluateVerifiedBackup(config, {
       ok: true,
       backup: {
+        schemaVersion: 1, provider: 'br5-r2', providerStatus: 'unavailable',
         status: 'unavailable',
         latestVerifiedAt: '2026-08-23T01:00:00.000Z',
         latestScheduledVerifiedAt: '2026-08-23T01:00:00.000Z',
@@ -1748,9 +1773,83 @@ describe('runMonitor orchestration', () => {
     return deps;
   };
 
+  for (const [source, provider, wrong] of [
+    ['verified-runs', 'br5-r2', 'host-observation'],
+    ['host-observation', 'host-observation', 'br5-r2'],
+  ]) {
+    const config = { ...loadConfig({ ...env, SERVORA_ALERT_BACKUP_SOURCE: source }), failureThreshold: 1 };
+    const good = healthyProjection(provider);
+    for (const [name, change] of Object.entries({
+      ...(provider === 'host-observation' ? {
+        failedLatest: { latestRunStatus: 'FAILED' },
+        queuedLatest: { latestRunStatus: 'QUEUED' },
+        cancelledLatest: { latestRunStatus: 'CANCELLED' },
+        queuedScheduled: { latestScheduledRunStatus: 'QUEUED' },
+        cancelledScheduled: { latestScheduledRunStatus: 'CANCELLED' },
+      } : {}),
+      crossProvider: { provider: wrong }, absent: { provider: undefined }, unknown: { provider: 'other' },
+      unversioned: { schemaVersion: undefined }, old: { schemaVersion: 0 }, future: { schemaVersion: 2 },
+      wrongType: { schemaVersion: '1' }, missingState: { providerStatus: undefined },
+      invalidState: { providerStatus: 'unknown' }, missingStatus: { status: undefined },
+      missingRun: { latestScheduledRunStatus: undefined }, invalidRun: { latestScheduledRunStatus: 'other' },
+      missingEvidence: { latestVerifiedAt: undefined }, malformedTime: { latestScheduledVerifiedAt: '123' },
+      failedRun: { latestScheduledRunStatus: 'FAILED' }, disabled: { provider: 'none', providerStatus: 'disabled', status: 'unavailable' },
+      ...Object.fromEntries(['healthy', 'failed', 'stale', 'unavailable', 'disabled'].map(providerStatus =>
+        ['conflict-' + providerStatus, { providerStatus, status: providerStatus === 'healthy' ? 'unavailable' : 'ok' }])),
+    })) {
+      it(source + ' cannot recover from ' + name + ' even with a fresh local backup', async () => {
+        const deps = healthyDeps();
+        let backup = null;
+        deps.fetch = async url => url.includes('/api/health')
+          ? healthResponse(200, { status: 'ok', backup }) : webhookResponse(200);
+        const first = await runMonitor(config, deps);
+        assert.equal(first.state.checks.backup.alertActive, true);
+        backup = { ...good, ...change };
+        const denied = await runMonitor(config, deps);
+        assert.equal(denied.outcomes.backup.ok, false);
+        assert.equal(denied.state.checks.backup.alertActive, true);
+        assert.equal(denied.events.some(e => e.check === 'backup' && e.event === 'recovery'), false);
+        backup = good;
+        const recovered = await runMonitor(config, deps);
+        assert.equal(recovered.outcomes.health.backup.provider, provider);
+        assert.equal(recovered.state.checks.backup.alertActive, false);
+        assert.equal(recovered.events.filter(e => e.check === 'backup' && e.event === 'recovery').length, 1);
+      });
+    }
+
+    for (const providerStatus of ['failed', 'stale', 'unavailable', 'disabled']) {
+      it(source + ' keeps the negative category ' + providerStatus, async () => {
+        const deps = healthyDeps();
+        const backup = providerStatus === 'disabled'
+          ? { ...good, provider: 'none', providerStatus, status: 'unavailable', latestVerifiedAt: null,
+              latestScheduledVerifiedAt: null, latestRunStatus: null, latestScheduledRunStatus: null }
+          : { ...good, providerStatus, status: 'unavailable' };
+        deps.fetch = async url => url.includes('/api/health')
+          ? healthResponse(200, { status: 'ok', backup }) : webhookResponse(200);
+        const result = await runMonitor(config, deps);
+        assert.equal(result.outcomes.backup.ok, false);
+        assert.equal(result.outcomes.backup.latestProblem, providerStatus);
+      });
+    }
+  }
+
+  it('keeps a fresh host baseline during a running scheduled attempt', async () => {
+    const deps = healthyDeps();
+    const backup = { ...healthyProjection('host-observation'), latestRunStatus: 'RUNNING', latestScheduledRunStatus: 'RUNNING' };
+    deps.fetch = async () => healthResponse(200, { status: 'ok', backup });
+    const result = await runMonitor(loadConfig({ ...env, SERVORA_ALERT_BACKUP_SOURCE: 'host-observation' }), deps);
+    assert.equal(result.outcomes.backup.ok, true);
+  });
+
+  it('keeps BR5 scheduled success independent of a failed manual attempt', () => {
+    const backup = { ...healthyProjection('br5-r2'), latestRunStatus: 'FAILED' };
+    const result = evaluateVerifiedBackup({ backupMaxAgeHours: 26 }, { ok: true, backup }, healthyDeps());
+    assert.equal(result.ok, true);
+  });
+
   it('TT-B preserves host UNKNOWN on HTTP 503 instead of promoting a local UTC backup',async()=>{
     const deps=healthyDeps();
-    deps.fetch=async()=>healthResponse(503,{status:'unavailable',backup:{provider:'host-observation',
+    deps.fetch=async()=>healthResponse(503,{status:'unavailable',backup:{...healthyProjection('host-observation'),
       providerStatus:'unavailable',status:'unavailable',latestScheduledVerifiedAt:'20260805T120000Z'}});
     const result=await runMonitor(loadConfig({...env,SERVORA_ALERT_BACKUP_SOURCE:'host-observation'}),deps);
     assert.equal(result.outcomes.health.ok,false);
@@ -1765,7 +1864,7 @@ describe('runMonitor orchestration', () => {
     deps.fetch=async(url)=>{
       if(!url.includes('/api/health'))return webhookResponse(200);
       if(disconnected)throw new TypeError('connection failed');
-      return healthResponse(200,{status:'ok',backup:{provider:'host-observation',providerStatus:'unavailable',
+      return healthResponse(200,{status:'ok',backup:{...healthyProjection('host-observation'),providerStatus:'unavailable',
         status:'unavailable',latestScheduledVerifiedAt:'2026-08-05T12:00:00Z'}});
     };
     const first=await runMonitor(config,deps);
@@ -1778,9 +1877,9 @@ describe('runMonitor orchestration', () => {
   });
 
   for(const [name,response,healthy] of [
-    ['HTTP200 healthy',()=>healthResponse(200,{status:'ok',backup:{provider:'host-observation',providerStatus:'healthy',status:'ok',latestScheduledVerifiedAt:'2026-08-05T12:00:00Z'}}),true],
-    ['HTTP503 UNKNOWN',()=>healthResponse(503,{status:'unavailable',backup:{provider:'host-observation',providerStatus:'unavailable',status:'unavailable'}}),false],
-    ['HTTP503 stale',()=>healthResponse(503,{status:'unavailable',backup:{provider:'host-observation',providerStatus:'stale',status:'unavailable'}}),false],
+    ['HTTP200 healthy',()=>healthResponse(200,{status:'ok',backup:{...healthyProjection('host-observation'),providerStatus:'healthy',status:'ok',latestScheduledVerifiedAt:'2026-08-05T12:00:00Z'}}),true],
+    ['HTTP503 UNKNOWN',()=>healthResponse(503,{status:'unavailable',backup:{...healthyProjection('host-observation'),providerStatus:'unavailable',status:'unavailable'}}),false],
+    ['HTTP503 stale',()=>healthResponse(503,{status:'unavailable',backup:{...healthyProjection('host-observation'),providerStatus:'stale',status:'unavailable'}}),false],
     ['network failure',()=>{throw new TypeError('connection failed');},false],
     ['timeout',()=>{throw Object.assign(new Error('timed out'),{name:'TimeoutError'});},false],
     ['invalid JSON',()=>({status:200,text:async()=>'not-json'}),false],
@@ -1788,7 +1887,7 @@ describe('runMonitor orchestration', () => {
     ['wrong provider',()=>healthResponse(200,{status:'ok',backup:{provider:'br5-r2',providerStatus:'healthy',status:'ok',latestScheduledVerifiedAt:'2026-08-05T12:00:00Z'}}),false],
   ])it('PR394-P2 host source: '+name+' preserves the alarm episode unless trusted healthy',async()=>{
     const deps=healthyDeps(),config={...loadConfig({...env,SERVORA_ALERT_BACKUP_SOURCE:'host-observation'}),failureThreshold:1};
-    let probe=()=>healthResponse(200,{status:'ok',backup:{provider:'host-observation',providerStatus:'unavailable',status:'unavailable'}});
+    let probe=()=>healthResponse(200,{status:'ok',backup:{...healthyProjection('host-observation'),providerStatus:'unavailable',status:'unavailable'}});
     deps.fetch=async(url)=>url.includes('/api/health')?probe():webhookResponse(200);
     const first=await runMonitor(config,deps);
     assert.equal(first.state.checks.backup.alertActive,true);
