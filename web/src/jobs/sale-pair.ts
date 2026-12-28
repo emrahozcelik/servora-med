@@ -287,8 +287,7 @@ export function pairConflictGuidance(
 ): SalePairGuidance {
   if (conflict.reason === 'NO_COORDINATED_PAIR') {
     return {
-      message: 'Bağlı satış çifti bu işlem için artık geçerli değil. '
-        + 'Kayıt en güncel hâliyle gösteriliyor; işlemi yeniden başlatın.',
+      message: 'Satış bağlantısı artık geçerli değil. İşlem yapılmadı.',
       targetId: null,
       targetLabel: null,
     };

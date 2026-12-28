@@ -1837,7 +1837,7 @@ export type LoadedJobDetail =
     MeetingDetailsSection: typeof import('./jobs/MeetingDetails').MeetingDetailsSection | null;
   };
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
-  | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean; receipt?: string };
+  | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
 
 const supersededPreference = 'Önceki tercih doğrulanamadı. Güncel planla devam edebilirsiniz.';
 const preferenceUnconfirmed = 'Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.';
@@ -2114,6 +2114,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     source: 'revision' | 'verification' | 'detail'; version: number; type: JobCard['type'];
   } | null>(null);
   const [verificationRetryVersion, setVerificationRetryVersion] = useState<number | null>(null);
+  // Scoped to this keyed card session. A child 404 can defer the final
+  // access decision until after the mutation owner has been released.
+  const [batchReceipt, setBatchReceipt] = useState('');
   const [cardAccessBlocked, setCardAccessBlocked] = useState(false);
   const [revisionRetryVersion, setRevisionRetryVersion] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -2206,6 +2209,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [pairGuidance, setPairGuidance] = useState<(SalePairGuidance & {
     saleId: string | null;
     saleStatus: JobCard['status'] | null;
+    detached: boolean;
+    visitStatus: JobCard['status'] | null;
     visitId: string | null;
   }) | null>(null);
   /**
@@ -2648,6 +2653,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (!sessionLifetime.current.active) return null;
     if (mutationOwner.current?.sessionToken === sessionToken) return null;
     const owner = { sessionToken, operationToken: ++mutationOperationToken.current };
+    setBatchReceipt('');
     mutationOwner.current = owner;
     mutationInFlight.current = true;
     // UI-010 P-4: a command retires the refreshed status before its own state.
@@ -3990,6 +3996,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             : pairState.kind === 'ready' ? pairState.sale : null;
           setPairGuidance({
             ...guidance,
+            detached: pairConflict?.reason === 'NO_COORDINATED_PAIR',
+            visitStatus: state.detail.kind === 'SALE' && state.detail.saleDetails.sourceVisit.kind === 'SALE_FROM_VISIT'
+              && state.detail.saleDetails.sourceVisit.access === 'FULL' ? state.detail.saleDetails.sourceVisit.status : null,
             saleId: pairRedirect?.saleId ?? pairConflict?.saleId ?? sale?.id ?? null,
             saleStatus: pairRedirect?.saleStatus ?? sale?.status ?? null,
             visitId: pairRedirect?.visitId ?? pairConflict?.visitId ?? saleSourceVisitId(),
@@ -4832,6 +4841,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       onChanged();
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+      const ambiguous = isAmbiguousMutationError(caught);
+      const outcome = ambiguous ? 'Sonraki kalemin sonucu doğrulanamadı.' : 'Sonraki kalem kaydedilemedi.';
+      setBatchReceipt(savedCount > 0
+        ? `${savedCount}/${entries.length} kalem kaydedildi. ${outcome}`
+        : ambiguous ? 'Teslim zamanının sonucu doğrulanamadı.' : '');
       try {
         if ((await refreshAfterRejection()) !== 'fresh') return;
         if (!(await requestRealtimeDrain())) return;
@@ -4839,20 +4853,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
         markRealtimeStale('failed');
       } finally {
-        // Each PATCH commits separately. Invalidate the list even if the
-        // subsequent read hides the card. Never carry row data into the receipt.
-        if (savedCount > 0 && isOperationCurrent(owner.sessionToken, operationJobId)) {
-          if (accessLostRef.current) {
-            const outcome = isAmbiguousMutationError(caught)
-              ? 'Sonraki kalemin sonucu doğrulanamadı.'
-              : 'Sonraki kalem kaydedilemedi.';
-            const summary = `${savedCount}/${entries.length} kalem kaydedildi. ${outcome}`;
-            setState(previous => previous.kind === 'error' ? { ...previous, receipt: summary } : previous);
-          }
-          onChanged();
-        }
+        if ((savedCount > 0 || ambiguous) && isOperationCurrent(owner.sessionToken, operationJobId)) onChanged();
       }
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+      setBatchReceipt('');
       if (savedCount > 0) {
         setTimelineKey((value) => value + 1);
       }
@@ -5443,11 +5447,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   if (state.kind === 'error') {
     if (state.sessionExpired) return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
-      {state.receipt && <p role="status">{state.receipt}</p>}
+      {batchReceipt && <p role="status">{batchReceipt}</p>}
       <SessionReadError headingLevel={2} onRevalidate={onRevalidate} onRetry={() => setReloadKey(value => value + 1)} />
     </main>;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" />
-      {state.receipt && <p role="status">{state.receipt}</p>}
+      {batchReceipt && <p role="status">{batchReceipt}</p>}
       <ResultState status="error" title="İş yüklenemedi" description={state.message}
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
@@ -5456,6 +5460,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const checking = !realtimeStaleReason || pending;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
+      {batchReceipt && <p role="status">{batchReceipt}</p>}
       {checking ? <LoadingSkeleton title="Erişim kontrol ediliyor" headingLevel={2} rows={3} />
         : <ResultState status="warning" title="Erişim doğrulanamadı"
           description={<span className="text-muted">İş bilgileri gizlendi. Bağlantınızı kontrol edip tekrar deneyin.</span>}
@@ -5475,14 +5480,22 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
   // A 409 describes the pair at command time. Only show its advice while
   // both the accessible link and the sale state still match that snapshot.
-  const currentGuidance = pairGuidance && !realtimeStaleReason && (
-    detail.kind === 'SALE'
-      ? pairGuidance.saleId === detail.job.id && pairGuidance.saleStatus === detail.job.status
-        && pairGuidance.visitId !== null && pairGuidance.visitId === saleSourceVisitId()
-      : pairCurrent && pairState.kind === 'ready' && pairState.coordinated
-        && (!pairGuidance.visitId || pairGuidance.visitId === jobId)
-        && pairGuidance.saleId === pairState.sale.id && pairGuidance.saleStatus === pairState.sale.status
-  ) ? pairGuidance : null;
+  function guidanceMatchesCurrentPair(advice: NonNullable<typeof pairGuidance>) {
+    if (detail.kind === 'SALE') {
+      const source = detail.saleDetails.sourceVisit;
+      if (advice.detached) return source.kind === 'STANDALONE';
+      return source.kind === 'SALE_FROM_VISIT' && source.access === 'FULL'
+        && source.id === advice.visitId && source.status === advice.visitStatus
+        && advice.saleId === detail.job.id && advice.saleStatus === detail.job.status;
+    }
+    if (!pairCurrent) return false;
+    if (advice.detached) return pairState.kind === 'none' || (pairState.kind === 'ready' && !pairState.coordinated);
+    return pairState.kind === 'ready' && pairState.coordinated
+      && (!advice.visitId || advice.visitId === jobId)
+      && advice.saleId === pairState.sale.id && advice.saleStatus === pairState.sale.status;
+  }
+  const currentGuidance = pairGuidance && !realtimeStaleReason && guidanceMatchesCurrentPair(pairGuidance)
+    ? pairGuidance : null;
   const actions = detail.job.workflowContext.allowedActions;
   const viewMeeting = actions.includes('VIEW_MEETING_RESULT');
   const editMeeting = actions.includes('EDIT_MEETING_RESULT') && detail.kind === 'SALES_MEETING'
@@ -5699,7 +5712,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pending={pending || saleCorrectionLocked}
     pendingLabel={activePendingLabel}
     pendingCommand={pendingCommand === 'RECORD_PAST_MEETING' ? null : pendingCommand}
-    message={meetingOwnsReadinessError ? '' : message}
+    message={meetingOwnsReadinessError ? '' : batchReceipt || message}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
     messageIsInfo={message === supersededPreference || (message === committedChildReceipt && committedChildTone === 'info')}

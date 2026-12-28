@@ -1081,7 +1081,7 @@ describe('SALE-002 S2 pair UI', () => {
     expect(host.textContent).not.toContain('İşlem tamamlanamadı');
   });
 
-  it.each([200, 401, 403, 404, 503, 'accepted', 'restricted'] as const)('turns a pair state conflict into the named next step on the visit card (parent %s)', async status => {
+  it.each([200, 401, 403, 404, 503, 'accepted', 'restricted', 'none'] as const)('turns a pair state conflict into the named next step on the visit card (parent %s)', async status => {
     const visit = visitCard({
       status: 'IN_PROGRESS', commands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
       lifecycle: { startedAt: '2026-11-23T09:05:00.000Z' },
@@ -1091,6 +1091,12 @@ describe('SALE-002 S2 pair UI', () => {
     const mock = await render(visit.id, staff, {
       visit, sale,
       onRead: path => {
+        if (status === 'none') {
+          if (rejected && path.endsWith('/sale-create-context')) {
+            return Response.json(saleCreateContextFor({ visit, sale: null }));
+          }
+          return;
+        }
         if (status === 'accepted' || status === 'restricted') {
           if (rejected && path.endsWith('/sale-create-context')) {
             return Response.json(saleCreateContextFor({ visit, sale: { ...sale, status: 'ACCEPTED' },
@@ -1108,7 +1114,8 @@ describe('SALE-002 S2 pair UI', () => {
         ? Response.json({
             code: 'SALE_PAIR_STATE_CONFLICT',
             error: 'Bağlı satış kaydı kabul edilmeden gönderilemez.',
-            details: { allowedSaleCommand: 'ACCEPT_ASSIGNMENT', saleId: 'sale-1' },
+            details: status === 'none' ? { reason: 'NO_COORDINATED_PAIR' }
+              : { allowedSaleCommand: 'ACCEPT_ASSIGNMENT', saleId: 'sale-1' },
           }, { status: 409 })
         : null;
       },
@@ -1124,6 +1131,11 @@ describe('SALE-002 S2 pair UI', () => {
     expect(mock.posts.some((post) => post.path.endsWith('/submit-for-approval'))).toBe(true);
     const guidance = host.querySelector('[data-sale-pair="guidance"]');
     expect(mock.posts.filter(post => post.path.startsWith('/api/job-cards/'))).toHaveLength(1);
+    if (status === 'none') {
+      expect(guidance?.textContent).toContain('Satış bağlantısı artık geçerli değil. İşlem yapılmadı.');
+      expect(guidance?.querySelector('a')).toBeNull();
+      return;
+    }
     if (status === 'accepted' || status === 'restricted' || status === 503) {
       expect(guidance).toBeNull();
       return;
