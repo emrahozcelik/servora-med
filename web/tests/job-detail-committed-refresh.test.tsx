@@ -1987,6 +1987,13 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
     const changed = vi.fn();
     await renderScreen(card, source, fetch, staffUser, undefined, changed);
+    if (status === 'offline') {
+      await act(async () => {
+        const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '2026-11-20T12:00');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
 
     await act(async () => {
       buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
@@ -2000,7 +2007,13 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       expect(buttonByName(host, 'Tekrar dene')).toBeTruthy();
       const bulk = host.querySelector<HTMLButtonElement>('.delivery-bulk-action')!;
       expect(bulk.disabled).toBe(true);
-      await act(async () => { bulk.click(); await settle(); });
+      const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!;
+      const form = field.closest('form')!;
+      expect(field.value).toBe('2026-11-20T12:00');
+      expect(field.disabled).toBe(true);
+      expect(buttonByName(form, 'Şimdi')?.disabled).toBe(true);
+      expect(form.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
+      await act(async () => { bulk.click(); form.requestSubmit(); await settle(); });
       expect(itemPatches).toBe(2);
       await act(async () => { source.emitJobUpdate('2'); await settle(); });
     }

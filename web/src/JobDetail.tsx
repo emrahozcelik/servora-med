@@ -443,10 +443,12 @@ function formatOrganizationInstant(value: string, timeZone: string): string {
 function DeliveryItemActualTimeForm({
   item,
   pending,
+  stale,
   onSave,
 }: {
   item: DeliveryItem;
   pending: boolean;
+  stale: boolean;
   onSave: (itemId: string, deliveredAt: string) => Promise<void>;
 }) {
   const [localValue, setLocalValue] = useState(() => (
@@ -473,8 +475,9 @@ function DeliveryItemActualTimeForm({
     setSubmitError('');
   }, [canonicalKey, item.deliveredAt]);
 
+  const disabled = pending || stale;
   function fillNow() {
-    if (pending) return;
+    if (disabled) return;
     setLocalValue(defaultDeliveredAtLocalValue());
     setFieldError('');
     setSubmitError('');
@@ -482,7 +485,7 @@ function DeliveryItemActualTimeForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (disabled) return;
     setSubmitError('');
     if (!localValue.trim()) {
       setFieldError('Gerçekleşen teslim zamanını seçin.');
@@ -520,7 +523,7 @@ function DeliveryItemActualTimeForm({
               setSubmitError('');
             }}
             required
-            disabled={pending}
+            disabled={disabled}
             invalid={Boolean(fieldError)}
             aria-describedby={fieldError ? `${fieldId}-error` : undefined}
             ariaLabel="Gerçekleşen teslim zamanı"
@@ -528,7 +531,7 @@ function DeliveryItemActualTimeForm({
           <button
             className="secondary-button compact-button"
             type="button"
-            disabled={pending}
+            disabled={disabled}
             onClick={fillNow}
           >
             Şimdi
@@ -538,7 +541,7 @@ function DeliveryItemActualTimeForm({
       </div>
       {submitError && <p className="field-error" role="alert">{submitError}</p>}
       <div className="review-buttons inline-form-actions">
-        <button className="secondary-button" type="submit" disabled={pending}>
+        <button className="secondary-button" type="submit" disabled={disabled}>
           {pending ? 'Kaydediliyor…' : 'Gerçekleşen teslim zamanını kaydet'}
         </button>
       </div>
@@ -1737,6 +1740,7 @@ export function JobDetailPanel({
                       <DeliveryItemActualTimeForm
                         item={entry}
                         pending={localMutationPending}
+                        stale={realtimeStale}
                         onSave={onSaveDeliveredAt}
                       />
                     )}
