@@ -193,7 +193,8 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
       // Fail-safe: only an authoritative non-retryable server response proves
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
       // unknown errors are ambiguous — see isAmbiguousMutationError).
-      const definitive = isDefinitiveMutationError(caught);
+      const definitive = isDefinitiveMutationError(caught)
+        && (!ambiguous || isPastStartAcknowledgementRequired(caught));
       if (definitive) { attemptRef.current = null; setAmbiguous(false); }
       else setAmbiguous(true);
       if (caught instanceof ApiError && caught.code === 'CALENDAR_CONFLICT') {

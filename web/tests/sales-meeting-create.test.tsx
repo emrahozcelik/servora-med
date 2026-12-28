@@ -212,6 +212,22 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     expect(onCreated).toHaveBeenCalledWith('job-1');
   });
 
+  it.each([400, 401])('keeps an ordinary lost request frozen after a later %i', async status => {
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new ApiError(status, 'REQUEST_REJECTED', 'İstek reddedildi.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(staffUser);
+    await fillAndSubmit();
+    await flush();
+    const retry = () => host.querySelector<HTMLButtonElement>('[data-original-retry]');
+    await act(async () => retry()!.click());
+    expect(retry()).not.toBeNull();
+    expect(onCreated).not.toHaveBeenCalled();
+    await act(async () => retry()!.click());
+    expect(jobs.createJobCard.mock.calls[2]).toEqual(jobs.createJobCard.mock.calls[0]);
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
   it.each(['lost', 'invalid', 'definitive', 'lost-then-401', 'lost-then-400'])('protects the exact past-start acknowledgement after %s', async result => {
     const error = result.startsWith('lost') ? new Error('offline') : result === 'invalid'
       ? new ApiError(0, 'INVALID_RESPONSE', 'Yanıt alınamadı.', false)
