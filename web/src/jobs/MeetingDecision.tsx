@@ -58,7 +58,8 @@ function ReviewSummary({ job, review }: { job: JobCard; review: ManagerReview })
     <p>{draft.followUpIntent && intents[draft.followUpIntent]}</p>
     {draft.requestedChannel && <p>Takip yöntemi · {draft.requestedChannel === 'PHONE' ? 'Telefon' : 'Yerinde ziyaret'}</p>}
     {draft.endRequestReason && <p>Sonlandırma gerekçesi · {draft.endRequestReason}</p>}
-    {draft.preferredAt && !review.preference && <p>Tercih edilen saat · {when(draft.preferredAt)}</p>}
+    {draft.preferredAt && !review.preference && draft.preferredAt !== draft.customerConfirmedAt
+      && draft.preferredAt !== original?.at && <p>Tercih edilen saat · {when(draft.preferredAt)}</p>}
     {draft.customerConfirmedAt && draft.customerConfirmedAt !== original?.at &&
       <p>Müşteriyle kesinleşen saat · {when(draft.customerConfirmedAt)}</p>}
     {review.preference && <>

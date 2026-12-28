@@ -90,7 +90,8 @@ describe('MeetingDetailsSection', () => {
 
     it('shows one unchanged plan while preserving cycle concurrency checks', async () => {
       await show({ ...review, changes: 0, original: { ...review.original!, assignedTo: user.id },
-        preference: null, draft: savedDeclaration });
+        preference: null, draft: { ...savedDeclaration, preferredAt: at, customerConfirmedAt: at } });
+      expect(container.textContent).toContain('Bu saat müşteriyle kesinleşti.');
       expect(container.textContent).not.toContain('sürüm');
       expect(input()).toBeNull();
       await select();

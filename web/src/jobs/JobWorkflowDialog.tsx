@@ -350,7 +350,7 @@ export function JobWorkflowDialog(props: {
               onClick={() => hold.change(true)}>{hold.expired ? 'Süresi dolan saati bırak' : 'Ayrılan saati bırak'}</button>
           </div>
           {hold.release !== null && <p role="status">{hold.release
-            ? 'Onayladığınızda ayrılan saat bırakılacak.' : !hold.expired && 'Onayladığınızda ayrılan saat korunacak.'}</p>}
+            ? 'Onayladığınızda ayrılan saat bırakılacak.' : !hold.expired && 'Takip aynı personele ve aynı saate planlanırsa ayrılan saat korunur.'}</p>}
         </fieldset>}
       </>
     : undefined;

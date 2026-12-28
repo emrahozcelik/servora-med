@@ -264,12 +264,12 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       plannedContact: null, metContact: null, activeSale: null });
   }
 
-  async function openHeldSlotApproval() {
+  async function openHeldSlotApproval(verification?: Promise<Response>, expired = false) {
     const job = makeJob();
     const serverMessage = 'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.';
     const reviewRead = vi.fn(() => json({
       actions: [], jobVersion: 5, reviewId: null, reviewVersion: 0, proof: 'p',
-      phase: 'APPLIED', plan: 'FOLLOW_UP_HOLD', items: [], reason: null,
+      phase: 'APPLIED', plan: 'FOLLOW_UP_HOLD', items: [], reason: null, slotState: expired ? 'EXPIRED' : 'HELD',
     }));
     const approve = vi.fn((_body: unknown) =>
       json({ code: 'VERSION_CONFLICT', error: serverMessage, details: { reason: 'HELD_SLOT_MISMATCH' } }, 409));
@@ -291,7 +291,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       if (method === 'GET' && path === '/api/job-cards/job-1/outcome-review') {
         return reviewRead();
       }
-      if (method === 'GET' && path === '/api/job-cards/job-1/field-verification') return json({ review: null });
+      if (method === 'GET' && path === '/api/job-cards/job-1/field-verification') return verification ?? json({ review: null });
       if (method === 'GET' && path === '/api/job-cards/job-1/follow-up-suggestion') {
         return json({ followUpRequired: false, reasonCode: 'NOT_REQUIRED', defaultScheduledAt: null, defaultScheduledEndsAt: null, defaultAssigneeId: 'staff-1', defaultAssigneeName: 'Ayşe Personel', assignees: [] });
       }
@@ -316,6 +316,22 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     return { reviewRead, approve, serverMessage };
   }
 
+  it('withholds hold choices while field verification is pending', async () => {
+    let release!: (value: Response) => void;
+    const pending = new Promise<Response>(resolve => { release = resolve; });
+    const { approve } = await openHeldSlotApproval(pending);
+    expect(document.body.querySelector('.held-slot-actions button:enabled')).toBeNull();
+    expect(approve).not.toHaveBeenCalled();
+    await act(async () => release(json({ review: null })));
+    expect(document.body.querySelector('.held-slot-actions button:enabled')).not.toBeNull();
+  });
+
+  it('respects an expired outcome hold even without a historical verification plan', async () => {
+    await openHeldSlotApproval(undefined, true);
+    expect(document.body.textContent).not.toContain('Ayrılan saati koru');
+    expect(document.body.textContent).toContain('Süresi dolan saati bırak');
+  });
+
   it('preserves HELD_SLOT_MISMATCH message on APPROVE instead of overwriting it with generic stale copy', async () => {
     const { serverMessage } = await openHeldSlotApproval();
     const confirmBtn = document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
@@ -324,6 +340,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       .find(button => button.textContent === 'Ayrılan saati koru')!;
     await act(async () => keep.click());
     expect(keep.getAttribute('aria-pressed')).toBe('true');
+    expect(document.body.textContent).not.toContain('Onayladığınızda ayrılan saat korunacak.');
     expect(confirmBtn.disabled).toBe(false);
     await act(async () => confirmBtn.click());
     await settle();

@@ -63,7 +63,7 @@ export function parseReview(value: unknown) {
 }
 type View = ReturnType<typeof parseReview>;
 export type OutcomeReviewProps = {
-  onHold?: (version: number | null) => void;
+  onHold?: (version: number | null, expired?: boolean) => void;
   onEditingChange?: (editing: boolean) => void;
   job: JobCard;
   disabled: boolean;
@@ -123,7 +123,7 @@ export function useOutcomeReview(
           return;
         }
         setView({ ...read, view: v });
-        onHold?.(v.plan === 'FOLLOW_UP_HOLD' ? v.jobVersion : null);
+        onHold?.(v.plan === 'FOLLOW_UP_HOLD' ? v.jobVersion : null, v.slotState === 'EXPIRED');
       })
       .catch((error) => {
         if (!current) return;
