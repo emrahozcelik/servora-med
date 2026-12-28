@@ -4783,9 +4783,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (ambiguous || (caught instanceof ApiError && (caught.status === 404 || caught.code === 'VERSION_CONFLICT'))) {
         const unknown = 'Teslim zamanının sonucu doğrulanamadı.';
         if (ambiguous) setDeliveryReceipt(unknown);
+        let newerRecord = false;
         try {
           if ((await refreshAfterRejection()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
+          newerRecord = !hasPendingRealtimeInvalidation()
+            && (latestCanonicalDetail.current?.job.version ?? 0) > state.detail.job.version;
         } catch {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
           markRealtimeStale('failed');
@@ -4794,7 +4797,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         }
         if (!isOperationCurrent(owner.sessionToken, operationJobId) || accessLostRef.current || blockedAccess.current) return;
         if (ambiguous) {
-          updateCommittedStale({ kind: 'unknown', message: unknown });
+          updateCommittedStale({ kind: 'unknown',
+            message: newerRecord ? `Güncel bilgiler yüklendi. ${unknown}` : unknown });
           setFeedbackFocusRequest(value => value + 1);
           return;
         }

@@ -1947,7 +1947,7 @@ describe('Staff JobCard detail', () => {
     expect(jobRequests()).toHaveLength(2);
   });
 
-  it('automatically reconciles a pending update and announces the newer record after a delivery save fails', async () => {
+  it('automatically reconciles a pending update and announces the newer record after a delivery response is lost', async () => {
     const source = new FakeRealtimeEventSource();
     const deliveredAt = '2026-07-18T10:30';
     const accepted: JobCard = {
@@ -2006,15 +2006,17 @@ describe('Staff JobCard detail', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(host.querySelector('.delivery-actual-time-form [role="alert"]')?.textContent)
-      .toContain('Sunucuya ulaşılamadı');
+    // A newer record does not tell us whether our PATCH committed.
+    const notice = host.querySelector('[data-job-detail-committed-refresh="true"]');
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(notice?.textContent).toContain('Güncel bilgiler yüklendi. Teslim zamanının sonucu doğrulanamadı.');
+    expect(host.querySelector<HTMLButtonElement>('.delivery-actual-time-form button[type=submit]')?.disabled).toBe(true);
     expect(detailReads).toBe(2);
     expect(patchBodies).toHaveLength(1);
     expect(host.querySelector('[data-job-detail-realtime-stale]')).toBeNull();
 
     expect(host.textContent).toContain('Güncel teslim başlığı');
-    expect(host.querySelector('[data-job-detail-realtime-refreshed="true"]')?.textContent ?? '')
-      .toContain('Güncel bilgiler yüklendi.');
+    expect(host.querySelector('[data-job-detail-realtime-refreshed="true"]')).toBeNull();
   });
 
   it('defers a pending update while the meeting write requires an exact retry', async () => {
