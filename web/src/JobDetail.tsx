@@ -1189,7 +1189,7 @@ export function JobDetailPanel({
   // The recovery drawer owns decisions for an open change request. Its
   // separate reoffer entry still needs a current read while the drawer is closed.
   const review = useOutcomeReview(
-    job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold, staffAcceptance,
+    job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold, staffAcceptance, outcomeReview?.holdRevision,
   );
   const verifyingOffer = withdrawnDelivery && (review.refreshing || review.failed);
   const hasResponsibility = presentation.terminalState === null
@@ -2149,6 +2149,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [notesRealtimeKey, setNotesRealtimeKey] = useState(0);
   const [messagingActionVisible, setMessagingActionVisible] = useState(false);
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
+  const [holdRevision, setHoldRevision] = useState(0);
   const [heldVersion,setHeldVersion] = useState<number|null>(null);
   const heldVersionRef = useRef<number|null>(null);
   const [releaseHeldSlot, setReleaseHeldSlot] = useState<boolean | null>(null);
@@ -3886,10 +3887,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         setUncertain(false);
         if (command === 'START') startCapture.current = null;
       if (command === 'SUBMIT_FOR_APPROVAL') submitCapture.current = null;
+        const structured = structuredVersionConflictReason(caught);
+        if (command === 'APPROVE' && structured === 'HELD_SLOT_ELAPSED') {
+          // The reservation can age out without a card edit or a realtime event.
+          setHoldState('ELAPSED');
+          setReleaseHeldSlot(null);
+          setHoldRevision(value => value + 1);
+        }
         try {
           if ((await refreshTruth()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
-          const structured = structuredVersionConflictReason(caught);
           setMessage(versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.'));
           if (structured) setMessageIsError(true);
         } catch {
@@ -5735,6 +5742,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       ) : undefined
     }
     outcomeReview={(!isManagementUser(user) || !hasManagementRecoveryAction) ? {
+      holdRevision,
       onHold: updateHeldVersion,
       onEditingChange: setOutcomeEditing,
       disabled: invalidationLocked || pending || uncertain || committedStale !== null,
