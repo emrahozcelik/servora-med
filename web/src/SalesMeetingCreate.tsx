@@ -261,7 +261,9 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
       setAckRequest(null);
       finishCreate(job.id);
     } catch (caught) {
-      const definitive = isDefinitiveMutationError(caught);
+      // A later rejection can happen before the original write is looked up.
+      // Only a successful replay resolves a previously unknown ACK result.
+      const definitive = !ambiguous && isDefinitiveMutationError(caught);
       if (definitive) attemptRef.current = null;
       setAmbiguous(!definitive);
       setAckError(definitive

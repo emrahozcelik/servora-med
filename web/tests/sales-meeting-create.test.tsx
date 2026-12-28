@@ -212,14 +212,17 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     expect(onCreated).toHaveBeenCalledWith('job-1');
   });
 
-  it.each(['lost', 'invalid', 'definitive'])('protects the exact past-start acknowledgement after %s', async result => {
-    const error = result === 'lost' ? new Error('offline') : result === 'invalid'
+  it.each(['lost', 'invalid', 'definitive', 'lost-then-401', 'lost-then-400'])('protects the exact past-start acknowledgement after %s', async result => {
+    const error = result.startsWith('lost') ? new Error('offline') : result === 'invalid'
       ? new ApiError(0, 'INVALID_RESPONSE', 'Yanıt alınamadı.', false)
       : new ApiError(400, 'VALIDATION_ERROR', 'Açıklamayı kontrol edin.');
     jobs.createJobCard.mockReset()
       .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'))
-      .mockRejectedValueOnce(error)
-      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+      .mockRejectedValueOnce(error);
+    const blocked = result.startsWith('lost-then-');
+    if (blocked) jobs.createJobCard.mockRejectedValueOnce(new ApiError(
+      result.endsWith('401') ? 401 : 400, 'REQUEST_REJECTED', 'İstek reddedildi.'));
+    jobs.createJobCard.mockResolvedValueOnce({ id: 'job-1', version: 1 });
     await render(manager);
     change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
     await fillAndSubmit();
@@ -231,6 +234,9 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     change(note, '  Müşteri bekliyor.  ');
     await act(async () => form.requestSubmit());
     await flush();
+    const { pastStartAcknowledgement, ...initial } = jobs.createJobCard.mock.calls[1][0];
+    expect(initial).toEqual(jobs.createJobCard.mock.calls[0][0]);
+    expect(pastStartAcknowledgement.text).toBe('Müşteri bekliyor.');
     const locked = result !== 'definitive';
     expect(code.disabled).toBe(locked);
     expect(note.disabled).toBe(locked);
@@ -243,6 +249,14 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     await act(async () => form.requestSubmit());
     await flush();
     expect(jobs.createJobCard).toHaveBeenCalledTimes(3);
+    if (blocked) {
+      expect(note.disabled).toBe(true);
+      expect(code.disabled).toBe(true);
+      expect(onCreated).not.toHaveBeenCalled();
+      await act(async () => form.requestSubmit());
+      await flush();
+      expect(jobs.createJobCard.mock.calls[3]).toEqual(jobs.createJobCard.mock.calls[1]);
+    }
     if (locked) expect(jobs.createJobCard.mock.calls[2]).toEqual(jobs.createJobCard.mock.calls[1]);
     else expect(jobs.createJobCard.mock.calls[2][0].pastStartAcknowledgement.text).toBe('Müşteri beklediğini bildirdi.');
     expect(onCreated).toHaveBeenCalledOnce();
