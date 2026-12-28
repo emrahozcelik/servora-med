@@ -30,6 +30,7 @@ export function PastStartAcknowledgementDrawer({
   pending = false,
   submitDisabled = false,
   onRetry,
+  resolving = false,
   guardedByParent = false,
   error = '',
   onShiftToFuture,
@@ -44,6 +45,7 @@ export function PastStartAcknowledgementDrawer({
   pending?: boolean;
   submitDisabled?: boolean;
   onRetry?: () => void;
+  resolving?: boolean;
   /** The create screen owns the entire attempt and releases it before redirecting. */
   guardedByParent?: boolean;
   error?: string;
@@ -54,6 +56,7 @@ export function PastStartAcknowledgementDrawer({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const locked = pending || !!onRetry;
+  const cannotLeave = locked || resolving;
   const [code, setCode] = useState<PastStartAcknowledgementCode | ''>('');
   const [text, setText] = useState('');
   const [formError, setFormError] = useState('');
@@ -77,7 +80,7 @@ export function PastStartAcknowledgementDrawer({
   );
 
   function dismiss() {
-    if (locked) return;
+    if (cannotLeave) return;
     onDismiss();
   }
 
@@ -113,7 +116,7 @@ export function PastStartAcknowledgementDrawer({
       title={title}
       onDismiss={dismiss}
       returnFocusRef={returnFocusRef}
-      dismissDisabled={locked}
+      dismissDisabled={cannotLeave}
     >
       <form
         className="past-start-acknowledgement-form"
@@ -122,6 +125,9 @@ export function PastStartAcknowledgementDrawer({
         noValidate
       >
         <p className="form-help">{description}</p>
+        {resolving && !onRetry && <p role="status" className="form-help">
+          İlk kaydın sonucu henüz belli değil. Yeni kayıt açmadan aynı görüşme için devam edin.
+        </p>}
         <div className="field-group">
           <label htmlFor="past-start-ack-code">Neden</label>
           <select
@@ -173,15 +179,15 @@ export function PastStartAcknowledgementDrawer({
             <button
               className="secondary-button"
               type="button"
-              disabled={locked}
+              disabled={cannotLeave}
               onClick={() => {
-                if (!locked) onShiftToFuture();
+                if (!cannotLeave) onShiftToFuture();
               }}
             >
               {shiftToFutureLabel}
             </button>
           )}
-          <button className="secondary-button" type="button" disabled={locked} onClick={dismiss}>
+          <button className="secondary-button" type="button" disabled={cannotLeave} onClick={dismiss}>
             Vazgeç
           </button>
           <button

@@ -89,7 +89,7 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
   const errorRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef<CreateAttempt | null>(null); const [ambiguous, setAmbiguous] = useState(false);
   /** JOB-010 release 2b: create attempt waiting for the past-start acknowledgement. */
-  const [ackRequest, setAckRequest] = useState<CreateAttempt | null>(null);
+  const [ackRequest, setAckRequest] = useState<(CreateAttempt & { resolving: boolean }) | null>(null);
   const sendingAck = useRef(false);
   const [ackPending, setAckPending] = useState(false);
   const [ackError, setAckError] = useState('');
@@ -97,7 +97,7 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
   // unknown-outcome attempt exists only on this screen until it is created.
   const formChanges = useFormChanges([title, description, priority, engagementKind, scheduledLocal, customerId, assignedTo]);
   const leaveGuard = useUnsavedChanges(
-    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving'
+    ambiguous || ackRequest?.resolving ? 'unconfirmed' : pending || ackPending ? 'saving'
       : ackRequest !== null || formChanges.dirty ? 'dirty' : null,
     'Görüşme / ziyaret planla',
   );
@@ -205,7 +205,8 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
         && isPastStartAcknowledgementRequired(caught)) {
         // The planned start already passed: the server needs the explicit
         // customer acknowledgement before it can plan the visit.
-        setAckRequest({ input });
+        // A slower original request may still commit. Keep its key until resolved.
+        setAckRequest({ input, resolving: ambiguous });
         setError('');
         return;
       }
@@ -418,17 +419,18 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
       description="Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın."
       guardedByParent
       pending={ackPending}
+      resolving={ackRequest?.resolving}
       onRetry={ambiguous ? () => void confirmAcknowledgement() : undefined}
       error={ackError}
       onShiftToFuture={() => {
-        if (sendingAck.current || ambiguous) return;
+        if (sendingAck.current || ambiguous || ackRequest?.resolving) return;
         setTimeCustomer(null);
         setScheduledLocal(defaultScheduledLocalValue(new Date()));
         setAckRequest(null);
         setAckError('');
         setError('');
       }}
-      onDismiss={() => { if (!sendingAck.current && !ambiguous) { setAckRequest(null); setAckError(''); } }}
+      onDismiss={() => { if (!sendingAck.current && !ambiguous && !ackRequest?.resolving) { setAckRequest(null); setAckError(''); } }}
       onConfirm={(acknowledgement) => { void confirmAcknowledgement(acknowledgement); }}
     />
   </main>;

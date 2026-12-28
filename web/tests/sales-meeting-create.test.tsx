@@ -212,6 +212,27 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     expect(onCreated).toHaveBeenCalledWith('job-1');
   });
 
+  it('keeps the same request when a lost ordinary attempt later requires acknowledgement', async () => {
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(staffUser);
+    await fillAndSubmit();
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    expect(form.querySelector('button[type=button]:enabled')).toBeNull();
+    expect(jobs.createJobCard.mock.calls[1]).toEqual(jobs.createJobCard.mock.calls[0]);
+    change(form.querySelector('select')!, 'CUSTOMER_WAITING');
+    change(form.querySelector('textarea')!, 'Müşteri bekliyor.');
+    await act(async () => form.requestSubmit());
+    await flush();
+    const { pastStartAcknowledgement, ...original } = jobs.createJobCard.mock.calls[2][0];
+    expect(original).toEqual(jobs.createJobCard.mock.calls[0][0]);
+    expect(pastStartAcknowledgement.text).toBe('Müşteri bekliyor.');
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
   it.each([400, 401])('keeps an ordinary lost request frozen after a later %i', async status => {
     jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
       .mockRejectedValueOnce(new ApiError(status, 'REQUEST_REJECTED', 'İstek reddedildi.'))
