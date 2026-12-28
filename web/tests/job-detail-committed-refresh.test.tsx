@@ -1840,8 +1840,10 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(detailGets()).toBe(3);
   });
 
-  it.each(['committed', 'parent', 'child', 'conflict', 'lost'] as const)('single delivered-at save: %s', async mode => {
+  it.each(['committed', 'parent', 'child', 'conflict', 'lost', 'older', 'olderConflict'] as const)('single delivered-at save: %s', async mode => {
     const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      recoveryTiming: { evaluatedAt: '2026-11-24T11:05:00.000Z', proposalStatus: 'VALID',
+        scheduledStartPassed: false, scheduledEndPassed: false },
       workflowContext: staffContext('IN_PROGRESS', {}, { allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'] }) };
     const pendingItem: DeliveryItem = {
       ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null,
@@ -1857,8 +1859,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         if (mode === 'parent' || mode === 'child') return Response.json({
           code: mode === 'parent' ? 'JOB_CARD_NOT_FOUND' : 'DELIVERY_ITEM_NOT_FOUND', error: 'Bulunamadı.',
         }, { status: 404 });
-        if (mode === 'lost') throw new TypeError('network');
-        if (mode === 'conflict' && itemPatches === 1) return Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 });
+        if (mode === 'lost' || mode === 'older') throw new TypeError('network');
+        if ((mode === 'conflict' || mode === 'olderConflict') && itemPatches === 1) return Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 });
         if (mode === 'conflict') expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + 1);
         return Response.json({
           item: { ...pendingItem, deliveredAt: '2026-11-20T12:00:00.000Z' },
@@ -1875,6 +1877,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
         if (detailGets === 2 && (mode === 'committed' || mode === 'conflict')) return Response.json({}, { status: 503 });
+        if (detailGets === 2 && mode.startsWith('older')) return Response.json({ ...card, recoveryTiming: {
+          ...card.recoveryTiming, evaluatedAt: '2026-11-24T10:00:00.000Z' } });
         if (detailGets > 1) return Response.json({ ...card, version: card.version + 1 });
         return Response.json(card);
       }
@@ -1907,7 +1911,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       expect(host.textContent).not.toContain('İmplant Seti');
       return;
     }
-    if (mode === 'conflict') {
+    if (mode === 'conflict' || mode === 'olderConflict') {
       expect(input.disabled).toBe(true);
       expect(input.value).toBe('2026-11-20T12:00');
       await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); await settle(); });
@@ -1919,7 +1923,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       return;
     }
     const notice = committedNotice(host);
-    if (mode === 'lost') {
+    if (mode === 'lost' || mode === 'older') {
       expect(notice?.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
       expect(input.disabled).toBe(true);
       expect(host.textContent).not.toContain('kaydedilemedi');

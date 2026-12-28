@@ -208,7 +208,7 @@ import { isAmbiguousMutationError, isDefinitiveMutationError } from './jobs/muta
 type StaffCommand = 'start' | 'submit';
 type DetailExecuteCommand = LifecycleCommand | 'RECORD_PAST_MEETING';
 const PAST_MEETING_RECORD_RECEIPT = 'Geçmiş görüşme kaydedildi. Görüşme sonucunu kaydedip kontrole gönderin.';
-type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string; operation?: 'staff-suggestion' };
+type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string; operation?: 'staff-suggestion'; newerRecord?: boolean };
 type CommandDependencies = {
   start: typeof startJobCard;
   submit: typeof submitJobCardForApproval;
@@ -4785,10 +4785,14 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (ambiguous) setDeliveryReceipt(unknown);
         let newerRecord = false;
         try {
-          if ((await refreshAfterRejection()) !== 'fresh') return;
-          if (!(await requestRealtimeDrain())) return;
-          newerRecord = !hasPendingRealtimeInvalidation()
-            && (latestCanonicalDetail.current?.job.version ?? 0) > state.detail.job.version;
+          const read = await refreshAfterRejection();
+          if (read === 'inactive') return;
+          if (read === 'rejected') markRealtimeStale('failed');
+          else {
+            if (!(await requestRealtimeDrain())) return;
+            newerRecord = !hasPendingRealtimeInvalidation()
+              && (latestCanonicalDetail.current?.job.version ?? 0) > state.detail.job.version;
+          }
         } catch {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
           markRealtimeStale('failed');
@@ -4797,8 +4801,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         }
         if (!isOperationCurrent(owner.sessionToken, operationJobId) || accessLostRef.current || blockedAccess.current) return;
         if (ambiguous) {
-          updateCommittedStale({ kind: 'unknown',
-            message: newerRecord ? `Güncel bilgiler yüklendi. ${unknown}` : unknown });
+          updateCommittedStale({ kind: 'unknown', message: unknown, newerRecord });
           setFeedbackFocusRequest(value => value + 1);
           return;
         }
@@ -5609,9 +5612,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     && message === meetingSubmissionError.message && showMeetingResult && editMeeting && !editing;
   const meetingOwnsConflict = committedStale?.kind === 'conflict' && showMeetingResult && editMeeting && !editing;
   const suggestionStale = committedStale?.kind === 'committed' && committedStale.operation === 'staff-suggestion';
+  const readFeedback = realtimeStaleReason === 'failed' ? 'Güncel bilgiler yüklenemedi. '
+    : !realtimeStaleReason && committedStale?.newerRecord ? 'Güncel bilgiler yüklendi. ' : '';
   const staleNotice = committedStale ? <CommittedStaleNotice
     suggestionStale={suggestionStale}
-    message={committedStale.message}
+    message={committedStale.kind === 'unknown' ? readFeedback + committedStale.message : committedStale.message}
     kind={committedStale.kind}
     reloadPending={pending || realtimeReloadPending}
     onReload={() => { void reloadCommittedTruth(); }}

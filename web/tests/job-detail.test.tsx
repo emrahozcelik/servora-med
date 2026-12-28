@@ -1947,14 +1947,15 @@ describe('Staff JobCard detail', () => {
     expect(jobRequests()).toHaveLength(2);
   });
 
-  it('automatically reconciles a pending update and announces the newer record after a delivery response is lost', async () => {
+  it.each(['manual', 'realtime'])('automatically reconciles a pending update and announces the newer record after a delivery response is lost · %s', async mode => {
     const source = new FakeRealtimeEventSource();
     const deliveredAt = '2026-07-18T10:30';
-    const accepted: JobCard = {
+    const active: JobCard = {
       ...job,
-      status: 'ACCEPTED',
+      status: 'IN_PROGRESS',
       version: job.version + 1,
-      workflowContext: staffContext('ACCEPTED', {
+      workflowContext: staffContext('IN_PROGRESS', {
+        startedAt: '2026-07-17T08:45:00.000Z',
         acceptedAt: '2026-07-17T08:30:00.000Z',
         acceptedBy: { id: 's1', name: 'Ayşe Personel' },
       }, {
@@ -1976,13 +1977,14 @@ describe('Staff JobCard detail', () => {
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         detailReads += 1;
-        return Response.json(detailReads === 1 ? accepted : {
-          ...accepted, version: accepted.version + 1, title: 'Güncel teslim başlığı',
+        if (detailReads === 3) return Response.json({}, { status: 503 });
+        return Response.json(detailReads === 1 ? active : {
+          ...active, version: active.version + 1, title: 'Güncel teslim başlığı',
         });
       }
       throw new Error(`Unexpected request: ${url}`);
     });
-    await renderRealtimeScreen(accepted, source, fetch);
+    await renderRealtimeScreen(active, source, fetch);
 
     await act(async () => {
       const input = host.querySelector('#delivery-actual-at-i1') as HTMLInputElement;
@@ -2017,6 +2019,16 @@ describe('Staff JobCard detail', () => {
 
     expect(host.textContent).toContain('Güncel teslim başlığı');
     expect(host.querySelector('[data-job-detail-realtime-refreshed="true"]')).toBeNull();
+    await act(async () => {
+      if (mode === 'manual') notice!.querySelector('button')!.click();
+      else source.emitJobUpdate('2');
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(detailReads).toBe(3);
+    expect(host.textContent).not.toContain('Güncel bilgiler yüklendi.');
+    expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
+    expect(host.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
+    expect(patchBodies).toHaveLength(1);
   });
 
   it('defers a pending update while the meeting write requires an exact retry', async () => {
