@@ -249,6 +249,7 @@ export type CreateRestoreRunInput = {
 };
 
 export type UpdateRestoreRunInput = {
+  verifiedSource?: { backupId: string; key: string; sha256: string; bytes: number };
   status: Extract<RestoreRun['status'], 'READY_FOR_CUTOVER' | 'FAILED' | 'CANCELLED'>;
   completedAt: Date | null;
   verificationResult?: Record<string, unknown> | null;
@@ -776,12 +777,17 @@ export class PostgresBackupRepository implements BackupWorkerRepository {
           SET status = $2,
               completed_at = $3,
               verification_result = $4,
-              failure_code = $5
+              failure_code = $5,
+              backup_id = CASE WHEN $6::uuid IS NULL THEN backup_id ELSE (
+                SELECT b.id FROM backup_runs b
+                 WHERE b.id = $6 AND b.remote_key = $7 AND b.sha256 = $8 AND b.size_bytes = $9
+              ) END
         WHERE id = $1 AND status = 'RUNNING'
         RETURNING id, backup_id, mode, status, started_at, completed_at, initiated_by,
                   target_database, pre_restore_backup_id, verification_result, failure_code`,
       [id, input.status, input.completedAt, input.verificationResult ? JSON.stringify(input.verificationResult) : null,
-        input.failureCode ?? null],
+        input.failureCode ?? null, input.verifiedSource?.backupId ?? null, input.verifiedSource?.key ?? null,
+        input.verifiedSource?.sha256 ?? null, input.verifiedSource?.bytes ?? null],
     );
     return result.rows[0] ? mapRestoreRun(result.rows[0]) : null;
   }

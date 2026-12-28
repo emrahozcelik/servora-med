@@ -1,6 +1,7 @@
 import { openPeopleArchive } from '../modules/backup/restore/people-archive.js';
 import type { RestoreMode } from '../modules/backup/types.js';
 import { CloudflareR2Storage } from '../modules/backup/r2.js';
+import { isBackupId } from '../modules/backup/restore/remote.js';
 import { RestoreOperationError, RestoreService } from '../modules/backup/restore/service.js';
 import { validateBackupInstanceId } from '../modules/backup/object-keys.js';
 
@@ -144,7 +145,7 @@ export function parseRestoreCliArgs(argv: readonly string[]): RestoreCliInvocati
   }
   return {
     command,
-    remote,
+    remote: remote || (archiveOrId !== undefined && isBackupId(archiveOrId)),
     json,
     archiveOrId,
     targetDatabase,
@@ -170,11 +171,7 @@ function requiredEnvironment(name: string): string {
 }
 
 function serviceFor(invocation: RestoreCliInvocation, signal: AbortSignal): RestoreService {
-  const sourceIsUuid = invocation.archiveOrId
-    ? /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(invocation.archiveOrId)
-    : false;
-  const needsRemote = invocation.command === 'list' || invocation.remote || sourceIsUuid;
-  const storage = needsRemote
+  const storage = invocation.remote
     ? new CloudflareR2Storage({
       config: {
         accountId: requiredEnvironment('BACKUP_R2_ACCOUNT_ID'),
@@ -185,7 +182,7 @@ function serviceFor(invocation: RestoreCliInvocation, signal: AbortSignal): Rest
       signal,
     })
     : undefined;
-  const instanceId = needsRemote ? requiredEnvironment('BACKUP_INSTANCE_ID') : undefined;
+  const instanceId = invocation.remote ? requiredEnvironment('BACKUP_INSTANCE_ID') : undefined;
   if (instanceId && !validateBackupInstanceId(instanceId)) throw new RestoreOperationError('BACKUP_INSTANCE_ID is invalid');
   return new RestoreService({
     releaseSha: invocation.releaseSha,
@@ -234,6 +231,7 @@ export async function runRestoreCli(argv: readonly string[], output: (line: stri
     }
     const result = await service.restore({
       archiveOrId: invocation.archiveOrId,
+      remote: invocation.remote,
       mode: invocation.mode,
       targetDatabase: invocation.targetDatabase!,
       acknowledgeDestructiveRestore: invocation.acknowledgeDestructiveRestore,

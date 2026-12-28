@@ -9,6 +9,11 @@ import type { R2HeadResult, R2ObjectStream } from '../r2.js';
 import type { BackupRetentionClass } from '../types.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isBackupId(value: string): boolean {
+  return UUID.test(value);
+}
+
 const MAX_RESTORE_CIPHERTEXT_BYTES = 5_363_466_240;
 const RETENTION_BY_SEGMENT: Readonly<Record<string, BackupRetentionClass>> = {
   daily: 'DAILY',
@@ -66,13 +71,14 @@ function remoteRoot(instanceId: string): string {
 function parseCanonicalKey(key: string, instanceId: string): RemoteBackupDescriptor | null {
   const match = new RegExp(
     `^production/${instanceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/v1/(daily|weekly|monthly|pre-restore|manual)/([0-9a-f-]{36})\\.sbk\\.age$`,
-    'i',
   ).exec(key);
-  if (!match || !UUID.test(match[2]!)) return null;
-  const retentionClass = RETENTION_BY_SEGMENT[match[1]!.toLowerCase()];
+  if (!match || !isBackupId(match[2]!)) return null;
+  const retentionClass = RETENTION_BY_SEGMENT[match[1]!];
   if (!retentionClass) return null;
+  const backupId = match[2]!.toLowerCase();
+  if (key !== buildRemoteObjectKey({ instanceId, retentionClass, backupId })) return null;
   return {
-    backupId: match[2]!.toLowerCase(),
+    backupId,
     key,
     retentionClass,
     sizeBytes: null,
@@ -125,7 +131,7 @@ export async function resolveRemoteBackup(
 ): Promise<RemoteBackupDescriptor> {
   const direct = parseCanonicalKey(archiveOrId, instanceId);
   if (direct) return direct;
-  if (!UUID.test(archiveOrId)) throw new RestoreRemoteError('archive-or-id must be a UUID or canonical remote key');
+  if (!isBackupId(archiveOrId)) throw new RestoreRemoteError('archive-or-id must be a UUID or canonical remote key');
   const result = await listRemoteBackups(store, instanceId);
   const matches = result.items.filter((item) => item.backupId === archiveOrId.toLowerCase());
   if (matches.length === 0) throw new RestoreRemoteError('backup id was not found');

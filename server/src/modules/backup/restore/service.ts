@@ -36,6 +36,7 @@ import {
 } from './postgres.js';
 import {
   downloadAndVerifyRemote,
+  isBackupId,
   resolveRemoteBackup,
   type RemoteBackupDescriptor,
   type RestoreRemoteStore,
@@ -46,7 +47,6 @@ import { createRestoreWorkspace, removeRestoreWorkspace, type RestoreWorkspace }
 import type { RestoreMode } from '../types.js';
 import { restoreFullDataArchive } from './files.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/;
 const MAX_RESTORE_COMPONENT_BYTES = 5_363_466_240;
 
@@ -227,6 +227,7 @@ export class RestoreService {
 
   async restore(input: {
     archiveOrId: string;
+    remote?: boolean;
     mode: RestoreMode;
     targetDatabase: string;
     acknowledgeDestructiveRestore: boolean;
@@ -265,7 +266,7 @@ export class RestoreService {
 
   private async preparePackage(input: { archiveOrId: string; remote?: boolean; expectedSha256?: string }): Promise<PreparedPackage> {
     checkSignal(this.options.signal);
-    const isRemote = input.remote ?? (UUID.test(input.archiveOrId) && !path.isAbsolute(input.archiveOrId));
+    const isRemote = input.remote ?? isBackupId(input.archiveOrId);
     const workspace = await createRestoreWorkspace({
       root: this.options.workspaceRoot,
       forbiddenRoots: [process.cwd(), ...(this.options.filesRoot ? [this.options.filesRoot] : [])],
@@ -283,6 +284,10 @@ export class RestoreService {
           workspace.ciphertextPath,
           this.options.signal,
         );
+        // The operator's independent pin supplements the remote metadata check.
+        if (input.expectedSha256 !== undefined && input.expectedSha256 !== remote.sha256) {
+          throw new RestoreOperationError('remote ciphertext does not match --expected-sha256', 'RESTORE_CHECKSUM_FAILED');
+        }
         ciphertextBytes = remote.contentLength;
         ciphertextSha256 = remote.sha256;
         await decryptAgeArchive({
@@ -298,8 +303,8 @@ export class RestoreService {
           await copyFile(input.archiveOrId, workspace.plaintextPath);
         } else {
           await copyFile(input.archiveOrId, workspace.ciphertextPath);
-          ciphertextBytes = source.size;
-          ciphertextSha256 = await hashFile(input.archiveOrId);
+          ciphertextBytes = (await stat(workspace.ciphertextPath)).size;
+          ciphertextSha256 = await hashFile(workspace.ciphertextPath);
           if (!input.expectedSha256 || input.expectedSha256 !== ciphertextSha256) {
             throw new RestoreOperationError('local ciphertext requires a matching --expected-sha256', 'RESTORE_CHECKSUM_FAILED');
           }
@@ -369,6 +374,7 @@ export class RestoreService {
   private async executeRestore(
     input: {
       archiveOrId: string;
+      remote?: boolean;
       mode: RestoreMode;
       targetDatabase: string;
       acknowledgeDestructiveRestore: boolean;
@@ -381,13 +387,15 @@ export class RestoreService {
     const runId = randomUUID();
     let prepared: PreparedPackage | null = null;
     let target: NewTargetRestoreResult | null = null;
+    let verifiedSource: UpdateRestoreRunInput['verifiedSource'];
     let restoreRunCreated = false;
     let platformAccessAdmin: string | undefined;
     try {
       if (repository) {
         const createInput: CreateRestoreRunInput = {
           id: runId,
-          backupId: UUID.test(input.archiveOrId) ? input.archiveOrId.toLowerCase() : null,
+          // A requested UUID or key is not yet a verified backup.
+          backupId: null,
           mode: input.mode,
           initiatedBy: this.options.initiatedBy ?? 'operator-cli',
           targetDatabase: input.targetDatabase,
@@ -397,6 +405,14 @@ export class RestoreService {
         restoreRunCreated = true;
       }
       prepared = await this.preparePackage(input);
+      if (prepared.descriptor && prepared.ciphertextSha256 && prepared.ciphertextBytes !== null) {
+        verifiedSource = {
+          backupId: prepared.manifest.backupId,
+          key: prepared.descriptor.key,
+          sha256: prepared.ciphertextSha256,
+          bytes: prepared.ciphertextBytes,
+        };
+      }
       checkSignal(this.options.signal);
       // The caller selects an already installed, verified release. Read-only
       // inspect/verify remain usable for older backups without enabling restore.
@@ -500,6 +516,7 @@ export class RestoreService {
         const ready = await repository.updateRestoreRun(runId, {
           status: 'READY_FOR_CUTOVER',
           completedAt: null,
+          verifiedSource,
           verificationResult: evidence,
           failureCode: null,
         });
@@ -523,11 +540,17 @@ export class RestoreService {
         await cleanFailedRestoreTarget(this.options.targetAdminDatabaseUrl!, target.binding).catch(() => undefined);
       }
       if (restoreRunCreated && repository?.updateRestoreRun) {
+        const sourceEvidence = verifiedSource
+          ? { verifiedSource, verificationResult: { backupId: verifiedSource.backupId } }
+          : {};
         if (error instanceof RestoreCancelledError) {
-          await repository.updateRestoreRun(runId, { status: 'CANCELLED', completedAt: new Date(), failureCode: null });
+          await repository.updateRestoreRun(runId, {
+            ...sourceEvidence, status: 'CANCELLED', completedAt: new Date(), failureCode: null,
+          });
         } else {
           const mapped = mapRestoreError(error);
           await repository.updateRestoreRun(runId, {
+            ...sourceEvidence,
             status: 'FAILED',
             completedAt: new Date(),
             failureCode: persistedFailureCode(mapped),

@@ -63,4 +63,43 @@ describe('BR7 restore service package verification', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it.each(['inspect', 'verify'] as const)('checks remote ciphertext before decryption for %s', async (command) => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'br7-remote-pin-'));
+    try {
+      const body = Buffer.from('synthetic ciphertext');
+      const sha = createHash('sha256').update(body).digest('hex');
+      const backupId = '11111111-2222-4333-8444-555555555555';
+      const key = `production/clinic-01/v1/daily/${backupId}.sbk.age`;
+      let metadataSha = sha;
+      const service = new RestoreService({
+        workspaceRoot: path.join(root, 'work'),
+        instanceId: 'clinic-01',
+        identityPath: path.join(root, 'missing-identity.txt'),
+        storage: {
+          listObjects: async () => ({ objects: [{ key }], nextContinuationToken: null }),
+          headObject: async () => ({
+            contentLength: body.length,
+            metadata: { 'servora-backup-id': backupId, 'servora-format': '1', 'servora-sha256': metadataSha },
+            etag: null,
+          }),
+          getObject: async () => ({
+            contentLength: body.length, metadata: {},
+            body: (async function* () { yield body.subarray(0, 4); yield body.subarray(4); })(),
+          }),
+        },
+      });
+      const source = { archiveOrId: backupId };
+      const mismatch = { code: 'RESTORE_CHECKSUM_FAILED' };
+      const missingIdentity = { code: 'RESTORE_FORMAT_UNSUPPORTED' };
+      await expect(service[command]({ ...source, expectedSha256: 'f'.repeat(64) })).rejects.toMatchObject(mismatch);
+      // A valid or omitted pin reaches the independent identity check.
+      await expect(service[command]({ ...source, expectedSha256: sha })).rejects.toMatchObject(missingIdentity);
+      await expect(service[command]({ archiveOrId: key, remote: true })).rejects.toMatchObject(missingIdentity);
+      metadataSha = '0'.repeat(64);
+      await expect(service[command]({ ...source, expectedSha256: sha })).rejects.toMatchObject(mismatch);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
