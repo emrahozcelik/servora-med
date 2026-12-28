@@ -71,13 +71,14 @@ function remoteRoot(instanceId: string): string {
 function parseCanonicalKey(key: string, instanceId: string): RemoteBackupDescriptor | null {
   const match = new RegExp(
     `^production/${instanceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/v1/(daily|weekly|monthly|pre-restore|manual)/([0-9a-f-]{36})\\.sbk\\.age$`,
-    'i',
   ).exec(key);
   if (!match || !isBackupId(match[2]!)) return null;
-  const retentionClass = RETENTION_BY_SEGMENT[match[1]!.toLowerCase()];
+  const retentionClass = RETENTION_BY_SEGMENT[match[1]!];
   if (!retentionClass) return null;
+  const backupId = match[2]!.toLowerCase();
+  if (key !== buildRemoteObjectKey({ instanceId, retentionClass, backupId })) return null;
   return {
-    backupId: match[2]!.toLowerCase(),
+    backupId,
     key,
     retentionClass,
     sizeBytes: null,

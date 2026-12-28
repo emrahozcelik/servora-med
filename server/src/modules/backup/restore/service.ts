@@ -387,13 +387,15 @@ export class RestoreService {
     const runId = randomUUID();
     let prepared: PreparedPackage | null = null;
     let target: NewTargetRestoreResult | null = null;
+    let verifiedSource: UpdateRestoreRunInput['verifiedSource'];
     let restoreRunCreated = false;
     let platformAccessAdmin: string | undefined;
     try {
       if (repository) {
         const createInput: CreateRestoreRunInput = {
           id: runId,
-          backupId: isBackupId(input.archiveOrId) ? input.archiveOrId.toLowerCase() : null,
+          // A requested UUID or key is not yet a verified backup.
+          backupId: null,
           mode: input.mode,
           initiatedBy: this.options.initiatedBy ?? 'operator-cli',
           targetDatabase: input.targetDatabase,
@@ -403,6 +405,14 @@ export class RestoreService {
         restoreRunCreated = true;
       }
       prepared = await this.preparePackage(input);
+      if (prepared.descriptor && prepared.ciphertextSha256 && prepared.ciphertextBytes !== null) {
+        verifiedSource = {
+          backupId: prepared.manifest.backupId,
+          key: prepared.descriptor.key,
+          sha256: prepared.ciphertextSha256,
+          bytes: prepared.ciphertextBytes,
+        };
+      }
       checkSignal(this.options.signal);
       // The caller selects an already installed, verified release. Read-only
       // inspect/verify remain usable for older backups without enabling restore.
@@ -506,6 +516,7 @@ export class RestoreService {
         const ready = await repository.updateRestoreRun(runId, {
           status: 'READY_FOR_CUTOVER',
           completedAt: null,
+          verifiedSource,
           verificationResult: evidence,
           failureCode: null,
         });
@@ -529,11 +540,17 @@ export class RestoreService {
         await cleanFailedRestoreTarget(this.options.targetAdminDatabaseUrl!, target.binding).catch(() => undefined);
       }
       if (restoreRunCreated && repository?.updateRestoreRun) {
+        const sourceEvidence = verifiedSource
+          ? { verifiedSource, verificationResult: { backupId: verifiedSource.backupId } }
+          : {};
         if (error instanceof RestoreCancelledError) {
-          await repository.updateRestoreRun(runId, { status: 'CANCELLED', completedAt: new Date(), failureCode: null });
+          await repository.updateRestoreRun(runId, {
+            ...sourceEvidence, status: 'CANCELLED', completedAt: new Date(), failureCode: null,
+          });
         } else {
           const mapped = mapRestoreError(error);
           await repository.updateRestoreRun(runId, {
+            ...sourceEvidence,
             status: 'FAILED',
             completedAt: new Date(),
             failureCode: persistedFailureCode(mapped),

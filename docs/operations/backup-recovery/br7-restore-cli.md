@@ -170,7 +170,16 @@ commands with `node bin/servora-backup.js`.
 `--remote` for a canonical remote object key. Use a path such as `./<uuid>`
 for a local file named like a UUID. For remote inputs, an optional
 `--expected-sha256` pins the ciphertext independently of object metadata.
-Both checks must pass before decryption when a pin is supplied.
+Both checks must pass before decryption when a pin is supplied. A full key
+must exactly match the producer's canonical spelling, including installation
+ID case, retention segment, lowercase UUID and suffix. Only a bare UUID
+can be supplied with uppercase hex digits.
+
+A rehearsal starts with an unbound journal row. After package verification,
+the terminal update records the verified remote backup ID in the evidence,
+including on subsequent failure or cancellation. It links the control database
+row only when ID, object key, SHA-256 and byte count all match. A rejected
+prefix or pin never identifies a verified source.
 
 `inspect` and `verify` also accept a local plaintext `.sbk.tar`. A local
 encrypted `.sbk.age` requires `--expected-sha256`; a self-computed local hash
