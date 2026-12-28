@@ -114,7 +114,7 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
     const errorGap = await form.locator('#routine-issue').evaluate(error =>
       error.getBoundingClientRect().top - error.previousElementSibling.getBoundingClientRect().bottom);
     assert.ok(errorGap >= 12, 'Visit fields to error gap: ' + errorGap);
-    await form.getByRole('button', { name: 'Kapat' }).click();
+    await form.getByRole('button', { name: 'Kapat', exact: true }).click();
     assert.equal(await form.count(), 0);
     await panel.getByRole('button', { name: 'Oluşturma sonucunu incele' }).click();
     assert.equal(writes.length, 1);

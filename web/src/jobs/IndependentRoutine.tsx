@@ -330,7 +330,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
           <div className="form-actions">
             <button className="secondary-button" type="button" disabled={pending} onClick={close}>{retry ? 'Kapat' : 'Vazgeç'}</button>
             {retry && !resolveOnly && <button type="button" className="secondary-button" data-resolve-routine
-              disabled={pending} onClick={() => { void submit(true); }}>Planlanmadıysa isteği kapat</button>}
+              disabled={pending} onClick={() => { void submit(true); }}>Planlanmadıysa isteği durdur</button>}
             {stale ? <button className="primary-button" type="button" onClick={refresh}>Planları yenile</button>
               : <button className="primary-button" type="submit" disabled={pending}>
                 {pending ? 'Kontrol ediliyor…' : resolveOnly ? 'Sonucu tekrar kontrol et' : retry ? 'Aynı işlemi tekrar dene' : 'Yeni ziyareti planla'}</button>}
