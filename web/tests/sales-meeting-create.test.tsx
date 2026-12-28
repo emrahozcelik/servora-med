@@ -212,6 +212,141 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     expect(onCreated).toHaveBeenCalledWith('job-1');
   });
 
+  it.each([false, true])('recovers the original manager receipt after a conflicting confirmation (lost %s)', async lost => {
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'));
+    if (lost) jobs.createJobCard.mockRejectedValueOnce(new Error('offline'));
+    jobs.createJobCard.mockRejectedValueOnce(new ApiError(409, 'CLIENT_ACTION_REUSED', 'Farklı işlem.'))
+      .mockRejectedValueOnce(new ApiError(401, 'UNAUTHENTICATED', 'Oturum doğrulanamadı.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(manager);
+    change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
+    await fillAndSubmit();
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    change(form.querySelector('select')!, 'CUSTOMER_WAITING');
+    change(form.querySelector('textarea')!, 'Müşteri bekliyor.');
+    await act(async () => form.requestSubmit());
+    if (lost) await act(async () => form.requestSubmit());
+    expect(form.textContent).toContain('İlk işlemi tekrar dene');
+    expect(form.querySelector('button[type=button]:enabled,select:enabled,textarea:enabled')).toBeNull();
+    await act(async () => form.requestSubmit());
+    expect(onCreated).not.toHaveBeenCalled();
+    await act(async () => form.requestSubmit());
+    expect(jobs.createJobCard.mock.calls.slice(-2)).toEqual(Array(2).fill(jobs.createJobCard.mock.calls[0]));
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
+  it('checks the original without acknowledgement after repeated challenges and access errors', async () => {
+    const challenge = new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.');
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(challenge).mockRejectedValueOnce(challenge)
+      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Erişim yok.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(manager);
+    change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
+    await fillAndSubmit();
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    for (let i = 0; i < 3; i++) {
+      expect(onCreated).not.toHaveBeenCalled();
+      const check = form.querySelector<HTMLButtonElement>('button[type=button]:enabled')!;
+      expect(check.textContent).toBe('İlk işlemi tekrar dene');
+      await act(async () => check.click());
+    }
+    expect(jobs.createJobCard.mock.calls).toEqual(Array(5).fill(jobs.createJobCard.mock.calls[0]));
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the same request when a lost ordinary attempt later requires acknowledgement', async () => {
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(staffUser);
+    await fillAndSubmit();
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    expect(form.querySelector('button[type=button]:enabled')?.textContent).toBe('İlk işlemi tekrar dene');
+    expect(jobs.createJobCard.mock.calls[1]).toEqual(jobs.createJobCard.mock.calls[0]);
+    change(form.querySelector('select')!, 'CUSTOMER_WAITING');
+    change(form.querySelector('textarea')!, 'Müşteri bekliyor.');
+    await act(async () => form.requestSubmit());
+    await flush();
+    const { pastStartAcknowledgement, ...original } = jobs.createJobCard.mock.calls[2][0];
+    expect(original).toEqual(jobs.createJobCard.mock.calls[0][0]);
+    expect(pastStartAcknowledgement.text).toBe('Müşteri bekliyor.');
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
+  it.each([400, 401])('keeps an ordinary lost request frozen after a later %i', async status => {
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new ApiError(status, 'REQUEST_REJECTED', 'İstek reddedildi.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(staffUser);
+    await fillAndSubmit();
+    await flush();
+    const retry = () => host.querySelector<HTMLButtonElement>('[data-original-retry]');
+    await act(async () => retry()!.click());
+    expect(retry()).not.toBeNull();
+    expect(onCreated).not.toHaveBeenCalled();
+    await act(async () => retry()!.click());
+    expect(jobs.createJobCard.mock.calls[2]).toEqual(jobs.createJobCard.mock.calls[0]);
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
+  it.each(['lost', 'invalid', 'definitive', 'lost-then-401', 'lost-then-400'])('protects the exact past-start acknowledgement after %s', async result => {
+    const error = result.startsWith('lost') ? new Error('offline') : result === 'invalid'
+      ? new ApiError(0, 'INVALID_RESPONSE', 'Yanıt alınamadı.', false)
+      : new ApiError(400, 'VALIDATION_ERROR', 'Açıklamayı kontrol edin.');
+    jobs.createJobCard.mockReset()
+      .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'))
+      .mockRejectedValueOnce(error);
+    const blocked = result.startsWith('lost-then-');
+    if (blocked) jobs.createJobCard.mockRejectedValueOnce(new ApiError(
+      result.endsWith('401') ? 401 : 400, 'REQUEST_REJECTED', 'İstek reddedildi.'));
+    jobs.createJobCard.mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(manager);
+    change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
+    await fillAndSubmit();
+    await flush();
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    const code = form.querySelector('select')!;
+    const note = form.querySelector('textarea')!;
+    change(code, 'CUSTOMER_WAITING');
+    change(note, '  Müşteri bekliyor.  ');
+    await act(async () => form.requestSubmit());
+    await flush();
+    const { pastStartAcknowledgement, ...initial } = jobs.createJobCard.mock.calls[1][0];
+    expect(initial).toEqual(jobs.createJobCard.mock.calls[0][0]);
+    expect(pastStartAcknowledgement.text).toBe('Müşteri bekliyor.');
+    const locked = result !== 'definitive';
+    expect(code.disabled).toBe(locked);
+    expect(note.disabled).toBe(locked);
+    expect([...form.querySelectorAll<HTMLButtonElement>('button[type=button]')].every(b => b.disabled === locked)).toBe(true);
+    if (locked) {
+      expect(form.textContent).toContain('Aynı işlemi tekrar dene');
+      await act(async () => host.querySelector('form')!.requestSubmit());
+      expect(jobs.createJobCard).toHaveBeenCalledTimes(2);
+    } else change(note, 'Müşteri beklediğini bildirdi.');
+    await act(async () => form.requestSubmit());
+    await flush();
+    expect(jobs.createJobCard).toHaveBeenCalledTimes(3);
+    if (blocked) {
+      expect(note.disabled).toBe(true);
+      expect(code.disabled).toBe(true);
+      expect(onCreated).not.toHaveBeenCalled();
+      await act(async () => form.requestSubmit());
+      await flush();
+      expect(jobs.createJobCard.mock.calls[3]).toEqual(jobs.createJobCard.mock.calls[1]);
+    }
+    if (locked) expect(jobs.createJobCard.mock.calls[2]).toEqual(jobs.createJobCard.mock.calls[1]);
+    else expect(jobs.createJobCard.mock.calls[2][0].pastStartAcknowledgement.text).toBe('Müşteri beklediğini bildirdi.');
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
   it('AAP-19: submits only the chosen start and leaves canonical duration to the server', async () => {
     await render(staffUser);
     change(host.querySelector('#meeting-scheduled-at') as HTMLInputElement, '2026-08-01T12:30');

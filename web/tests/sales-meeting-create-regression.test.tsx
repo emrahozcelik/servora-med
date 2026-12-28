@@ -278,7 +278,8 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
     await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit());
     await act(async () => first.reject(new ApiError(0, 'NETWORK_ERROR', 'Bağlantı kesildi', true)));
     await settle();
-    expect(container.querySelector('[data-original-retry]')).toBeTruthy();
+    expect(container.querySelector('[data-original-retry]')?.textContent).toBe('Aynı işlemi tekrar dene');
+    expect(container.textContent).toContain('Görüşmenin planlanıp planlanmadığını doğrulayamadık.');
     expect(container.querySelector('[data-cancel-meeting]')).toHaveProperty('disabled', true);
     expect((container.querySelector('[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
     await act(async () => (container.querySelector('[data-original-retry]') as HTMLButtonElement).click());
@@ -481,7 +482,7 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       api.mockResolvedValueOnce(page([plan])).mockResolvedValueOnce(Response.json(receipt));
       await show('c1', role === 'STAFF' ? staff : { ...manager, role });
       await choose();
-      expect(container.textContent!.includes('kabulü kaldırılacak')).toBe(role !== 'STAFF');
+      expect(container.textContent!.includes('işi yeniden kabul etmeli')).toBe(role !== 'STAFF');
       await act(async () => move().requestSubmit());
       expect(container.textContent!.includes('kabulü kaldırıldı')).toBe(role !== 'STAFF');
       expect(container.textContent!.includes('yeniden kabul')).toBe(role !== 'STAFF');
@@ -491,7 +492,7 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       api.mockResolvedValueOnce(page([{ ...plan, status: 'NEW' }])).mockResolvedValueOnce(Response.json(receipt));
       await show('c1', manager);
       await choose();
-      expect(container.textContent).not.toContain('kabulü kaldırılacak');
+      expect(container.textContent).not.toContain('işi yeniden kabul etmeli');
       await act(async () => move().requestSubmit());
       expect(container.textContent).not.toContain('kabulü kaldırıldı');
     });
@@ -620,7 +621,7 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
           : reason === 'wrong cycle' ? { visitCycle: null }
           : reason === 'skipped version' ? { jobCardVersion: 10 } : { scheduledAt: plan.scheduledAt }) }));
       });
-      expect(container.textContent).toContain('Özgün isteği tekrar dene');
+      expect(container.textContent).toContain('Aynı işlemi tekrar dene');
       await act(async () => move().requestSubmit());
       expect(api.mock.calls[2]).toEqual(api.mock.calls[1]);
       expect(JSON.parse(api.mock.calls[1]![1].body).expectedVisitCycle).toEqual(plan.visitCycle);
@@ -638,7 +639,7 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       await act(async () => move().requestSubmit());
       expect(container.textContent).toContain('Takip artık görüntülenemiyor');
       expect(container.textContent).not.toContain(plan.title);
-      expect(container.textContent).not.toContain('Özgün isteği tekrar dene');
+      expect(container.textContent).not.toContain('Aynı işlemi tekrar dene');
     });
   });
 });

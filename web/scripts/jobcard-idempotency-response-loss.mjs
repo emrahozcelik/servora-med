@@ -715,10 +715,10 @@ async function invalidResponseCase(fixture) {
   await smPage.locator('#meeting-assignee').selectOption(fixture.staff);
   await smPage.locator('#meeting-scheduled-at').fill('2026-09-20T11:00');
   await smPage.getByRole('button', { name: /planla/i }).click();
-  await smPage.getByRole('button', { name: 'Özgün isteği tekrar dene', exact: true }).waitFor({ timeout: 10000 });
+  await smPage.getByRole('button', { name: 'Aynı işlemi tekrar dene', exact: true }).waitFor({ timeout: 10000 });
   record('SM-INVALID-RESPONSE-COMMITTED', smCommitted?.status === 201 && smCommitted?.body?.id, `status=${smCommitted?.status}; id=${smCommitted?.body?.id}`);
   record('SM-INVALID-RESPONSE-FROZEN', await smPage.locator('#meeting-title').isDisabled(), 'sales meeting form frozen after invalid success response');
-  await smPage.getByRole('button', { name: 'Özgün isteği tekrar dene', exact: true }).click(); await smPage.waitForTimeout(400);
+  await smPage.getByRole('button', { name: 'Aynı işlemi tekrar dene', exact: true }).click(); await smPage.waitForTimeout(400);
   record('SM-INVALID-RESPONSE-EXACT-RETRY', smRequests.length === 2 && JSON.stringify(smRequests[0]) === JSON.stringify(smRequests[1]), JSON.stringify(smRequests[1] ?? null));
   const smClient = new Client({ connectionString: databaseUrl }); await smClient.connect();
   try {

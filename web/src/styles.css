@@ -4721,6 +4721,7 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
 .past-meeting-record-form .review-buttons button {
   min-height: var(--control-height);
 }
+.past-start-acknowledgement-form .review-buttons { margin-top: 1rem; }
 .past-meeting-record-form {
   display: grid;
   gap: 1rem;
@@ -9771,3 +9772,24 @@ html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekl
   }
   .standalone-sale .sale-time label { grid-column: 1 / -1; }
 }
+
+.customer-detail .routine-start {
+  display: grid;
+  gap: 0.875rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.routine-start :is(p:not(.form-error), ul, h3) { margin: 0; }
+.routine-start li > button { margin-top: 0.75rem; }
+.routine-start > button { justify-self: start; }
+.routine-start ul { padding: 0; list-style: none; }
+.routine-start li { padding-block: 0.625rem; border-bottom: 1px solid var(--rule); }
+.routine-start li a, .routine-start summary, .routine-start .form-actions a {
+  min-height: var(--control-height);
+  align-content: center;
+  cursor: pointer;
+}
+.routine-start li a, .routine-start .form-actions a { display: inline-block; }
+.routine-start summary { color: var(--muted); }
+.routine-start fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
+.routine-start legend { padding: 0; font-weight: 650; }

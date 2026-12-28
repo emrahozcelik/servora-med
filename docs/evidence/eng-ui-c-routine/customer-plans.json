@@ -1,0 +1,123 @@
+[
+  {
+    "mode": "phone-390",
+    "width": 390,
+    "height": 844,
+    "role": "STAFF",
+    "openFollowUps": 1,
+    "source": "ACTIVE_MEMBER",
+    "responses": [
+      200,
+      200
+    ],
+    "acceptanceReset": false,
+    "sameCard": true,
+    "sameCycle": true,
+    "moveCardDelta": 0,
+    "separateRoots": 0,
+    "overflow": 0
+  },
+  {
+    "mode": "phone-320",
+    "width": 320,
+    "height": 800,
+    "role": "MANAGER",
+    "openFollowUps": 2,
+    "source": "ACTIVE_MEMBER",
+    "responses": [
+      409,
+      200
+    ],
+    "acceptanceReset": false,
+    "sameCard": true,
+    "sameCycle": true,
+    "moveCardDelta": 0,
+    "separateRoots": 0,
+    "overflow": 0
+  },
+  {
+    "mode": "tablet",
+    "width": 768,
+    "height": 1024,
+    "role": "ADMIN",
+    "openFollowUps": 3,
+    "source": "ACTIVE_MEMBER",
+    "responses": [
+      200
+    ],
+    "acceptanceReset": true,
+    "sameCard": true,
+    "sameCycle": true,
+    "moveCardDelta": 0,
+    "separateRoots": 0,
+    "overflow": 0
+  },
+  {
+    "mode": "desktop",
+    "width": 1440,
+    "height": 900,
+    "role": "MANAGER",
+    "openFollowUps": 4,
+    "source": "ACTIVE_MEMBER",
+    "responses": [
+      200
+    ],
+    "acceptanceReset": true,
+    "sameCard": true,
+    "sameCycle": true,
+    "moveCardDelta": 0,
+    "separateRoots": 1,
+    "overflow": 0
+  },
+  {
+    "mode": "text-200",
+    "width": 1280,
+    "height": 900,
+    "role": "MANAGER",
+    "openFollowUps": 5,
+    "source": "ACTIVE_MEMBER",
+    "responses": [
+      200
+    ],
+    "acceptanceReset": false,
+    "sameCard": true,
+    "sameCycle": true,
+    "moveCardDelta": 0,
+    "separateRoots": 0,
+    "overflow": 0
+  },
+  {
+    "mode": "reflow-400",
+    "width": 320,
+    "height": 225,
+    "role": "STAFF",
+    "openFollowUps": 6,
+    "source": "ACTIVE_MEMBER",
+    "responses": [
+      200
+    ],
+    "acceptanceReset": false,
+    "sameCard": true,
+    "sameCycle": true,
+    "moveCardDelta": 0,
+    "separateRoots": 0,
+    "overflow": 0
+  },
+  {
+    "mode": "reduced-motion",
+    "width": 390,
+    "height": 844,
+    "role": "MANAGER",
+    "openFollowUps": 7,
+    "source": "ACTIVE_MEMBER",
+    "responses": [
+      200
+    ],
+    "acceptanceReset": false,
+    "sameCard": true,
+    "sameCycle": true,
+    "moveCardDelta": 0,
+    "separateRoots": 0,
+    "overflow": 0
+  }
+]

@@ -89,14 +89,16 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
   const errorRef = useRef<HTMLDivElement>(null);
   const attemptRef = useRef<CreateAttempt | null>(null); const [ambiguous, setAmbiguous] = useState(false);
   /** JOB-010 release 2b: create attempt waiting for the past-start acknowledgement. */
-  const [ackRequest, setAckRequest] = useState<CreateAttempt | null>(null);
+  const [ackRequest, setAckRequest] = useState<(CreateAttempt & { resolving: boolean }) | null>(null);
+  const [recoverOriginal, setRecoverOriginal] = useState(false);
+  const sendingAck = useRef(false);
   const [ackPending, setAckPending] = useState(false);
   const [ackError, setAckError] = useState('');
   // UI-GUARD-001 phase 5: typed input, a create in flight or a retained
   // unknown-outcome attempt exists only on this screen until it is created.
   const formChanges = useFormChanges([title, description, priority, engagementKind, scheduledLocal, customerId, assignedTo]);
   const leaveGuard = useUnsavedChanges(
-    ambiguous ? 'unconfirmed' : pending || ackPending ? 'saving'
+    ambiguous || ackRequest?.resolving ? 'unconfirmed' : pending || ackPending ? 'saving'
       : ackRequest !== null || formChanges.dirty ? 'dirty' : null,
     'Görüşme / ziyaret planla',
   );
@@ -192,7 +194,8 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
       // Fail-safe: only an authoritative non-retryable server response proves
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
       // unknown errors are ambiguous — see isAmbiguousMutationError).
-      const definitive = isDefinitiveMutationError(caught);
+      const definitive = isDefinitiveMutationError(caught)
+        && (!ambiguous || isPastStartAcknowledgementRequired(caught));
       if (definitive) { attemptRef.current = null; setAmbiguous(false); }
       else setAmbiguous(true);
       if (caught instanceof ApiError && caught.code === 'CALENDAR_CONFLICT') {
@@ -203,11 +206,12 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
         && isPastStartAcknowledgementRequired(caught)) {
         // The planned start already passed: the server needs the explicit
         // customer acknowledgement before it can plan the visit.
-        setAckRequest({ input });
+        // A slower original request may still commit. Keep its key until resolved.
+        setAckRequest({ input, resolving: ambiguous });
         setError('');
         return;
       }
-      setError(assignmentWindowErrorMessage(
+      setError(!definitive ? 'Görüşmenin planlanıp planlanmadığını doğrulayamadık.' : assignmentWindowErrorMessage(
         caught,
         caught instanceof Error ? caught.message : 'Görüşme veya ziyaret planlanamadı. Tekrar deneyin.',
       ));
@@ -215,7 +219,7 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (pending || selected) return;
+    event.preventDefault(); if (pending || selected || ackRequest) return;
     if (ambiguous) { const attempt = attemptRef.current; if (attempt) await sendAttempt(attempt.input); return; }
     if (!showCreate) return;
     const trimmedTitle = title.trim(); const selectedAssignee = user.role === 'STAFF' ? user.id : assignedTo;
@@ -243,24 +247,49 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
     await sendAttempt(input);
   }
 
-  async function confirmAcknowledgement(acknowledgement: PastStartAcknowledgement) {
-    const attempt = ackRequest;
-    if (!attempt || !showCreate) return;
+  async function confirmAcknowledgement(acknowledgement?: PastStartAcknowledgement, checkOriginal = false) {
+    if (!ackRequest || sendingAck.current) return;
+    const attempt = checkOriginal ? ackRequest : acknowledgement && !ambiguous && showCreate
+      ? { input: { ...ackRequest.input, ...pastStartAcknowledgementPayload(acknowledgement) } }
+      : attemptRef.current;
+    if (!attempt) return;
+    sendingAck.current = true;
+    attemptRef.current = attempt;
     setAckPending(true);
     setAckError('');
     try {
-      const job = await createJobCard({
-        ...attempt.input,
-        ...pastStartAcknowledgementPayload(acknowledgement),
-      } as Parameters<typeof createJobCard>[0]);
+      const job = await createJobCard(attempt.input);
+      attemptRef.current = null;
+      setAmbiguous(false);
       setAckRequest(null);
       finishCreate(job.id);
     } catch (caught) {
-      setAckError(assignmentWindowErrorMessage(
-        caught,
-        'Görüşme veya ziyaret planlanamadı. Tekrar deneyin.',
-      ));
+      if (checkOriginal) {
+        setAckError(isPastStartAcknowledgementRequired(caught)
+          ? 'Başlangıç saati geçti. Müşteriyle görüştüyseniz teyit verebilirsiniz.'
+          : 'İlk kayıt doğrulanamadı. Tekrar deneyin.');
+        return;
+      }
+      // A delayed original can win the claim before its acknowledged variant.
+      // Only that exact, unmodified request can now read the original receipt.
+      if (ackRequest.resolving && caught instanceof ApiError && caught.status === 409
+        && caught.code === 'CLIENT_ACTION_REUSED') {
+        attemptRef.current = ackRequest;
+        setRecoverOriginal(true);
+        setAmbiguous(true);
+        setAckError('');
+        return;
+      }
+      // A later rejection can happen before the original write is looked up.
+      // Only a successful replay resolves a previously unknown ACK result.
+      const definitive = !ambiguous && isDefinitiveMutationError(caught);
+      if (definitive) attemptRef.current = null;
+      setAmbiguous(!definitive);
+      setAckError(definitive
+        ? assignmentWindowErrorMessage(caught, 'Görüşme veya ziyaret planlanamadı. Tekrar deneyin.')
+        : 'Görüşmenin planlanıp planlanmadığını doğrulayamadık.');
     } finally {
+      sendingAck.current = false;
       setAckPending(false);
     }
   }
@@ -390,8 +419,8 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
     </>}
     </fieldset><div className="form-actions">
       <button data-cancel-meeting className="secondary-button" type="button" onClick={onCancel} disabled={pending || ambiguous}>Vazgeç</button>
-      {ambiguous && <button data-original-retry className="secondary-button" type="button" disabled={pending}
-        onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt.input); }}>Özgün isteği tekrar dene</button>}
+      {ambiguous && !ackRequest && <button data-original-retry className="secondary-button" type="button" disabled={pending}
+        onClick={() => { const attempt = attemptRef.current; if (attempt) void sendAttempt(attempt.input); }}>Aynı işlemi tekrar dene</button>}
       {showCreate && <button className="primary-button" type="submit" disabled={pending || ambiguous || referencesUnavailable}>
         {pending ? 'Planlanıyor…' : 'Görüşme / ziyareti planla'}</button>}</div></form>
     </div>
@@ -404,18 +433,26 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
     />
     <PastStartAcknowledgementDrawer
       open={ackRequest !== null}
-      description="Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın."
+      title={recoverOriginal ? 'Görüşme kaydını kontrol edin' : undefined}
+      description={recoverOriginal
+        ? 'Sonradan yazdığınız teyit eklenmedi. Kaydedilen görüşmeyi açmak için ilk işlemi tekrar deneyin.'
+        : 'Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın.'}
       guardedByParent
       pending={ackPending}
+      resolving={ackRequest?.resolving}
+      recoverOriginal={recoverOriginal}
+      onCheckOriginal={ackRequest?.resolving && !ambiguous ? () => void confirmAcknowledgement(undefined, true) : undefined}
+      onRetry={ambiguous ? () => void confirmAcknowledgement() : undefined}
       error={ackError}
       onShiftToFuture={() => {
+        if (sendingAck.current || ambiguous || ackRequest?.resolving) return;
         setTimeCustomer(null);
         setScheduledLocal(defaultScheduledLocalValue(new Date()));
         setAckRequest(null);
         setAckError('');
         setError('');
       }}
-      onDismiss={() => { if (!ackPending) { setAckRequest(null); setAckError(''); } }}
+      onDismiss={() => { if (!sendingAck.current && !ambiguous && !ackRequest?.resolving) { setAckRequest(null); setAckError(''); } }}
       onConfirm={(acknowledgement) => { void confirmAcknowledgement(acknowledgement); }}
     />
   </main>;
