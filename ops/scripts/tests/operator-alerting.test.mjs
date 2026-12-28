@@ -1780,6 +1780,13 @@ describe('runMonitor orchestration', () => {
     const config = { ...loadConfig({ ...env, SERVORA_ALERT_BACKUP_SOURCE: source }), failureThreshold: 1 };
     const good = healthyProjection(provider);
     for (const [name, change] of Object.entries({
+      ...(provider === 'host-observation' ? {
+        failedLatest: { latestRunStatus: 'FAILED' },
+        queuedLatest: { latestRunStatus: 'QUEUED' },
+        cancelledLatest: { latestRunStatus: 'CANCELLED' },
+        queuedScheduled: { latestScheduledRunStatus: 'QUEUED' },
+        cancelledScheduled: { latestScheduledRunStatus: 'CANCELLED' },
+      } : {}),
       crossProvider: { provider: wrong }, absent: { provider: undefined }, unknown: { provider: 'other' },
       unversioned: { schemaVersion: undefined }, old: { schemaVersion: 0 }, future: { schemaVersion: 2 },
       wrongType: { schemaVersion: '1' }, missingState: { providerStatus: undefined },
@@ -1805,6 +1812,7 @@ describe('runMonitor orchestration', () => {
         backup = good;
         const recovered = await runMonitor(config, deps);
         assert.equal(recovered.outcomes.health.backup.provider, provider);
+        assert.equal(recovered.state.checks.backup.alertActive, false);
         assert.equal(recovered.events.filter(e => e.check === 'backup' && e.event === 'recovery').length, 1);
       });
     }
@@ -1824,6 +1832,20 @@ describe('runMonitor orchestration', () => {
       });
     }
   }
+
+  it('keeps a fresh host baseline during a running scheduled attempt', async () => {
+    const deps = healthyDeps();
+    const backup = { ...healthyProjection('host-observation'), latestRunStatus: 'RUNNING', latestScheduledRunStatus: 'RUNNING' };
+    deps.fetch = async () => healthResponse(200, { status: 'ok', backup });
+    const result = await runMonitor(loadConfig({ ...env, SERVORA_ALERT_BACKUP_SOURCE: 'host-observation' }), deps);
+    assert.equal(result.outcomes.backup.ok, true);
+  });
+
+  it('keeps BR5 scheduled success independent of a failed manual attempt', () => {
+    const backup = { ...healthyProjection('br5-r2'), latestRunStatus: 'FAILED' };
+    const result = evaluateVerifiedBackup({ backupMaxAgeHours: 26 }, { ok: true, backup }, healthyDeps());
+    assert.equal(result.ok, true);
+  });
 
   it('TT-B preserves host UNKNOWN on HTTP 503 instead of promoting a local UTC backup',async()=>{
     const deps=healthyDeps();
