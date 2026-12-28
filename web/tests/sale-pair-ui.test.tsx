@@ -1069,6 +1069,10 @@ describe('SALE-002 S2 pair UI', () => {
       expect(host.querySelector('[role="dialog"]')).toBeNull();
       return;
     }
+    if (status === 503) {
+      expect(guidance).toBeNull();
+      return;
+    }
     expect(guidance).not.toBeNull();
     expect(guidance?.getAttribute('role')).toBe('alert');
     expect(guidance?.textContent).toContain('bağlı ziyaret kaydıyla birlikte verilir');
@@ -1077,7 +1081,7 @@ describe('SALE-002 S2 pair UI', () => {
     expect(host.textContent).not.toContain('İşlem tamamlanamadı');
   });
 
-  it.each([200, 401, 403, 404, 503])('turns a pair state conflict into the named next step on the visit card (parent %i)', async status => {
+  it.each([200, 401, 403, 404, 503, 'accepted', 'restricted'] as const)('turns a pair state conflict into the named next step on the visit card (parent %s)', async status => {
     const visit = visitCard({
       status: 'IN_PROGRESS', commands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
       lifecycle: { startedAt: '2026-11-23T09:05:00.000Z' },
@@ -1087,6 +1091,14 @@ describe('SALE-002 S2 pair UI', () => {
     const mock = await render(visit.id, staff, {
       visit, sale,
       onRead: path => {
+        if (status === 'accepted' || status === 'restricted') {
+          if (rejected && path.endsWith('/sale-create-context')) {
+            return Response.json(saleCreateContextFor({ visit, sale: { ...sale, status: 'ACCEPTED' },
+              activeSale: status === 'restricted' ? 'restricted' : 'full' }));
+          }
+          if (rejected && path === '/api/job-cards/' + sale.id) return withReview({ ...sale, status: 'ACCEPTED' });
+          return;
+        }
         if (!rejected || status === 200 || path !== '/api/job-cards/' + visit.id) return;
         return Response.json({ code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'UNAVAILABLE', error: 'Kart okunamadı.' }, { status });
       },
@@ -1112,6 +1124,10 @@ describe('SALE-002 S2 pair UI', () => {
     expect(mock.posts.some((post) => post.path.endsWith('/submit-for-approval'))).toBe(true);
     const guidance = host.querySelector('[data-sale-pair="guidance"]');
     expect(mock.posts.filter(post => post.path.startsWith('/api/job-cards/'))).toHaveLength(1);
+    if (status === 'accepted' || status === 'restricted' || status === 503) {
+      expect(guidance).toBeNull();
+      return;
+    }
     if ([401, 403, 404].includes(status)) {
       expect(guidance).toBeNull();
       expect(host.textContent).not.toContain(visit.title);

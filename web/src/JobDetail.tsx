@@ -1837,7 +1837,7 @@ export type LoadedJobDetail =
     MeetingDetailsSection: typeof import('./jobs/MeetingDetails').MeetingDetailsSection | null;
   };
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
-  | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
+  | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean; receipt?: string };
 
 const supersededPreference = 'Önceki tercih doğrulanamadı. Güncel planla devam edebilirsiniz.';
 const preferenceUnconfirmed = 'Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.';
@@ -2203,7 +2203,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * non-coordinated pair state. Rendered as the server-named next action so a
    * stale single-card view never becomes a dead end.
    */
-  const [pairGuidance, setPairGuidance] = useState<SalePairGuidance | null>(null);
+  const [pairGuidance, setPairGuidance] = useState<(SalePairGuidance & {
+    saleId: string | null;
+    saleStatus: JobCard['status'] | null;
+    visitId: string | null;
+  }) | null>(null);
   /**
    * OVR-5 §3.9: correction deadline draft of the open revision dialog, present
    * only when the job has an original submission deadline.
@@ -3979,9 +3983,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
             markRealtimeStale('failed');
+            return;
           }
           if (!isOperationCurrent(owner.sessionToken, operationJobId) || accessLostRef.current) return;
-          setPairGuidance(guidance);
+          const sale = state.detail.kind === 'SALE' ? state.detail.job
+            : pairState.kind === 'ready' ? pairState.sale : null;
+          setPairGuidance({
+            ...guidance,
+            saleId: pairRedirect?.saleId ?? pairConflict?.saleId ?? sale?.id ?? null,
+            saleStatus: pairRedirect?.saleStatus ?? sale?.status ?? null,
+            visitId: pairRedirect?.visitId ?? pairConflict?.visitId ?? saleSourceVisitId(),
+          });
           reloadPair();
           setFeedbackFocusRequest((value) => value + 1);
           return;
@@ -4826,11 +4838,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       } catch {
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
         markRealtimeStale('failed');
+      } finally {
+        // Each PATCH commits separately. Invalidate the list even if the
+        // subsequent read hides the card. Never carry row data into the receipt.
+        if (savedCount > 0 && isOperationCurrent(owner.sessionToken, operationJobId)) {
+          if (accessLostRef.current) {
+            const outcome = isAmbiguousMutationError(caught)
+              ? 'Sonraki kalemin sonucu doğrulanamadı.'
+              : 'Sonraki kalem kaydedilemedi.';
+            const summary = `${savedCount}/${entries.length} kalem kaydedildi. ${outcome}`;
+            setState(previous => previous.kind === 'error' ? { ...previous, receipt: summary } : previous);
+          }
+          onChanged();
+        }
       }
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       if (savedCount > 0) {
         setTimelineKey((value) => value + 1);
-        onChanged();
       }
       const errorText = caught instanceof ApiError && caught.code === 'VERSION_CONFLICT'
         ? versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.')
@@ -5419,9 +5443,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   if (state.kind === 'error') {
     if (state.sessionExpired) return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
+      {state.receipt && <p role="status">{state.receipt}</p>}
       <SessionReadError headingLevel={2} onRevalidate={onRevalidate} onRetry={() => setReloadKey(value => value + 1)} />
     </main>;
-    return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" /><ResultState status="error" title="İş yüklenemedi" description={state.message}
+    return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" />
+      {state.receipt && <p role="status">{state.receipt}</p>}
+      <ResultState status="error" title="İş yüklenemedi" description={state.message}
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
   }
@@ -5446,6 +5473,16 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   if (detail.kind === 'WEEKLY_REPORT') {
     return <WeeklyReportDetail jobCardId={jobId} user={user} />;
   }
+  // A 409 describes the pair at command time. Only show its advice while
+  // both the accessible link and the sale state still match that snapshot.
+  const currentGuidance = pairGuidance && !realtimeStaleReason && (
+    detail.kind === 'SALE'
+      ? pairGuidance.saleId === detail.job.id && pairGuidance.saleStatus === detail.job.status
+        && pairGuidance.visitId !== null && pairGuidance.visitId === saleSourceVisitId()
+      : pairCurrent && pairState.kind === 'ready' && pairState.coordinated
+        && (!pairGuidance.visitId || pairGuidance.visitId === jobId)
+        && pairGuidance.saleId === pairState.sale.id && pairGuidance.saleStatus === pairState.sale.status
+  ) ? pairGuidance : null;
   const actions = detail.job.workflowContext.allowedActions;
   const viewMeeting = actions.includes('VIEW_MEETING_RESULT');
   const editMeeting = actions.includes('EDIT_MEETING_RESULT') && detail.kind === 'SALES_MEETING'
@@ -5856,7 +5893,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationLocked={invalidationMutationLocked || uncertain || saleCorrectionLocked || committedStale !== null}
     meetingWriteLocked={meetingWriteUncertain}
     submitGate={submitGatePresentation}
-    pairGuidance={pairGuidance ? <SalePairGuidanceNotice guidance={pairGuidance} /> : undefined}
+    pairGuidance={currentGuidance ? <SalePairGuidanceNotice guidance={currentGuidance} /> : undefined}
     pairManagedCommand={detail.kind === 'SALE' && !saleOriginPending
       && detail.saleDetails.sourceVisit.kind === 'SALE_FROM_VISIT'
       && detail.saleDetails.sourceVisit.access === 'FULL'

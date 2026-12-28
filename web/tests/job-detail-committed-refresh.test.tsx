@@ -247,11 +247,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     fetch: ReturnType<typeof vi.fn>,
     user: CurrentUser = staffUser,
     onRevalidate?: () => void,
+    onChanged: () => void = () => {},
   ) {
     vi.stubGlobal('fetch', fetch);
     await act(async () => {
       root.render(<RealtimeProvider eventSourceFactory={() => source}>
-        <JobDetailScreen onRevalidate={onRevalidate} jobId={card.id} user={user} onBack={() => {}} onChanged={() => {}} />
+        <JobDetailScreen onRevalidate={onRevalidate} jobId={card.id} user={user} onBack={() => {}} onChanged={onChanged} />
       </RealtimeProvider>);
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1935,7 +1936,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(host.textContent).not.toContain('kalem kaydedilemedi');
   });
 
-  it('batch delivered-at save: a definitive per-item error keeps the partial count message', async () => {
+  it.each([200, 401, 403, 404])('parent %i after batch delivered-at save: a definitive per-item error keeps the partial count message', async status => {
     const card = deliveryJob();
     const pendingItems: DeliveryItem[] = [
       { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
@@ -1963,11 +1964,13 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
+        if (detailGets > 1 && status !== 200) return Response.json({ error: 'Erişim yok.' }, { status });
         return Response.json(card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
-    await renderScreen(card, new FakeRealtimeEventSource(), fetch);
+    const changed = vi.fn();
+    await renderScreen(card, new FakeRealtimeEventSource(), fetch, staffUser, undefined, changed);
 
     await act(async () => {
       buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
@@ -1976,13 +1979,22 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
 
     expect(itemPatches).toBe(2);
     expect(detailGets).toBe(2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    if (status !== 200) {
+      expect(host.textContent).toContain('1/2 kalem kaydedildi. Sonraki kalem kaydedilemedi.');
+      expect(host.textContent).not.toContain('İmplant Seti');
+      expect(host.textContent).not.toContain('Abutment Seti');
+      expect(host.textContent).not.toContain(card.title);
+      expect(host.querySelector('.delivery-bulk-action')).toBeNull();
+      return;
+    }
     expect(committedNotice(host)).toBeNull();
     expect(host.textContent).toContain('1/2 kalem kaydedildi; sonraki adımda hata oluştu:');
     expect(host.textContent).toContain('İş başka bir işlemle güncellendi.');
     expect(host.textContent).not.toContain('doğrulanamadı');
   });
 
-  it('batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async () => {
+  it.each([200, 401, 403, 404])('parent %i after batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async status => {
     const card = deliveryJob();
     const pendingItems: DeliveryItem[] = [
       { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
@@ -2010,11 +2022,13 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
+        if (detailGets > 1 && status !== 200) return Response.json({ error: 'Erişim yok.' }, { status });
         return Response.json(card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
-    await renderScreen(card, new FakeRealtimeEventSource(), fetch);
+    const changed = vi.fn();
+    await renderScreen(card, new FakeRealtimeEventSource(), fetch, staffUser, undefined, changed);
 
     await act(async () => {
       buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
@@ -2025,6 +2039,15 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     // outcome locks the batch surface until a successful reload.
     expect(itemPatches).toBe(2);
     expect(detailGets).toBe(2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    if (status !== 200) {
+      expect(host.textContent).toContain('1/2 kalem kaydedildi. Sonraki kalemin sonucu doğrulanamadı.');
+      expect(host.textContent).not.toContain('İmplant Seti');
+      expect(host.textContent).not.toContain('Abutment Seti');
+      expect(host.textContent).not.toContain(card.title);
+      expect(host.querySelector('.delivery-bulk-action')).toBeNull();
+      return;
+    }
     const notice = committedNotice(host);
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain(
