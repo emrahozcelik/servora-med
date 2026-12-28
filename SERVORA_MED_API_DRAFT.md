@@ -639,16 +639,43 @@ identity, version, title, root purpose if recorded, status, current assignee,
 interval, source class and any cycle reference. The review is bound to the
 actor, organization, customer and plan state.
 
-POST to the same path accepts exactly these fields.
+The 2026-12-27 D03-5 amendment separates a planning decision from a technical
+attestation. The server advertises `routineStartVersion: 2` on this authorized
+GET only when the controlled route option `routineStartV2Enabled` is true
+(default false). The capability is not part of the plan snapshot. Legacy
+clients can ignore it. A new client requires numeric 2 before starting a
+visit and keeps other reviews read-only. Do not send fabricated legacy fields.
+
+POST to the same path accepts exactly one of two shapes. Both require
+`clientActionId`, `assignedTo`, `purpose`, `scheduledAt` and `reviewId` as below.
+
+- V2 adds only `commandVersion: 2`. The planning action records the decision.
+  No exception requiring an explanation is currently defined. Reject a reason,
+  confirmation, mixed fields or unknown version with 400.
+- The original unversioned shape still requires the two legacy fields shown
+  below. Never infer V2 from an incomplete legacy request.
 
 | Field | Requirement |
 | --- | --- |
 | clientActionId, assignedTo | Command UUID and eligible assignee UUID |
 | purpose | 1–255 trimmed characters identifying the new scope |
-| reason | 1–1000 trimmed characters explaining the separation |
+| reason (legacy only) | 1–1000 trimmed characters explaining the separation |
 | scheduledAt | Future ISO instant, standard meeting duration |
 | reviewId | Value from the reviewed GET response |
-| confirmIndependent | Literal true confirming no takeover or closure of previous work |
+| confirmIndependent (legacy only) | Literal true confirming no takeover or closure of previous work |
+
+Both shapes use the same operation and idempotency namespace. V2 includes its
+version in the normalized command, hash, creation activity and original receipt.
+Keep the legacy hash field order and receipt unchanged. A cross-version reuse
+of the same key returns 409 CLIENT_ACTION_REUSED. Repeat an uncertain request
+with its original key and body only. Preserve the original assignee and time
+through reassignments, reschedules, replay and restore.
+
+Upgrade all review, write and restore readers before enabling V2. An old
+binary cannot verify V2 evidence. Once V2 data exists, pause new V2 writes
+on a dual-reader build instead of downgrading the reader. With the route
+available and V2 off, a new V2 write rolls back with 409 VERSION_CONFLICT,
+while a completed V2 replay remains readable. Never retry as legacy.
 
 For a fresh command the server locks the actor and assignee in UUID order.
 An inactive actor or a role change since authentication returns 403 and

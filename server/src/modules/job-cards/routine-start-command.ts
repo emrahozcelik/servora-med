@@ -10,19 +10,27 @@ export const ROUTINE_START_OPERATION = 'INDEPENDENT_ROUTINE_START';
 export function parseRoutineStart(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw validation('body');
   const input = body as Record<string, unknown>;
-  const fields = ['clientActionId', 'purpose', 'reason', 'assignedTo', 'scheduledAt', 'confirmIndependent', 'reviewId'];
+  const v2 = input.commandVersion === 2;
+  const fields = ['clientActionId', 'purpose', 'assignedTo', 'scheduledAt', 'reviewId',
+    ...(v2 ? ['commandVersion'] : ['reason', 'confirmIndependent'])];
   if (Object.keys(input).some(key => !fields.includes(key))) throw validation('body');
-  if (input.confirmIndependent !== true) throw validation('confirmIndependent');
+  if (!v2 && input.confirmIndependent !== true) throw validation('confirmIndependent');
   if (typeof input.reviewId !== 'string' || !/^[0-9a-f]{64}$/.test(input.reviewId)) throw validation('reviewId');
   const purpose = boundedTrimmedString(input.purpose, 'purpose', 1, 255).normalize('NFC').replace(/\s+/gu, ' ');
-  return {
+  const identity = {
     clientActionId: uuidString(input.clientActionId, 'clientActionId').toLowerCase(),
     purpose: boundedTrimmedString(purpose, 'purpose', 1, 255),
-    reason: boundedTrimmedString(input.reason, 'reason', 1, 1000),
+  };
+  const reason = v2 ? undefined : boundedTrimmedString(input.reason, 'reason', 1, 1000);
+  const plan = {
     assignedTo: uuidString(input.assignedTo, 'assignedTo').toLowerCase(),
     scheduledAt: isoInstant(input.scheduledAt, 'scheduledAt'),
-    confirmIndependent: true, reviewId: input.reviewId,
   };
+  // The unversioned property order is part of the persisted request hash.
+  if (reason !== undefined) {
+    return { ...identity, reason, ...plan, confirmIndependent: true as const, reviewId: input.reviewId };
+  }
+  return { commandVersion: 2 as const, ...identity, ...plan, reviewId: input.reviewId };
 }
 
 export type RoutineStart = ReturnType<typeof parseRoutineStart>;

@@ -620,7 +620,7 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
           : reason === 'wrong cycle' ? { visitCycle: null }
           : reason === 'skipped version' ? { jobCardVersion: 10 } : { scheduledAt: plan.scheduledAt }) }));
       });
-      expect(container.textContent).toContain('Özgün isteği tekrar dene');
+      expect(container.textContent).toContain('Aynı işlemi tekrar dene');
       await act(async () => move().requestSubmit());
       expect(api.mock.calls[2]).toEqual(api.mock.calls[1]);
       expect(JSON.parse(api.mock.calls[1]![1].body).expectedVisitCycle).toEqual(plan.visitCycle);
@@ -638,7 +638,7 @@ describe('Sales Meeting planning flow (preserved regression contracts)', () => {
       await act(async () => move().requestSubmit());
       expect(container.textContent).toContain('Takip artık görüntülenemiyor');
       expect(container.textContent).not.toContain(plan.title);
-      expect(container.textContent).not.toContain('Özgün isteği tekrar dene');
+      expect(container.textContent).not.toContain('Aynı işlemi tekrar dene');
     });
   });
 });

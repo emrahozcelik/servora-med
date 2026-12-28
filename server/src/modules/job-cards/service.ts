@@ -2227,7 +2227,7 @@ export class JobCardService {
     return this.repository.reviewRoutineStart(actor, uuidString(id, 'customerId').toLowerCase());
   }
 
-  async startIndependentRoutine(actor: JobCardActor, id: string, body: unknown) {
+  async startIndependentRoutine(actor: JobCardActor, id: string, body: unknown, allowV2 = false) {
     assertCanCreateFollowUp(actor);
     if (!this.repository.reviewRoutineStart) return routineUnavailable();
     const customerId = uuidString(id, 'customerId').toLowerCase();
@@ -2238,6 +2238,8 @@ export class JobCardService {
         organizationId: actor.organizationId, userId: actor.id, clientActionId: start.clientActionId, operationKey,
         requestHash: routineStartHash(customerId, start),
       }, async tx => {
+        // Gate fresh writes only. A completed V2 receipt survives a writer pause.
+        if ('commandVersion' in start && !allowV2) return routineUnavailable();
         const end = canonicalScheduledEnd('SALES_MEETING', start.scheduledAt);
         if (!end) throw validation('scheduledAt');
         const created = await this.createInTransaction(tx, actor, {
