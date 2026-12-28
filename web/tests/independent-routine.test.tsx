@@ -416,7 +416,7 @@ function deferred() {
 }
 
 describe('Customer detail · independent routine session', () => {
-  const customerRead = vi.fn(), customerSave = vi.fn(), staffRead = vi.fn(), planRead = vi.fn(), write = vi.fn();
+  const customerRead = vi.fn(), customerSave = vi.fn(), staffRead = vi.fn(), planRead = vi.fn(), write = vi.fn(), resolve = vi.fn();
   const record = (version = 1) => Response.json({ ...customer, version, customerType: 'clinic',
     taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
     assignedStaffUserId: person.id, assignedStaffName: person.name, primaryContact: null,
@@ -455,8 +455,10 @@ describe('Customer detail · independent routine session', () => {
     customerRead.mockReset().mockImplementation(async () => record());
     staffRead.mockReset().mockImplementation(async () => roster(person));
     planRead.mockReset().mockImplementation(async () => Response.json(review));
+    resolve.mockReset();
     write.mockReset().mockImplementation(async body => success(body));
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url === endpoint + '/resolve' && init.method === 'POST') return resolve(init.body);
       if (url === endpoint) return init.method === 'POST' ? write(init.body) : planRead();
       if (url === '/api/staff?status=active') return staffRead();
       if (url === '/api/customers/' + customer.id) return init.method === 'PATCH' ? customerSave() : customerRead();
@@ -489,7 +491,45 @@ describe('Customer detail · independent routine session', () => {
     expect(link()).toBeTruthy();
   });
 
-  it.each(['lost receipt', 'not committed'])('keeps only the original attempt after reload and reopen · %s', async outcome => {
+  it.each(['wrong key', 'unexpected card'])('does not unlock on an invalid resolution · %s', async fault => {
+    write.mockRejectedValueOnce(new Error('offline'));
+    await send();
+    const command = JSON.parse(write.mock.calls[0][0]);
+    const invalid = fault === 'wrong key' ? { clientActionId: uuid(70) } : { jobCardId: uuid(70) };
+    resolve.mockResolvedValueOnce(Response.json({ ...command, ...invalid, actorId: manager.id,
+      customerId: customer.id, source: 'ROUTINE_NOT_STARTED' }));
+    await click('.routine-start button[data-resolve-routine]');
+    expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(true);
+    expect(panel().textContent).toContain('Sonucu tekrar kontrol et');
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(link()).toBeNull();
+  });
+
+  it.each(['created', 'closed', 'lost control response'])('resolves the frozen attempt without creating another visit · %s', async outcome => {
+    write.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(failure(409, 'CALENDAR_CONFLICT'));
+    await send();
+    await send();
+    expect(panel().textContent).toContain('Takvim');
+    const body = write.mock.calls[0][0];
+    const closed = { ...JSON.parse(body), source: 'ROUTINE_NOT_STARTED', actorId: manager.id, customerId: customer.id };
+    if (outcome === 'lost control response') resolve.mockRejectedValueOnce(new Error('offline'));
+    resolve.mockResolvedValueOnce(outcome === 'created' ? success(body) : Response.json(closed));
+    await click('.routine-start button[data-resolve-routine]');
+    if (outcome === 'lost control response') {
+      expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(true);
+      await send();
+    }
+    expect(resolve.mock.calls.map(call => call[0])).toEqual(outcome === 'lost control response' ? [body, body] : [body]);
+    expect(write).toHaveBeenCalledTimes(2);
+    if (outcome === 'created') expect(link()).toBeTruthy();
+    else {
+      expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(false);
+      expect(element('#routine-purpose').value).toBe('Cihaz eğitimi');
+      expect(panel().textContent).toContain('Ziyaret oluşturulmadı');
+    }
+  });
+
+  it.each(['lost receipt', 'plan changed'])('keeps only the original attempt after reload and reopen · %s', async outcome => {
     await conflict();
     write.mockRejectedValueOnce(new Error('network'));
     await send();
@@ -501,11 +541,16 @@ describe('Customer detail · independent routine session', () => {
     await click('.routine-start > button');
     expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(true);
     expect(write).toHaveBeenCalledTimes(1);
-    if (outcome === 'not committed') write.mockResolvedValueOnce(failure(409));
+    if (outcome === 'plan changed') write.mockResolvedValueOnce(failure(409));
     await send();
     expect(write.mock.calls[1]).toEqual(write.mock.calls[0]);
     if (outcome === 'lost receipt') expect(link()).toBeTruthy();
-    else expect(panel().textContent).toContain('Planları yenile');
+    else {
+      expect(element<HTMLFieldSetElement>('.routine-start fieldset').disabled).toBe(true);
+      await send();
+      expect(write.mock.calls[2]).toEqual(write.mock.calls[0]);
+      expect(link()).toBeTruthy();
+    }
   });
 
   it('locks dismissal and double submission through a same-customer edit conflict while pending', async () => {

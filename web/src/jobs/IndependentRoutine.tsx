@@ -85,6 +85,8 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   const purposeField = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(blank);
   const [issue, setIssue] = useState<Issue | null>(null);
+  const [resolveOnly, setResolveOnly] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [retry, setRetry] = useState<RoutineCommand | null>(null);
   const [pending, setPending] = useState(false);
   const [reassign, setReassign] = useState(false);
@@ -149,6 +151,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
   }
 
   function change(patch: Partial<typeof blank>) {
+    setClosed(false);
     setDraft(d => ({ ...d, ...patch }));
     setIssue(null);
   }
@@ -160,6 +163,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
     requestAnimationFrame(() => trigger.current?.focus());
     if (retry) return;
     setReassign(false);
+    setClosed(false);
     setSeparate(false);
     setDraft(blank);
     setCreated(null);
@@ -167,8 +171,9 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
     setIssue(null);
   }
 
-  async function submit() {
+  async function submit(resolving = resolveOnly) {
     if (lock.current || stale || created || typeof review !== 'object' || !review.canPlan) return;
+    if (resolving && !retry) return;
     let command = retry;
     if (!command) {
       const purpose = draft.purpose.trim().normalize('NFC').replace(/\s+/gu, ' ');
@@ -188,11 +193,32 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
     setPending(true);
     setIssue(null);
     try {
-      const card = await startRoutine(user, customer.id, review, command);
+      setClosed(false);
+      // A lost resolution response must only be retried as a resolution.
+      if (resolving) setResolveOnly(true);
+      const card = await startRoutine(user, customer.id, review, command, resolving ? 'resolve' : 'start');
+      setResolveOnly(false);
+      if (card === null) {
+        setRetry(null);
+        setClosed(true);
+        refresh();
+        return;
+      }
       setCreated({ id: card, assignedTo: command.assignedTo, purpose: command.purpose, scheduledAt: command.scheduledAt });
       setRetry(null);
       setDraft(blank);
     } catch (error) {
+      // A rejected retry does not determine the fate of a previous request.
+      // Keep the original body until the server serializes a final outcome.
+      if (retry && (!(error instanceof ApiError) || ![401, 403, 404].includes(error.status)
+        || (resolving && isMissingPlanRoute(error)))) {
+        const reason = error instanceof ApiError && error.code === 'CALENDAR_CONFLICT'
+          ? 'Takvimde bu saat dolu. ' : '';
+        setIssue({ message: reason + (resolving ? 'Önceki isteğin sonucu doğrulanamadı.'
+          : 'Ziyaretin planlanıp planlanmadığını doğrulayamadık.') });
+        return;
+      }
+      setResolveOnly(false);
       // FORBIDDEN can describe either the actor or the assignee. Hide the
       // draft until the customer-specific reader authorizes a fresh review.
       if (error instanceof ApiError && ((error.status === 403 && error.code === 'FORBIDDEN')
@@ -205,11 +231,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         setReview('denied');
         setRetry(null);
         setDraft(blank);
-      } else if (isAmbiguousMutationError(error)
-        // A temporary refusal only settles this retry. The original writer may still claim its key.
-        || (retry && error instanceof ApiError && error.status === 409
-          && (error.code === 'CALENDAR_CONFLICT' || (error.code === 'VERSION_CONFLICT'
-            && (error.details?.reason === 'ROUTINE_START_PAUSED' || error.details?.reason === 'ROUTINE_PLAN_BUSY'))))) {
+      } else if (isAmbiguousMutationError(error)) {
         setRetry(command);
         setIssue({ message: 'Ziyaretin planlanıp planlanmadığını doğrulayamadık.' });
       } else {
@@ -284,6 +306,7 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
         </div> :
         <form className="record-form" aria-labelledby="routine-heading" noValidate
           onSubmit={event => { event.preventDefault(); void submit(); }}>
+          {closed && <p role="status">Ziyaret oluşturulmadı. Planı düzenleyebilirsiniz.</p>}
           <fieldset disabled={locked}>
             <legend>Yeni ziyaret oluştur</legend>
             {!!review.plans.length && <p className="form-help">Mevcut görüşme planları korunacak. Aynı amaç için mevcut planı açın.</p>}
@@ -306,9 +329,11 @@ function RoutinePanel({ customer, user, staff, onCreated, refreshStaff }: Props)
           {issue && <p id="routine-issue" role={issue.field ? undefined : 'alert'} ref={alert} tabIndex={-1} className="form-error">{issue.message}</p>}
           <div className="form-actions">
             <button className="secondary-button" type="button" disabled={pending} onClick={close}>{retry ? 'Kapat' : 'Vazgeç'}</button>
+            {retry && !resolveOnly && <button type="button" className="secondary-button" data-resolve-routine
+              disabled={pending} onClick={() => { void submit(true); }}>Planlanmadıysa isteği kapat</button>}
             {stale ? <button className="primary-button" type="button" onClick={refresh}>Planları yenile</button>
               : <button className="primary-button" type="submit" disabled={pending}>
-                {pending ? 'Kontrol ediliyor…' : retry ? 'Aynı işlemi tekrar dene' : 'Yeni ziyareti planla'}</button>}
+                {pending ? 'Kontrol ediliyor…' : resolveOnly ? 'Sonucu tekrar kontrol et' : retry ? 'Aynı işlemi tekrar dene' : 'Yeni ziyareti planla'}</button>}
           </div>
         </form>}
       </>}

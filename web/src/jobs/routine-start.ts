@@ -92,13 +92,18 @@ export type RoutineCommand = {
   scheduledAt: string; commandVersion: 2;
 };
 
-export async function startRoutine(actor: Actor, customerId: string, review: RoutineReview, command: RoutineCommand) {
+export async function startRoutine(actor: Actor, customerId: string, review: RoutineReview, command: RoutineCommand,
+  intent: 'start' | 'resolve' = 'start') {
   if (!review.canPlan || command.reviewId !== review.reviewId) invalid();
-  const receipt = object(await request(path(customerId), json('POST', command)));
+  const target = path(customerId) + (intent === 'resolve' ? '/resolve' : '');
+  const receipt = object(await request(target, json('POST', command)));
   // A replay describes the original creation, even if this card has since moved.
-  if (receipt.actorId !== actor.id || receipt.customerId !== customerId || receipt.source !== 'ROUTINE_ROOT'
+  if (receipt.actorId !== actor.id || receipt.customerId !== customerId
     || 'reason' in receipt || 'confirmIndependent' in receipt
     || Object.entries(command).some(([key, value]) => receipt[key] !== value)) invalid();
+  if (intent === 'resolve' && receipt.source === 'ROUTINE_NOT_STARTED'
+    && Object.keys(receipt).length === Object.keys(command).length + 3) return null;
+  if (receipt.source !== 'ROUTINE_ROOT') invalid();
   const id = uuid(receipt.jobCardId);
   if (review.plans.some(p => p.id === id)) invalid();
   return id;
