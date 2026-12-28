@@ -33,6 +33,7 @@ type Request = {
   requireSnapshot?: boolean;
   cardPatch?: boolean;
   legacyWriter?: boolean;
+  routineV2?: boolean;
   calendarEnabled?: boolean;
   previewAt?: Date;
   lifecycleTrace?: LifecycleTrace;
@@ -182,11 +183,20 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       await app.register(jobCardRoutes, { prefix: '/api/job-cards', authenticate, service,
         bringForwardEnabled: ledger, draftFollowUpTimeEnabled: ledger,
         independentRoutineEnabled: ledger && enabled,
+        routineStartV2Enabled: request.routineV2 === true,
         draftTimePreferenceEnabled: ledger && schema !== 'preview',
         followUpPlans: ledger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
       const method = !request.payload ? 'GET' : (request.cardPatch || request.path.endsWith(patch)) ? 'PATCH' : 'POST';
+      if (scenario === 'independent' && /\/(routine-start(?:\/resolve)?|follow-up-plans|bring-forward)$/.test(request.path)) {
+        const address = await app.listen({ host: '127.0.0.1', port: 0 });
+        const response = await fetch(address + '/api/' + request.path, {
+          method, headers: request.payload ? { 'content-type': 'application/json' } : {},
+          body: JSON.stringify(request.payload),
+        });
+        return { status: response.status, body: await response.json() as Record<string, any> };
+      }
       const result = await app.inject({ method, url: '/api/' + request.path + (request.version ??
         (request.path.startsWith('users/') ? '' : method === 'PATCH' ? '?meetingContractVersion=2&meetingWriteCapability=true' : '?meetingContractVersion=2')),
         payload: request.payload });
@@ -428,12 +438,23 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(await ok(first)).toEqual(root);
     expect(await send({ ...first, payload: { ...first.payload, reason: 'Changed' } }))
       .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
-    const secondRead = { ...read, actor: admin };
+    expect(initial).not.toHaveProperty('routineStartVersion');
+    const secondRead = { ...read, actor: admin, routineV2: true };
     const review = await ok(secondRead);
     expect(review.plans).toContainEqual(expect.objectContaining({ id: root.jobCardId, source: 'ROUTINE_ROOT', visitCycle: null }));
-    const second = { ...secondRead, payload: { ...first.payload, clientActionId: randomUUID(),
+    expect(review.routineStartVersion).toBe(2);
+    expect(await ok({ ...first, routineV2: true })).toEqual(root);
+    const second = { ...secondRead, payload: { commandVersion: 2, clientActionId: randomUUID(),
       reviewId: review.reviewId, purpose: 'Prosthetics', assignedTo: other, scheduledAt: '2099-01-15T10:00:00.000Z' } };
-    expect(await send({ ...read, payload: { ...second.payload, reviewId: initial.reviewId } }))
+    const preV2 = await effects(db, true);
+    for (const extra of [{ commandVersion: 3 }, { commandVersion: undefined }, { confirmIndependent: true }, { reason: 'Copied' }]) {
+      expect((await send({ ...second, payload: { ...second.payload, ...extra } })).status).toBe(400);
+    }
+    expect((await send({ ...second, actor: staff })).status).toBe(403);
+    const paused = { status: 409, body: { code: 'VERSION_CONFLICT', details: { reason: 'ROUTINE_START_PAUSED' } } };
+    expect(await send({ ...second, routineV2: false })).toMatchObject(paused);
+    expect(await effects(db, true)).toEqual(preV2);
+    expect(await send({ ...second, payload: { ...second.payload, reviewId: initial.reviewId } }))
       .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
     for (const purpose of ['  İmplant   örneği ', 'implant örneg\u0306i', '  ÖNCEKİ   ZİYARET ']) {
       expect(await send({ ...second, payload: { ...second.payload, purpose } }))
@@ -442,12 +463,89 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(await send({ ...second, payload: { ...second.payload, assignedTo: staff, scheduledAt: first.payload.scheduledAt } }))
       .toMatchObject({ status: 409, body: { code: 'CUSTOMER_VISIT_DUPLICATE' } });
     const competing = { ...second, payload: { ...second.payload, clientActionId: randomUUID(), assignedTo: staff } };
-    const attempts = [second, competing];
-    const results = await Promise.all(attempts.map(request => send(request)));
+    const attempts = [second, competing].map(request => ({ ...request, calendarEnabled: true }));
+    // Before either enabled writer claims its key, an identical retry on a
+    // paused instance can win and roll back. Exercise both potential winners.
+    const pausedReplies = new Map<string, Awaited<ReturnType<typeof send>>>();
+    const busy = { status: 409, body: { code: 'VERSION_CONFLICT', details: { reason: 'ROUTINE_PLAN_BUSY' } } };
+    async function retryUnderLock() {
+      const holder = await db.connect();
+      try {
+        await holder.query('BEGIN');
+        const locked = await holder.query('SELECT status FROM job_cards WHERE id=$1 FOR UPDATE', [oneOff.job.id]);
+        expect(locked.rows).toEqual([{ status: 'IN_PROGRESS' }]);
+        return await Promise.all(attempts.map(request => send(request)));
+      } finally {
+        await holder.query('ROLLBACK');
+        holder.release();
+      }
+    }
+    // Manual calendar entries do not change the customer plan review.
+    // A same-key retry can lose to a conflict which later moves away.
+    async function retryWithCalendarConflict() {
+      const events = await db.query(`INSERT INTO calendar_events
+        (organization_id,assigned_user_id,title,starts_at,ends_at,timezone,created_by,updated_by)
+        SELECT $1,person,'Temporary appointment',$2,$3,'UTC',$4,$4 FROM unnest($5::uuid[]) AS person
+        RETURNING id`, [organizationId, second.payload.scheduledAt, '2099-01-15T11:00:00.000Z', admin, [staff, other]]);
+      const replies = await Promise.all(attempts.map(request => send(request)));
+      await db.query(`UPDATE calendar_events SET starts_at=starts_at + interval '30 days',
+        ends_at=ends_at + interval '30 days' WHERE id=ANY($1::uuid[])`, [events.rows.map(row => row.id)]);
+      return replies;
+    }
+    async function changeAndRestorePlans() {
+      const temporary = await ok({ ...first, payload: { ...first.payload, clientActionId: randomUUID(),
+        purpose: 'Temporary plan', scheduledAt: '2099-02-13T10:00:00.000Z', reviewId: (await ok(read)).reviewId } });
+      expect((await ok(secondRead)).reviewId).not.toEqual(review.reviewId);
+      const replies = await Promise.all(attempts.map(request => send(request)));
+      await ok({ actor: manager, path: 'job-cards/' + temporary.jobCardId + '/cancel', version: '',
+        payload: { clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Schedule changed' } });
+      expect((await ok(secondRead)).reviewId).toEqual(review.reviewId);
+      return replies;
+    }
+    let planReplies: ReturnType<typeof changeAndRestorePlans> | undefined;
+    let calendarReplies: ReturnType<typeof retryWithCalendarConflict> | undefined;
+    // Both enabled requests stop before claiming their keys. Identical
+    // enabled retries see NOWAIT contention, then the unchanged lock is released.
+    let early: ReturnType<typeof retryUnderLock> | undefined;
+    let late: ReturnType<typeof send> | undefined;
+    const results = await Promise.all(attempts.map(request => send(request, async (sql, client) => {
+      const key = request.payload.clientActionId;
+      if (sql === 'BEGIN' && !pausedReplies.has(key)) {
+        pausedReplies.set(key, await send({ ...request, routineV2: false }));
+        await waitFor(async () => pausedReplies.size === attempts.length, 5000, 'both enabled writers reach pre-claim');
+        early ??= retryUnderLock();
+        await early;
+        calendarReplies ??= retryWithCalendarConflict();
+        await calendarReplies;
+        planReplies ??= changeAndRestorePlans();
+        await planReplies;
+      }
+      if (sql === 'before commit' && !late) {
+        // Reverse order: the winning key is claimed but still uncommitted.
+        let pid = 0;
+        late = send(request, async (query, connection) => {
+          if (query === 'BEGIN') pid = (await connection.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+        });
+        await waitFor(async () => pid !== 0 && (await client.query(
+          'SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS blocked', [pid])).rows[0].blocked,
+        5000, 'same-key retry waits for the enabled routine writer');
+      }
+    })));
+    const changed = { status: 409, body: { code: 'VERSION_CONFLICT' } };
+    expect(await planReplies).toMatchObject([changed, changed]);
+    expect(await early).toMatchObject([busy, busy]);
+    const calendarConflict = { status: 409, body: { code: 'CALENDAR_CONFLICT' } };
+    expect(await calendarReplies).toMatchObject([calendarConflict, calendarConflict]);
+    for (const request of attempts) expect(pausedReplies.get(request.payload.clientActionId)).toMatchObject(paused);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     const won = results.findIndex(r => r.status === 200);
     const next = results[won]!.body;
+    expect(await late).toEqual({ status: 200, body: next });
     expect(next).toMatchObject({ actorId: admin, ...attempts[won]!.payload });
+    expect(next).not.toHaveProperty('reason');
+    expect(next).not.toHaveProperty('confirmIndependent');
+    const winner = attempts[won]!;
+    expect(await ok({ ...winner, routineV2: false })).toEqual(next);
     const chain = async () => (await db.query('SELECT * FROM visit_cycle_evidence ORDER BY cycle_id,position')).rows;
     expect(await chain()).toEqual([]);
     // Before membership exists the FK cannot protect this root. Exercise a
@@ -516,11 +614,61 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         { job_card_id: decision.receipt.followUpJobCardId, valid: true, previous_id: created.jobCardId },
       ]);
     }
+    // Select the V2 root's active successor alongside an unrelated V1 chain.
+    const list = { actor: manager, path: 'job-cards/customers/' + customerId + '/follow-up-plans', version: '' };
+    const selectedId = b.receipt.followUpJobCardId;
+    const plans = (await ok(list)).items;
+    const selected = plans.find((item: { id: string }) => item.id === selectedId);
+    expect(selected).toMatchObject({ status: 'ACCEPTED', source: 'ACTIVE_MEMBER', visitCycle: b.receipt.visitCycle,
+      nextStep: 'REVIEW_EARLIER_TIME' });
+    const ids = async () => (await db.query('SELECT id FROM job_cards WHERE customer_id=$1 ORDER BY id', [customerId])).rows;
+    const originalIds = await ids();
+    const move = { actor: manager, path: 'job-cards/' + selectedId + '/bring-forward', version: '',
+      calendarEnabled: false, previewAt: new Date(), payload: {
+        expectedVersion: selected.version, clientActionId: randomUUID(), customerId, type: 'SALES_MEETING',
+        engagementKind: 'FOLLOW_UP', expectedVisitCycle: selected.visitCycle,
+        scheduledAt: new Date(Date.parse(selected.scheduledAt) - 7200000).toISOString(),
+      } };
+    const prior = await effects(db, true);
+    expect((await send({ ...move, payload: { ...move.payload, expectedVisitCycle: a.receipt.visitCycle } })).status).toBe(409);
+    expect(await effects(db, true)).toEqual(prior);
+    const moved = await ok(move);
+    expect(moved).toMatchObject({ jobCardId: selectedId, jobCardVersion: selected.version + 1,
+      scheduledAt: move.payload.scheduledAt, previousScheduledAt: selected.scheduledAt, visitCycle: selected.visitCycle });
+    // Resolve never starts a visit. It either returns the winning receipt
+    // or seals the key first, including when the original POST is still queued.
+    const unresolved = { ...second, payload: { ...second.payload, reviewId: (await ok(secondRead)).reviewId,
+      clientActionId: randomUUID(), scheduledAt: '2099-05-15T10:00:00.000Z', purpose: 'Unconfirmed visit' } };
+    const resolve = { ...unresolved, path: read.path + '/resolve' };
+    const sealed = { actorId: admin, customerId, source: 'ROUTINE_NOT_STARTED', ...unresolved.payload };
+    expect((await send({ ...resolve, actor: staff })).status).toBe(403);
+    expect((await send({ ...resolve, payload: first.payload })).status).toBe(400);
+    expect((await send({ ...resolve, routineV2: false })).status).toBe(409);
+    let resolution: Awaited<ReturnType<typeof send>> | undefined;
+    const delayed = await send(unresolved, async sql => {
+      if (sql === 'BEGIN' && !resolution) resolution = await send(resolve);
+    });
+    expect(resolution).toEqual({ status: 200, body: sealed });
+    expect(delayed).toMatchObject({ status: 409, body: { code: 'ROUTINE_START_CLOSED' } });
+    expect(await ids()).toEqual(originalIds);
     for (const restored of [false, true]) {
       if (restored) db = await restoreLedger('approved');
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       await assertRestoredMeetingHistory(db);
       const baseline = await effects(db, true);
+      expect(await ok(resolve)).toEqual(sealed);
+      expect(await ok({ ...winner, path: resolve.path })).toEqual(next);
+      expect(await send(unresolved)).toMatchObject({ status: 409, body: { code: 'ROUTINE_START_CLOSED' } });
+      expect(await send({ ...resolve, payload: { ...resolve.payload, purpose: 'Changed' } }))
+        .toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+      expect(await ok(move)).toEqual(moved);
+      expect(await ids()).toEqual(originalIds);
+      const refreshed = (await ok(list)).items;
+      const isTarget = (item: { id: string }) => item.id === selectedId;
+      expect(refreshed.filter(isTarget)).toEqual([expect.objectContaining({ ...selected,
+        status: 'NEW', scheduledAt: moved.scheduledAt, scheduledEndsAt: moved.scheduledEndsAt, version: moved.jobCardVersion })]);
+      expect(refreshed.filter((item: { id: string }) => !isTarget(item)))
+        .toEqual(plans.filter((item: { id: string }) => !isTarget(item)));
       const after = await ok(read);
       expect(after.plans).toContainEqual(expect.objectContaining({ id: a.receipt.followUpJobCardId,
         purpose: first.payload.purpose, source: 'ACTIVE_MEMBER', visitCycle: a.receipt.visitCycle }));
@@ -545,10 +693,31 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         WHERE job_card_id=$1 AND event_type='JOB_CREATED'`, [root.jobCardId]);
       expect(creation.rows).toMatchObject([{ actor_id: manager, client_action_id: first.payload.clientActionId,
         metadata: { independentRoutine: first.payload, engSource: { kind: 'ROUTINE_START', customerId } } }]);
+      // Reuse the completed legacy key with only its wire version changed.
+      // The original receipt must survive on both the source and the restored database.
+      const { clientActionId, reviewId, purpose, assignedTo, scheduledAt } = first.payload;
+      const beforeReuse = await effects(db, true);
+      expect(await send({ ...first, routineV2: true, payload: {
+        commandVersion: 2, clientActionId, reviewId, purpose, assignedTo, scheduledAt,
+      } })).toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+      expect(await effects(db, true)).toEqual(beforeReuse);
+      expect(await ok({ ...first, routineV2: true })).toEqual(root);
+      expect(await effects(db, true)).toEqual(beforeReuse);
       expect(await ok(first)).toEqual(root);
       expect(await ok(attempts[won]!)).toEqual(next);
+      expect(await send({ ...winner, payload: { ...winner.payload, commandVersion: undefined,
+        reason: 'Legacy', confirmIndependent: true } })).toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+      expect(await ok({ ...winner, routineV2: false })).toEqual(next);
+      const evidence = await db.query(`SELECT p.status, j.id FROM processed_actions p
+        JOIN job_card_activity_logs a ON a.client_action_id=p.client_action_id AND a.actor_id=p.user_id
+        JOIN job_cards j ON j.id=a.job_card_id
+        WHERE p.client_action_id=$1 AND p.user_id=$2 AND a.event_type='JOB_CREATED'`,
+        [winner.payload.clientActionId, admin]);
+      expect(evidence.rows).toEqual([{ status: 'completed', id: next.jobCardId }]);
       for (const decision of [a, b]) expect(await ok(decision.approval)).toEqual(decision.receipt);
-      expect(await chain()).toEqual(rows);
+      // Management resets acceptance. Every membership and evidence field stays identical.
+      expect(await chain()).toEqual(rows.map(row => row.job_card_id === selectedId
+        ? { ...row, status: 'NEW' } : row));
       expect(await oldCards()).toEqual(original);
       expect(await effects(db, true)).toEqual(baseline);
     }

@@ -1914,6 +1914,17 @@ esac
       WHERE a.metadata#>>'{independentRoutine,purpose}'='İmplant örneği'`);
     expect(roots.rowCount).toBe(1);
     const root = roots.rows[0];
+    const versioned = await c.query(`SELECT a.id, p.id AS receipt
+      FROM job_card_activity_logs a JOIN processed_actions p ON p.organization_id=a.organization_id
+        AND p.user_id=a.actor_id AND p.client_action_id=a.client_action_id
+      WHERE a.organization_id=$1 AND a.metadata#>>'{independentRoutine,commandVersion}'='2'
+        AND p.operation_key='INDEPENDENT_ROUTINE_START' AND p.response_body->>'customerId'=$2`,
+    [root.organization_id, root.customer_id]);
+    expect(versioned.rowCount).toBe(1);
+    const v2 = versioned.rows[0];
+    const closed = await c.query(`SELECT id FROM processed_actions WHERE operation_key='INDEPENDENT_ROUTINE_START'
+      AND response_body->>'source'='ROUTINE_NOT_STARTED' AND response_body->>'customerId'=$1`, [root.customer_id]);
+    expect(closed.rowCount).toBe(1);
     expect(root.scheduled_at.toISOString()).not.toBe(root.initial);
     expect(root.assigned_to).not.toBe(root.initial_assignee);
     const scope = { organizationId: root.organization_id, customerId: root.customer_id };
@@ -1926,6 +1937,9 @@ esac
       const assignment = 'job_card_assignment_history';
       const currentAssignee = '(SELECT assigned_to FROM job_cards WHERE id=$1)';
       const mutations = [
+        [`UPDATE processed_actions SET response_body=response_body || '{"jobCardId":"unexpected"}' WHERE id=$1`, closed.rows[0].id],
+        [`UPDATE processed_actions SET response_body=response_body - 'commandVersion' WHERE id=$1`, closed.rows[0].id],
+        [`UPDATE processed_actions SET response_body=(response_body - 'jobCardId') || '{"source":"ROUTINE_NOT_STARTED"}' WHERE id=$1`, v2.receipt],
         // Each mutation preserves the structural FKs and interval constraints.
         // The live plan differs from CREATE, including the assigned user.
         ...[
@@ -1969,6 +1983,9 @@ esac
           "operation_key='JOB_CREATE'",
         ].map(set => [`UPDATE processed_actions SET ${set} WHERE id=$1`, root.receipt]),
         ['DELETE FROM processed_actions WHERE id=$1', root.receipt],
+        [`UPDATE job_card_activity_logs SET metadata=metadata #- '{independentRoutine,commandVersion}' WHERE id=$1`, v2.id],
+        [`UPDATE processed_actions SET response_body=response_body - 'commandVersion' WHERE id=$1`, v2.receipt],
+        [`UPDATE processed_actions SET response_body=response_body || '{"confirmIndependent":true}' WHERE id=$1`, v2.receipt],
         // A matching but rewritten pair must still fail the original request hash.
         [`WITH rewritten AS (
           UPDATE job_card_activity_logs SET metadata=jsonb_set(metadata,'{independentRoutine,purpose}','"Other"')

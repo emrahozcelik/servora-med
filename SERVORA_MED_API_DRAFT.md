@@ -639,16 +639,70 @@ identity, version, title, root purpose if recorded, status, current assignee,
 interval, source class and any cycle reference. The review is bound to the
 actor, organization, customer and plan state.
 
-POST to the same path accepts exactly these fields.
+The 2026-12-27 D03-5 amendment separates a planning decision from a technical
+attestation. The server advertises `routineStartVersion: 2` on this authorized
+GET only when the controlled route option `routineStartV2Enabled` is true
+(default false). The capability is not part of the plan snapshot. Legacy
+clients can ignore it. A new client requires numeric 2 before starting a
+visit and keeps other reviews read-only. Do not send fabricated legacy fields.
+
+POST to the same path accepts exactly one of two shapes. Both require
+`clientActionId`, `assignedTo`, `purpose`, `scheduledAt` and `reviewId` as below.
+
+- V2 adds only `commandVersion: 2`. The planning action records the decision.
+  No exception requiring an explanation is currently defined. Reject a reason,
+  confirmation, mixed fields or unknown version with 400.
+- The original unversioned shape still requires the two legacy fields shown
+  below. Never infer V2 from an incomplete legacy request.
 
 | Field | Requirement |
 | --- | --- |
 | clientActionId, assignedTo | Command UUID and eligible assignee UUID |
 | purpose | 1–255 trimmed characters identifying the new scope |
-| reason | 1–1000 trimmed characters explaining the separation |
+| reason (legacy only) | 1–1000 trimmed characters explaining the separation |
 | scheduledAt | Future ISO instant, standard meeting duration |
 | reviewId | Value from the reviewed GET response |
-| confirmIndependent | Literal true confirming no takeover or closure of previous work |
+| confirmIndependent (legacy only) | Literal true confirming no takeover or closure of previous work |
+
+Both shapes use the same operation and idempotency namespace. V2 includes its
+version in the normalized command, hash, creation activity and original receipt.
+Keep the legacy hash field order and receipt unchanged. A cross-version reuse
+of the same key returns 409 CLIENT_ACTION_REUSED. Repeat an uncertain request
+with its original key and body only. Preserve the original assignee and time
+through reassignments, reschedules, replay and restore.
+
+Upgrade all review, write and restore readers before enabling V2. An old
+binary cannot verify V2 evidence. Once V2 data exists, pause new V2 writes
+on a dual-reader build instead of downgrading the reader. With the route
+available and V2 off, a new V2 write rolls back with 409 VERSION_CONFLICT,
+with `details.reason=ROUTINE_START_PAUSED`, while a completed V2 replay
+remains readable. The paused response describes only that attempt. If a
+previous response was lost, keep the original key and body for exact replay:
+an enabled request can still commit after the paused retry rolls back.
+A temporary plan row lock returns 409 `VERSION_CONFLICT` with
+`details.reason=ROUTINE_PLAN_BUSY`. The same rule applies: on a previously
+uncertain attempt keep the exact key and body for manual replay. A first
+refusal with either reason requires a fresh plan review.
+Never retry as legacy. Drain in-flight enabled requests before declaring
+the writer fully paused.
+
+After a lost reply, a later rejection (including a changed review or calendar
+conflict) settles only that attempt. A review can return to its earlier value.
+Keep the original command frozen. An explicit user choice to stop an unresolved
+V2 request sends the identical body to POST `/api/job-cards/customers/:customerId/routine-start/resolve`.
+This endpoint never creates or cancels a visit. It serializes on the same
+actor, organization, operation, action ID and request hash as the original POST.
+
+- If creation won, return its original 200 receipt.
+- If resolution won, record a completed 200 receipt containing exactly the V2
+  command, actorId, customerId and `source: ROUTINE_NOT_STARTED`, with no card
+  or creation event. Later starts for that key return 409 `ROUTINE_START_CLOSED`.
+  Only a verified negative receipt unlocks the retained draft for replanning.
+- Retry a lost resolution only on the resolution endpoint. Changed payloads,
+  legacy resolution and unauthorized callers are rejected. A writer pause
+  blocks fresh resolutions but preserves completed receipt replay.
+
+Deploy readers that validate both receipt forms before enabling any V2 writer.
 
 For a fresh command the server locks the actor and assignee in UUID order.
 An inactive actor or a role change since authentication returns 403 and

@@ -24,6 +24,7 @@ export type JobCardRoutesOptions = {
   followUpPlans?: FollowUpPlanReader;
   bringForwardEnabled?: boolean;
   independentRoutineEnabled?: boolean;
+  routineStartV2Enabled?: boolean;
   draftFollowUpTimeEnabled?: boolean;
   draftTimePreferenceEnabled?: boolean;
   authenticate: preHandlerHookHandler;
@@ -40,12 +41,16 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   const plans = options.followUpPlans;
   if (options.independentRoutineEnabled) {
     const path = '/customers/:customerId/routine-start';
-    app.get<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, (request, reply) => {
+    const v2 = options.routineStartV2Enabled === true;
+    app.get<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, async (request, reply) => {
       reply.header('cache-control', 'private, no-store');
-      return options.service.reviewRoutineStart(jobCardActor(request), request.params.customerId);
+      const review = await options.service.reviewRoutineStart(jobCardActor(request), request.params.customerId);
+      return v2 ? { ...review, routineStartVersion: 2 } : review;
     });
     app.post<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, request =>
-      options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body));
+      options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body, v2));
+    app.post<{ Params: { customerId: string } }>(path + '/resolve', { preHandler: options.authenticate }, request =>
+      options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body, v2, 'resolve'));
   }
   if (plans) {
     app.get<{ Params: { customerId: string } }>('/customers/:customerId/follow-up-plans',

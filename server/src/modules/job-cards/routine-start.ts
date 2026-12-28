@@ -46,7 +46,8 @@ export async function reviewRoutineStart(client: PoolClient, actor: JobCardActor
   [...key, [...ACTIVE_JOB_CARD_STATUSES]]).catch((error: unknown) => {
     // A lifecycle command can already own the card and be waiting for our customer.
     if (lock && error instanceof Error && 'code' in error && error.code === '55P03') {
-      throw new AppError('VERSION_CONFLICT', 409, 'Ziyaret planları güncelleniyor. Tekrar deneyin.');
+      throw new AppError('VERSION_CONFLICT', 409, 'Ziyaret planları güncelleniyor. Tekrar deneyin.',
+        { reason: 'ROUTINE_PLAN_BUSY' });
     }
     throw error;
   });
