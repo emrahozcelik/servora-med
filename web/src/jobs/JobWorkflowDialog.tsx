@@ -164,7 +164,7 @@ export function JobWorkflowDialog(props: {
     dialog, pending, pendingLabel, uncertain = false, onClose, onConfirm, followUp, cancelContinuity, cancelTarget,
     assignmentReason, revisionCorrection, returnFocusRef, restoreFocusEnabledRef,
     pairNote, pairDetails = [], saleDelivery, submitDraftWarning,
-    loadingFollowUp = false, followUpLoadError = null, confirmBlocked = false, validatePrelude,
+    loadingFollowUp: readingFollowUp = false, followUpLoadError = null, confirmBlocked = false, validatePrelude,
   } = props;
   const review = useContext(DeclineReviewContext);
   // An uncertain attempt locks dismissal and only permits replay of the
@@ -250,8 +250,11 @@ export function JobWorkflowDialog(props: {
                 </span>
               </p>
             );
+  // A replay sends the retained command. Live pair reads can no longer add requirements.
+  const replaySubmit = uncertain && dialog.kind === 'submit';
+  const loadingFollowUp = !replaySubmit && readingFollowUp;
   const reasonLabel = dialog.kind === 'submit'
-    ? props.submissionSummary ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu'
+    ? replaySubmit ? 'Gönderilen not' : props.submissionSummary ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu'
     : dialog.kind === 'approve'
       ? 'Onay notu'
       : dialog.kind === 'revision'
@@ -363,7 +366,7 @@ export function JobWorkflowDialog(props: {
       description={uncertain ? 'İşlemin sonucu henüz doğrulanamadı. Aynı işlemi tekrar deneyin.' : description}
       details={compact || props.submissionSummary ? [] : dialogDetails}
       reasonLabel={hold?.release ? 'Ayrılan saati bırakma gerekçesi' : reasonLabel}
-      helperText={dialog.kind === 'submit' && !props.submissionSummary
+      helperText={dialog.kind === 'submit' && !replaySubmit && !props.submissionSummary
         ? 'Bu açıklama, yönetici kontrolüne gönderilen iş kaydında saklanır.'
         : dialog.kind === 'cancel'
           ? 'Yazdığınız neden iş geçmişine eklenir.'
@@ -373,7 +376,7 @@ export function JobWorkflowDialog(props: {
         : undefined}
       confirmLabel={uncertain ? (props.submissionSummary ? 'Aynı işlemi tekrar dene' : 'Özgün isteği tekrar dene') : confirmLabel}
       maxLength={2000}
-      required={(dialog.kind !== 'approve' && !props.submissionSummary) || hold?.release === true}
+      required={(!replaySubmit && dialog.kind !== 'approve' && !props.submissionSummary) || hold?.release === true}
       pending={pending}
       pendingLabel={pendingLabel}
       confirmSuspended={declineBlocked}
@@ -381,7 +384,7 @@ export function JobWorkflowDialog(props: {
       inputsDisabled={uncertain || approval?.saving}
       destructive={dialog.kind === 'cancel' || dialog.kind === 'decline' || dialog.kind === 'release'}
       prelude={prelude}
-      validatePrelude={validatePrelude}
+      validatePrelude={replaySubmit ? undefined : validatePrelude}
       initialFocusRef={hasPreludeFocus ? followUpInitialFocusRef : undefined}
       initialFocusReady={hasPreludeFocus && !approval}
       externalError={assignmentReason?.reasonTextError ?? null}

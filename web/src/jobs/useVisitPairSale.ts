@@ -63,6 +63,7 @@ export function useVisitPairSale(input: {
       return;
     }
     let current = true;
+    let activeSaleFound = false;
     setSnapshotKey(queryKey);
     setState({ kind: 'loading' });
     void (async () => {
@@ -86,6 +87,7 @@ export function useVisitPairSale(input: {
           setState({ kind: 'unreadable' });
           return;
         }
+        activeSaleFound = true;
         saleIdRef.current = activeSale.id;
         const [card, details] = await Promise.all([
           getJobCard(activeSale.id),
@@ -118,7 +120,7 @@ export function useVisitPairSale(input: {
       } catch (caught) {
         if (!current) return;
         saleIdRef.current = null;
-        if (visitStatus !== 'WAITING_APPROVAL' && caught instanceof ApiError && caught.status === 404) {
+        if (!activeSaleFound && visitStatus !== 'WAITING_APPROVAL' && caught instanceof ApiError && caught.status === 404) {
           setState({ kind: 'none' });
           return;
         }

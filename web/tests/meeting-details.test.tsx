@@ -315,14 +315,14 @@ describe('MeetingDetailsSection', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it.each(['slot', 'version', 'fixed'] as const)('invalidates a stale time choice after a %s change', async mode => {
+  it.each(['slot', 'version', 'fixed', 'unavailable'] as const)('invalidates a stale time choice after a %s change', async mode => {
     const response = { jobCardId: job.id, jobCardVersion: 3, assignedTo: user.id,
       contextId: 'f'.repeat(64), scheduledAt: '2099-04-10T09:00:00.000Z', lastPreference: null };
     const fresh = { ...response, jobCardVersion: mode === 'slot' ? 3 : 4,
       contextId: 'b'.repeat(64), scheduledAt: '2099-04-10T10:00:00.000Z' };
     const times = vi.fn().mockResolvedValueOnce(Response.json(response)).mockResolvedValueOnce(Response.json(fresh));
     vi.stubGlobal('fetch', async (url: string) => url.includes('/follow-up-time?') ? times() : Response.json({}));
-    const onSave = vi.fn().mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Zaman önerisini yenileyin.'))
+    const onSave = vi.fn().mockRejectedValueOnce(new ApiError(409, mode === 'unavailable' ? 'FOLLOW_UP_PROPOSAL_INVALID' : 'VERSION_CONFLICT', 'Zaman önerisini yenileyin.'))
       .mockResolvedValueOnce(saved);
     const dirty = vi.fn();
     const render = (card: JobCard) => act(async () => root.render(<MeetingDetailsSection job={card}
@@ -335,7 +335,7 @@ describe('MeetingDetailsSection', () => {
       await act(async () => change(container.querySelector<HTMLInputElement>('#visit-preference')!, '2099-04-15T10:00'));
       await act(async () => change(container.querySelector<HTMLSelectElement>('#visit-time-reason')!, 'OTHER'));
       await act(async () => change(container.querySelector<HTMLTextAreaElement>('#visit-time-note')!, 'Eğitim'));
-      if (mode === 'slot') await act(async () => button('Tercihi kaydet').click());
+      if (mode === 'slot' || mode === 'unavailable') await act(async () => button('Tercihi kaydet').click());
       else {
         const next = structuredClone(typedJob);
         next.version = 4;
@@ -351,6 +351,7 @@ describe('MeetingDetailsSection', () => {
       expect(container.textContent).toContain('Takip planı değişti');
       if (mode === 'fixed') return;
       expect(times).toHaveBeenCalledTimes(2);
+      if (mode === 'unavailable') return;
       await act(async () => button('Farklı zaman seç').click());
       expect(container.querySelector('#visit-time-note')).toBeNull();
       if (mode === 'slot') {

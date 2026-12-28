@@ -475,7 +475,7 @@ function MeetingDetailsForm({
         resetDraft();
       }
       setFieldErrors(serverFieldErrors(caught));
-      if (definitive && conflict && 'timePreference' in input) {
+      if (definitive && (conflict || code === 'FOLLOW_UP_PROPOSAL_INVALID') && 'timePreference' in input) {
         // Another booking can change availability without bumping this card's version.
         setEditingVersion(null);
         setTimeChanged(true);

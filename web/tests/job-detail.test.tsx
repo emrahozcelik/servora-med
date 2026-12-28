@@ -4487,16 +4487,32 @@ describe('Staff JobCard detail', () => {
       projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null } };
   }
 
-  it.each([false, true])('requires a note unless the server advertises optional submission (%s)', async optional => {
+  it.each(['legacy', 'optional', 'missing-sale', 'replay'])('checks optional note capability and frozen submission (%s)', async mode => {
+    const optional = mode !== 'legacy';
+    const source = new FakeRealtimeEventSource();
+    const bodies: Record<string, unknown>[] = [];
+    let unavailable = false;
+    let reloads = 0;
     const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
     const draftReadiness = readyDraft(card.version);
     const fallback = mockDetailFetch(card);
-    await renderScreen(card, staffUser, vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    await renderRealtimeScreen(card, source, vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
+      if (url.includes('/submit-for-approval') && init?.method === 'POST') {
+        bodies.push(JSON.parse(String(init.body)));
+        if (bodies.length === 1) throw new TypeError('offline');
+        return Response.json(waitingApprovalJob());
+      }
+      if (url.includes('/job-cards/sale-1')) return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+      if (url.includes('/sale-create-context') && unavailable) {
+        reloads++;
+        return Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
+      }
       if (url.includes('/sale-create-context')) return Response.json({
         sourceVisitId: card.id, sourceVersion: card.version, eligible: true, blockedReason: null,
         customer: { id: 'c1', name: 'ABC Klinik' }, assignee: { id: staffUser.id, name: staffUser.name },
-        plannedContact: null, metContact: null, activeSale: null,
+        plannedContact: null, metContact: null, activeSale: mode === 'missing-sale'
+          ? { access: 'FULL', id: 'sale-1', title: 'Satış', status: 'IN_PROGRESS' } : null,
       });
       if (url.split('?')[0].endsWith('/sales')) return Response.json({ items: [], total: 0, limit: 20, offset: 0 });
       if (url.includes('/follow-up-time?')) return Response.json({}, { status: 404 });
@@ -4512,9 +4528,21 @@ describe('Staff JobCard detail', () => {
       return fallback(input, init);
     }));
     await act(async () => buttonByName(host, 'Kontrole gönder')!.click());
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog?.textContent).toContain(optional ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu');
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog?.textContent).toContain(optional && mode !== 'missing-sale' ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu');
     expect(dialog.querySelector('textarea')?.value).toBe('');
+    if (mode !== 'replay') return;
+    await act(async () => buttonByName(dialog, 'Kontrole gönder')!.click());
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty('note');
+    unavailable = true;
+    await act(async () => { source.emitJobUpdate('1'); await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(reloads).toBeGreaterThan(0);
+    expect(dialog.querySelector('textarea')?.disabled).toBe(true);
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 
   describe('AK-05 revision access', () => {
