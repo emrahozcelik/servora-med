@@ -503,7 +503,7 @@ function DeliveryItemActualTimeForm({
 
   const fieldId = `delivery-actual-at-${item.id}`;
   return (
-    <form className="delivery-actual-time-form" onSubmit={submit} noValidate>
+    <form className="delivery-actual-time-form" tabIndex={-1} aria-label={item.productNameSnapshot} onSubmit={submit} noValidate>
       <p className="field-hint">
         {item.deliveredAt
           ? `Kaydedildi: ${formatDeliveredAt(item.deliveredAt)}`
@@ -2122,7 +2122,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [verificationRetryVersion, setVerificationRetryVersion] = useState<number | null>(null);
   // Scoped to this keyed card session. A child 404 can defer the final
   // access decision until after the mutation owner has been released.
-  const [batchReceipt, setBatchReceipt] = useState('');
+  const [deliveryReceipt, setDeliveryReceipt] = useState('');
   const [cardAccessBlocked, setCardAccessBlocked] = useState(false);
   const [revisionRetryVersion, setRevisionRetryVersion] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -2659,7 +2659,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (!sessionLifetime.current.active) return null;
     if (mutationOwner.current?.sessionToken === sessionToken) return null;
     const owner = { sessionToken, operationToken: ++mutationOperationToken.current };
-    setBatchReceipt('');
+    setDeliveryReceipt('');
     mutationOwner.current = owner;
     mutationInFlight.current = true;
     // UI-010 P-4: a command retires the refreshed status before its own state.
@@ -3359,7 +3359,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * must be a new live-region update, not a silent text mutation.
    */
   function clearChildReceipt() {
-    setBatchReceipt('');
+    setDeliveryReceipt('');
     mutationEpoch.current += 1;
     setRealtimeRefreshNotice(false);
     setCommittedChildReceipt(null);
@@ -4774,23 +4774,37 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       onChanged();
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
-      if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        const conflictMessage = versionConflictMessage(
-          caught,
-          'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
-        );
-        if ((await refreshAfterRejection()) !== 'fresh') throw caught;
-        if (!(await requestRealtimeDrain())) throw caught;
-        setMessage(conflictMessage);
+      if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403
+        || (caught.status === 404 && caught.code === 'JOB_CARD_NOT_FOUND'))) {
+        enterTerminalAccessLostState(caught.message, caught.status === 401);
+        return;
+      }
+      const ambiguous = isAmbiguousMutationError(caught);
+      if (ambiguous || (caught instanceof ApiError && (caught.status === 404 || caught.code === 'VERSION_CONFLICT'))) {
+        const unknown = 'Teslim zamanının sonucu doğrulanamadı.';
+        if (ambiguous) setDeliveryReceipt(unknown);
+        try {
+          if ((await refreshAfterRejection()) !== 'fresh') return;
+          if (!(await requestRealtimeDrain())) return;
+        } catch {
+          if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+          markRealtimeStale('failed');
+        } finally {
+          if (ambiguous && isOperationCurrent(owner.sessionToken, operationJobId)) onChanged();
+        }
+        if (!isOperationCurrent(owner.sessionToken, operationJobId) || accessLostRef.current || blockedAccess.current) return;
+        if (ambiguous) {
+          updateCommittedStale({ kind: 'unknown', message: unknown });
+          setFeedbackFocusRequest(value => value + 1);
+          return;
+        }
+        const problem = caught instanceof ApiError && caught.code === 'VERSION_CONFLICT'
+          ? versionConflictMessage(caught, 'İş başka bir işlemle güncellendi.')
+          : 'Teslim kalemi bulunamadı.';
+        setMessage(problem);
         setMessageIsError(true);
-        setFeedbackFocusRequest((value) => value + 1);
-        throw new ApiError(
-          409,
-          'VERSION_CONFLICT',
-          conflictMessage,
-          false,
-          caught.details,
-        );
+        setFeedbackFocusRequest(value => value + 1);
+        return;
       }
       if (hasPendingRealtimeInvalidation()) {
         markRealtimeStale('deferred');
@@ -4849,7 +4863,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       const ambiguous = isAmbiguousMutationError(caught);
       const outcome = ambiguous ? 'Sonraki kalemin sonucu doğrulanamadı.' : 'Sonraki kalem kaydedilemedi.';
-      setBatchReceipt(savedCount > 0
+      setDeliveryReceipt(savedCount > 0
         ? `${savedCount}/${entries.length} kalem kaydedildi. ${outcome}`
         : ambiguous ? 'Teslim zamanının sonucu doğrulanamadı.' : '');
       try {
@@ -5455,11 +5469,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   if (state.kind === 'error') {
     if (state.sessionExpired) return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
-      {batchReceipt && <p role="status">{batchReceipt}</p>}
+      {deliveryReceipt && <p role="status">{deliveryReceipt}</p>}
       <SessionReadError headingLevel={2} onRevalidate={onRevalidate} onRetry={() => setReloadKey(value => value + 1)} />
     </main>;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" />
-      {batchReceipt && <p role="status">{batchReceipt}</p>}
+      {deliveryReceipt && <p role="status">{deliveryReceipt}</p>}
       <ResultState status="error" title="İş yüklenemedi" description={state.message}
       action={state.retryable ? <button className="secondary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Tekrar dene</button> : undefined}
     /></main>;
@@ -5468,7 +5482,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const checking = !realtimeStaleReason || pending;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
-      {batchReceipt && <p role="status">{batchReceipt}</p>}
+      {deliveryReceipt && <p role="status">{deliveryReceipt}</p>}
       {checking ? <LoadingSkeleton title="Erişim kontrol ediliyor" headingLevel={2} rows={3} />
         : <ResultState status="warning" title="Erişim doğrulanamadı"
           description={<span className="text-muted">İş bilgileri gizlendi. Bağlantınızı kontrol edip tekrar deneyin.</span>}
@@ -5584,8 +5598,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     )
     : undefined;
 
-  const previousBatch = !message && !committedStale && batchReceipt
-    ? `Önceki işlemde ${batchReceipt[0].toLocaleLowerCase('tr-TR')}${batchReceipt.slice(1)}`
+  const previousDelivery = !message && !committedStale && deliveryReceipt
+    ? `Önceki işlemde ${deliveryReceipt[0].toLocaleLowerCase('tr-TR')}${deliveryReceipt.slice(1)}`
     : '';
   const meetingOwnsReadinessError = messageIsError && meetingSubmissionError !== null
     && message === meetingSubmissionError.message && showMeetingResult && editMeeting && !editing;
@@ -5723,10 +5737,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pending={pending || saleCorrectionLocked}
     pendingLabel={activePendingLabel}
     pendingCommand={pendingCommand === 'RECORD_PAST_MEETING' ? null : pendingCommand}
-    message={meetingOwnsReadinessError ? '' : message || previousBatch}
+    message={meetingOwnsReadinessError ? '' : message || previousDelivery}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
-    messageIsInfo={message === supersededPreference || Boolean(previousBatch) || (message === committedChildReceipt && committedChildTone === 'info')}
+    messageIsInfo={message === supersededPreference || Boolean(previousDelivery) || (message === committedChildReceipt && committedChildTone === 'info')}
     feedbackRef={feedbackRef}
     realtimeStale={realtimeStaleReason !== null}
     revisionCurrent={revisionCurrent}

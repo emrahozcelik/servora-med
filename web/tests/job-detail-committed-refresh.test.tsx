@@ -1840,8 +1840,9 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(detailGets()).toBe(3);
   });
 
-  it('single delivered-at save: committed with a failed read shows the action receipt', async () => {
-    const card = deliveryJob();
+  it.each(['committed', 'parent', 'child', 'conflict', 'lost'] as const)('single delivered-at save: %s', async mode => {
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      workflowContext: staffContext('IN_PROGRESS', {}, { allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'] }) };
     const pendingItem: DeliveryItem = {
       ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null,
     };
@@ -1853,17 +1854,28 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
         itemPatches += 1;
+        if (mode === 'parent' || mode === 'child') return Response.json({
+          code: mode === 'parent' ? 'JOB_CARD_NOT_FOUND' : 'DELIVERY_ITEM_NOT_FOUND', error: 'Bulunamadı.',
+        }, { status: 404 });
+        if (mode === 'lost') throw new TypeError('network');
+        if (mode === 'conflict' && itemPatches === 1) return Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 });
+        if (mode === 'conflict') expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + 1);
         return Response.json({
           item: { ...pendingItem, deliveredAt: '2026-11-20T12:00:00.000Z' },
           jobCardVersion: card.version + 1,
         });
       }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: [pendingItem] });
+      if (url.endsWith('/delivery-items')) {
+        if (detailGets > 1 && mode === 'child') return Response.json({ items: [] });
+        const saved = itemPatches > 1 || (itemPatches && mode === 'lost');
+        return Response.json({ items: [saved ? { ...pendingItem, deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItem] });
+      }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
-        if (detailGets === 2) return Response.json({ error: 'Sunucu hatası.' }, { status: 500 });
+        if (detailGets === 2 && (mode === 'committed' || mode === 'conflict')) return Response.json({}, { status: 503 });
+        if (detailGets > 1) return Response.json({ ...card, version: card.version + 1 });
         return Response.json(card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
@@ -1883,7 +1895,36 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
 
     expect(itemPatches).toBe(1);
+    if (mode === 'parent') {
+      expect(host.textContent).not.toContain(card.title);
+      expect(host.textContent).not.toContain('İmplant Seti');
+      expect(host.querySelector('form.delivery-actual-time-form')).toBeNull();
+      return;
+    }
+    expect(detailGets).toBe(2);
+    if (mode === 'child') {
+      expect(host.textContent).toContain(card.title);
+      expect(host.textContent).not.toContain('İmplant Seti');
+      return;
+    }
+    if (mode === 'conflict') {
+      expect(input.disabled).toBe(true);
+      expect(input.value).toBe('2026-11-20T12:00');
+      await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); await settle(); });
+      expect(input.disabled).toBe(false);
+      expect(itemPatches).toBe(1);
+      await act(async () => { input.closest('form')!.requestSubmit(); await settle(); });
+      expect(itemPatches).toBe(2);
+      expect(host.textContent).toContain('Gerçekleşen teslim zamanı kaydedildi.');
+      return;
+    }
     const notice = committedNotice(host);
+    if (mode === 'lost') {
+      expect(notice?.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
+      expect(input.disabled).toBe(true);
+      expect(host.textContent).not.toContain('kaydedilemedi');
+      return;
+    }
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain('Gerçekleşen teslim zamanı kaydedildi.');
     expect(notice?.textContent).toContain('Güncel kayıt henüz yüklenemedi.');
