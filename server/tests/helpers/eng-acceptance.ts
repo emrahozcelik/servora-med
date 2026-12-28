@@ -467,16 +467,48 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     // Before either enabled writer claims its key, an identical retry on a
     // paused instance can win and roll back. Exercise both potential winners.
     const pausedReplies = new Map<string, Awaited<ReturnType<typeof send>>>();
-    const results = await Promise.all(attempts.map(request => send(request, async sql => {
+    const busy = { status: 409, body: { code: 'VERSION_CONFLICT', details: { reason: 'ROUTINE_PLAN_BUSY' } } };
+    async function retryUnderLock() {
+      const holder = await db.connect();
+      try {
+        await holder.query('BEGIN');
+        const locked = await holder.query('SELECT status FROM job_cards WHERE id=$1 FOR UPDATE', [oneOff.job.id]);
+        expect(locked.rows).toEqual([{ status: 'IN_PROGRESS' }]);
+        return await Promise.all(attempts.map(request => send(request)));
+      } finally {
+        await holder.query('ROLLBACK');
+        holder.release();
+      }
+    }
+    // Both enabled requests stop before claiming their keys. Identical
+    // enabled retries see NOWAIT contention, then the unchanged lock is released.
+    let early: ReturnType<typeof retryUnderLock> | undefined;
+    let late: ReturnType<typeof send> | undefined;
+    const results = await Promise.all(attempts.map(request => send(request, async (sql, client) => {
       const key = request.payload.clientActionId;
       if (sql === 'BEGIN' && !pausedReplies.has(key)) {
         pausedReplies.set(key, await send({ ...request, routineV2: false }));
+        await waitFor(async () => pausedReplies.size === attempts.length, 5000, 'both enabled writers reach pre-claim');
+        early ??= retryUnderLock();
+        await early;
+      }
+      if (sql === 'before commit' && !late) {
+        // Reverse order: the winning key is claimed but still uncommitted.
+        let pid = 0;
+        late = send(request, async (query, connection) => {
+          if (query === 'BEGIN') pid = (await connection.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+        });
+        await waitFor(async () => pid !== 0 && (await client.query(
+          'SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS blocked', [pid])).rows[0].blocked,
+        5000, 'same-key retry waits for the enabled routine writer');
       }
     })));
+    expect(await early).toMatchObject([busy, busy]);
     for (const request of attempts) expect(pausedReplies.get(request.payload.clientActionId)).toMatchObject(paused);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     const won = results.findIndex(r => r.status === 200);
     const next = results[won]!.body;
+    expect(await late).toEqual({ status: 200, body: next });
     expect(next).toMatchObject({ actorId: admin, ...attempts[won]!.payload });
     expect(next).not.toHaveProperty('reason');
     expect(next).not.toHaveProperty('confirmIndependent');

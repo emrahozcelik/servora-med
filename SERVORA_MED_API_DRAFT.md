@@ -679,6 +679,10 @@ with `details.reason=ROUTINE_START_PAUSED`, while a completed V2 replay
 remains readable. The paused response describes only that attempt. If a
 previous response was lost, keep the original key and body for exact replay:
 an enabled request can still commit after the paused retry rolls back.
+A temporary plan row lock returns 409 `VERSION_CONFLICT` with
+`details.reason=ROUTINE_PLAN_BUSY`. The same rule applies: on a previously
+uncertain attempt keep the exact key and body for manual replay. A first
+refusal with either reason requires a fresh plan review.
 Never retry as legacy. Drain in-flight enabled requests before declaring
 the writer fully paused.
 
