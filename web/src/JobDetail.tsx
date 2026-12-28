@@ -3541,6 +3541,26 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setAssignmentReason(null);
     setRevisionCorrection(null);
   }
+  // Every rejected command must reconcile access before showing the old card or a new action.
+  async function refreshAfterRejection(command?: DetailExecuteCommand) {
+    const session = sessionLifetime.current.token;
+    const epoch = mutationEpoch.current;
+    try {
+      return await refreshTruth();
+    } catch (error) {
+      if (!isOperationCurrent(session, jobId) || epoch !== mutationEpoch.current) return 'inactive';
+      if (!(error instanceof ApiError) || ![401, 403, 404].includes(error.status)) throw error;
+      if (command) settleAccessLostLifecycleAttempt(command);
+      setPairGuidance(null);
+      if (error.status === 404 && !(error instanceof MissingParentCard)) {
+        recheckCardAccess('detail');
+      } else {
+        enterTerminalAccessLostState(error.message, error.status === 401);
+      }
+      return 'inactive';
+    }
+  }
+
   async function execute(
     command: DetailExecuteCommand,
     reason = '',
@@ -3819,7 +3839,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (command === 'RECORD_PAST_MEETING') {
         const refreshAfterPastMeetingRejection = async (freshMessage: string) => {
           try {
-            const refreshed = await refreshTruth();
+            const refreshed = await refreshAfterRejection(command);
             if (refreshed === 'inactive') return;
             if (refreshed !== 'fresh') {
               markRealtimeStale('failed');
@@ -3832,13 +3852,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
               return;
             }
             setPastMeetingError(freshMessage);
-          } catch (refreshErr) {
+          } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-            if (refreshErr instanceof ApiError && [401, 403, 404].includes(refreshErr.status)) {
-              settleAccessLostLifecycleAttempt(command);
-              enterTerminalAccessLostState(refreshErr.message, refreshErr.status === 401);
-              return;
-            }
             markRealtimeStale('failed');
             setPastMeetingError('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
           }
@@ -3908,21 +3923,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setHoldRevision(value => value + 1);
         }
         try {
-          if ((await refreshTruth()) !== 'fresh') return;
+          if ((await refreshAfterRejection(command)) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
           setMessage(versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.'));
           if (structured) setMessageIsError(true);
-        } catch (readError) {
+        } catch {
           if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-          if (readError instanceof ApiError && [401, 403, 404].includes(readError.status)) {
-            settleAccessLostLifecycleAttempt(command);
-            if (readError.status === 404 && !(readError instanceof MissingParentCard)) {
-              recheckCardAccess('detail');
-              return;
-            }
-            enterTerminalAccessLostState(readError.message, readError.status === 401);
-            return;
-          }
           markRealtimeStale('failed');
           setMessage('Güncel iş bilgileri alınamadı. Lütfen tekrar deneyin.');
           setMessageIsError(true);
@@ -3967,15 +3973,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setDialog(null);
           setRevisionCorrection(null);
           resetFollowUpState();
-          setPairGuidance(guidance);
           try {
-            if ((await refreshTruth()) !== 'fresh') return;
+            if ((await refreshAfterRejection(command)) !== 'fresh') return;
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
             markRealtimeStale('failed');
           }
-          if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+          if (!isOperationCurrent(owner.sessionToken, operationJobId) || accessLostRef.current) return;
+          setPairGuidance(guidance);
           reloadPair();
           setFeedbackFocusRequest((value) => value + 1);
           return;
@@ -4002,7 +4008,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setDialog(null);
           setAssignmentReason(null);
           try {
-            if ((await refreshTruth()) !== 'fresh') return;
+            if ((await refreshAfterRejection(command)) !== 'fresh') return;
             if (!(await requestRealtimeDrain())) return;
           } catch {
             if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
@@ -4365,7 +4371,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         withdrawEditAttempt.current = null;
         setUncertain(false);
         try {
-          if ((await refreshTruth()) !== 'fresh') return;
+          if ((await refreshAfterRejection()) !== 'fresh') return;
           if (!(await requestRealtimeDrain())) return;
           setMessage(versionConflictMessage(caught, 'İş güncellendi. En güncel durum gösteriliyor.'));
         } catch {
@@ -4533,7 +4539,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       }
       let resolvedError: string;
       if (caught instanceof ApiError && caught.code === 'VERSION_CONFLICT') {
-        if ((await refreshTruth()) !== 'fresh') return false;
+        if ((await refreshAfterRejection()) !== 'fresh') return false;
         setEditing(false);
         if (!(await requestRealtimeDrain())) return false;
         resolvedError = versionConflictMessage(
@@ -4746,7 +4752,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           caught,
           'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.',
         );
-        if ((await refreshTruth()) !== 'fresh') throw caught;
+        if ((await refreshAfterRejection()) !== 'fresh') throw caught;
         if (!(await requestRealtimeDrain())) throw caught;
         setMessage(conflictMessage);
         setMessageIsError(true);
@@ -4815,7 +4821,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
       try {
-        if ((await refreshTruth()) !== 'fresh') return;
+        if ((await refreshAfterRejection()) !== 'fresh') return;
         if (!(await requestRealtimeDrain())) return;
       } catch {
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
