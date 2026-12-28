@@ -182,7 +182,8 @@ row only when ID, object key, SHA-256 and byte count all match. A rejected
 prefix or pin never identifies a verified source.
 
 `inspect` and `verify` also accept a local plaintext `.sbk.tar`. A local
-encrypted `.sbk.age` requires `--expected-sha256`; a self-computed local hash
+encrypted `.sbk.age` requires `--expected-sha256`. The reported size, hash and
+decryption all use the same private workspace copy. A self-computed local hash
 is never presented as remote verification.
 
 `list` proves discovery only. `inspect` proves a verified/decrypted package

@@ -303,8 +303,8 @@ export class RestoreService {
           await copyFile(input.archiveOrId, workspace.plaintextPath);
         } else {
           await copyFile(input.archiveOrId, workspace.ciphertextPath);
-          ciphertextBytes = source.size;
-          ciphertextSha256 = await hashFile(input.archiveOrId);
+          ciphertextBytes = (await stat(workspace.ciphertextPath)).size;
+          ciphertextSha256 = await hashFile(workspace.ciphertextPath);
           if (!input.expectedSha256 || input.expectedSha256 !== ciphertextSha256) {
             throw new RestoreOperationError('local ciphertext requires a matching --expected-sha256', 'RESTORE_CHECKSUM_FAILED');
           }
