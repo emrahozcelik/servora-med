@@ -2239,7 +2239,12 @@ export class JobCardService {
         requestHash: routineStartHash(customerId, start),
       }, async tx => {
         // Gate fresh writes only. A completed V2 receipt survives a writer pause.
-        if ('commandVersion' in start && !allowV2) return routineUnavailable();
+        if ('commandVersion' in start && !allowV2) {
+          // Only this attempt is known to roll back. An earlier enabled
+          // request with the same key may still be waiting for a connection.
+          throw new AppError('VERSION_CONFLICT', 409, 'Yeni ziyaret planlaması geçici olarak durduruldu.',
+            { reason: 'ROUTINE_START_PAUSED' });
+        }
         const end = canonicalScheduledEnd('SALES_MEETING', start.scheduledAt);
         if (!end) throw validation('scheduledAt');
         const created = await this.createInTransaction(tx, actor, {

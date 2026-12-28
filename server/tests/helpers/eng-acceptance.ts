@@ -451,7 +451,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect((await send({ ...second, payload: { ...second.payload, ...extra } })).status).toBe(400);
     }
     expect((await send({ ...second, actor: staff })).status).toBe(403);
-    expect((await send({ ...second, routineV2: false })).status).toBe(409);
+    const paused = { status: 409, body: { code: 'VERSION_CONFLICT', details: { reason: 'ROUTINE_START_PAUSED' } } };
+    expect(await send({ ...second, routineV2: false })).toMatchObject(paused);
     expect(await effects(db, true)).toEqual(preV2);
     expect(await send({ ...second, payload: { ...second.payload, reviewId: initial.reviewId } }))
       .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
@@ -463,7 +464,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       .toMatchObject({ status: 409, body: { code: 'CUSTOMER_VISIT_DUPLICATE' } });
     const competing = { ...second, payload: { ...second.payload, clientActionId: randomUUID(), assignedTo: staff } };
     const attempts = [second, competing];
-    const results = await Promise.all(attempts.map(request => send(request)));
+    // Before either enabled writer claims its key, an identical retry on a
+    // paused instance can win and roll back. Exercise both potential winners.
+    const pausedReplies = new Map<string, Awaited<ReturnType<typeof send>>>();
+    const results = await Promise.all(attempts.map(request => send(request, async sql => {
+      const key = request.payload.clientActionId;
+      if (sql === 'BEGIN' && !pausedReplies.has(key)) {
+        pausedReplies.set(key, await send({ ...request, routineV2: false }));
+      }
+    })));
+    for (const request of attempts) expect(pausedReplies.get(request.payload.clientActionId)).toMatchObject(paused);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     const won = results.findIndex(r => r.status === 200);
     const next = results[won]!.body;
@@ -471,8 +481,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(next).not.toHaveProperty('reason');
     expect(next).not.toHaveProperty('confirmIndependent');
     const winner = attempts[won]!;
-    expect(await send({ ...winner, payload: { ...winner.payload, commandVersion: undefined,
-      reason: 'Legacy', confirmIndependent: true } })).toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
+    expect(await ok({ ...winner, routineV2: false })).toEqual(next);
     const chain = async () => (await db.query('SELECT * FROM visit_cycle_evidence ORDER BY cycle_id,position')).rows;
     expect(await chain()).toEqual([]);
     // Before membership exists the FK cannot protect this root. Exercise a
@@ -611,7 +620,15 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect(await effects(db, true)).toEqual(beforeReuse);
       expect(await ok(first)).toEqual(root);
       expect(await ok(attempts[won]!)).toEqual(next);
+      expect(await send({ ...winner, payload: { ...winner.payload, commandVersion: undefined,
+        reason: 'Legacy', confirmIndependent: true } })).toMatchObject({ status: 409, body: { code: 'CLIENT_ACTION_REUSED' } });
       expect(await ok({ ...winner, routineV2: false })).toEqual(next);
+      const evidence = await db.query(`SELECT p.status, j.id FROM processed_actions p
+        JOIN job_card_activity_logs a ON a.client_action_id=p.client_action_id AND a.actor_id=p.user_id
+        JOIN job_cards j ON j.id=a.job_card_id
+        WHERE p.client_action_id=$1 AND p.user_id=$2 AND a.event_type='JOB_CREATED'`,
+        [winner.payload.clientActionId, admin]);
+      expect(evidence.rows).toEqual([{ status: 'completed', id: next.jobCardId }]);
       for (const decision of [a, b]) expect(await ok(decision.approval)).toEqual(decision.receipt);
       // Management resets acceptance. Every membership and evidence field stays identical.
       expect(await chain()).toEqual(rows.map(row => row.job_card_id === selectedId

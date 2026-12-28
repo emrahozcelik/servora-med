@@ -675,7 +675,12 @@ Upgrade all review, write and restore readers before enabling V2. An old
 binary cannot verify V2 evidence. Once V2 data exists, pause new V2 writes
 on a dual-reader build instead of downgrading the reader. With the route
 available and V2 off, a new V2 write rolls back with 409 VERSION_CONFLICT,
-while a completed V2 replay remains readable. Never retry as legacy.
+with `details.reason=ROUTINE_START_PAUSED`, while a completed V2 replay
+remains readable. The paused response describes only that attempt. If a
+previous response was lost, keep the original key and body for exact replay:
+an enabled request can still commit after the paused retry rolls back.
+Never retry as legacy. Drain in-flight enabled requests before declaring
+the writer fully paused.
 
 For a fresh command the server locks the actor and assignee in UUID order.
 An inactive actor or a role change since authentication returns 403 and
