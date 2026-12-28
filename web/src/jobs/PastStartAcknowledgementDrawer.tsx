@@ -30,6 +30,8 @@ export function PastStartAcknowledgementDrawer({
   pending = false,
   submitDisabled = false,
   onRetry,
+  recoverOriginal = false,
+  onCheckOriginal,
   resolving = false,
   guardedByParent = false,
   error = '',
@@ -45,6 +47,8 @@ export function PastStartAcknowledgementDrawer({
   pending?: boolean;
   submitDisabled?: boolean;
   onRetry?: () => void;
+  recoverOriginal?: boolean;
+  onCheckOriginal?: () => void;
   resolving?: boolean;
   /** The create screen owns the entire attempt and releases it before redirecting. */
   guardedByParent?: boolean;
@@ -128,54 +132,59 @@ export function PastStartAcknowledgementDrawer({
         {resolving && !onRetry && <p role="status" className="form-help">
           İlk kaydın sonucu henüz belli değil. Yeni kayıt açmadan aynı görüşme için devam edin.
         </p>}
-        <div className="field-group">
-          <label htmlFor="past-start-ack-code">Neden</label>
-          <select
-            ref={codeRef}
-            id="past-start-ack-code"
-            value={code}
-            disabled={locked}
-            required
-            aria-invalid={formError ? true : undefined}
-            aria-describedby={formError ? 'past-start-ack-error' : undefined}
-            onChange={(event) => {
-              setCode(event.target.value as PastStartAcknowledgementCode | '');
-              setFormError('');
-            }}
-          >
-            <option value="">Neden seçin</option>
-            {PAST_START_ACKNOWLEDGEMENT_CODES.map((entry) => (
-              <option key={entry} value={entry}>{pastStartAcknowledgementLabels[entry]}</option>
-            ))}
-          </select>
-        </div>
-        <div className="field-group">
-          <label htmlFor="past-start-ack-text">Açıklama</label>
-          <textarea
-            ref={textRef}
-            id="past-start-ack-text"
-            rows={4}
-            value={text}
-            disabled={locked}
-            required
-            aria-invalid={formError ? true : undefined}
-            aria-describedby={formError
-              ? 'past-start-ack-help past-start-ack-error'
-              : 'past-start-ack-help'}
-            onChange={(event) => {
-              setText(event.target.value);
-              setFormError('');
-            }}
-          />
-          <span className="form-help" id="past-start-ack-help">
-            Müşterinin güncel durumunu kısaca yazın. Kayıt iş geçmişinde saklanır. En fazla
-            {' '}{PAST_START_ACKNOWLEDGEMENT_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
-          </span>
-        </div>
-        {formError && <p className="field-error" id="past-start-ack-error" role="alert">{formError}</p>}
+        {!recoverOriginal && <>
+          <div className="field-group">
+            <label htmlFor="past-start-ack-code">Neden</label>
+            <select
+              ref={codeRef}
+              id="past-start-ack-code"
+              value={code}
+              disabled={locked}
+              required
+              aria-invalid={formError ? true : undefined}
+              aria-describedby={formError ? 'past-start-ack-error' : undefined}
+              onChange={(event) => {
+                setCode(event.target.value as PastStartAcknowledgementCode | '');
+                setFormError('');
+              }}
+            >
+              <option value="">Neden seçin</option>
+              {PAST_START_ACKNOWLEDGEMENT_CODES.map((entry) => (
+                <option key={entry} value={entry}>{pastStartAcknowledgementLabels[entry]}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field-group">
+            <label htmlFor="past-start-ack-text">Açıklama</label>
+            <textarea
+              ref={textRef}
+              id="past-start-ack-text"
+              rows={4}
+              value={text}
+              disabled={locked}
+              required
+              aria-invalid={formError ? true : undefined}
+              aria-describedby={formError
+                ? 'past-start-ack-help past-start-ack-error'
+                : 'past-start-ack-help'}
+              onChange={(event) => {
+                setText(event.target.value);
+                setFormError('');
+              }}
+            />
+            <span className="form-help" id="past-start-ack-help">
+              Müşterinin güncel durumunu kısaca yazın. Kayıt iş geçmişinde saklanır. En fazla
+              {' '}{PAST_START_ACKNOWLEDGEMENT_TEXT_MAX_LENGTH.toLocaleString('tr-TR')} karakter.
+            </span>
+          </div>
+          {formError && <p className="field-error" id="past-start-ack-error" role="alert">{formError}</p>}
+        </>}
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="review-buttons review-buttons--dom-order">
-          {onShiftToFuture && (
+          {onCheckOriginal && <button type="button" className="secondary-button" disabled={pending} onClick={onCheckOriginal}>
+            İlk kaydı kontrol et
+          </button>}
+          {onShiftToFuture && !resolving && (
             <button
               className="secondary-button"
               type="button"
@@ -187,15 +196,15 @@ export function PastStartAcknowledgementDrawer({
               {shiftToFutureLabel}
             </button>
           )}
-          <button className="secondary-button" type="button" disabled={cannotLeave} onClick={dismiss}>
+          {!resolving && <button className="secondary-button" type="button" disabled={cannotLeave} onClick={dismiss}>
             Vazgeç
-          </button>
+          </button>}
           <button
             className="primary-button compact-button"
             type="submit"
             disabled={pending || submitDisabled}
           >
-            {pending ? 'Kaydediliyor…' : onRetry ? 'Aynı işlemi tekrar dene' : 'Onayla ve devam et'}
+            {pending ? 'Kaydediliyor…' : recoverOriginal ? 'İlk kaydı kontrol et' : onRetry ? 'Aynı işlemi tekrar dene' : 'Onayla ve devam et'}
           </button>
         </div>
       </form>

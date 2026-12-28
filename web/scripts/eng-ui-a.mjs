@@ -83,11 +83,25 @@ try {
     if (statusCode >= 500) console.error(error);
     return reply.code(statusCode).send(body);
   });
+  // Hold only the original create between request-time capture and ledger claim.
+  const race = ack && process.env.ENG_UI_ACK_RACE;
+  const startedClaim = Promise.withResolvers();
+  const resumeClaim = Promise.withResolvers();
+  let paused = false;
   const repo = new class extends PostgresJobCardRepository {
+    async executeCriticalAction(claim, work) {
+      if (race && !paused && claim.operationKey === 'JOB_CREATE') {
+        paused = true;
+        startedClaim.resolve();
+        await resumeClaim.promise;
+      }
+      return super.executeCriticalAction(claim, work);
+    }
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
   await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: ack
-    ? new JobCardService(repo, undefined, undefined, undefined, undefined, undefined, {}, { enabled: true })
+    ? new JobCardService(repo, () => new Date(Date.now() - (race && !paused ? 15 * 60000 : 0)),
+      undefined, undefined, undefined, undefined, {}, { enabled: true })
     : new JobCardService(repo),
     independentRoutineEnabled: routine || customerPlans, routineStartV2Enabled: routine || customerPlans,
     ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
@@ -190,7 +204,7 @@ try {
       const url = 'http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card;
       if (ack) {
         const { checkAck } = await import('./eng-ui-ack.mjs');
-        const result = await checkAck({ page, url, app, db, user, manager, capture, customerId });
+        const result = await checkAck({ page, url, app, db, user, manager, capture, customerId, race, startedClaim, resumeClaim });
         measurements.push({ mode, ...result });
         console.log(measurements.at(-1));
         continue;

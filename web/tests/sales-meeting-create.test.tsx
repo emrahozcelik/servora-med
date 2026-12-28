@@ -212,6 +212,54 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     expect(onCreated).toHaveBeenCalledWith('job-1');
   });
 
+  it.each([false, true])('recovers the original manager receipt after a conflicting confirmation (lost %s)', async lost => {
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'));
+    if (lost) jobs.createJobCard.mockRejectedValueOnce(new Error('offline'));
+    jobs.createJobCard.mockRejectedValueOnce(new ApiError(409, 'CLIENT_ACTION_REUSED', 'Farklı işlem.'))
+      .mockRejectedValueOnce(new ApiError(401, 'UNAUTHENTICATED', 'Oturum doğrulanamadı.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(manager);
+    change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
+    await fillAndSubmit();
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    change(form.querySelector('select')!, 'CUSTOMER_WAITING');
+    change(form.querySelector('textarea')!, 'Müşteri bekliyor.');
+    await act(async () => form.requestSubmit());
+    if (lost) await act(async () => form.requestSubmit());
+    expect(form.textContent).toContain('İlk kaydı kontrol et');
+    expect(form.querySelector('button[type=button]:enabled,select:enabled,textarea:enabled')).toBeNull();
+    await act(async () => form.requestSubmit());
+    expect(onCreated).not.toHaveBeenCalled();
+    await act(async () => form.requestSubmit());
+    expect(jobs.createJobCard.mock.calls.slice(-2)).toEqual(Array(2).fill(jobs.createJobCard.mock.calls[0]));
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
+  it('checks the original without acknowledgement after repeated challenges and access errors', async () => {
+    const challenge = new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.');
+    jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(challenge).mockRejectedValueOnce(challenge)
+      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Erişim yok.'))
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(manager);
+    change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
+    await fillAndSubmit();
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    for (let i = 0; i < 3; i++) {
+      expect(onCreated).not.toHaveBeenCalled();
+      const check = form.querySelector<HTMLButtonElement>('button[type=button]:enabled')!;
+      expect(check.textContent).toBe('İlk kaydı kontrol et');
+      await act(async () => check.click());
+    }
+    expect(jobs.createJobCard.mock.calls).toEqual(Array(5).fill(jobs.createJobCard.mock.calls[0]));
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
   it('keeps the same request when a lost ordinary attempt later requires acknowledgement', async () => {
     jobs.createJobCard.mockReset().mockRejectedValueOnce(new Error('offline'))
       .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'))
@@ -221,7 +269,7 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     await flush();
     await act(async () => host.querySelector<HTMLButtonElement>('[data-original-retry]')!.click());
     const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
-    expect(form.querySelector('button[type=button]:enabled')).toBeNull();
+    expect(form.querySelector('button[type=button]:enabled')?.textContent).toBe('İlk kaydı kontrol et');
     expect(jobs.createJobCard.mock.calls[1]).toEqual(jobs.createJobCard.mock.calls[0]);
     change(form.querySelector('select')!, 'CUSTOMER_WAITING');
     change(form.querySelector('textarea')!, 'Müşteri bekliyor.');

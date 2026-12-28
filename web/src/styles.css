@@ -4721,6 +4721,7 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
 .past-meeting-record-form .review-buttons button {
   min-height: var(--control-height);
 }
+.past-start-acknowledgement-form .review-buttons { margin-top: 1rem; }
 .past-meeting-record-form {
   display: grid;
   gap: 1rem;

@@ -90,6 +90,7 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
   const attemptRef = useRef<CreateAttempt | null>(null); const [ambiguous, setAmbiguous] = useState(false);
   /** JOB-010 release 2b: create attempt waiting for the past-start acknowledgement. */
   const [ackRequest, setAckRequest] = useState<(CreateAttempt & { resolving: boolean }) | null>(null);
+  const [recoverOriginal, setRecoverOriginal] = useState(false);
   const sendingAck = useRef(false);
   const [ackPending, setAckPending] = useState(false);
   const [ackError, setAckError] = useState('');
@@ -246,9 +247,9 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
     await sendAttempt(input);
   }
 
-  async function confirmAcknowledgement(acknowledgement?: PastStartAcknowledgement) {
+  async function confirmAcknowledgement(acknowledgement?: PastStartAcknowledgement, checkOriginal = false) {
     if (!ackRequest || sendingAck.current) return;
-    const attempt = acknowledgement && !ambiguous && showCreate
+    const attempt = checkOriginal ? ackRequest : acknowledgement && !ambiguous && showCreate
       ? { input: { ...ackRequest.input, ...pastStartAcknowledgementPayload(acknowledgement) } }
       : attemptRef.current;
     if (!attempt) return;
@@ -263,6 +264,22 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
       setAckRequest(null);
       finishCreate(job.id);
     } catch (caught) {
+      if (checkOriginal) {
+        setAckError(isPastStartAcknowledgementRequired(caught)
+          ? 'Başlangıç saati geçti. İlk kaydı tekrar kontrol edebilir veya müşteriyle görüştüyseniz teyit verebilirsiniz.'
+          : 'İlk kayıt doğrulanamadı. Tekrar kontrol edin.');
+        return;
+      }
+      // A delayed original can win the claim before its acknowledged variant.
+      // Only that exact, unmodified request can now read the original receipt.
+      if (ackRequest.resolving && caught instanceof ApiError && caught.status === 409
+        && caught.code === 'CLIENT_ACTION_REUSED') {
+        attemptRef.current = ackRequest;
+        setRecoverOriginal(true);
+        setAmbiguous(true);
+        setAckError('');
+        return;
+      }
       // A later rejection can happen before the original write is looked up.
       // Only a successful replay resolves a previously unknown ACK result.
       const definitive = !ambiguous && isDefinitiveMutationError(caught);
@@ -416,10 +433,15 @@ function MeetingPlanner({ user, onCancel, onCreated, initialCustomerId = '' }: M
     />
     <PastStartAcknowledgementDrawer
       open={ackRequest !== null}
-      description="Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın."
+      title={recoverOriginal ? 'Görüşme kaydını kontrol edin' : undefined}
+      description={recoverOriginal
+        ? 'İlk kayıt daha önce işleme alındı. Sonradan yazdığınız teyit eklenmedi. İlk kaydı kontrol ederek görüşmeyi açabilirsiniz.'
+        : 'Planlanan görüşme zamanı geçti. Kaydetmek için müşterinin güncel durumunu onaylayın.'}
       guardedByParent
       pending={ackPending}
       resolving={ackRequest?.resolving}
+      recoverOriginal={recoverOriginal}
+      onCheckOriginal={ackRequest?.resolving && !ambiguous ? () => void confirmAcknowledgement(undefined, true) : undefined}
       onRetry={ambiguous ? () => void confirmAcknowledgement() : undefined}
       error={ackError}
       onShiftToFuture={() => {
