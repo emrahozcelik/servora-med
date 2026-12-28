@@ -70,7 +70,8 @@ describe('MeetingDetailsSection', () => {
       preference: { shown: submittedAt, selected: at, reason: 'CUSTOMER_REQUEST', explanation: null },
       current: { ...proposal, proposedBy: sender.id }, draft: { ...savedDeclaration, customerConfirmedAt: at } };
     function Form({ snapshot, sale, kind }: { snapshot?: ManagerReview; sale: number; kind: string }) {
-      const result = useMeetingDecision(waiting, { ...saved, managerReview: snapshot }, kind,
+      const card = snapshot?.source === 'NON_ROUTINE' ? { ...waiting, followUpProposal: null } : waiting;
+      const result = useMeetingDecision(card, { ...saved, managerReview: snapshot }, kind,
         { id: 'sale', version: sale }, false);
       return <>{result?.content}<output>{JSON.stringify(result?.input ?? null)}</output></>;
     }
@@ -79,12 +80,32 @@ describe('MeetingDetailsSection', () => {
     const input = () => JSON.parse(container.querySelector('output')!.textContent!);
     const select = async (index = 0) => act(async () => container.querySelectorAll<HTMLInputElement>('input[type=radio]')[index].click());
 
+    it('offers one explicit no-follow-up action without a duplicate radio', async () => {
+      await show({ ...review, source: 'NON_ROUTINE', cycle: null, current: null, original: null, changes: 0,
+        preference: null, draft: { ...savedDeclaration, followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' } });
+      expect(container.querySelector('input[type=radio]')).toBeNull();
+      expect(container.textContent).toContain('Takip işi açılmayacak');
+      expect(input()).toMatchObject({ meetingDecision: 'NON_ROUTINE_NO_FOLLOW_UP' });
+    });
+
+    it('shows one unchanged plan while preserving cycle concurrency checks', async () => {
+      await show({ ...review, changes: 0, original: { ...review.original!, assignedTo: user.id },
+        preference: null, draft: savedDeclaration });
+      expect(container.textContent).not.toContain('sürüm');
+      expect(input()).toBeNull();
+      await select();
+      expect(input().expectedVisitCycle).toEqual(review.cycle);
+      expect(container.querySelector('.meeting-decision')?.textContent?.match(/2099/g)).toHaveLength(1);
+    });
+
     it('keeps sender, proven handoff and current plan distinct and binds consent to all versions', async () => {
       await show(review);
       expect(input()).toBeNull();
       expect(container.textContent).toContain('Gönderen · Selin');
       expect(container.textContent).toContain('Şimdi atanan · Ayşe');
-      expect(container.textContent).toContain('personel devri doğrulandı');
+      expect(container.textContent).toContain('Gönderimden sonra sorumlu değişti.');
+      expect(container.textContent).toContain('Gönderilen öneri');
+      expect(container.textContent).toContain('Güncel plan');
       expect(container.textContent).toContain('Tercih nedeni · Müşteri talebi');
       await select();
       expect(input()).toMatchObject({ meetingSubmissionId: 'open', expectedVisitCycle: review.cycle,

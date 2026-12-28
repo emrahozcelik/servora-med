@@ -2151,12 +2151,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [followUpChildrenCount, setFollowUpChildrenCount] = useState<number | null>(null);
   const [heldVersion,setHeldVersion] = useState<number|null>(null);
   const heldVersionRef = useRef<number|null>(null);
-  const [releaseHeldSlot,setReleaseHeldSlot] = useState(false);
+  const [releaseHeldSlot, setReleaseHeldSlot] = useState<boolean | null>(null);
   const updateHeldVersion = useCallback((version: number | null) => {
     if (heldVersionRef.current !== version) {
       heldVersionRef.current = version;
       setHeldVersion(version);
-      setReleaseHeldSlot(false);
+      setReleaseHeldSlot(null);
     }
   }, []);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
@@ -2827,7 +2827,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     // Focus restoration is owned by ConfirmationAction / ReasonDialog.
     dialogFocusRestoreEnabledRef.current = true;
     setDialog(null);
-    setReleaseHeldSlot(false);
+    setReleaseHeldSlot(null);
     resetFollowUpState();
     setCancelContinuity(null);
     setAssignmentReason(null);
@@ -4838,7 +4838,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       || committedStale !== null) return;
     const presentation = presentationFor(state.detail);
     if (commandName === 'APPROVE') {
-      setReleaseHeldSlot(false);
+      setReleaseHeldSlot(null);
       const transition = findTransition(presentation, 'APPROVE');
       if (!transition) return;
       dialogTriggerRef.current = trigger;

@@ -165,9 +165,11 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty, timeP
     </dl>
     {approved && <div className="meeting-result-preview">
       <h3>Yönetici kararı</h3>
-      {approved.proposedAt && <p>Gönderilen öneri · {format(approved.proposedAt)}</p>}
+      {approved.proposedAt && (approved.proposedAt !== approved.scheduledAt
+        || approved.preapprovalOperationalChange) && <p>Gönderilen öneri · {format(approved.proposedAt)}</p>}
       {approved.preapprovalOperationalChange && <p>Onay öncesinde personel değişti.</p>}
-      {approved.reviewedAt && <p>İncelenen öneri · {format(approved.reviewedAt)}</p>}
+      {approved.reviewedAt && approved.reviewedAt !== approved.proposedAt
+        && approved.reviewedAt !== approved.scheduledAt && <p>İncelenen öneri · {format(approved.reviewedAt)}</p>}
       {approved.decision === 'ROUTINE_END_ACCEPTED' && <p>Rutin ziyaret döngüsü sonlandırıldı.</p>}
       {approved.decision === 'ROUTINE_END_REJECTED' && <p>Sonlandırma talebi reddedildi. Rutin ziyaretler sürecek.</p>}
       {approved.decision === 'NON_ROUTINE_NO_FOLLOW_UP' && <p>Görüşme takipsiz tamamlandı.</p>}

@@ -38,6 +38,8 @@ function options(review: ManagerReview): [Choice, string][] {
 
 function ReviewSummary({ job, review }: { job: JobCard; review: ManagerReview }) {
   const { draft, original, current } = review;
+  const unchanged = original && current && !review.changes && original.at === current.scheduledAt
+    && original.assignedTo === current.assignedTo && original.instructions === current.followUpInstructions;
   const sender = job.workflowContext.lifecycle.submittedBy!;
   const person = (id: string) => id === job.assignedTo ? job.assignee.name : id === sender.id ? sender.name : 'Önceki personel';
   return <>
@@ -57,25 +59,32 @@ function ReviewSummary({ job, review }: { job: JobCard; review: ManagerReview })
     {draft.requestedChannel && <p>Takip yöntemi · {draft.requestedChannel === 'PHONE' ? 'Telefon' : 'Yerinde ziyaret'}</p>}
     {draft.endRequestReason && <p>Sonlandırma gerekçesi · {draft.endRequestReason}</p>}
     {draft.preferredAt && !review.preference && <p>Tercih edilen saat · {when(draft.preferredAt)}</p>}
-    {draft.customerConfirmedAt && <p>Müşteriyle kesinleşen saat · {when(draft.customerConfirmedAt)}</p>}
+    {draft.customerConfirmedAt && draft.customerConfirmedAt !== original?.at &&
+      <p>Müşteriyle kesinleşen saat · {when(draft.customerConfirmedAt)}</p>}
     {review.preference && <>
-      <p>Personele gösterilen saat · {when(review.preference.shown)}</p>
-      <p>Seçilen saat · {when(review.preference.selected)}</p>
+      {review.preference.shown !== review.preference.selected && <p>Önerilen saat · {when(review.preference.shown)}</p>}
+      {review.preference.selected !== original?.at && <p>Seçilen saat · {when(review.preference.selected)}</p>}
       {review.preference.reason && <p>Tercih nedeni · {preferenceReasons[review.preference.reason] ?? 'Belirtilmedi'}</p>}
       {review.preference.explanation && <p>{review.preference.explanation}</p>}
     </>}
-    <h3>Gönderilen öneri</h3>
-    {original ? <><p>{person(original.assignedTo)} · {when(original.at)}</p><p>{original.instructions}</p></>
-      : <p>Personel bir takip zamanı önermedi.</p>}
-    <h3>İncelenen plan</h3>
-    <p>{review.cycle ? 'Aktif ziyaret döngüsü · sürüm ' + review.cycle.version
-      : review.source === 'ROUTINE_ROOT' ? 'İlk rutin ziyaret' : 'Rutin dışı görüşme'}</p>
-    {current ? <>
-      {review.changes > 0 && <p>Gönderimden sonra personel devri doğrulandı.</p>}
+    {original && <>
+      <h3>{unchanged ? 'Takip planı' : 'Gönderilen öneri'}</h3>
+      <p>{person(original.assignedTo)} · {when(original.at)}</p>
+      {draft.customerConfirmedAt === original.at && <p>Bu saat müşteriyle kesinleşti.</p>}
+      <p>{original.instructions}</p>
+    </>}
+    {current && !unchanged && <>
+      <h3>Güncel plan</h3>
+      {review.changes > 0 && <p>Gönderimden sonra sorumlu değişti.</p>}
       <p>{person(current.assignedTo)} · {when(current.scheduledAt)}</p>
       {current.followUpInstructions !== original?.instructions && <p>{current.followUpInstructions}</p>}
-    </> : review.source !== 'NON_ROUTINE' && <p>Devam edilirse rutin hedef {review.targetDays} gün.
-      Kesin saat onay sırasında uygunluğa göre belirlenir.</p>}
+    </>}
+    {review.source !== 'NON_ROUTINE' && <>
+      {!current && <h3>Takip planı</h3>}
+      <p>{review.cycle ? 'Aktif ziyaret döngüsü' : 'İlk rutin ziyaret'}</p>
+      {!current && <p>Devam edilirse rutin hedef {review.targetDays} gün.
+        Kesin saat onay sırasında uygunluğa göre belirlenir.</p>}
+    </>}
   </>;
 }
 
@@ -98,7 +107,9 @@ export function useMeetingDecision(job: JobCard | null, details: MeetingDetails 
     <p>Görüşme düzeltme için geri gönderilecek. Yeni iş açılmayacak, döngü değişmeyecek.</p></div> };
 
   const choices = options(review);
-  const { choice, local } = selection.key === key ? selection : { local: '', choice: undefined };
+  const single = choices.length === 1 && choices[0][0] === 'finish';
+  const { choice: explicit, local } = selection.key === key ? selection : { local: '', choice: undefined };
+  const choice = single ? 'finish' : explicit;
   const selected = choices.find(([value]) => value === choice);
   const endRequest = review.draft.followUpIntent === 'REQUEST_ROUTINE_END';
   const b = review.current;
@@ -121,13 +132,14 @@ export function useMeetingDecision(job: JobCard | null, details: MeetingDetails 
   const name = b && b.assignedTo !== job.assignedTo ? 'Önerideki personel' : job.assignee.name;
   const effect = choice === 'finish' ? (job.engagementKind === 'TRAINING' ? 'Eğitim' : 'Görüşme') + ' tamamlanacak. Takip işi açılmayacak.'
     : choice === 'end' ? 'Bu müşterinin yalnızca bu ziyaret döngüsü kapanacak. Takip işi açılmayacak.'
+    : choice === 'continue' && b ? 'Bu planla bir takip ziyareti açılacak.'
     : (endRequest ? 'Sonlandırma talebi reddedilecek. ' : '') + 'Bir takip ziyareti açılacak · ' + name
       + (at ? ' · ' + when(at) : ' · İlk uygun saat');
   const reject = (message: string) => setSelection({ key, choice, local, rejection: message });
   return { reject, error, input: error ? undefined : input, label: selected?.[1] ?? 'Kararı onayla',
     content: <div className="meeting-decision">
       {summary}
-      <fieldset disabled={disabled}>
+      {!single && <fieldset disabled={disabled}>
         <legend>Kararınız</legend>
         {choices.map(([value, label]) => <label key={value}>
           <input type="radio" name="meeting-decision" checked={choice === value}
@@ -140,7 +152,7 @@ export function useMeetingDecision(job: JobCard | null, details: MeetingDetails 
           <span className="field-status">Yerel saat ({Intl.DateTimeFormat().resolvedOptions().timeZone}).
             Uygunluk onay sırasında kontrol edilir.</span>
         </div>}
-      </fieldset>
+      </fieldset>}
       {selection.rejection && <p role="alert">{selection.rejection} Farklı bir saat seçin veya görüşmeyi düzeltme için geri gönderin.</p>}
       <div role="status">{error ?? <><strong>Onaylarsanız</strong><p>{effect}</p>
         {review.draft.customerConfirmedAt && at !== review.draft.customerConfirmedAt && input.followUp &&

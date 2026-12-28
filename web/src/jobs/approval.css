@@ -89,12 +89,24 @@
   padding: 0.75rem 0 0;
   min-inline-size: 0;
 }
+.meeting-decision legend { padding-inline-end: 0.75rem; }
 .meeting-decision fieldset > label {
   display: flex;
   align-items: center;
   min-height: 44px;
   gap: 0.75rem;
   cursor: pointer;
+}
+.meeting-decision fieldset > label + label { margin-top: 0.5rem; }
+.reason-dialog .held-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+.held-slot-actions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .meeting-decision input[type="radio"] {
   flex: 0 0 1.25rem;

@@ -191,7 +191,7 @@ describe('JobWorkflowDialog held-slot gate', () => {
     host.remove();
   });
 
-  it('blocks approval confirmation for an expired held slot until checked, unless retrying an uncertain attempt', async () => {
+  it('blocks approval confirmation for an expired held slot until released, unless retrying an uncertain attempt', async () => {
     const onChange = vi.fn();
     const dialog = {
       kind: 'approve' as const,
@@ -226,8 +226,10 @@ describe('JobWorkflowDialog held-slot gate', () => {
     expect(document.body.textContent).toContain('Ayrılan takip randevusunun süresi doldu.');
     expect(submit().disabled).toBe(true);
 
-    const checkbox = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    await act(async () => checkbox.click());
+    expect(document.body.textContent).not.toContain('Ayrılan saati koru');
+    const release = document.body.querySelector<HTMLButtonElement>('[data-release-slot]')!;
+    expect(release?.textContent).toBe('Süresi dolan saati bırak');
+    await act(async () => release.click());
     expect(onChange).toHaveBeenCalledWith(true);
 
     await render(true);
@@ -317,6 +319,12 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
   it('preserves HELD_SLOT_MISMATCH message on APPROVE instead of overwriting it with generic stale copy', async () => {
     const { serverMessage } = await openHeldSlotApproval();
     const confirmBtn = document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!;
+    expect(confirmBtn.disabled).toBe(true);
+    const keep = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.held-slot-actions button'))
+      .find(button => button.textContent === 'Ayrılan saati koru')!;
+    await act(async () => keep.click());
+    expect(keep.getAttribute('aria-pressed')).toBe('true');
+    expect(confirmBtn.disabled).toBe(false);
     await act(async () => confirmBtn.click());
     await settle();
 
@@ -325,21 +333,20 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     expect(feedback.textContent).not.toContain('İş başka bir işlemle güncellendi.');
   });
 
-  it('keeps releaseHeldSlot checked after a same-version outcome-review refresh', async () => {
+  it('keeps the release decision after a same-version outcome-review refresh', async () => {
     const { reviewRead, approve } = await openHeldSlotApproval();
-    const releaseBox = () => document.body.querySelector<HTMLInputElement>(
-      '[role="dialog"] .manager-recovery-fieldset input[type="checkbox"]',
-    )!;
+    const releaseBox = () => document.body.querySelector<HTMLButtonElement>('[data-release-slot]')!;
+    expect(document.body.textContent).toContain('Ayrılan saati koru');
     expect(reviewRead).toHaveBeenCalledTimes(1);
     await act(async () => releaseBox().click());
-    expect(releaseBox().checked).toBe(true);
+    expect(releaseBox().getAttribute('aria-pressed')).toBe('true');
 
     await act(async () => {
       for (const listener of [...realtimeSubscribers]) listener(['outcome-reviews']);
     });
     await settle();
     expect(reviewRead).toHaveBeenCalledTimes(2);
-    expect(releaseBox().checked).toBe(true);
+    expect(releaseBox().getAttribute('aria-pressed')).toBe('true');
 
     const dialog = document.body.querySelector('[role="dialog"]')!;
     const note = 'Yeni takip planı için saati serbest bırak.';
@@ -413,7 +420,7 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     const dialogEl = document.body.querySelector('[role="dialog"]')!;
     expect(dialogEl.textContent).toContain('Ayrılan takip randevusunun süresi doldu.');
 
-    // Fill required field verification first; submit stays disabled until expired hold checkbox is ticked.
+    // Fill required field verification first; submit stays disabled until the expired slot is released.
     await act(async () => {
       setNativeValue(dialogEl.querySelector<HTMLSelectElement>('select')!, 'contact-1');
       dialogEl.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0]!.click();
@@ -431,11 +438,11 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
     const confirmBtn = dialogEl.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(confirmBtn.disabled).toBe(true);
 
-    const checkboxes = dialogEl.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    const releaseBox = checkboxes[checkboxes.length - 1]!;
+    expect(dialogEl.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    const releaseBox = dialogEl.querySelector<HTMLButtonElement>('[data-release-slot]')!;
     await act(async () => releaseBox.click());
     await settle();
-    expect(releaseBox.checked).toBe(true);
+    expect(releaseBox.getAttribute('aria-pressed')).toBe('true');
     expect(confirmBtn.disabled).toBe(false);
 
     const textareas = dialogEl.querySelectorAll<HTMLTextAreaElement>('textarea');

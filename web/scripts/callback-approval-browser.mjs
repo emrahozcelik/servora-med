@@ -430,7 +430,8 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       }, { times: 1 });
       await open();
       await dialog.getByText(/Ayrılan takip randevusunun süresi doldu/).waitFor();
-      await dialog.getByRole('checkbox', { name: /Süresi dolan/ }).check();
+      assert.equal(await dialog.getByRole('button', { name: 'Ayrılan saati koru' }).count(), 0);
+      await dialog.getByRole('button', { name: 'Süresi dolan saati bırak' }).click();
       assert(await dialog.getByLabel(/Ayrılan saati bırakma gerekçesi/).evaluate(el => el.required));
       await photo('expired');
       await close();

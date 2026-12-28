@@ -54,14 +54,23 @@ export async function checkDecision({ page, url, mode, app, manager, send, path,
   const modal = page.getByRole('dialog');
   await modal.getByText(original, { exact: true }).first().waitFor();
   assert.equal(await modal.locator('input[type=radio]:checked').count(), 0);
-  assert.ok(await modal.getByRole('button', { name: 'Kararı onayla' }).isDisabled());
+  if (mode === 'one-off') {
+    assert.equal(await modal.getByRole('radio').count(), 0);
+    assert.ok(await modal.getByRole('button', { name: 'Takipsiz tamamla' }).isEnabled());
+    assert.equal(writes.length, 0);
+  } else assert.ok(await modal.getByRole('button', { name: 'Kararı onayla' }).isDisabled());
+  const choices = modal.locator('.meeting-decision fieldset > label');
+  if (await choices.count() > 1) {
+    const gap = await choices.evaluateAll(labels => labels[1].getBoundingClientRect().top - labels[0].getBoundingClientRect().bottom);
+    assert.ok(gap >= 8, 'Decision target gap: ' + gap);
+  }
   await capture('review');
   const close = mode === 'desktop';
   const manual = mode === 'manual';
   const oneOff = mode === 'one-off';
   const label = manual ? 'Farklı tarihle onayla' : oneOff ? 'Takipsiz tamamla' : close ? 'Sonlandırmayı onayla' : end ? 'Talebi reddet ve rutin planı sürdür'
     : proposal ? 'İncelenen öneriyle onayla' : 'Rutin planla onayla';
-  await modal.getByRole('radio', { name: label }).check();
+  if (!oneOff) await modal.getByRole('radio', { name: label }).check();
   if (manual) {
     const confirm = modal.getByRole('button', { name: label, exact: true });
     assert.ok(await confirm.isDisabled());
@@ -76,7 +85,7 @@ export async function checkDecision({ page, url, mode, app, manager, send, path,
   await modal.getByText('Onaylarsanız').scrollIntoViewIfNeeded();
   await capture('effect');
   await modal.getByRole('button', { name: label, exact: true }).click();
-  if (mode === 'phone-390') await modal.getByRole('button', { name: 'Özgün isteği tekrar dene' }).click();
+  if (mode === 'phone-390') await modal.getByRole('button', { name: 'Aynı işlemi tekrar dene' }).click();
   await modal.waitFor({ state: 'hidden' });
   assert.equal(writes.length, mode === 'phone-390' || manual ? 2 : 1);
   const first = writes[manual ? 1 : 0];

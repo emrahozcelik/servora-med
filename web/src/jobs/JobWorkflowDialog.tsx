@@ -118,7 +118,7 @@ export function JobWorkflowDialog(props: {
     next?: { id: string; label: string; onNavigate: () => void };
   };
   fieldVerification?: ReactNode;
-  heldSlot?: { release: boolean; expired?: boolean; change: (value: boolean) => void };
+  heldSlot?: { release: boolean | null; expired?: boolean; change: (value: boolean) => void };
   /**
    * SALE-002 §8.1: pair summary rendered above the preludes for the visit
    * submit / approve / revision dialogs, and appended to the withdraw
@@ -234,7 +234,7 @@ export function JobWorkflowDialog(props: {
     ? props.submissionSummary ? 'Yönetici görüşmeyi incelerken kaydı düzenleyemezsiniz.'
       : dialog.presentation.consequence
     : dialog.kind === 'approve'
-      ? props.meetingReview ? 'Gönderimi inceleyip uygulanacak planı seçin.'
+      ? props.meetingReview ? 'Görüşmeyi ve kararınızın sonucunu inceleyin.'
         : compact ? approvalConsequence : dialog.presentation.consequence
       : dialog.kind === 'revision'
         ? 'Personelin neyi düzeltmesi gerektiğini açıklayın.'
@@ -341,12 +341,16 @@ export function JobWorkflowDialog(props: {
         {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
           <legend>Ayrılan takip randevusu</legend>
           <p>{hold.expired
-            ? 'Ayrılan takip randevusunun süresi doldu. Onaylamak için yeni plan kararını onaylayıp gerekçe yazın.'
-            : 'Bu saati koruyacaksanız aynı personel ve zamanı seçin.'}</p>
-          <label><input type="checkbox" checked={hold.release} onChange={e=>hold.change(e.target.checked)}/>
-            {hold.expired
-              ? 'Süresi dolan ayrılan saatin yerine yeni plan kararını (veya takipsiz onayı) onaylıyorum.'
-              : 'Ayrılan saati onayla birlikte serbest bırak. Takip gerekiyorsa seçtiğim yeni planı kullan.'}</label>
+            ? 'Ayrılan takip randevusunun süresi doldu. Saati bırakıp gerekçenizi yazın.'
+            : 'Saati korumak için aynı personeli ve zamanı seçin. Saati bırakırsanız onayladığınız yeni plan geçerli olur.'}</p>
+          <div className="held-slot-actions">
+            {!hold.expired && <button type="button" className="secondary-button" aria-pressed={hold.release === false}
+              onClick={() => hold.change(false)}>Ayrılan saati koru</button>}
+            <button type="button" data-release-slot className="secondary-button" aria-pressed={hold.release === true}
+              onClick={() => hold.change(true)}>{hold.expired ? 'Süresi dolan saati bırak' : 'Ayrılan saati bırak'}</button>
+          </div>
+          {hold.release !== null && <p role="status">{hold.release
+            ? 'Onayladığınızda ayrılan saat bırakılacak.' : !hold.expired && 'Onayladığınızda ayrılan saat korunacak.'}</p>}
         </fieldset>}
       </>
     : undefined;
@@ -374,13 +378,14 @@ export function JobWorkflowDialog(props: {
       requiredMessage={dialog.kind === 'submit'
         ? 'Tamamlanma sonucu zorunludur.'
         : undefined}
-      confirmLabel={uncertain ? (props.submissionSummary ? 'Aynı işlemi tekrar dene' : 'Özgün isteği tekrar dene') : confirmLabel}
+      confirmLabel={uncertain ? (props.submissionSummary || props.meetingReview ? 'Aynı işlemi tekrar dene' : 'Özgün isteği tekrar dene') : confirmLabel}
       maxLength={2000}
       required={(!replaySubmit && dialog.kind !== 'approve' && !props.submissionSummary) || hold?.release === true}
       pending={pending}
       pendingLabel={pendingLabel}
       confirmSuspended={declineBlocked}
-      confirmDisabled={loadingFollowUp || confirmBlocked || (!uncertain && hold?.expired === true && !hold.release)}
+      confirmDisabled={loadingFollowUp || confirmBlocked || (!uncertain && !!hold
+        && (hold.release === null || (hold.expired === true && !hold.release)))}
       inputsDisabled={uncertain || approval?.saving}
       destructive={dialog.kind === 'cancel' || dialog.kind === 'decline' || dialog.kind === 'release'}
       prelude={prelude}
