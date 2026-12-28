@@ -1994,6 +1994,10 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
 
     if (status === 'offline') {
+      expect(host.textContent).toContain('1/2 kalem kaydedildi');
+      expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
+      expect(host.textContent).not.toContain('En güncel durum gösteriliyor.');
+      expect(buttonByName(host, 'Tekrar dene')).toBeTruthy();
       await act(async () => { source.emitJobUpdate('2'); await settle(); });
     }
     if (status === 'firstUnknown' || status === 'firstDrain') {
@@ -2057,7 +2061,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/delivery-items') && detailGets === 2 && ['child403', 'child404', 'retry'].includes(String(status))) {
         return Response.json({}, { status: 404 });
       }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: pendingItems });
+      if (url.endsWith('/delivery-items')) {
+        const items = status === 200 && detailGets >= 3
+          ? [{ ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' }, pendingItems[1]]
+          : pendingItems;
+        return Response.json({ items });
+      }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
@@ -2130,8 +2139,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       await settle();
     });
 
-    // An unknown outcome is not a success receipt: the reload clears it and
-    // the canonical record is the only truth.
+    // The newly read rows and the previous attempt have different meanings.
+    expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.value).toBeTruthy();
+    expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')?.value).toBe('');
+    const history = host.querySelector('[data-job-detail-section="feedback"]');
+    expect(history?.textContent).toBe('Önceki işlemde 1/2 kalem kaydedildi. Sonraki kalemin sonucu doğrulanamadı.');
+    expect(history?.classList.contains('detail-feedback-info')).toBe(true);
     expect(committedNotice(host)).toBeNull();
     expect(host.textContent).not.toContain('için gerçekleşen teslim zamanı kaydedildi.');
     expect(itemPatches).toBe(2);

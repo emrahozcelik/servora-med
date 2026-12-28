@@ -4865,7 +4865,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         setTimelineKey((value) => value + 1);
       }
       const errorText = caught instanceof ApiError && caught.code === 'VERSION_CONFLICT'
-        ? versionConflictMessage(caught, 'İş başka bir işlemle güncellendi. En güncel durum gösteriliyor.')
+        ? versionConflictMessage(caught, 'İş başka bir işlemle güncellendi.')
         : caught instanceof ApiError
           ? caught.message
           : 'Gerçekleşen teslim zamanı kaydedilemedi.';
@@ -5580,6 +5580,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     )
     : undefined;
 
+  const previousBatch = !message && !committedStale && batchReceipt
+    ? `Önceki işlemde ${batchReceipt[0].toLocaleLowerCase('tr-TR')}${batchReceipt.slice(1)}`
+    : '';
   const meetingOwnsReadinessError = messageIsError && meetingSubmissionError !== null
     && message === meetingSubmissionError.message && showMeetingResult && editMeeting && !editing;
   const meetingOwnsConflict = committedStale?.kind === 'conflict' && showMeetingResult && editMeeting && !editing;
@@ -5716,10 +5719,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pending={pending || saleCorrectionLocked}
     pendingLabel={activePendingLabel}
     pendingCommand={pendingCommand === 'RECORD_PAST_MEETING' ? null : pendingCommand}
-    message={meetingOwnsReadinessError ? '' : message || (committedStale ? '' : batchReceipt)}
+    message={meetingOwnsReadinessError ? '' : message || previousBatch}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
-    messageIsInfo={message === supersededPreference || (message === committedChildReceipt && committedChildTone === 'info')}
+    messageIsInfo={message === supersededPreference || Boolean(previousBatch) || (message === committedChildReceipt && committedChildTone === 'info')}
     feedbackRef={feedbackRef}
     realtimeStale={realtimeStaleReason !== null}
     revisionCurrent={revisionCurrent}
