@@ -199,6 +199,14 @@ describe('GET /api/health readiness', () => {
       },
     };
     const health = createPostgresBackupHealth(pool as never, { workerEnabled: true, now: () => now });
+    const app = await buildApp(testConfig, {
+      healthReadiness: { check: async () => 'ok' },
+      backupHealthReadiness: health,
+    });
+    apps.push(app);
+    const aggregate = (await app.inject('/api/health')).json().backup;
+    expect(aggregate).toMatchObject({ schemaVersion: 1, provider: 'br5-r2', providerStatus: 'healthy' });
+    expect((await app.inject('/api/health/backup')).json()).toEqual(aggregate);
     await expect(health.check()).resolves.toMatchObject({
       status: 'ok',
       latestVerifiedAt: '2026-08-23T01:00:00.000Z',
