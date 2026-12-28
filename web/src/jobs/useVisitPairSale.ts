@@ -120,7 +120,8 @@ export function useVisitPairSale(input: {
       } catch (caught) {
         if (!current) return;
         saleIdRef.current = null;
-        if (!activeSaleFound && visitStatus !== 'WAITING_APPROVAL' && caught instanceof ApiError && caught.status === 404) {
+        if (!activeSaleFound && visitStatus !== 'WAITING_APPROVAL' && caught instanceof ApiError
+          && caught.status === 404 && caught.code !== 'JOB_CARD_NOT_FOUND') {
           setState({ kind: 'none' });
           return;
         }

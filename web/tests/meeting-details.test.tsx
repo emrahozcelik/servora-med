@@ -318,9 +318,11 @@ describe('MeetingDetailsSection', () => {
   it.each(['slot', 'version', 'fixed', 'unavailable'] as const)('invalidates a stale time choice after a %s change', async mode => {
     const response = { jobCardId: job.id, jobCardVersion: 3, assignedTo: user.id,
       contextId: 'f'.repeat(64), scheduledAt: '2099-04-10T09:00:00.000Z', lastPreference: null };
-    const fresh = { ...response, jobCardVersion: mode === 'slot' ? 3 : 4,
+    const fresh = { ...response, jobCardVersion: mode === 'version' ? 4 : 3,
       contextId: 'b'.repeat(64), scheduledAt: '2099-04-10T10:00:00.000Z' };
-    const times = vi.fn().mockResolvedValueOnce(Response.json(response)).mockResolvedValueOnce(Response.json(fresh));
+    const times = vi.fn().mockResolvedValueOnce(Response.json(response)).mockResolvedValueOnce(mode === 'unavailable'
+      ? Response.json({ code: 'FOLLOW_UP_PROPOSAL_INVALID', error: 'Uygun saat yok.' }, { status: 409 })
+      : Response.json(fresh));
     vi.stubGlobal('fetch', async (url: string) => url.includes('/follow-up-time?') ? times() : Response.json({}));
     const onSave = vi.fn().mockRejectedValueOnce(new ApiError(409, mode === 'unavailable' ? 'FOLLOW_UP_PROPOSAL_INVALID' : 'VERSION_CONFLICT', 'Zaman önerisini yenileyin.'))
       .mockResolvedValueOnce(saved);
@@ -351,7 +353,11 @@ describe('MeetingDetailsSection', () => {
       expect(container.textContent).toContain('Takip planı değişti');
       if (mode === 'fixed') return;
       expect(times).toHaveBeenCalledTimes(2);
-      if (mode === 'unavailable') return;
+      if (mode === 'unavailable') {
+        expect(button('Farklı zaman seç')).toBeUndefined();
+        expect(button('Zamanı yenile')).toBeUndefined();
+        return;
+      }
       await act(async () => button('Farklı zaman seç').click());
       expect(container.querySelector('#visit-time-note')).toBeNull();
       if (mode === 'slot') {

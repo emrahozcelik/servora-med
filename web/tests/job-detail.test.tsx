@@ -4487,7 +4487,7 @@ describe('Staff JobCard detail', () => {
       projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null } };
   }
 
-  it.each(['legacy', 'optional', 'missing-sale', 'replay'])('checks optional note capability and frozen submission (%s)', async mode => {
+  it.each(['legacy', 'optional', 'missing-sale', 'missing-source', 'replay'])('checks optional note capability and frozen submission (%s)', async mode => {
     const optional = mode !== 'legacy';
     const source = new FakeRealtimeEventSource();
     const bodies: Record<string, unknown>[] = [];
@@ -4504,6 +4504,9 @@ describe('Staff JobCard detail', () => {
         return Response.json(waitingApprovalJob());
       }
       if (url.includes('/job-cards/sale-1')) return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+      if (url.includes('/sale-create-context') && mode === 'missing-source') {
+        return Response.json({ code: 'JOB_CARD_NOT_FOUND', error: 'İş bulunamadı.' }, { status: 404 });
+      }
       if (url.includes('/sale-create-context') && unavailable) {
         reloads++;
         return Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
@@ -4529,7 +4532,7 @@ describe('Staff JobCard detail', () => {
     }));
     await act(async () => buttonByName(host, 'Kontrole gönder')!.click());
     const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(dialog?.textContent).toContain(optional && mode !== 'missing-sale' ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu');
+    expect(dialog?.textContent).toContain(optional && !mode.startsWith('missing-') ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu');
     expect(dialog.querySelector('textarea')?.value).toBe('');
     if (mode !== 'replay') return;
     await act(async () => buttonByName(dialog, 'Kontrole gönder')!.click());
