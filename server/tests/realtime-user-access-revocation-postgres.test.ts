@@ -1,5 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { runMigrations } from '../src/db/migrate-runner.js';
+import { PostgresMigrationStore } from '../src/db/index.js';
 
 import { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -244,13 +246,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>) {
       connectionString: databaseUrl,
       options: `-c search_path=${schema},public`,
     });
-    const migrationDirectory = new URL('../src/db/migrations/', import.meta.url);
-    const migrations = (await readdir(migrationDirectory))
-      .filter((name) => name.endsWith('.sql'))
-      .sort();
-    for (const migration of migrations) {
-      await pool.query(await readFile(new URL(migration, migrationDirectory), 'utf8'));
-    }
+    const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations/', import.meta.url));
+    await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
 
     const organizationId = (await pool.query<{ id: string }>(
       `INSERT INTO organizations (name) VALUES ('Realtime revoke A') RETURNING id`,

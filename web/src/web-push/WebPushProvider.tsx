@@ -52,6 +52,7 @@ export function useWebPush() {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   return {
     ...snapshot,
+    recover: controller.recover,
     enable: controller.enable,
     disable: controller.disable,
   };

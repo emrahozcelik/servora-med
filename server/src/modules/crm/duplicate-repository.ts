@@ -7,14 +7,14 @@ import { reviewHeadFromRow, type DuplicateReviewHead } from './duplicate-review.
 import { mapContact, mapCustomer, type ContactRow, type CustomerRow } from './types.js';
 
 export const DUPLICATE_SOURCE_SQL = `SELECT id,name,phone,status FROM customers
-  WHERE organization_id=$1 AND data_class='BUSINESS' AND status IN ('prospect','active','inactive')
+  WHERE organization_id=$1 AND status IN ('prospect','active','inactive')
     AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM customers anchor
-      WHERE anchor.organization_id=$1 AND anchor.id=$3 AND anchor.data_class='BUSINESS'))
+      WHERE anchor.organization_id=$1 AND anchor.id=$3))
   ORDER BY id LIMIT $2`;
 export const DUPLICATE_FACTS_SQL = `SELECT id,name,customer_type,tax_number,phone,email,city,district,
   CASE WHEN octet_length(COALESCE(address,'')) <= $3 THEN address ELSE NULL END AS address,
   octet_length(COALESCE(address,'')) > $3 AS address_overflow,assigned_staff_user_id,status,version
-  FROM customers WHERE organization_id=$1 AND data_class='BUSINESS' AND id=ANY($2::uuid[]) ORDER BY id`;
+  FROM customers WHERE organization_id=$1 AND id=ANY($2::uuid[]) ORDER BY id`;
 export const DUPLICATE_CONTACTS_SQL = `SELECT parent.customer_id,ct.* FROM unnest($2::uuid[]) AS parent(customer_id)
   CROSS JOIN LATERAL (SELECT id,name,title,phone,email,is_primary,is_active,version FROM contacts
     WHERE organization_id=$1 AND customer_id BETWEEN parent.customer_id AND parent.customer_id

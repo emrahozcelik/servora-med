@@ -9,14 +9,14 @@ import { matchRouteIdentity } from '../src/shell/route-identity';
 it('READ-04, UI-01: distinguishes exhausted empty, continuation, error and read-only loading', () => {
   const render = (props: Partial<Parameters<typeof DuplicateCandidateView>[0]>) => renderToStaticMarkup(<MemoryRouter><DuplicateCandidateView data={null} error={null} busy={false} onReload={() => {}} onFirst={() => {}} onNext={() => {}} {...props} /></MemoryRouter>);
   expect(render({ busy: true })).toContain('Adaylar yükleniyor');
-  const page = { scope: { dataClass: 'BUSINESS', includesInactive: true, anchorCustomerId: null }, asOf: '2026-10-19T10:00:00.000Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '0', largestNameGroupSize: 0, largestPhoneGroupSize: 0, items: [], page: { nextCursor: null, exhausted: true, evaluatedPairs: 0, returnedItems: 0 } } as const;
+  const page = { scope: { includesInactive: true, anchorCustomerId: null }, asOf: '2026-10-19T10:00:00.000Z', matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '0', largestNameGroupSize: 0, largestPhoneGroupSize: 0, items: [], page: { nextCursor: null, exhausted: true, evaluatedPairs: 0, returnedItems: 0 } } as const;
   expect(render({ data: page })).toContain('Bu kapsamda aday bulunamadı');
   const continuation = render({ data: { ...page, page: { ...page.page, nextCursor: 'cursor', exhausted: false } } });
   expect(continuation).toContain('Taramayı sürdür');
   expect(continuation).not.toContain('Bu kapsamda aday bulunamadı');
   expect(render({ error: new Error('Bağlantı kesildi') })).not.toContain('Bu kapsamda aday bulunamadı');
   expect(render({})).toContain('Salt okunur');
-  expect(render({})).not.toContain('Mükerrer olarak doğrula');
+  expect(render({})).not.toContain('Yinelenen kayıt olarak doğrula');
 });
 
 it('UI-01: grants duplicate routes only to enabled managers and resolves their own route identity', () => {
@@ -33,6 +33,6 @@ it('UI-02/09: comparison keeps distinct A/B values per field and exposes no revi
   const html = renderToStaticMarkup(<MemoryRouter><DuplicateComparisonView data={data} /></MemoryRouter>);
   expect(html).toContain('Müşteri A'); expect(html).toContain('Müşteri B');
   expect(html).toContain('Alan: Telefon'); expect(html).toContain('Eşleşen bilgi');
-  expect(html).toContain('Müşteriler birleştirilmez'); expect(html).not.toContain('Mükerrer olarak doğrula');
+  expect(html).toContain('Müşteriler birleştirilmez'); expect(html).not.toContain('Yinelenen kayıt olarak doğrula');
   expect(html).toContain('/customers/a'); expect(html).toContain('/customers/b');
 });

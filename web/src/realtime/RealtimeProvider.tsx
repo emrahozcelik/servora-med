@@ -67,6 +67,7 @@ type RealtimeSyncRequiredEnvelope = Readonly<{
 type RealtimeEnvelope = RealtimeChangeEnvelope | RealtimeSyncRequiredEnvelope;
 
 export type RealtimeConnectionState = 'connecting' | 'connected' | 'disconnected';
+export type RealtimeInvalidationReason = 'change' | 'initial' | 'reconcile' | 'fallback';
 
 export type RealtimeEventSource = Readonly<{
   addEventListener(type: string, listener: EventListener): void;
@@ -78,7 +79,7 @@ export type RealtimeEventSourceFactory = (url: string) => RealtimeEventSource | 
 
 type RealtimeContextValue = Readonly<{
   connectionState: RealtimeConnectionState;
-  subscribe(resourceKeys: readonly string[], callback: () => void): () => void;
+  subscribe(resourceKeys: readonly string[], callback: (reason: RealtimeInvalidationReason) => void): () => void;
 }>;
 
 const inertRealtimeContext: RealtimeContextValue = {
@@ -148,33 +149,38 @@ export function RealtimeProvider({
   children: ReactNode;
   eventSourceFactory?: RealtimeEventSourceFactory;
 }) {
-  const subscriptions = useRef(new Map<string, Set<() => void>>());
-  const queuedCallbacks = useRef(new Set<() => void>());
+  const subscriptions = useRef(new Map<string, Set<(reason: RealtimeInvalidationReason) => void>>());
+  const queuedCallbacks = useRef(new Map<(reason: RealtimeInvalidationReason) => void, RealtimeInvalidationReason>());
   const flushQueued = useRef(false);
   const lastCursor = useRef<bigint | null>(null);
+  const hasConnected = useRef(false);
   const [connectionState, setConnectionState] = useState<RealtimeConnectionState>('connecting');
 
-  const queueCallbacks = useCallback((callbacks: Iterable<() => void>) => {
-    for (const callback of callbacks) queuedCallbacks.current.add(callback);
+  const queueCallbacks = useCallback((callbacks: Iterable<(reason: RealtimeInvalidationReason) => void>, reason: RealtimeInvalidationReason) => {
+    for (const callback of callbacks) {
+      const queued = queuedCallbacks.current.get(callback);
+      const priority = { change: 0, initial: 1, fallback: 2, reconcile: 3 } as const;
+      if (!queued || priority[reason] > priority[queued]) queuedCallbacks.current.set(callback, reason);
+    }
     if (flushQueued.current || queuedCallbacks.current.size === 0) return;
     flushQueued.current = true;
     queueMicrotask(() => {
       flushQueued.current = false;
-      const pending = [...queuedCallbacks.current];
+      const pending = [...queuedCallbacks.current.entries()];
       queuedCallbacks.current.clear();
-      pending.forEach((callback) => callback());
+      pending.forEach(([callback, callbackReason]) => callback(callbackReason));
     });
   }, []);
 
-  const reconcileAll = useCallback(() => {
-    const callbacks = new Set<() => void>();
+  const reconcileAll = useCallback((reason: RealtimeInvalidationReason = 'reconcile') => {
+    const callbacks = new Set<(reason: RealtimeInvalidationReason) => void>();
     subscriptions.current.forEach((registered) => registered.forEach((callback) => callbacks.add(callback)));
-    queueCallbacks(callbacks);
+    queueCallbacks(callbacks, reason);
   }, [queueCallbacks]);
 
-  const subscribe = useCallback((resourceKeys: readonly string[], callback: () => void) => {
+  const subscribe = useCallback((resourceKeys: readonly string[], callback: (reason: RealtimeInvalidationReason) => void) => {
     resourceKeys.forEach((resourceKey) => {
-      const registered = subscriptions.current.get(resourceKey) ?? new Set<() => void>();
+      const registered = subscriptions.current.get(resourceKey) ?? new Set<(reason: RealtimeInvalidationReason) => void>();
       registered.add(callback);
       subscriptions.current.set(resourceKey, registered);
     });
@@ -196,7 +202,9 @@ export function RealtimeProvider({
     }
     const onOpen: EventListener = () => {
       setConnectionState('connected');
-      reconcileAll();
+      const reason = hasConnected.current ? 'reconcile' : 'initial';
+      hasConnected.current = true;
+      reconcileAll(reason);
     };
     const onError: EventListener = () => setConnectionState('disconnected');
     const onChange: EventListener = (event) => {
@@ -210,11 +218,11 @@ export function RealtimeProvider({
         reconcileAll();
         return;
       }
-      const callbacks = new Set<() => void>();
+      const callbacks = new Set<(reason: RealtimeInvalidationReason) => void>();
       envelope.resourceKeys.forEach((resourceKey) => {
         subscriptions.current.get(resourceKey)?.forEach((callback) => callbacks.add(callback));
       });
-      queueCallbacks(callbacks);
+      queueCallbacks(callbacks, 'change');
     };
     eventSource.addEventListener('open', onOpen);
     eventSource.addEventListener('error', onError);
@@ -243,7 +251,7 @@ export function RealtimeProvider({
 
   useEffect(() => {
     if (connectionState !== 'disconnected') return;
-    const timer = window.setInterval(reconcileAll, FALLBACK_RECONCILIATION_MS);
+    const timer = window.setInterval(() => reconcileAll('fallback'), FALLBACK_RECONCILIATION_MS);
     return () => window.clearInterval(timer);
   }, [connectionState, reconcileAll]);
 
@@ -262,4 +270,16 @@ export function useRealtimeInvalidation(resourceKeys: readonly string[], onInval
   const key = resourceKeys.join('\u001f');
   const stableResourceKeys = useMemo(() => key ? key.split('\u001f') : [], [key]);
   useEffect(() => subscribe(stableResourceKeys, () => callback.current()), [stableResourceKeys, subscribe]);
+}
+
+export function useRealtimeInvalidationWithReason(
+  resourceKeys: readonly string[],
+  onInvalidate: (reason: RealtimeInvalidationReason) => void,
+) {
+  const { subscribe } = useContext(RealtimeContext);
+  const callback = useRef(onInvalidate);
+  callback.current = onInvalidate;
+  const key = resourceKeys.join('\u001f');
+  const stableResourceKeys = useMemo(() => key ? key.split('\u001f') : [], [key]);
+  useEffect(() => subscribe(stableResourceKeys, (reason) => callback.current(reason)), [stableResourceKeys, subscribe]);
 }

@@ -14,7 +14,7 @@ import { PageHeader } from '../ui/PageHeader';
 import { ResultState } from '../ui/antd/ResultState';
 
 export const DATA_MANAGEMENT_SUBTITLE =
-  'Kuruluşunuzdaki iş kayıtlarını ve demo verilerini güvenli yaşam döngüsü kurallarıyla yönetin.';
+  'Kuruluşunuzdaki iş kayıtlarını güvenli yaşam döngüsü kurallarıyla yönetin.';
 
 type DataManagementPageProps = {
   user: CurrentUser;
@@ -135,24 +135,6 @@ export function DataManagementPage({ user, load = getDataManagementSummary }: Da
             <Link className="secondary-button" to={paths.staff}>Personeli yönet</Link>
             <Link className="inline-action" to={paths.users}>Kullanıcı yönetimine git</Link>
           </div>
-        </OperationalCard>
-      </article>
-
-      <article>
-        <OperationalCard title={<CardTitle>Demo verileri</CardTitle>}>
-          <dl className="data-management-counts">
-            <div><dt>Toplam</dt><dd>{summary.demoDataset.total}</dd></div>
-            <div><dt>Aktif</dt><dd>{summary.demoDataset.active}</dd></div>
-          </dl>
-          <p className="data-management-card-copy">
-            Demo veri kümeleri BUSINESS kayıtlarından ayrı tutulur ve kendi yönetim ekranındaki kontrollü yaşam döngüsüyle ele alınır.
-          </p>
-          <p className="data-management-empty" role="status">
-            {summary.demoDataset.active > 0
-              ? `${summary.demoDataset.active} aktif demo veri kümesi bulunuyor.`
-              : 'Aktif demo veri kümesi yok.'}
-          </p>
-          <Link className="secondary-button" to={paths.settingsDemoData}>Demo verilerini yönet</Link>
         </OperationalCard>
       </article>
     </section>

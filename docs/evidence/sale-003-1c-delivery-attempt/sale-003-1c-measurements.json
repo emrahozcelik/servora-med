@@ -1,0 +1,3132 @@
+{
+  "feature": "SALE-003.1C delivery-attempt action on the SALE Teslimat section",
+  "fixedClock": "2026-12-15T10:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "locale": "tr-TR",
+  "runner": "web/scripts/sale-003-1c-delivery-attempt-capture.mjs",
+  "provenance": {
+    "sourceSha": "9123fc67a5cdb0de12f36dd410d2f94f0a3a5481",
+    "sourceDirty": false,
+    "gitStatus": "",
+    "browser": "140.0.7339.186",
+    "reflowMethod": "reflow-400-equivalent: 320x225 CSS viewport at deviceScaleFactor 4 — a calibrated CSS-viewport equivalent of 400% zoom, not real browser zoom",
+    "textScaleMethod": "html { font-size: 200%; } injected after first paint",
+    "reducedMotionMethod": "Playwright context prefers-reduced-motion: reduce"
+  },
+  "roles": [
+    "MANAGER"
+  ],
+  "mockedServices": [
+    "auth",
+    "job detail",
+    "sale details",
+    "delivery continuity",
+    "staff list",
+    "product search",
+    "job list",
+    "job board",
+    "job attention lists",
+    "notifications",
+    "web push",
+    "realtime (EventSource disabled)",
+    "POST delivery-attempts (the only mocked write)"
+  ],
+  "screenshots": [
+    "open-first-390.png",
+    "open-first-1440.png",
+    "drawer-first-320.png",
+    "drawer-first-390.png",
+    "drawer-first-768.png",
+    "drawer-first-1440.png",
+    "drawer-first-text-200.png",
+    "drawer-first-reflow-400-equivalent.png",
+    "drawer-first-reduced-motion.png",
+    "replacement-confirmation-320.png",
+    "replacement-confirmation-actions-390.png",
+    "replacement-confirmation-390.png",
+    "replacement-confirmation-768.png",
+    "replacement-confirmation-actions-1440.png",
+    "replacement-confirmation-1440.png",
+    "replacement-confirmation-text-200.png",
+    "replacement-confirmation-reflow-400-equivalent.png",
+    "replacement-confirmation-reduced-motion.png",
+    "replacement-confirmation-actions-text-200.png",
+    "reconciliation-disabled-390.png",
+    "reconciliation-disabled-1440.png",
+    "receipt-390.png",
+    "receipt-1440.png",
+    "conflict-390.png",
+    "conflict-1440.png",
+    "past-start-ack-390.png",
+    "past-start-ack-1440.png"
+  ],
+  "measurements": [
+    {
+      "case": "open-first",
+      "label": "First late delivery: the primary \"Teslimat oluştur\" action",
+      "mode": "390",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "open-first-390.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- region \"Teslimat\":\n  - heading \"Teslimat\" [level=2]\n  - paragraph: Henüz planlanmadı\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 16,
+      "motion": false,
+      "sectionInViewportWidth": true,
+      "sectionOverflow": false,
+      "overflowOffenders": [],
+      "warningText": null,
+      "actionLabel": "Teslimat oluştur",
+      "actionDisabled": false,
+      "actionAriaDisabled": null,
+      "actionDescribedBy": null,
+      "actionStyle": {
+        "background": "oklch(0.41 0.13 242)",
+        "color": "oklch(0.99 0.002 245)",
+        "borderColor": "oklch(0.41 0.13 242)",
+        "opacity": "1",
+        "cursor": "pointer"
+      },
+      "warningId": null,
+      "sectionText": "TeslimatHenüz planlanmadıTeslimat oluştur",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "text": "Teslimat oluştur",
+          "width": 148.47,
+          "height": 47.75
+        }
+      ]
+    },
+    {
+      "case": "open-first",
+      "label": "First late delivery: the primary \"Teslimat oluştur\" action",
+      "mode": "1440",
+      "width": 1440,
+      "height": 900,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "open-first-1440.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- region \"Teslimat\":\n  - heading \"Teslimat\" [level=2]\n  - paragraph: Henüz planlanmadı\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "documentWidth": 1440,
+      "rootFontSize": "16px",
+      "bodyFontSize": 16,
+      "motion": false,
+      "sectionInViewportWidth": true,
+      "sectionOverflow": false,
+      "overflowOffenders": [],
+      "warningText": null,
+      "actionLabel": "Teslimat oluştur",
+      "actionDisabled": false,
+      "actionAriaDisabled": null,
+      "actionDescribedBy": null,
+      "actionStyle": {
+        "background": "oklch(0.41 0.13 242)",
+        "color": "oklch(0.99 0.002 245)",
+        "borderColor": "oklch(0.41 0.13 242)",
+        "opacity": "1",
+        "cursor": "pointer"
+      },
+      "warningId": null,
+      "sectionText": "TeslimatHenüz planlanmadıTeslimat oluştur",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "text": "Teslimat oluştur",
+          "width": 148.47,
+          "height": 47.75
+        }
+      ]
+    },
+    {
+      "case": "drawer-first",
+      "label": "Open-first drawer with the sale items prefilled",
+      "mode": "320",
+      "width": 320,
+      "height": 800,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "drawer-first-320.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        320,
+        800
+      ],
+      "documentWidth": 320,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 320,
+        "width": 320,
+        "height": 720
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 256.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 96,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 256.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 286,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 286,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "drawer-close",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "drawer-first",
+      "label": "Open-first drawer with the sale items prefilled",
+      "mode": "390",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "drawer-first-390.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 326.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 80,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 326.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 356,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 356,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "drawer-close",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "drawer-first",
+      "label": "Open-first drawer with the sale items prefilled",
+      "mode": "768",
+      "width": 768,
+      "height": 1024,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "drawer-first-768.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        768,
+        1024
+      ],
+      "documentWidth": 768,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 288,
+        "right": 768,
+        "width": 480,
+        "height": 1024
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": false,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 292.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 112,
+          "height": 49.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 88,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 416.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 416.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 112,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 148.47,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "drawer-close",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "drawer-first",
+      "label": "Open-first drawer with the sale items prefilled",
+      "mode": "1440",
+      "width": 1440,
+      "height": 900,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "drawer-first-1440.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - textbox \"Planlanan teslim zamanı\": 2026-12-16T14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "documentWidth": 1440,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 960,
+        "right": 1440,
+        "width": 480,
+        "height": 900
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 292.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 112,
+          "height": 49.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 88,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "datetime-local",
+          "text": "",
+          "width": 416.81,
+          "height": 51.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 416.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 112,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 148.47,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "drawer-close",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıCihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "drawer-first",
+      "label": "Open-first drawer with the sale items prefilled",
+      "mode": "text-200",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 200,
+      "motionPreference": "no-preference",
+      "screenshot": "drawer-first-text-200.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "32px",
+      "bodyFontSize": 26,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 88,
+          "height": 88
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 267.63,
+          "height": 96.06
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 267.63,
+          "height": 93.5
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 192,
+          "height": 88
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 88,
+          "height": 88
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 267.63,
+          "height": 88
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 267.63,
+          "height": 144.06
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 267.63,
+          "height": 88
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 267.63,
+          "height": 192.06
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 324,
+          "height": 93.5
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 324,
+          "height": 93.5
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "drawer-close",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "drawer-first",
+      "label": "Open-first drawer with the sale items prefilled",
+      "mode": "reflow-400-equivalent",
+      "width": 320,
+      "height": 225,
+      "dpr": 4,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "drawer-first-reflow-400-equivalent.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        320,
+        225
+      ],
+      "documentWidth": 320,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 320,
+        "width": 320,
+        "height": 202.5
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 256.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 96,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 256.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 286,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 286,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "drawer-close",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "drawer-first",
+      "label": "Open-first drawer with the sale items prefilled",
+      "mode": "reduced-motion",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "reduce",
+      "screenshot": "drawer-first-reduced-motion.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": true,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 326.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 80,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 326.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 356,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 356,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "drawer-close",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "replacement-confirmation",
+      "label": "Class-2 replacement: reason, confirmation unchecked, submit disabled",
+      "mode": "320",
+      "width": 320,
+      "height": 800,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "replacement-confirmation-320.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        320,
+        800
+      ],
+      "documentWidth": 320,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 320,
+        "width": 320,
+        "height": 720
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 286,
+          "height": 97.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 256.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 96,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 256.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 286,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 286,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 44,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_8_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 16,
+      "footerInViewport": true,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "replacement-confirmation",
+      "label": "Class-2 replacement: reason, confirmation unchecked, submit disabled",
+      "mode": "390",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "replacement-confirmation-390.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 356,
+          "height": 97.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 326.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 80,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 326.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 356,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 356,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 44,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_8_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 16,
+      "footerInViewport": true,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "replacement-confirmation",
+      "label": "Class-2 replacement: reason, confirmation unchecked, submit disabled",
+      "mode": "768",
+      "width": 768,
+      "height": 1024,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "replacement-confirmation-768.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        768,
+        1024
+      ],
+      "documentWidth": 768,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 288,
+        "right": 768,
+        "width": 480,
+        "height": 1024
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 446,
+          "height": 97.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 292.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 112,
+          "height": 49.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 88,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 416.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 416.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 112,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 250.8,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 44,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_8_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 16,
+      "footerInViewport": true,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "replacement-confirmation",
+      "label": "Class-2 replacement: reason, confirmation unchecked, submit disabled",
+      "mode": "1440",
+      "width": 1440,
+      "height": 900,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "replacement-confirmation-1440.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - textbox \"Planlanan teslim zamanı\": 2026-12-16T14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "documentWidth": 1440,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 960,
+        "right": 1440,
+        "width": 480,
+        "height": 900
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 446,
+          "height": 97.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 292.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 112,
+          "height": 49.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 88,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "datetime-local",
+          "text": "",
+          "width": 416.81,
+          "height": 51.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 416.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 112,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 250.8,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 44,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_9_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 16,
+      "footerInViewport": true,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıCihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "replacement-confirmation",
+      "label": "Class-2 replacement: reason, confirmation unchecked, submit disabled",
+      "mode": "text-200",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 200,
+      "motionPreference": "no-preference",
+      "screenshot": "replacement-confirmation-text-200.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "32px",
+      "bodyFontSize": 26,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 88,
+          "height": 88
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 324,
+          "height": 192.06
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 267.63,
+          "height": 96.06
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 267.63,
+          "height": 93.5
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 192,
+          "height": 88
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 88,
+          "height": 88
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 267.63,
+          "height": 88
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 267.63,
+          "height": 144.06
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 267.63,
+          "height": 88
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 267.63,
+          "height": 192.06
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 324,
+          "height": 93.5
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 324,
+          "height": 141.5
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 215.94,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_8_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 32,
+      "footerInViewport": false,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "replacement-confirmation",
+      "label": "Class-2 replacement: reason, confirmation unchecked, submit disabled",
+      "mode": "reflow-400-equivalent",
+      "width": 320,
+      "height": 225,
+      "dpr": 4,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "replacement-confirmation-reflow-400-equivalent.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        320,
+        225
+      ],
+      "documentWidth": 320,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 320,
+        "width": 320,
+        "height": 202.5
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 286,
+          "height": 97.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 256.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 96,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 256.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 256.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 256.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 286,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 286,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 44,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_8_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 16,
+      "footerInViewport": false,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "replacement-confirmation",
+      "label": "Class-2 replacement: reason, confirmation unchecked, submit disabled",
+      "mode": "reduced-motion",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "reduce",
+      "screenshot": "replacement-confirmation-reduced-motion.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": true,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 356,
+          "height": 97.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 326.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 80,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 326.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 356,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 356,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 44,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_8_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 16,
+      "footerInViewport": true,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "replacement-confirmation-actions",
+      "label": "Class-2 footer at 200%: the gating checkbox directly above the disabled submit",
+      "mode": "text-200",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 200,
+      "motionPreference": "no-preference",
+      "screenshot": "replacement-confirmation-actions-text-200.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- dialog \"Yeni teslimat denemesi oluştur\":\n  - heading \"Yeni teslimat denemesi oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - paragraph: Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyor\n  - text: Gerekçe\n  - textbox \"Gerekçe\": Müşteri yerinde bulunamadı\n  - text: Yeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - checkbox \"Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\"\n  - text: Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.\n  - button \"Vazgeç\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "32px",
+      "bodyFontSize": 26,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Yeni teslimat denemesi oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 88,
+          "height": 88
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Müşteri yerinde bulunamadı",
+          "width": 324,
+          "height": 192.06
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 267.63,
+          "height": 96.06
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 267.63,
+          "height": 93.5
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 192,
+          "height": 88
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 88,
+          "height": 88
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 267.63,
+          "height": 88
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 267.63,
+          "height": 144.06
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 267.63,
+          "height": 88
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 267.63,
+          "height": 192.06
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 324,
+          "height": 93.5
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 324,
+          "height": 141.5
+        }
+      ],
+      "checkboxPresent": true,
+      "checkboxChecked": false,
+      "checkboxRowHeight": 215.94,
+      "submitLabel": "Yeni teslimat denemesi oluştur",
+      "submitDisabled": true,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "TEXTAREA",
+        "id": "_r_8_-reason",
+        "className": "",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": 32,
+      "footerInViewport": true,
+      "reasonValue": "Müşteri yerinde bulunamadı",
+      "noteValue": "",
+      "formText": "Önceki teslimata başlanmış · Teslim edilmiş ürün kaydı bulunmuyorGerekçeMüşteri yerinde bulunamadıYeni denemenin neden açıldığını yazın. En fazla 2.000 karakter.Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit ediyorum.VazgeçYeni teslimat denemesi oluştur"
+    },
+    {
+      "case": "reconciliation-disabled",
+      "label": "Reconciliation: disabled replacement action with the warning as reason",
+      "mode": "390",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "reconciliation-disabled-390.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- region \"Teslimat\":\n  - heading \"Teslimat\" [level=2]\n  - paragraph: İptal edildi\n  - paragraph: Teslim işi\n  - paragraph:\n    - text: \"Planlanan:\"\n    - time: 10 Ara 2026 12:00\n  - paragraph:\n    - link \"Teslim işini aç\":\n      - /url: /jobs/delivery-1\n  - paragraph: \"Mutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 16,
+      "motion": false,
+      "sectionInViewportWidth": true,
+      "sectionOverflow": false,
+      "overflowOffenders": [],
+      "warningText": "Mutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.",
+      "actionLabel": "Yeni teslimat denemesi oluştur",
+      "actionDisabled": false,
+      "actionAriaDisabled": "true",
+      "actionDescribedBy": "_r_6_",
+      "actionStyle": {
+        "background": "oklch(0.94 0.01 245)",
+        "color": "oklch(0.44 0.02 250)",
+        "borderColor": "oklch(0.83 0.014 238)",
+        "opacity": "1",
+        "cursor": "not-allowed"
+      },
+      "warningId": "_r_6_",
+      "sectionText": "Teslimatİptal edildiTeslim işiPlanlanan: 10 Ara 2026 12:00Teslim işini açMutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.Yeni teslimat denemesi oluştur",
+      "targets": [
+        {
+          "tag": "A",
+          "text": "Teslim işini aç",
+          "width": 92.48,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 250.8,
+          "height": 47.75
+        }
+      ]
+    },
+    {
+      "case": "reconciliation-disabled",
+      "label": "Reconciliation: disabled replacement action with the warning as reason",
+      "mode": "1440",
+      "width": 1440,
+      "height": 900,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "reconciliation-disabled-1440.png",
+      "continuityReads": 2,
+      "posts": [],
+      "ariaSnapshot": "- region \"Teslimat\":\n  - heading \"Teslimat\" [level=2]\n  - paragraph: İptal edildi\n  - paragraph: Teslim işi\n  - paragraph:\n    - text: \"Planlanan:\"\n    - time: 10 Ara 2026 12:00\n  - paragraph:\n    - link \"Teslim işini aç\":\n      - /url: /jobs/delivery-1\n  - paragraph: \"Mutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.\"\n  - button \"Yeni teslimat denemesi oluştur\" [disabled]",
+      "present": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "documentWidth": 1440,
+      "rootFontSize": "16px",
+      "bodyFontSize": 16,
+      "motion": false,
+      "sectionInViewportWidth": true,
+      "sectionOverflow": false,
+      "overflowOffenders": [],
+      "warningText": "Mutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.",
+      "actionLabel": "Yeni teslimat denemesi oluştur",
+      "actionDisabled": false,
+      "actionAriaDisabled": "true",
+      "actionDescribedBy": "_r_7_",
+      "actionStyle": {
+        "background": "oklch(0.94 0.01 245)",
+        "color": "oklch(0.44 0.02 250)",
+        "borderColor": "oklch(0.83 0.014 238)",
+        "opacity": "1",
+        "cursor": "not-allowed"
+      },
+      "warningId": "_r_7_",
+      "sectionText": "Teslimatİptal edildiTeslim işiPlanlanan: 10 Ara 2026 12:00Teslim işini açMutabakat gerekiyor: Önceki teslimat iptal edilmiş ancak fiziksel teslimat beyanı bulunuyor. Yeni teslimat öncesinde ürünlerin fiziksel durumu netleştirilmelidir.Yeni teslimat denemesi oluştur",
+      "targets": [
+        {
+          "tag": "A",
+          "text": "Teslim işini aç",
+          "width": 92.48,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Yeni teslimat denemesi oluştur",
+          "width": 250.8,
+          "height": 47.75
+        }
+      ]
+    },
+    {
+      "case": "receipt",
+      "label": "Successful commit: page receipt after the mocked 201",
+      "mode": "390",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "receipt-390.png",
+      "continuityReads": 3,
+      "posts": [
+        {
+          "clientActionId": "5fbb93d3-7118-408a-b66b-a9204308ec0a",
+          "expectedVersion": 7,
+          "delivery": {
+            "assignedTo": "33333333-3333-4333-8333-333333333333",
+            "scheduledAt": "2026-12-16T11:00:00.000Z",
+            "deliveryPurpose": "SALE",
+            "items": [
+              {
+                "productId": "product-1",
+                "quantity": 20
+              }
+            ]
+          }
+        }
+      ],
+      "ariaSnapshot": "- region \"Teslimat\":\n  - heading \"Teslimat\" [level=2]\n  - paragraph: Atandı\n  - paragraph: Teslim işi\n  - paragraph:\n    - text: \"Planlanan:\"\n    - time: 16 Ara 2026 13:30\n  - paragraph:\n    - link \"Teslim işini aç\":\n      - /url: /jobs/delivery-2",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 16,
+      "motion": false,
+      "sectionInViewportWidth": true,
+      "sectionOverflow": false,
+      "overflowOffenders": [],
+      "warningText": null,
+      "actionLabel": null,
+      "actionDisabled": null,
+      "actionAriaDisabled": null,
+      "actionDescribedBy": null,
+      "actionStyle": null,
+      "warningId": null,
+      "sectionText": "TeslimatAtandıTeslim işiPlanlanan: 16 Ara 2026 13:30Teslim işini aç",
+      "targets": [
+        {
+          "tag": "A",
+          "text": "Teslim işini aç",
+          "width": 92.48,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "case": "receipt",
+      "label": "Successful commit: page receipt after the mocked 201",
+      "mode": "1440",
+      "width": 1440,
+      "height": 900,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "receipt-1440.png",
+      "continuityReads": 3,
+      "posts": [
+        {
+          "clientActionId": "59825212-8d12-4947-b183-ecbc3088c0e3",
+          "expectedVersion": 7,
+          "delivery": {
+            "assignedTo": "33333333-3333-4333-8333-333333333333",
+            "scheduledAt": "2026-12-16T11:00:00.000Z",
+            "deliveryPurpose": "SALE",
+            "items": [
+              {
+                "productId": "product-1",
+                "quantity": 20
+              }
+            ]
+          }
+        }
+      ],
+      "ariaSnapshot": "- region \"Teslimat\":\n  - heading \"Teslimat\" [level=2]\n  - paragraph: Atandı\n  - paragraph: Teslim işi\n  - paragraph:\n    - text: \"Planlanan:\"\n    - time: 16 Ara 2026 13:30\n  - paragraph:\n    - link \"Teslim işini aç\":\n      - /url: /jobs/delivery-2",
+      "present": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "documentWidth": 1440,
+      "rootFontSize": "16px",
+      "bodyFontSize": 16,
+      "motion": false,
+      "sectionInViewportWidth": true,
+      "sectionOverflow": false,
+      "overflowOffenders": [],
+      "warningText": null,
+      "actionLabel": null,
+      "actionDisabled": null,
+      "actionAriaDisabled": null,
+      "actionDescribedBy": null,
+      "actionStyle": null,
+      "warningId": null,
+      "sectionText": "TeslimatAtandıTeslim işiPlanlanan: 16 Ara 2026 13:30Teslim işini aç",
+      "targets": [
+        {
+          "tag": "A",
+          "text": "Teslim işini aç",
+          "width": 92.48,
+          "height": 44
+        }
+      ]
+    },
+    {
+      "case": "conflict",
+      "label": "409 VERSION_CONFLICT: input kept, one message in the drawer",
+      "mode": "390",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "conflict-390.png",
+      "continuityReads": 4,
+      "posts": [
+        {
+          "clientActionId": "a8484f92-a63f-4377-867c-f12fb584b208",
+          "expectedVersion": 7,
+          "delivery": {
+            "assignedTo": "33333333-3333-4333-8333-333333333333",
+            "scheduledAt": "2026-12-16T11:00:00.000Z",
+            "deliveryPurpose": "SALE",
+            "note": "Kapıda bırakıldı",
+            "items": [
+              {
+                "productId": "product-1",
+                "quantity": 20
+              }
+            ]
+          }
+        }
+      ],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\": Kapıda bırakıldı\n  - alert: Satış başka bir işlemle güncellendi. Girdileriniz korundu; güncel durumu inceleyip tekrar deneyin.\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 326.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 80,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Kapıda bırakıldı",
+          "width": 326.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 356,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 356,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": "Satış başka bir işlemle güncellendi. Girdileriniz korundu; güncel durumu inceleyip tekrar deneyin.",
+      "messageRole": "alert",
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "P",
+        "id": "_r_8_-message",
+        "className": "sale-delivery-attempt-message",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "Kapıda bırakıldı",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Kapıda bırakıldıSatış başka bir işlemle güncellendi. Girdileriniz korundu; güncel durumu inceleyip tekrar deneyin.VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "conflict",
+      "label": "409 VERSION_CONFLICT: input kept, one message in the drawer",
+      "mode": "1440",
+      "width": 1440,
+      "height": 900,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "conflict-1440.png",
+      "continuityReads": 4,
+      "posts": [
+        {
+          "clientActionId": "f833b331-8f1e-406d-a90c-fa394a1c75bb",
+          "expectedVersion": 7,
+          "delivery": {
+            "assignedTo": "33333333-3333-4333-8333-333333333333",
+            "scheduledAt": "2026-12-16T11:00:00.000Z",
+            "deliveryPurpose": "SALE",
+            "note": "Kapıda bırakıldı",
+            "items": [
+              {
+                "productId": "product-1",
+                "quantity": 20
+              }
+            ]
+          }
+        }
+      ],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - textbox \"Planlanan teslim zamanı\": 2026-12-16T14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\": Kapıda bırakıldı\n  - alert: Satış başka bir işlemle güncellendi. Girdileriniz korundu; güncel durumu inceleyip tekrar deneyin.\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "documentWidth": 1440,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 960,
+        "right": 1440,
+        "width": 480,
+        "height": 900
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 292.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 112,
+          "height": 49.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 88,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "datetime-local",
+          "text": "",
+          "width": 416.81,
+          "height": 51.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "Kapıda bırakıldı",
+          "width": 416.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 112,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 148.47,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": "Satış başka bir işlemle güncellendi. Girdileriniz korundu; güncel durumu inceleyip tekrar deneyin.",
+      "messageRole": "alert",
+      "ackPresent": false,
+      "ackText": null,
+      "activeElement": {
+        "tag": "P",
+        "id": "_r_9_-message",
+        "className": "sale-delivery-attempt-message",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "Kapıda bırakıldı",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıCihazınızın yerel saat dilimi: Europe/IstanbulTeslim amacıSatışNumuneKonsinyeİadeDiğerTeslim notu (isteğe bağlı)Kapıda bırakıldıSatış başka bir işlemle güncellendi. Girdileriniz korundu; güncel durumu inceleyip tekrar deneyin.VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "past-start-ack",
+      "label": "409 PAST_START_ACKNOWLEDGEMENT_REQUIRED: acknowledgement controls, planned time focused",
+      "mode": "390",
+      "width": 390,
+      "height": 844,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "past-start-ack-390.png",
+      "continuityReads": 2,
+      "posts": [
+        {
+          "clientActionId": "019032fb-d772-4989-a70c-f94a2b5ac09e",
+          "expectedVersion": 7,
+          "delivery": {
+            "assignedTo": "33333333-3333-4333-8333-333333333333",
+            "scheduledAt": "2026-12-16T11:00:00.000Z",
+            "deliveryPurpose": "SALE",
+            "items": [
+              {
+                "productId": "product-1",
+                "quantity": 20
+              }
+            ]
+          }
+        }
+      ],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - alert:\n      - paragraph: \"Teslim işi bilgilerini düzeltin:\"\n      - list:\n        - listitem: Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - 'button \"Planlanan teslim zamanı (zorunlu): Çar 16 Ara · 14:00\"': Çar 16 Ara · 14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin. Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - paragraph: Planlanan başlangıç saati geçti. Teslimi kaydetmek için müşterinin güncel durumunu onaylayın.\n    - text: Neden\n    - combobox \"Neden\":\n      - option \"Neden seçin\" [selected]\n      - option \"Müşteri daha ileri bir saati onayladı\"\n      - option \"Müşteri bekliyor\"\n      - option \"Diğer\"\n    - text: Onay açıklaması\n    - textbox \"Onay açıklaması\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "documentWidth": 390,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 759.59
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 326.81,
+          "height": 47.75
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 80,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Çar 16 Ara · 14:00",
+          "width": 326.81,
+          "height": 49.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "Neden seçinMüşteri daha ileri bir saati onayladıMüşteri bekl",
+          "width": 326.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 326.81,
+          "height": 97.03
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 326.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 356,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 356,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": true,
+      "ackText": "Planlanan başlangıç saati geçti. Teslimi kaydetmek için müşterinin güncel durumunu onaylayın.NedenNeden seçinMüşteri daha ileri bir saati onayladıMüşteri bekliyorDiğerOnay açıklaması",
+      "activeElement": {
+        "tag": "BUTTON",
+        "id": "_r_a_-scheduled-at",
+        "className": "wheel-field-trigger",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.⚠ Teslim işi bilgilerini düzeltin:Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıÇar 16 Ara · 14:00Cihazınızın yerel saat dilimi: Europe/IstanbulPlanlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin.Teslim amacıSatışNumuneKonsinyeİadeDiğerPlanlanan başlangıç saati geçti. Teslimi kaydetmek için müşterinin güncel durumunu onaylayın.NedenNeden seçinMüşteri daha ileri bir saati onayladıMüşteri bekliyorDiğerOnay açıklamasıTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    },
+    {
+      "case": "past-start-ack",
+      "label": "409 PAST_START_ACKNOWLEDGEMENT_REQUIRED: acknowledgement controls, planned time focused",
+      "mode": "1440",
+      "width": 1440,
+      "height": 900,
+      "dpr": 1,
+      "textScale": 100,
+      "motionPreference": "no-preference",
+      "screenshot": "past-start-ack-1440.png",
+      "continuityReads": 2,
+      "posts": [
+        {
+          "clientActionId": "a6043825-afc3-47e3-8218-de0970d1ab8d",
+          "expectedVersion": 7,
+          "delivery": {
+            "assignedTo": "33333333-3333-4333-8333-333333333333",
+            "scheduledAt": "2026-12-16T11:00:00.000Z",
+            "deliveryPurpose": "SALE",
+            "items": [
+              {
+                "productId": "product-1",
+                "quantity": 20
+              }
+            ]
+          }
+        }
+      ],
+      "ariaSnapshot": "- dialog \"Teslimat oluştur\":\n  - heading \"Teslimat oluştur\" [level=2]\n  - button \"Formu kapat\"\n  - group \"Ürün teslimi\":\n    - text: Ürün teslimi\n    - paragraph: Teslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.\n    - alert:\n      - paragraph: \"Teslim işi bilgilerini düzeltin:\"\n      - list:\n        - listitem: Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin.\n    - region \"Ürünler\":\n      - search:\n        - text: Ürünler\n        - searchbox \"Ürünler\"\n        - button \"Ürün ara\"\n      - heading \"Seçilen ürünler\" [level=2]\n      - list:\n        - listitem:\n          - text: \"Miktar : Dental implant seti\"\n          - 'spinbutton \"Miktar : Dental implant seti\"': \"20\"\n          - strong: Dental implant seti\n          - text: SKU IMP-01 · Marka Servora · Model S1 · Birim set\n          - 'button \"Kaldır: Dental implant seti\"'\n    - text: Teslim sorumlusu\n    - combobox \"Teslim sorumlusu\":\n      - option \"Seçin\"\n      - option \"Ayşe Personel (satış sorumlusu)\" [selected]\n    - text: Planlanan teslim zamanı\n    - textbox \"Planlanan teslim zamanı\": 2026-12-16T14:00\n    - text: \"Cihazınızın yerel saat dilimi: Europe/Istanbul Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin. Teslim amacı\"\n    - combobox \"Teslim amacı\":\n      - option \"Satış\" [selected]\n      - option \"Numune\"\n      - option \"Konsinye\"\n      - option \"İade\"\n      - option \"Diğer\"\n    - paragraph: Planlanan başlangıç saati geçti. Teslimi kaydetmek için müşterinin güncel durumunu onaylayın.\n    - text: Neden\n    - combobox \"Neden\":\n      - option \"Neden seçin\" [selected]\n      - option \"Müşteri daha ileri bir saati onayladı\"\n      - option \"Müşteri bekliyor\"\n      - option \"Diğer\"\n    - text: Onay açıklaması\n    - textbox \"Onay açıklaması\"\n    - text: Teslim notu (isteğe bağlı)\n    - textbox \"Teslim notu (isteğe bağlı)\"\n  - button \"Vazgeç\"\n  - button \"Teslimat oluştur\"",
+      "present": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "documentWidth": 1440,
+      "rootFontSize": "16px",
+      "bodyFontSize": 13,
+      "motion": false,
+      "drawerBox": {
+        "left": 960,
+        "right": 1440,
+        "width": 480,
+        "height": 900
+      },
+      "drawerInViewportWidth": true,
+      "drawerOverflow": false,
+      "drawerScrollable": true,
+      "overflowOffenders": [],
+      "truncated": [],
+      "title": "Teslimat oluştur",
+      "titleLevel": "H2",
+      "targets": [
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "text": "",
+          "width": 292.81,
+          "height": 49.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Ürün ara",
+          "width": 112,
+          "height": 49.03
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "text": "",
+          "width": 88,
+          "height": 44
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "",
+          "width": 44,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SeçinAyşe Personel (satış sorumlusu)",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "INPUT",
+          "type": "datetime-local",
+          "text": "",
+          "width": 416.81,
+          "height": 51.03
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "SatışNumuneKonsinyeİadeDiğer",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "SELECT",
+          "type": null,
+          "text": "Neden seçinMüşteri daha ileri bir saati onayladıMüşteri bekl",
+          "width": 416.81,
+          "height": 44
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 416.81,
+          "height": 97.03
+        },
+        {
+          "tag": "TEXTAREA",
+          "type": null,
+          "text": "",
+          "width": 416.81,
+          "height": 97.03
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Vazgeç",
+          "width": 112,
+          "height": 47.75
+        },
+        {
+          "tag": "BUTTON",
+          "type": null,
+          "text": "Teslimat oluştur",
+          "width": 148.47,
+          "height": 47.75
+        }
+      ],
+      "checkboxPresent": false,
+      "checkboxChecked": null,
+      "checkboxRowHeight": null,
+      "submitLabel": "Teslimat oluştur",
+      "submitDisabled": false,
+      "messageText": null,
+      "messageRole": null,
+      "ackPresent": true,
+      "ackText": "Planlanan başlangıç saati geçti. Teslimi kaydetmek için müşterinin güncel durumunu onaylayın.NedenNeden seçinMüşteri daha ileri bir saati onayladıMüşteri bekliyorDiğerOnay açıklaması",
+      "activeElement": {
+        "tag": "INPUT",
+        "id": "_r_b_-scheduled-at",
+        "className": "form-control",
+        "inDrawer": true
+      },
+      "confirmToActionsGap": null,
+      "footerInViewport": null,
+      "reasonValue": null,
+      "noteValue": "",
+      "formText": "Ürün teslimiTeslim işi seçilen personel için oluşturulur; personel kabul edip gerçekleşen zamanı girdikten sonra onaya gönderir.⚠ Teslim işi bilgilerini düzeltin:Planlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin.ÜrünlerÜrün araSeçilen ürünlerMiktar: Dental implant setiDental implant setiSKU IMP-01 · Marka Servora · Model S1 · Birim setTeslim sorumlusuSeçinAyşe Personel (satış sorumlusu)Planlanan teslim zamanıCihazınızın yerel saat dilimi: Europe/IstanbulPlanlanan teslim zamanı geçti. Aşağıdaki onayı doldurup tekrar gönderin ya da daha ileri bir zaman seçin.Teslim amacıSatışNumuneKonsinyeİadeDiğerPlanlanan başlangıç saati geçti. Teslimi kaydetmek için müşterinin güncel durumunu onaylayın.NedenNeden seçinMüşteri daha ileri bir saati onayladıMüşteri bekliyorDiğerOnay açıklamasıTeslim notu (isteğe bağlı)VazgeçTeslimat oluştur"
+    }
+  ],
+  "keyboard": {
+    "viewport": [
+      390,
+      844
+    ],
+    "tabsToAction": 4,
+    "focusIndicator": {
+      "outlineStyle": "solid",
+      "outlineWidth": "3px",
+      "boxShadow": "none"
+    },
+    "focusInsideDrawer": {
+      "tag": "BUTTON",
+      "text": "",
+      "insideDrawer": true
+    },
+    "escapeReturnsFocus": {
+      "tag": "BUTTON",
+      "text": "Teslimat oluştur",
+      "isAction": true
+    },
+    "screenshot": "keyboard-focus-390.png"
+  },
+  "limitations": [
+    "Chromium emulation only: no physical device, no Safari/WebKit, no screen reader run.",
+    "reflow-400-equivalent is a calibrated 320x225 CSS viewport at dpr 4, not real browser zoom.",
+    "Text enlargement is html { font-size: 200%; }, not OS text scaling.",
+    "Realtime is disabled (EventSource removed); the receipt read is the canonical reload.",
+    "Screenshots are verified with geometry and ARIA snapshots; pixel-level visual inspection is a reviewer step.",
+    "The 409 and 201 answers are mocked at the API boundary; this proves rendered UI behavior only."
+  ],
+  "failures": []
+}

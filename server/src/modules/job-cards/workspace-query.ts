@@ -19,7 +19,7 @@ const LIST_KEYS = [
 const BOARD_KEYS = [
   'q', 'type', 'assignedTo', 'customerId', 'priority', 'dueBefore', 'dueAfter', 'followUp', 'limit', 'includeSaleCapability',
 ] as const;
-const STATUS_FILTERS = ['active', 'closed', 'all', ...JOB_CARD_STATUSES] as const;
+const STATUS_FILTERS = ['active', 'openWork', 'completedThisMonth', 'closed', 'all', ...JOB_CARD_STATUSES] as const;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function exactQuery(raw: unknown, allowed: readonly string[]) {

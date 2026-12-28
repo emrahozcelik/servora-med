@@ -1,0 +1,513 @@
+{
+  "browser": "140.0.7339.186",
+  "locale": "tr-TR",
+  "timezone": "Europe/Istanbul",
+  "runs": [
+    {
+      "viewport": {
+        "width": 320,
+        "height": 800
+      },
+      "scenarios": {
+        "gd": {
+          "geometry": {
+            "g-d-stale-locked": {
+              "left": 17,
+              "right": 303,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted": {
+              "left": 17,
+              "right": 303,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-conflict": {
+              "left": 17,
+              "right": 303,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-decision-removed": {
+              "left": 17,
+              "right": 303,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "reloadAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 44
+          },
+          "keyboard": {
+            "enterReload": true,
+            "tabStaysInside": true,
+            "shiftTabStaysInside": true
+          },
+          "replacementAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 44
+          }
+        },
+        "ga": {
+          "geometry": {
+            "g-a-deferred": {
+              "left": 16,
+              "right": 304,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-a-refreshed": {
+              "left": 16,
+              "right": 304,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          }
+        },
+        "gb": {
+          "geometry": {
+            "g-b-failed": {
+              "left": 16,
+              "right": 304,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "failedReads": 1,
+          "retryAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          }
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scenarios": {
+        "gd": {
+          "geometry": {
+            "g-d-stale-locked": {
+              "left": 17,
+              "right": 373,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted": {
+              "left": 17,
+              "right": 373,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-conflict": {
+              "left": 17,
+              "right": 373,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-decision-removed": {
+              "left": 17,
+              "right": 373,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "reloadAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 44
+          },
+          "keyboard": {
+            "enterReload": true,
+            "tabStaysInside": true,
+            "shiftTabStaysInside": true
+          },
+          "replacementAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 44
+          }
+        },
+        "ga": {
+          "geometry": {
+            "g-a-deferred": {
+              "left": 16,
+              "right": 374,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-a-refreshed": {
+              "left": 16,
+              "right": 374,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          }
+        },
+        "gb": {
+          "geometry": {
+            "g-b-failed": {
+              "left": 16,
+              "right": 374,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "failedReads": 1,
+          "retryAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          }
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "scenarios": {
+        "gd": {
+          "geometry": {
+            "g-d-stale-locked": {
+              "left": 305,
+              "right": 751,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted": {
+              "left": 305,
+              "right": 751,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-conflict": {
+              "left": 305,
+              "right": 751,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-decision-removed": {
+              "left": 305,
+              "right": 751,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "reloadAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          },
+          "keyboard": {
+            "enterReload": true,
+            "tabStaysInside": true,
+            "shiftTabStaysInside": true
+          },
+          "replacementAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          }
+        },
+        "ga": {
+          "geometry": {
+            "g-a-deferred": {
+              "left": 16,
+              "right": 752,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-a-refreshed": {
+              "left": 16,
+              "right": 752,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          }
+        },
+        "gb": {
+          "geometry": {
+            "g-b-failed": {
+              "left": 16,
+              "right": 752,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "failedReads": 1,
+          "retryAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          }
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scenarios": {
+        "gd": {
+          "geometry": {
+            "g-d-stale-locked": {
+              "left": 957,
+              "right": 1423,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted": {
+              "left": 957,
+              "right": 1423,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-conflict": {
+              "left": 957,
+              "right": 1423,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-d-adopted-decision-removed": {
+              "left": 957,
+              "right": 1423,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "reloadAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          },
+          "keyboard": {
+            "enterReload": true,
+            "tabStaysInside": true,
+            "shiftTabStaysInside": true
+          },
+          "replacementAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          }
+        },
+        "ga": {
+          "geometry": {
+            "g-a-deferred": {
+              "left": 288,
+              "right": 1424,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            },
+            "g-a-refreshed": {
+              "left": 288,
+              "right": 1424,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          }
+        },
+        "gb": {
+          "geometry": {
+            "g-b-failed": {
+              "left": 288,
+              "right": 1424,
+              "documentOverflowX": 0,
+              "textSize": "16px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "failedReads": 1,
+          "retryAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 48
+          }
+        }
+      }
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "textScale": 2
+      },
+      "scenarios": {
+        "gd": {
+          "geometry": {
+            "g-d-stale-locked": {
+              "left": 33,
+              "right": 357,
+              "documentOverflowX": 0,
+              "textSize": "32px"
+            },
+            "g-d-adopted": {
+              "left": 33,
+              "right": 357,
+              "documentOverflowX": 0,
+              "textSize": "32px"
+            },
+            "g-d-adopted-conflict": {
+              "left": 33,
+              "right": 357,
+              "documentOverflowX": 0,
+              "textSize": "32px"
+            },
+            "g-d-adopted-decision-removed": {
+              "left": 33,
+              "right": 357,
+              "documentOverflowX": 0,
+              "textSize": "32px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "reloadAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 133
+          },
+          "keyboard": {
+            "enterReload": true,
+            "tabStaysInside": true,
+            "shiftTabStaysInside": true
+          },
+          "replacementAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 133
+          }
+        },
+        "ga": {
+          "geometry": {
+            "g-a-deferred": {
+              "left": 32,
+              "right": 358,
+              "documentOverflowX": 0,
+              "textSize": "32px"
+            },
+            "g-a-refreshed": {
+              "left": 32,
+              "right": 358,
+              "documentOverflowX": 0,
+              "textSize": "32px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          }
+        },
+        "gb": {
+          "geometry": {
+            "g-b-failed": {
+              "left": 32,
+              "right": 358,
+              "documentOverflowX": 0,
+              "textSize": "32px"
+            }
+          },
+          "change": {
+            "status": 200,
+            "before": 1,
+            "after": 2
+          },
+          "failedReads": 1,
+          "retryAction": {
+            "completelyInViewport": true,
+            "pointerHitsAction": true,
+            "focused": true,
+            "height": 88
+          }
+        }
+      }
+    }
+  ]
+}

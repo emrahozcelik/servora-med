@@ -1,16 +1,13 @@
+import { requiresMandatoryFollowUpProposal } from './follow-up-policy.js';
+import { k3LegacyProjection } from './meeting-reader-policy.js';
+import type { SubmissionProof } from './meeting-submission.js';
+import { evaluateDraft, routineEffect, type StoredMeeting } from './meeting-draft.js';
 import { AppError } from '../../errors/index.js';
+import { isRetrospectiveMeetingTimeValid } from './policy.js';
 import { MAX_SALE_ITEMS, saleQuantity } from './sale-input.js';
 import { isSaleTimeValid } from './sale-policy.js';
 import type { SubmissionReader } from './repository.js';
-import {
-  mapReport,
-  type WeeklyReportRow,
-} from '../weekly-reports/repository.js';
-import { weekInstants } from '../weekly-reports/source-work.js';
-import {
-  validateSubmissionAnswers,
-  validateSubmissionBody,
-} from '../weekly-reports/validation.js';
+import { evaluateWeeklyReport } from '../weekly-reports/submission.js';
 import {
   DELIVERY_PURPOSES,
   MEETING_OUTCOMES,
@@ -18,22 +15,22 @@ import {
   type JobCard,
   type JobCardActor,
   type MeetingDetailField,
-  type MeetingDetailsCandidate,
   type SubmissionReadiness,
   type SubmissionRequirement,
 } from './types.js';
 
 export type SubmissionEvaluation = {
+  meetingProof?: SubmissionProof;
   readiness: SubmissionReadiness;
   failure: AppError | null;
-  meetingDetails?: MeetingDetailsCandidate | null;
+  meetingDetails?: StoredMeeting | null;
 };
 
 function readiness(
   evaluatedAt: Date,
   items: SubmissionRequirement[],
   failure: AppError | null,
-  meetingDetails?: MeetingDetailsCandidate | null,
+  meetingDetails?: StoredMeeting | null,
 ): SubmissionEvaluation {
   return {
     readiness: {
@@ -117,9 +114,66 @@ async function evaluateMeeting(
     actor.organizationId,
     jobCard.id,
   );
+  let draftReadiness: ReturnType<typeof evaluateDraft> | undefined;
+  let meetingProof: SubmissionProof | undefined;
+  if (reader.meetingSource) {
+    const sender = await reader.getAssignee(actor.organizationId, actor.id);
+    if (!sender?.isActive || sender.role !== actor.role || sender.organizationId !== actor.organizationId) {
+      throw new AppError('FORBIDDEN', 403, 'Gönderen yetkisi doğrulanamadı.');
+    }
+    if (!details?.draft) {
+      const source = await reader.meetingSource(jobCard);
+      if (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER' || source === 'HISTORICAL_MEMBER'
+        || (source === 'NON_ROUTINE' && requiresMandatoryFollowUpProposal({ ...jobCard, ...details }))) {
+        return readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
+          { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'draft' }],
+        assigneeFailure(assigneeRequirement) ?? new AppError('MEETING_NOT_READY', 400,
+          'Görüşmenin takip sınıfını tipli beyanla doğrulayın.'));
+      }
+    }
+    meetingProof = { canonicalInput: null, fixedAt: null };
+  }
+  if (details?.draft) {
+    const source = await reader.meetingSource?.(jobCard);
+    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source, routineReview: await reader.meetingSource?.routineReview?.() }, details, details.draft, details.timezone!,
+      evaluatedAt, details.confirmation);
+    const { cell, projection, confirmed } = draftReadiness;
+    const permitted = cell === 'GY' ? !details.confirmation : cell === 'G0'
+      ? source === 'NON_ROUTINE' && !details.confirmation && k3LegacyProjection({
+        ...details.draft, engagementKind: details.declarationEngagementKind ?? null,
+        legacyOutcome: details.outcome, legacyUnsuccessfulReason: details.unsuccessfulReason ?? null,
+      }) === 'LOSSLESS'
+      : (cell === 'G7' || cell === 'G14') && confirmed
+        && (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER');
+    if (!permitted || !projection || projection.outcome !== details.outcome
+      || projection.unsuccessfulReason !== details.unsuccessfulReason
+      || details.declarationEngagementKind !== jobCard.engagementKind || jobCard.status !== 'IN_PROGRESS') {
+      const result = readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
+        { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: draftReadiness.fields[0] }],
+      assigneeFailure(assigneeRequirement) ?? new AppError('MEETING_NOT_READY', 400,
+        'Tipli görüşme henüz gönderilemez.', { blocker: draftReadiness.blocker, fields: draftReadiness.fields }));
+      return { ...result, readiness: { ...result.readiness, draftReadiness } };
+    }
+    if (cell === 'G7' || cell === 'G14') {
+      const effect = routineEffect(jobCard, details.draft, details.meetingAt,
+        details.timezone!, cell === 'G7' ? 7 : 14);
+      meetingProof = { canonicalInput: effect.canonicalInput, fixedAt: effect.plan.fixedAt };
+    }
+  }
+  const isRetrospective = (jobCard.retrospectiveRecordedAt ?? null) !== null;
+  const acceptedAt = isRetrospective
+    ? ((jobCard as { lifecycle?: { acceptedAt?: string | null } }).lifecycle?.acceptedAt
+      ?? (await reader.getSubmissionLifecycleInstants?.(actor.organizationId, jobCard.id))?.acceptedAt
+      ?? null)
+    : null;
   const meetingAt = details?.meetingAt ? new Date(details.meetingAt) : null;
   const meetingAtValid = meetingAt !== null && !Number.isNaN(meetingAt.valueOf())
-    && meetingAt.valueOf() <= evaluatedAt.valueOf() + 15 * 60_000;
+    && (isRetrospective
+      ? isRetrospectiveMeetingTimeValid(meetingAt, { acceptedAt, requestTime: evaluatedAt })
+      : meetingAt.valueOf() <= evaluatedAt.valueOf() + 15 * 60_000);
+  // A V2 HELD/OTHER declaration has no legacy outcome. Never invent one for reports.
+  const typedOther = (draftReadiness?.cell === 'GY' || draftReadiness?.cell === 'G7')
+    && details?.draft?.typedOutcome === 'OTHER';
   const outcomeValid = details?.outcome !== null
     && details?.outcome !== undefined
     && MEETING_OUTCOMES.includes(details.outcome);
@@ -131,8 +185,11 @@ async function evaluateMeeting(
    * submitted with the existing `FOLLOW_UP_REQUIRED` outcome, a structured
    * unsuccessful reason and an EMPTY `meetingAt`. No meeting time is ever
    * fabricated; every other outcome still requires a valid one.
+   * PM contract §6: a retrospective card records a meeting that took place,
+   * so this exception never applies when `retrospectiveRecordedAt` is set.
    */
-  const notHeldVisit = details?.outcome === 'FOLLOW_UP_REQUIRED'
+  const notHeldVisit = !isRetrospective
+    && details?.outcome === 'FOLLOW_UP_REQUIRED'
     && unsuccessfulReasonPresent
     && details.meetingAt === null;
   const followUpValid = details?.nextFollowUpAt === null
@@ -146,7 +203,7 @@ async function evaluateMeeting(
     { code: 'MEETING_TIME_VALID', state: notHeldVisit ? 'met'
       : details?.meetingAt === null || !details ? 'missing' : meetingAtValid ? 'met' : 'invalid',
     field: 'meetingAt' },
-    { code: 'MEETING_OUTCOME_VALID', state: details?.outcome === null || !details
+    { code: 'MEETING_OUTCOME_VALID', state: typedOther ? 'met' : details?.outcome === null || !details
       ? 'missing' : outcomeValid ? 'met' : 'invalid', field: 'outcome' },
     { code: 'MEETING_SUMMARY_PRESENT', state: summaryPresent ? 'met' : 'missing',
       field: 'meetingSummary' },
@@ -181,11 +238,19 @@ async function evaluateMeeting(
     if (!notHeldVisit) {
       if (meetingAt === null || Number.isNaN(meetingAt.valueOf())) {
         fieldErrors.meetingAt = 'Gerçekleşen görüşme zamanı zorunludur.';
+      } else if (isRetrospective) {
+        const acceptedDate = acceptedAt === null ? null : new Date(acceptedAt);
+        if (acceptedDate === null || Number.isNaN(acceptedDate.valueOf())
+          || meetingAt.valueOf() < acceptedDate.valueOf()) {
+          fieldErrors.meetingAt = 'Görüşme zamanı kabul zamanından önce olamaz.';
+        } else if (meetingAt.valueOf() > evaluatedAt.valueOf()) {
+          fieldErrors.meetingAt = 'Görüşme zamanı şimdiki zamandan ileri olamaz.';
+        }
       } else if (meetingAt.valueOf() > evaluatedAt.valueOf() + 15 * 60_000) {
         fieldErrors.meetingAt = 'Görüşme zamanı izin verilen gelecek toleransını aşıyor.';
       }
     }
-    if (details.outcome === null || !MEETING_OUTCOMES.includes(details.outcome)) {
+    if (!typedOther && !outcomeValid) {
       fieldErrors.outcome = 'Görüşme sonucu zorunludur.';
     }
     if (details.meetingSummary === null || !details.meetingSummary.trim()) {
@@ -211,105 +276,11 @@ async function evaluateMeeting(
     }
   }
 
-  return readiness(evaluatedAt, items, failure, details);
-}
-
-/**
- * Weekly Report submission readiness (V1 Slice 2 form rules). Never falls
- * into meeting requirements: a report has no customer, no meeting details
- * and no delivery items. Authorship is enforced here as well as in the
- * transition guard — only the assigned STAFF may submit their own report.
- *
- * Required: persisted summary + next-week plan; every frozen manager
- * question answered (1..4000 code points). Blockers stay optional and an
- * empty automatic source-work list never blocks submission.
- */
-async function evaluateWeeklyReport(
-  reader: SubmissionReader,
-  actor: JobCardActor,
-  jobCard: JobCard,
-  evaluatedAt: Date,
-  assigneeRequirement: SubmissionRequirement,
-): Promise<SubmissionEvaluation> {
-  const unauthorized = actor.role !== 'STAFF' || actor.id !== jobCard.assignedTo;
-  const missingItems: SubmissionRequirement[] = [
-    { code: 'WEEKLY_REPORT_FOUND', state: 'missing', field: 'weeklyReport' },
-    assigneeRequirement,
-    { code: 'WEEKLY_DRAFT_VALID', state: 'missing', field: 'draft' },
-    { code: 'WEEKLY_ANSWERS_COMPLETE', state: 'missing', field: 'managerAnswers' },
-    { code: 'WEEKLY_SOURCE_WORK_READY', state: 'missing', field: 'sourceWork' },
-  ];
-  if (unauthorized) {
-    return readiness(
-      evaluatedAt,
-      missingItems,
-      new AppError(
-        'FORBIDDEN',
-        403,
-        'Haftalık raporu yalnızca atanan personel gönderebilir.',
-      ),
-    );
+  const result = readiness(evaluatedAt, items, failure, details);
+  if (draftReadiness) {
+    result.readiness.draftReadiness = { ...draftReadiness, ready: !failure, blocker: failure?.code ?? null };
   }
-  const row: WeeklyReportRow | null = await reader.getWeeklyReportByJobId(
-    actor.organizationId,
-    jobCard.id,
-  );
-  if (!row || row.staff_user_id !== actor.id) {
-    return readiness(
-      evaluatedAt,
-      missingItems,
-      new AppError(
-        'WEEKLY_REPORT_NOT_FOUND',
-        404,
-        'Haftalık rapor bulunamadı.',
-      ),
-    );
-  }
-  const report = mapReport(row);
-  let draftFailure: AppError | null = null;
-  try {
-    validateSubmissionBody(report.draft);
-  } catch (error) {
-    draftFailure = error as AppError;
-  }
-  let answersFailure: AppError | null = null;
-  try {
-    validateSubmissionAnswers(report.questions, report.answers);
-  } catch (error) {
-    answersFailure = error as AppError;
-  }
-  let sourceWorkFailure: AppError | null = null;
-  try {
-    const timezone = await reader.getOrganizationTimezone(actor.organizationId);
-    const { weekStart, weekEnd } = weekInstants(report.periodStart, report.periodEnd, timezone);
-    await reader.listWeeklySourceWorkSnapshot({
-      organizationId: actor.organizationId,
-      staffUserId: actor.id,
-      weekStart,
-      weekEnd,
-    });
-  } catch (error) {
-    sourceWorkFailure = error as AppError;
-  }
-  const items: SubmissionRequirement[] = [
-    { code: 'WEEKLY_REPORT_FOUND', state: 'met', field: 'weeklyReport' },
-    assigneeRequirement,
-    { code: 'WEEKLY_DRAFT_VALID', state: draftFailure ? 'missing' : 'met', field: 'draft' },
-    {
-      code: 'WEEKLY_ANSWERS_COMPLETE',
-      state: answersFailure ? 'missing' : 'met',
-      field: 'managerAnswers',
-    },
-    {
-      code: 'WEEKLY_SOURCE_WORK_READY',
-      state: sourceWorkFailure ? 'invalid' : 'met',
-      field: 'sourceWork',
-    },
-  ];
-  const failure = assigneeRequirement.state !== 'met'
-    ? assigneeFailure(assigneeRequirement)
-    : draftFailure ?? answersFailure ?? sourceWorkFailure;
-  return readiness(evaluatedAt, items, failure);
+  return { ...result, meetingProof };
 }
 
 async function evaluateSale(
@@ -382,7 +353,10 @@ export async function evaluateSubmission(
     return readiness(evaluatedAt, items, failure);
   }
   if (jobCard.type === 'WEEKLY_REPORT') {
-    return evaluateWeeklyReport(reader, actor, jobCard, evaluatedAt, assigneeRequirement);
+    const { items, failure } = await evaluateWeeklyReport(
+      reader, actor, jobCard, assigneeRequirement, assigneeFailure(assigneeRequirement),
+    );
+    return readiness(evaluatedAt, items, failure);
   }
   if (jobCard.type === 'SALE') return evaluateSale(reader, actor, jobCard, evaluatedAt, assigneeRequirement);
   if (jobCard.type === 'PRODUCT_DELIVERY') {

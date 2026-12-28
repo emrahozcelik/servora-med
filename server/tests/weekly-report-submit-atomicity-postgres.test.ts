@@ -13,6 +13,7 @@ import {
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 import { parseWeeklyReportCreateInput } from '../src/modules/weekly-reports/create-input.js';
+import * as weeklyReportRepository from '../src/modules/weekly-reports/repository.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
@@ -125,14 +126,22 @@ async function submit(
 }
 
 describe.skipIf(!databaseUrl)('weekly report atomic submission (PostgreSQL)', () => {
-  it('commits transition, activity and immutable seq-1 submission together', async () => {
+  it('commits transition, activity and immutable seq-1 submission together across an exact retry', async () => {
     await withSchema(async (pool) => {
       const organizationId = await insertOrg(pool);
       const staffId = await insertUser(pool, organizationId, 'STAFF');
       const service = buildService(pool);
       const created = await prepareSubmittable(pool, service, organizationId, staffId);
-      const submitted = await submit(service, organizationId, staffId, created.jobCardId, 2);
+      const staff = actor(organizationId, staffId, 'STAFF');
+      const input = {
+        clientActionId: randomUUID(), expectedVersion: 2, note: 'Onaya gönderildi.',
+      };
+      const submitted = await service.submitForApproval(staff, created.jobCardId, input);
       expect(submitted.status).toBe('WAITING_APPROVAL');
+      const beforeRetry = await service.listWeeklyReportSubmissions(staff, created.jobCardId);
+
+      const replayed = await service.submitForApproval(staff, created.jobCardId, input);
+      expect(replayed).toMatchObject({ status: 'WAITING_APPROVAL', version: submitted.version });
 
       const job = (await pool.query(
         `SELECT status, staff_completed_at, staff_completed_by FROM job_cards WHERE id = $1`,
@@ -149,10 +158,9 @@ describe.skipIf(!databaseUrl)('weekly report atomic submission (PostgreSQL)', ()
       )).rows;
       expect(activities).toHaveLength(1);
 
-      const history = await service.listWeeklyReportSubmissions(
-        actor(organizationId, staffId, 'STAFF'), created.jobCardId,
-      );
+      const history = await service.listWeeklyReportSubmissions(staff, created.jobCardId);
       expect(history).toHaveLength(1);
+      expect(history).toEqual(beforeRetry);
       const first = history[0]!;
       expect(first.seqNo).toBe(1);
       // Authoritative server clock: the submission shares the exact request
@@ -204,6 +212,44 @@ describe.skipIf(!databaseUrl)('weekly report atomic submission (PostgreSQL)', ()
         [organizationId],
       );
       expect(submissions.rows[0].n).toBe(0);
+    });
+  });
+
+  it('rolls back the repository append and version bump when the JobCard transaction fails', async () => {
+    await withSchema(async (pool) => {
+      const organizationId = await insertOrg(pool);
+      const staffId = await insertUser(pool, organizationId, 'STAFF');
+      const service = buildService(pool);
+      const created = await prepareSubmittable(pool, service, organizationId, staffId);
+      const staff = actor(organizationId, staffId, 'STAFF');
+      const input = {
+        clientActionId: randomUUID(), expectedVersion: 2, note: 'Onaya gönderildi.',
+      };
+      const append = weeklyReportRepository.insertWeeklyReportSubmissionRow;
+      const spy = vi.spyOn(weeklyReportRepository, 'insertWeeklyReportSubmissionRow')
+        .mockImplementationOnce(async (client, snapshot) => {
+          const result = await append(client, snapshot);
+          expect(result.submission.seq_no).toBe(1);
+          expect(result.reportVersion).toBe(3);
+          throw new Error('abort after repository append');
+        });
+      try {
+        await expect(service.submitForApproval(staff, created.jobCardId, input))
+          .rejects.toThrow('abort after repository append');
+      } finally {
+        spy.mockRestore();
+      }
+
+      const report = await service.getWeeklyReport(staff, created.jobCardId);
+      expect(report).toMatchObject({ jobStatus: 'IN_PROGRESS', jobVersion: 2, version: 2 });
+      expect(await service.listWeeklyReportSubmissions(staff, created.jobCardId)).toEqual([]);
+
+      await expect(service.submitForApproval(staff, created.jobCardId, input))
+        .rejects.toMatchObject({ code: 'ACTION_IN_PROGRESS' });
+      const submitted = await submit(service, organizationId, staffId, created.jobCardId, 2);
+      expect(submitted).toMatchObject({ status: 'WAITING_APPROVAL', version: 3 });
+      const history = await service.listWeeklyReportSubmissions(staff, created.jobCardId);
+      expect(history).toMatchObject([{ seqNo: 1, jobVersion: 3 }]);
     });
   });
 
@@ -287,6 +333,37 @@ describe.skipIf(!databaseUrl)('weekly report atomic submission (PostgreSQL)', ()
         created.jobCardId,
         { expectedVersion: 3, draft: DRAFT_V1, answers: [] },
       )).rejects.toMatchObject({ code: 'WEEKLY_REPORT_DRAFT_LOCKED' });
+    });
+  });
+
+  it('keeps weekly content scoped to its owner and readable by management after deactivation', async () => {
+    await withSchema(async (pool) => {
+      const org = await insertOrg(pool);
+      const ownerId = await insertUser(pool, org, 'STAFF');
+      const owner = actor(org, ownerId, 'STAFF');
+      const other = actor(org, await insertUser(pool, org, 'STAFF'), 'STAFF');
+      const manager = actor(org, await insertUser(pool, org, 'MANAGER'), 'MANAGER');
+      const service = buildService(pool);
+      const { jobCardId, reportId } = await prepareSubmittable(pool, service, org, ownerId);
+      const submitted = await submit(service, org, ownerId, jobCardId, 2);
+      await service.approve(manager, jobCardId, { clientActionId: randomUUID(), expectedVersion: submitted.version });
+
+      expect(await service.getWeeklyReport(owner, jobCardId)).toMatchObject({ id: reportId, staffUserId: ownerId });
+      const ownerHistory = await service.listWeeklyReportSubmissions(owner, jobCardId);
+      expect(ownerHistory.map((entry) => entry.seqNo)).toEqual([1]);
+      const ownerPdf = await service.weeklyReportSubmissionPdf(owner, jobCardId, 1);
+      expect(ownerPdf.buffer.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+      const notFound = { code: 'WEEKLY_REPORT_NOT_FOUND', statusCode: 404 };
+      await expect(service.getWeeklyReport(other, jobCardId)).rejects.toMatchObject(notFound);
+      await expect(service.listWeeklyReportSubmissions(other, jobCardId)).rejects.toMatchObject(notFound);
+      await expect(service.weeklyReportSubmissionPdf(other, jobCardId, 1)).rejects.toMatchObject(notFound);
+
+      await pool.query('UPDATE users SET is_active = FALSE WHERE organization_id = $1 AND id = $2', [org, ownerId]);
+      expect(await service.getWeeklyReport(manager, jobCardId)).toMatchObject({ id: reportId, staffUserId: ownerId });
+      expect(await service.listWeeklyReportSubmissions(manager, jobCardId)).toEqual(ownerHistory);
+      const managerPdf = await service.weeklyReportSubmissionPdf(manager, jobCardId, 1);
+      expect(managerPdf.buffer.subarray(0, 5).toString('latin1')).toBe('%PDF-');
     });
   });
 });

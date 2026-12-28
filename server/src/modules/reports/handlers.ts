@@ -7,6 +7,7 @@ import {
   parseDeliveryReportQuery,
   parseSalesFollowUpReportQuery,
   parseStaffLatenessIncidentQuery,
+  parseStaffPerformanceQuery,
   parseStaffReportPathId,
   parseStaffReportQuery,
 } from './query.js';
@@ -34,7 +35,7 @@ export function createReportsHandlers(service: ReportsService) {
     ),
     getStaffPerformance: (request: FastifyRequest) => service.getStaffPerformance(
       request.currentUser!,
-      { ...parseStaffReportQuery(request.query), includeSaleCapability: (request.query as Record<string, unknown>).includeSaleCapability === 'true' },
+      parseStaffPerformanceQuery(request.query),
     ),
     getStaffReport: (request: FastifyRequest) => service.getStaffReport(
       request.currentUser!,

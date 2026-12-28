@@ -1,0 +1,44 @@
+{"level":30,"time":1797005670249,"pid":25859,"hostname":"605f0812a6e2","msg":"Server listening at http://127.0.0.1:3000"}
+{"level":30,"time":1797005671203,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-1","req":{"method":"GET","url":"/api/health","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58246},"msg":"incoming request"}
+{"level":30,"time":1797005671267,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-1","res":{"statusCode":200},"responseTime":57.29446300000018,"msg":"request completed"}
+{"level":30,"time":1797005671735,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-2","req":{"method":"POST","url":"/api/auth/login","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005672380,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-2","res":{"statusCode":200},"responseTime":644.4464080000007,"msg":"request completed"}
+{"level":30,"time":1797005672463,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-3","req":{"method":"POST","url":"/api/users","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005672896,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-3","res":{"statusCode":201},"responseTime":431.66129699999965,"msg":"request completed"}
+{"level":30,"time":1797005672924,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-4","req":{"method":"POST","url":"/api/auth/login","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005673561,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-4","res":{"statusCode":200},"responseTime":636.0834919999998,"msg":"request completed"}
+{"level":30,"time":1797005673577,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-5","req":{"method":"POST","url":"/api/auth/change-password","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005674379,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-5","res":{"statusCode":204},"responseTime":799.9530380000015,"msg":"request completed"}
+{"level":30,"time":1797005674397,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-6","req":{"method":"POST","url":"/api/users","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005674832,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-6","res":{"statusCode":201},"responseTime":434.0004770000014,"msg":"request completed"}
+{"level":30,"time":1797005674848,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-7","req":{"method":"POST","url":"/api/auth/login","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005675449,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-7","res":{"statusCode":200},"responseTime":601.1150410000009,"msg":"request completed"}
+{"level":30,"time":1797005675462,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-8","req":{"method":"POST","url":"/api/auth/change-password","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005676244,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-8","res":{"statusCode":204},"responseTime":781.3274610000008,"msg":"request completed"}
+{"level":30,"time":1797005676262,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-9","req":{"method":"POST","url":"/api/auth/login","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005676867,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-9","res":{"statusCode":200},"responseTime":604.3994029999994,"msg":"request completed"}
+{"level":30,"time":1797005676886,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-a","req":{"method":"POST","url":"/api/auth/login","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005677453,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-a","res":{"statusCode":200},"responseTime":565.0852299999988,"msg":"request completed"}
+{"level":30,"time":1797005677482,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-b","req":{"method":"POST","url":"/api/customers","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005677523,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-b","res":{"statusCode":201},"responseTime":39.942612000000736,"msg":"request completed"}
+{"level":30,"time":1797005677544,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-c","req":{"method":"POST","url":"/api/customers/b7630c27-061c-4728-86ff-1bab3b76f30d/contacts","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005677576,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-c","res":{"statusCode":201},"responseTime":32.17835500000001,"msg":"request completed"}
+{"level":30,"time":1797005677593,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-d","req":{"method":"POST","url":"/api/job-cards","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005677931,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-d","res":{"statusCode":409},"responseTime":337.17502799999966,"msg":"request completed"}
+{"level":30,"time":1797005677942,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-e","req":{"method":"POST","url":"/api/job-cards","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005678141,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-e","res":{"statusCode":201},"responseTime":198.24670700000024,"msg":"request completed"}
+{"level":30,"time":1797005678154,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-f","req":{"method":"POST","url":"/api/job-cards","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005678321,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-f","res":{"statusCode":201},"responseTime":166.56751099999929,"msg":"request completed"}
+{"level":30,"time":1797005678331,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-g","req":{"method":"GET","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005678381,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-g","res":{"statusCode":200},"responseTime":49.05128599999989,"msg":"request completed"}
+{"level":30,"time":1797005678388,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-h","req":{"method":"POST","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd/accept","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005678547,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-h","res":{"statusCode":200},"responseTime":158.62919800000054,"msg":"request completed"}
+{"level":30,"time":1797005678555,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-i","req":{"method":"GET","url":"/api/job-cards/67284756-5d94-4b4d-8a92-e63c3fa57b4d","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005678602,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-i","res":{"statusCode":200},"responseTime":46.736611000000266,"msg":"request completed"}
+{"level":30,"time":1797005678612,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-j","req":{"method":"POST","url":"/api/job-cards/67284756-5d94-4b4d-8a92-e63c3fa57b4d/accept","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58264},"msg":"incoming request"}
+{"level":30,"time":1797005678720,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-j","res":{"statusCode":200},"responseTime":107.96844499999861,"msg":"request completed"}
+{"level":30,"time":1797005678729,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-k","req":{"method":"POST","url":"/api/job-cards/1db29f00-8383-4734-8e1b-2c923c0294cd/change-requests","host":"127.0.0.1:3000","remoteAddress":"127.0.0.1","remotePort":58262},"msg":"incoming request"}
+{"level":30,"time":1797005678791,"pid":25859,"hostname":"605f0812a6e2","reqId":"req-k","res":{"statusCode":201},"responseTime":61.378875000000335,"msg":"request completed"}
+
+Session terminated, killing shell...{"level":30,"time":1797005678831,"pid":25859,"hostname":"605f0812a6e2","signal":"SIGTERM","msg":"Shutting down"}
+ ...killed.

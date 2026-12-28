@@ -1,0 +1,49 @@
+small-mobile {
+  blocked: true,
+  sizes: [ 46.78125, 46.78125, 46.78125 ],
+  maxOverflow: 0,
+  unexpected: [],
+  errors: []
+}
+phone {
+  blocked: true,
+  sizes: [ 46.78125, 46.78125, 46.78125 ],
+  maxOverflow: 0,
+  unexpected: [],
+  errors: []
+}
+tablet {
+  blocked: true,
+  sizes: [ 46.78125, 46.78125, 46.78125 ],
+  maxOverflow: 0,
+  unexpected: [],
+  errors: []
+}
+desktop {
+  blocked: true,
+  sizes: [ 46.78125, 46.78125, 46.78125 ],
+  maxOverflow: 0,
+  unexpected: [],
+  errors: []
+}
+text-200 {
+  blocked: true,
+  sizes: [ 91.59375, 91.59375, 91.59375 ],
+  maxOverflow: 0,
+  unexpected: [],
+  errors: []
+}
+reflow-400-equivalent {
+  blocked: true,
+  sizes: [ 46.78125, 46.78125, 46.78125 ],
+  maxOverflow: 0,
+  unexpected: [],
+  errors: []
+}
+reduced-motion {
+  blocked: true,
+  sizes: [ 46.78125, 46.78125, 46.78125 ],
+  maxOverflow: 0,
+  unexpected: [],
+  errors: []
+}

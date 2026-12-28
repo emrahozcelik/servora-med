@@ -1,3 +1,4 @@
+import { reportAccess, ReportDenied, type ReportAccess } from './report-read';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -179,12 +180,14 @@ export function StaffLatenessSection({
   lateness,
   timezone,
   range,
+  onRevalidate,
   loadIncidents,
   onRefresh,
 }: {
   lateness: StaffLatenessSummary;
   timezone: string;
   range: ResolvedReportRange;
+  onRevalidate?: () => void;
   loadIncidents?: (page: { limit: number; offset: number }) => Promise<StaffLatenessIncidentListResponse>;
   onRefresh?: () => void;
 }) {
@@ -194,6 +197,7 @@ export function StaffLatenessSection({
   const [items, setItems] = useState<StaffLatenessIncidentItem[]>([]);
   const [total, setTotal] = useState(0);
   const [listLoading, setListLoading] = useState(false);
+  const [access, setAccess] = useState<ReportAccess>(null);
   const [listError, setListError] = useState('');
   const requestSequence = useRef(0);
   const generatedAt = useRef(lateness.generatedAt);
@@ -210,6 +214,7 @@ export function StaffLatenessSection({
     lastRequest.current = { offset, limit, mode };
     const requestId = ++requestSequence.current;
     setListLoading(true);
+    setAccess(null);
     setListError('');
     try {
       const page = await loadIncidents({ limit, offset });
@@ -218,6 +223,13 @@ export function StaffLatenessSection({
       setItems((current) => (mode === 'replace' ? page.items : current.concat(page.items)));
     } catch (reason) {
       if (requestId !== requestSequence.current) return;
+      const denied = reportAccess(reason);
+      if (denied) {
+        setAccess(denied);
+        setItems([]);
+        setTotal(0);
+        return;
+      }
       setListError(reason instanceof Error ? reason.message : 'Gecikme kayıtları yüklenemedi.');
     } finally {
       if (requestId === requestSequence.current) setListLoading(false);
@@ -238,6 +250,7 @@ export function StaffLatenessSection({
     requestSequence.current += 1;
     setItems([]);
     setTotal(0);
+    setAccess(null);
     setListError('');
     setListLoading(false);
   }, [lateness.generatedAt, expanded, loadIncidents, fetchPage]);
@@ -334,6 +347,8 @@ export function StaffLatenessSection({
             {listLoading && <p className="staff-lateness-list-status" role="status">
               Gecikme kayıtları yükleniyor…
             </p>}
+            {access && <ReportDenied status={access} onRevalidate={onRevalidate}
+              resource="Gecikme kayıtları" onRetry={() => void fetchPage(0, PAGE_SIZE, 'replace')} />}
             {!listLoading && listError && <>
               <p className="form-error" role="alert">{listError}</p>
               <button

@@ -1,0 +1,34 @@
+  it('ENG-A: the legacy not-held signature can retain an actual contact', async () => {
+    const org = await seedOrganization(pool, 'ENG-A contact');
+    const service = new JobCardService(new PostgresJobCardRepository(pool));
+    const baseline = baselineAlignedToGrid(await readDbBaseline(pool));
+    const visit = await createStartedMeeting(service, org.staff, org.customerId, {
+      clientActionId: randomUUID(), engagementKind: 'CUSTOMER_VISIT',
+      scheduledAt: baselineIso(baseline, -HOUR_MS),
+    });
+    const patched = await service.patchMeetingDetails(org.staff, visit.id, {
+      clientActionId: randomUUID(), expectedVersion: visit.version,
+      meetingAt: null, outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: 'OTHER',
+      meetingSummary: 'Sentetik eski kayıt', metContactId: org.contactId,
+    });
+    const submitted = await service.submitForApproval(org.staff, visit.id, {
+      clientActionId: randomUUID(), expectedVersion: patched.jobCardVersion, note: 'Sentetik kontrol',
+    });
+    expect(submitted.status).toBe('WAITING_APPROVAL');
+    const row = (await pool.query('select meeting_at, met_contact_id from job_card_meeting_details where job_card_id = $1', [visit.id])).rows[0];
+    expect(row).toEqual({ meeting_at: null, met_contact_id: org.contactId });
+  });
+
+  it.each(['CANCELLED', 'INVALIDATED'] as const)('FLOW-C: %s with delivered line retains the unique slot', async (status) => {
+    const org = await seedOrganization(pool, 'ENG-A physical ' + status);
+    const base = { organizationId: org.organizationId, assignedTo: org.staffId, createdBy: org.managerId, customerId: org.customerId };
+    const sale = await insertCard(pool, { ...base, type: 'SALE', status: 'COMPLETED' });
+    const delivery = await insertCard(pool, { ...base, type: 'PRODUCT_DELIVERY', status, deliverySourceSaleId: sale });
+    await pool.query(`insert into job_card_delivery_items
+      (organization_id,job_card_id,product_id,delivery_purpose,delivered_at,quantity,unit,product_name_snapshot)
+      values ($1,$2,$3,'SALE',now(),1,'adet','Sentetik')`, [org.organizationId, delivery, org.productId]);
+    await expect(insertCard(pool, { ...base, type: 'PRODUCT_DELIVERY', status: 'NEW', deliverySourceSaleId: sale }))
+      .rejects.toMatchObject({ code: '23505', constraint: 'job_cards_one_delivery_per_sale_idx' });
+    expect((await pool.query('select count(*)::int as n from job_card_delivery_items where job_card_id=$1 and delivered_at is not null',[delivery])).rows[0].n).toBe(1);
+  });
+});

@@ -153,7 +153,7 @@ describe('responsive layout CSS contracts (PR B)', () => {
 
   it('stacks the customer filter form in two rows and collapses it under shared breakpoints', () => {
     expect(css).toMatch(/\.report-filters-wide--customer\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(8rem,\s*1fr\)\)/);
-    expect(css).toMatch(/\.report-filters-wide--customer\s*>\s*label:nth-child\(n\s*\+\s*3\)\s*\{[^}]*grid-row:\s*2/);
+    expect(css).toMatch(/\.report-filters-wide--customer\s*>\s*:is\(label, \.report-query\):nth-child\(n\s*\+\s*3\)\s*\{[^}]*grid-row:\s*2/);
     expect(css).toMatch(/@container\s+filter-region\s*\(\s*max-width:\s*52rem\s*\)[\s\S]*\.report-filters-wide--customer[\s\S]*grid-row:\s*auto/);
     expect(css).toMatch(/@media\s*\(\s*max-width:\s*56rem\s*\)[\s\S]*\.report-filters-wide--customer[\s\S]*grid-row:\s*auto/);
   });

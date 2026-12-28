@@ -40,9 +40,9 @@ async function createActor(role = 'MANAGER') {
 async function createPair() {
   a = randomUUID(); b = randomUUID();
   await pool!.query(
-    `INSERT INTO customers(id,organization_id,name,customer_type,status,data_class,phone,email,city,district,address)
-     VALUES($1,$2,'Sentetik Klinik','clinic','active','BUSINESS','+905321234567','test@example.invalid','İstanbul','Merkez','Test adres'),
-            ($3,$2,'SENTETİK KLİNİK','clinic','inactive','BUSINESS','(0532) 123 45 67','test@example.invalid','İstanbul','Merkez','Test adres')`,
+    `INSERT INTO customers(id,organization_id,name,customer_type,status,phone,email,city,district,address)
+     VALUES($1,$2,'Sentetik Klinik','clinic','active','+905321234567','test@example.invalid','İstanbul','Merkez','Test adres'),
+            ($3,$2,'SENTETİK KLİNİK','clinic','inactive','(0532) 123 45 67','test@example.invalid','İstanbul','Merkez','Test adres')`,
     [a, org, b],
   );
   actor = await createActor();

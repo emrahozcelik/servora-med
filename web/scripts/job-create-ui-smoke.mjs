@@ -180,7 +180,6 @@ async function fill(ctx, name) {
             if (ctx.role !== 'STAFF') await page.locator('#delivery-assignee').selectOption(staffId);
             for (const product of products) {
               await page.locator('.product-select-search input').fill(product.sku);
-              await page.getByRole('button', { name: 'Ürün ara', exact: true }).click();
               await page.locator(`[data-product-id="${product.id}"]`).click();
               await page.locator(`#delivery-quantity-${product.id}`).fill(product === products[0] ? '3' : '2');
             }
@@ -188,7 +187,6 @@ async function fill(ctx, name) {
             // screen, and verify it uses a full selection boundary instead of a
             // one-sided inset stripe (visual review, C1 follow-up).
             await page.locator('.product-select-search input').fill(products[0].sku);
-            await page.getByRole('button', { name: 'Ürün ara', exact: true }).click();
             await page.locator(`[data-product-id="${products[0].id}"][aria-pressed="true"]`).waitFor();
             await page.locator('#delivery-scheduled-at').fill('2026-11-06T10:00');
             await page.locator('#delivery-note').fill('Teslimat öncesinde klinik sorumlusuna haber ver.');

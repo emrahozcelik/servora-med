@@ -78,6 +78,7 @@ describe('CustomerSearchSelect shared remote selector', () => {
   });
 
   async function renderSelector(props: {
+    filterContext?: { onAccessError: () => void };
     value?: string; pinnedCustomer?: CustomerSummary | null; allowClear?: boolean;
     invalid?: boolean; describedBy?: string;
     clearValueWhenMissing?: boolean; isEligible?: (customer: CustomerSummary) => boolean;
@@ -88,6 +89,7 @@ describe('CustomerSearchSelect shared remote selector', () => {
           <label htmlFor="customer-search">Müşteri</label>
           <CustomerSearchSelect
             id="customer-search"
+            filterContext={props.filterContext}
             value={props.value ?? ''}
             onChange={onChange}
             onCustomerResolved={onCustomerResolved}
@@ -203,6 +205,9 @@ describe('CustomerSearchSelect shared remote selector', () => {
       expect.objectContaining({ q: 'denta', limit: CUSTOMER_SEARCH_PAGE_SIZE, offset: 0 }),
     );
     expect(optionTitles().join(' ')).toContain('Denta Star');
+    const label = document.querySelector('.customer-search-popup .customer-option-label');
+    expect(label?.firstElementChild?.textContent).toBe('Denta Star');
+    expect(label?.querySelector('.customer-option-meta')?.textContent).toContain('0532');
   });
 
   it('debounces rapid typing into a single request with the final text', async () => {
@@ -221,6 +226,70 @@ describe('CustomerSearchSelect shared remote selector', () => {
     await settleDebounce();
     const queries = crm.listCustomers.mock.calls.map((call) => (call[0] as { q?: string }).q);
     expect(queries).toEqual(['den']);
+  });
+
+  it('removes stale choices before debounce and while waiting for the replacement page', async () => {
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>(resolve => { finish = resolve; });
+    crm.listCustomers.mockImplementation((filters: { q?: string }) => filters.q === 'Bursa'
+      ? pending : Promise.resolve(page([makeSummary(1, { name: 'Ankara' })], 30)));
+    await renderSelector();
+    await open();
+    expect(optionTitles().join(' ')).toContain('Ankara');
+    await act(async () => typeSearch('Bursa'));
+    expect(options()).toHaveLength(0);
+    expect(document.querySelector('.customer-search-more')).toBeNull();
+    await settleDebounce();
+    expect(options()).toHaveLength(0);
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => finish(page([makeSummary(2, { name: 'Bursa' })], 1)));
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    await clickOption(0);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('customer-2');
+  });
+
+  it('does not restore stale choices after a replacement error', async () => {
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1, { name: 'Ankara' })], 30));
+    await renderSelector();
+    await open();
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await search('Bursa');
+    expect(optionTitles().join(' ')).not.toContain('Ankara');
+    expect(document.querySelector('.customer-search-more')).toBeNull();
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(onChange).not.toHaveBeenCalled();
+    crm.listCustomers.mockResolvedValue(page([makeSummary(2, { name: 'Bursa' })], 1));
+    await act(async () => document.querySelector<HTMLButtonElement>('.customer-search-empty button')!.click());
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    expect(optionTitles().join(' ')).not.toContain('Ankara');
+  });
+
+  it('offers one retry for a failed search after an empty page and retries the same query', async () => {
+    crm.listCustomers.mockResolvedValue(page([], 0));
+    await renderSelector();
+    await open();
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await search('Bursa');
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(document.body.textContent).toContain('Arama sırasında bir sorun oluştu.');
+    expect(document.body.textContent).not.toContain('Müşteriler yüklenemedi.');
+    expect(document.body.textContent).not.toContain('Sonuç bulunamadı');
+    crm.listCustomers.mockResolvedValue(page([makeSummary(2, { name: 'Bursa' })], 1));
+    await act(async () => document.querySelector<HTMLButtonElement>('.customer-search-empty button')!.click());
+    expect(crm.listCustomers).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Bursa', offset: 0 }));
+    expect(optionTitles().join(' ')).toContain('Bursa');
+    expect(document.body.textContent).not.toContain('Tekrar dene');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the initial retry accessible with the popup closed and avoids duplicating it on open', async () => {
+    crm.listCustomers.mockRejectedValue(new Error('offline'));
+    await renderSelector();
+    expect(host.textContent).toContain('Müşteriler yüklenemedi.');
+    expect(host.textContent).toContain('Tekrar dene');
+    await open();
+    expect(document.body.textContent?.match(/Tekrar dene/g)).toHaveLength(1);
+    expect(document.body.textContent?.match(/Müşteriler yüklenemedi/g)).toHaveLength(1);
   });
 
   it('prevents a stale earlier response from overwriting a newer query', async () => {
@@ -309,6 +378,27 @@ describe('CustomerSearchSelect shared remote selector', () => {
     expect(crm.listCustomers).toHaveBeenCalledWith(expect.objectContaining({ q: 'bozuk', offset: 0 }));
   });
 
+  it('shows searching and no-result states when a pinned customer is selected', async () => {
+    const summary = makeSummary(3, { name: 'Seçilen Klinik' });
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>((resolve) => { finish = resolve; });
+    crm.listCustomers.mockImplementation((filters: { q?: string }) => (
+      filters.q === 'eslesmez' ? pending : Promise.resolve(page([summary], 1))
+    ));
+    await renderSelector({ value: 'customer-3', pinnedCustomer: summary });
+    await open();
+    await act(async () => { typeSearch('eslesmez'); });
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Aranıyor…');
+    expect(optionTitles().join(' ')).toContain('Seçilen Klinik');
+    await settleDebounce();
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Aranıyor…');
+    await act(async () => { finish(page([], 0)); });
+    await flush();
+    expect(document.querySelector('.customer-search-status')?.textContent).toBe('Sonuç bulunamadı');
+    await clickOption(0);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('shows an explicit no-result state and never auto-creates', async () => {
     crm.listCustomers.mockResolvedValue(page([], 0));
     await renderSelector();
@@ -379,6 +469,77 @@ describe('CustomerSearchSelect shared remote selector', () => {
     await act(async () => { resolveNextPage(page([makeSummary(21)], 21, 20)); });
     expect(document.body.textContent).not.toContain('Daha fazla müşteri yükleniyor…');
     expect(document.activeElement).toBe(input);
+  });
+
+  it('keeps the linked customer pending when a populated page arrives first', async () => {
+    let finish!: (customer: CustomerSummary) => void;
+    crm.getCustomer.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1)], 1));
+    await renderSelector({ value: 'customer-5', filterContext: { onAccessError: vi.fn() } });
+    expect(onReadyChange).not.toHaveBeenCalledWith(true);
+    expect(host.textContent).not.toContain('Seçili müşteri bulunamadı');
+    expect(host.textContent).toContain('Müşteri yükleniyor');
+    await act(async () => finish(makeSummary(5)));
+    expect(host.textContent).toContain('Müşteri 5');
+    expect(onReadyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it.each([true, false])('retries the selected ID independently of the list (list first %s)', async listFirst => {
+    let fail!: () => void;
+    let finish!: () => void;
+    crm.getCustomer.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error('offline')); }))
+      .mockResolvedValueOnce(makeSummary(5));
+    crm.listCustomers.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(page([makeSummary(1)], 1)); }));
+    await renderSelector({ value: 'customer-5', filterContext: { onAccessError: vi.fn() } });
+    await act(async () => listFirst ? finish() : fail());
+    await act(async () => listFirst ? fail() : finish());
+    expect(onReadyChange).toHaveBeenLastCalledWith(false);
+    const retry = host.querySelector<HTMLButtonElement>('.field-error button')!;
+    await act(async () => retry.click());
+    expect(crm.getCustomer).toHaveBeenCalledTimes(2);
+    expect(crm.getCustomer).toHaveBeenLastCalledWith('customer-5');
+    expect(crm.listCustomers).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Müşteri 5');
+    expect(onReadyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('shows a missing linked customer without a contradictory retryable load alert', async () => {
+    const { ApiError } = await import('../src/services/api');
+    crm.getCustomer.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'missing'));
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1)], 1));
+    await renderSelector({ value: 'customer-gone', filterContext: { onAccessError: vi.fn() } });
+    expect(host.textContent).toContain('Seçili müşteri bulunamadı');
+    expect(host.textContent).not.toContain('Seçili müşteri yüklenemedi');
+    expect(host.querySelector('.field-error')).toBeNull();
+    expect(host.textContent).not.toContain('Tekrar dene');
+    expect(onReadyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('shows a non-retryable missing alert outside filterContext when clearValueWhenMissing is unset', async () => {
+    const { ApiError } = await import('../src/services/api');
+    crm.getCustomer.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'missing'));
+    crm.listCustomers.mockResolvedValue(page([makeSummary(1)], 1));
+    await renderSelector({ value: 'customer-gone' });
+    expect(host.querySelector('.field-error')?.textContent).toBe('Seçili müşteri bulunamadı.');
+    expect(host.textContent).not.toContain('Tekrar dene');
+    expect(onReadyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('keeps the list retry separate when both requests fail', async () => {
+    crm.getCustomer.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(makeSummary(5));
+    crm.listCustomers.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(page([], 0));
+    await renderSelector({ value: 'customer-5', filterContext: { onAccessError: vi.fn() } });
+    expect(host.textContent).not.toContain('Seçili müşteri bulunamadı');
+    const detailRetry = host.querySelector<HTMLButtonElement>('button[aria-label="Tekrar dene (seçili müşteri)"]')!;
+    await act(async () => detailRetry.click());
+    expect(onReadyChange).toHaveBeenLastCalledWith(true);
+    expect(crm.listCustomers).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Müşteriler yüklenemedi.');
+    await act(async () => host.querySelector<HTMLButtonElement>('.field-error button')!.click());
+    expect(crm.listCustomers).toHaveBeenCalledTimes(2);
+    expect(crm.getCustomer).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain('Müşteri 5');
+    expect(host.textContent).not.toContain('Tekrar dene');
   });
 
   it('resolves an initial customer through direct lookup without a catalog fetch', async () => {

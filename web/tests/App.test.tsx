@@ -39,7 +39,8 @@ describe('App', () => {
     expect(html).toContain('class="password-toggle"');
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('aria-label="Parolayı göster"');
-    expect(html).toContain('>Göster</button>');
+    expect(html).not.toContain('>Göster</button>');
+    expect(html).toContain('aria-controls="password"');
     expect(html).toContain('id="password-caps-hint"');
     expect(html).toContain('role="status"');
     // Release identity remains in the authenticated shell only.

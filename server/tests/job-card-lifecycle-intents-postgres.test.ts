@@ -42,10 +42,10 @@ async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
 }
 
 describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => {
-  it('catalog head is 075 with 75 migrations', async () => {
+  it('catalog head is 089 with 89 migrations', async () => {
     const catalog = await loadMigrationCatalog(MIGRATIONS_DIRECTORY);
-    expect(catalog.head?.version).toBe('075_installation_module_registry_widening');
-    expect(catalog.count).toBe(75);
+    expect(catalog.head?.version).toBe('089_callback_source_evidence');
+    expect(catalog.count).toBe(89);
   });
 
   it('applies 001 -> 069 on an empty schema with an empty intent table', async () => {
@@ -53,8 +53,8 @@ describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => 
       const applied = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       );
-      expect(applied.rows.map((row) => row.version).at(-1)).toBe('075_installation_module_registry_widening');
-      expect(applied.rows).toHaveLength(75);
+      expect(applied.rows.map((row) => row.version).at(-1)).toBe('089_callback_source_evidence');
+      expect(applied.rows).toHaveLength(89);
       const count = await pool.query<{ count: string }>(
         'SELECT COUNT(*) AS count FROM job_card_lifecycle_intents',
       );
@@ -83,7 +83,7 @@ describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => 
           && file !== '053_overdue_submission_reminders.sql'
           && file !== '054_job_action_locations_submit_approval.sql'
           && file !== '055_job_submit_location_comparison.sql'
-          && file !== '056_meeting_met_contact.sql' && file !== '057_sale_from_visit.sql' && file !== '058_sale_integer_quantity.sql' && file !== '059_crm_duplicate_read_indexes.sql' && file !== '060_crm_duplicate_review_decisions.sql' && file !== '061_weekly_report_removal.sql' && file !== '062_follow_up_cycle_end_reason.sql' && file !== '063_job_card_early_start_authorizations.sql' && file !== '064_job_card_change_requests.sql' && file !== '065_job_card_assignment_offers.sql' && file !== '066_overdue_correction_deadline_and_extension.sql' && file !== '067_overdue_delivery_identity_per_incident.sql' && file !== '068_weekly_report_workweek.sql' && file !== '069_lateness_alerts_and_quiet_hours.sql' && file !== '070_overdue_incident_invalidation_closure.sql' && file !== '071_sale_standalone_and_delivery_link.sql' && file !== '072_sale_submit_without_start.sql' && file !== '073_assignment_offer_time_proposal.sql' && file !== '074_installation_operator_and_module_state.sql' && file !== '075_installation_module_registry_widening.sql',
+          && file !== '056_meeting_met_contact.sql' && file !== '057_sale_from_visit.sql' && file !== '058_sale_integer_quantity.sql' && file !== '059_crm_duplicate_read_indexes.sql' && file !== '060_crm_duplicate_review_decisions.sql' && file !== '061_weekly_report_removal.sql' && file !== '062_follow_up_cycle_end_reason.sql' && file !== '063_job_card_early_start_authorizations.sql' && file !== '064_job_card_change_requests.sql' && file !== '065_job_card_assignment_offers.sql' && file !== '066_overdue_correction_deadline_and_extension.sql' && file !== '067_overdue_delivery_identity_per_incident.sql' && file !== '068_weekly_report_workweek.sql' && file !== '069_lateness_alerts_and_quiet_hours.sql' && file !== '070_overdue_incident_invalidation_closure.sql' && file !== '071_sale_standalone_and_delivery_link.sql' && file !== '072_sale_submit_without_start.sql' && file !== '073_assignment_offer_time_proposal.sql' && file !== '074_installation_operator_and_module_state.sql' && file !== '075_installation_module_registry_widening.sql' && file !== '076_assignment_offer_suggested_solution.sql' && file !== '077_change_request_acknowledged_only.sql' && file !== '078_sale_delivery_attempt_foundation.sql' && file !== '079_sale_delivery_attempts_writer.sql' && file !== '080_demo_data_retirement.sql' && file !== '081_user_avatars.sql' && file !== '082_past_meeting_recovery.sql' && file !== '083_outcome_review.sql' && file !== '084_outcome_review_continuity.sql' && file !== '085_outcome_withdrawal_review.sql' && file !== '086_outcome_followup_withdrawal.sql' && file !== '087_eng_meeting_history.sql' && file !== '088_eng_declaration_guard.sql' && file !== '089_callback_source_evidence.sql',
         )
         .sort();
       expect(files).toHaveLength(48);
@@ -109,13 +109,24 @@ describe.skipIf(!databaseUrl)('049 job_card_lifecycle_intents migration', () => 
           '058_sale_integer_quantity', '059_crm_duplicate_read_indexes', '060_crm_duplicate_review_decisions', '061_weekly_report_removal', '062_follow_up_cycle_end_reason', '063_job_card_early_start_authorizations', '064_job_card_change_requests', '065_job_card_assignment_offers', '066_overdue_correction_deadline_and_extension', '067_overdue_delivery_identity_per_incident', '068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start',
           '073_assignment_offer_time_proposal',
           '074_installation_operator_and_module_state',
-          '075_installation_module_registry_widening',
+          '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation',
+          '079_sale_delivery_attempts_writer',
+          '080_demo_data_retirement',
+          '081_user_avatars',
+          '082_past_meeting_recovery',
+          '083_outcome_review',
+          '084_outcome_review_continuity',
+          '085_outcome_withdrawal_review',
+          '086_outcome_followup_withdrawal',
+          '087_eng_meeting_history',
+          '088_eng_declaration_guard',
+          '089_callback_source_evidence',
         ],
       });
       const head = await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1',
       );
-      expect(head.rows[0]!.version).toBe('075_installation_module_registry_widening');
+      expect(head.rows[0]!.version).toBe('089_callback_source_evidence');
     } finally {
       await pool?.end();
       if (subsetDir) await rm(subsetDir, { recursive: true, force: true });
@@ -686,7 +697,21 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
       const started = await service.start(staff, created.id, {
         clientActionId: startActionId,
         expectedVersion: created.version,
-      }) as unknown as { status: string; version: number };
+      }) as unknown as {
+        status: string;
+        version: number;
+        recoveryTiming: {
+          evaluatedAt: string;
+          proposalStatus: string;
+          scheduledStartPassed: boolean | null;
+          scheduledEndPassed: boolean | null;
+          durations: {
+            assignmentResponseDeadlineDeltaMs: number | null;
+            scheduledStartDeltaMs: number | null;
+            scheduledEndDeltaMs: number | null;
+          };
+        };
+      };
       expect(started.status).toBe('IN_PROGRESS');
 
       // The START intent is COMPLETED exactly once with DB-sampled business time.
@@ -703,6 +728,22 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
       // Receipt evaluatedAt is the reservation instant, never service-entry time.
       expect((intents[0]!.response_body as Record<string, unknown>).evaluatedAt)
         .toBe(new Date(reservedAt).toISOString());
+      // RESCUE-004/D1: the detail-shaped receipt derives recovery timing from
+      // that same reservation instant; an unscheduled GENERAL_TASK keeps both
+      // appointment bounds unknown.
+      // RESCUE-004/D2: every duration stays null because there is no offer and
+      // no persisted schedule to count from.
+      expect(started.recoveryTiming).toEqual({
+        evaluatedAt: new Date(reservedAt).toISOString(),
+        proposalStatus: 'NONE',
+        scheduledStartPassed: null,
+        scheduledEndPassed: null,
+        durations: {
+          assignmentResponseDeadlineDeltaMs: null,
+          scheduledStartDeltaMs: null,
+          scheduledEndDeltaMs: null,
+        },
+      });
 
       // Lifecycle business time: started_at and receipt evaluatedAt equal reserved_at.
       const job = (await pool.query(
@@ -723,9 +764,15 @@ describe.skipIf(!databaseUrl)('049 lifecycle service integration', () => {
       const replayed = await service.start(staff, created.id, {
         clientActionId: startActionId,
         expectedVersion: created.version,
-      }) as unknown as { status: string; version: number };
+      }) as unknown as {
+        status: string;
+        version: number;
+        recoveryTiming: typeof started.recoveryTiming;
+      };
       expect(replayed.status).toBe('IN_PROGRESS');
       expect(replayed.version).toBe(started.version);
+      // The stored receipt instant replays identically; no fresh clock read.
+      expect(replayed.recoveryTiming).toEqual(started.recoveryTiming);
       const intentCount = (await pool.query(
         'SELECT COUNT(*) AS count FROM job_card_lifecycle_intents WHERE job_card_id = $1',
         [created.id],

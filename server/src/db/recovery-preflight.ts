@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { userInfo } from 'node:os';
 import { Pool } from 'pg';
 import { assertExactRecoveryHistory, assertRecoveryTestContext, loadInstalledRecoveryCatalog } from './recovery-catalog.js';
-import { dropRestoreTargetIfCreated, restoreDumpIntoNewDatabase, validateDumpMigrationHistory } from '../modules/backup/restore/postgres.js';
+import { cleanFailedRestoreTarget, restoreDumpIntoNewDatabase, validateDumpMigrationHistory, withBoundRestoreTarget, type NewTargetRestoreResult } from '../modules/backup/restore/postgres.js';
 
 /** Invoked by the guarded legacy shell helper. URLs stay in the environment,
  * never argv/output. The scratch DB is new and owned by this invocation.
@@ -14,12 +14,13 @@ async function main() {
     assertRecoveryTestContext(process.env.TEST_DATABASE_URL);
   }
   const release = await loadInstalledRecoveryCatalog(releaseSha);
+  if (release.platformAccess) throw new Error('RECOVERY_PLATFORM_REQUIRES_BR7');
   const pool = process.env.TEST_DATABASE_URL
     ? new Pool({ connectionString: process.env.TEST_DATABASE_URL, max: 1 })
     : new Pool({ host: process.env.PGHOST ?? '127.0.0.1', database: 'servora_med', max: 1 });
-  let scratch: string | null = null;
+  let scratch: NewTargetRestoreResult | null = null;
   let adminUrl: string | null = null;
-  async function checkTarget(database: Pool) {
+  async function checkTarget(database: Pick<Pool, 'query'>) {
     await assertExactRecoveryHistory(database, release.catalog, head!);
     const relations = (await database.query<{ users: string | null; jobs: string | null }>(
       "SELECT to_regclass('users')::text AS users, to_regclass('job_cards')::text AS jobs")).rows[0]!;
@@ -48,17 +49,15 @@ async function main() {
         adminDatabaseUrl: adminUrl, targetDatabase: name, dumpPath: backup,
         sourceServerVersion: info.version, productionDatabaseUrl: process.env.TEST_DATABASE_URL ?? undefined,
       });
-      scratch = name;
-      const restored = new Pool({ connectionString: target.targetDatabaseUrl, max: 1 });
-      try { await checkTarget(restored); }
-      finally { await restored.end(); }
+      scratch = target;
+      await withBoundRestoreTarget(target.targetDatabaseUrl, target.binding, checkTarget);
       // Recheck the target after validating the backup, before the shell restore.
       await checkTarget(pool);
     }
     console.log(`RECOVERY_${phase.toUpperCase()}_PASS release=${releaseSha} schema=${head} artifact=${release.artifactSha256}`);
   } finally {
     await pool.end();
-    if (scratch && adminUrl) await dropRestoreTargetIfCreated(adminUrl, scratch);
+    if (scratch && adminUrl) await cleanFailedRestoreTarget(adminUrl, scratch.binding);
   }
 }
 

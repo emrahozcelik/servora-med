@@ -75,6 +75,12 @@ describe('Report URL state', () => {
     expect(result.canonical).toBe(false);
   });
 
+  it('trims external customer queries before the first request', () => {
+    const result = readCustomerSearch(new URLSearchParams('search=%20Kuzey%20&offset=0'));
+    expect(result).toMatchObject({ search: 'Kuzey', canonical: false });
+    expect(customerSearch(result).toString()).toBe('search=Kuzey&offset=0');
+  });
+
   it('keeps a free-text customer search without validating availability', () => {
     const result = readCustomerSearch(new URLSearchParams('search=Klinik&offset=0'));
     expect(result).toMatchObject({ search: 'Klinik', canonical: true });

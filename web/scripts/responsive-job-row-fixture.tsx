@@ -37,7 +37,7 @@ const job: JobCardListItem = {
   staffCompletedAt: null,
   customer: { id: 'customer-1', name: 'ABC Klinik' },
   contact: { id: 'contact-1', name: 'Dr. Deniz' },
-  assignee: { id: '11111111-1111-4111-8111-111111111111', name: 'Ayşe Personel' },
+  assignee: { id: '11111111-1111-4111-8111-111111111111', name: 'Ayşe Gül Özdemir Karahanoğlu Yılmaz' },
   deliveryItemCount: 2,
   allowedCommands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
   overdueSince: '2026-07-13T21:00:00.000Z',

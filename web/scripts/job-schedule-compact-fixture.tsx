@@ -41,6 +41,9 @@ const job: JobCard = {
   customer: { id: 'customer-1', name: 'DentArt Ağız ve Diş Sağlığı' },
   contact: null, followUpContext: null, followUpProposal: null,
   hasOpenOverdueIncident: false, correctionDueAt: null,
+  retrospectiveRecordedAt: null, pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false, meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
   workflowContext: {
     allowedCommands: ['START', 'CANCEL'],
     allowedActions: ['EDIT_JOB_FIELDS', 'VIEW_NOTES', 'ADD_NOTE'],

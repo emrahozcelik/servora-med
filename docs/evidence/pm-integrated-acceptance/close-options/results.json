@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "runner": "run-close-options.mjs",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "releaseSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "flags": {
+      "assignmentWindow": "true",
+      "pastMeetingRecovery": "true",
+      "overdueScanner": "true",
+      "geolocation": "true",
+      "calendar": "true"
+    },
+    "finishedAt": "2026-12-11T13:11:23.365Z"
+  },
+  "results": [
+    {
+      "id": "DECLINED_STATE",
+      "status": "PASS",
+      "expected": "status NEW, offer DECLINED",
+      "actual": "status NEW, offer DECLINED"
+    },
+    {
+      "id": "DECLINED_NO_COMPLETION_PATH",
+      "status": "PASS",
+      "expected": "no APPROVE/SUBMIT/START/RECORD_PAST_MEETING; PM and MEETING_HELD unavailable",
+      "actual": "allowedCommands=[\"CANCEL\"] allowedActions=[\"EDIT_JOB_FIELDS\",\"VIEW_NOTES\",\"ADD_NOTE\"] pm=false held=false"
+    },
+    {
+      "id": "DECLINED_COMPLETION_REFUSED",
+      "status": "PASS",
+      "expected": "approve and record-past-meeting refused; version unchanged",
+      "actual": "approve 409/INVALID_TRANSITION; record-past-meeting 409/PAST_MEETING_RECORD_NOT_ELIGIBLE; version 2→2"
+    },
+    {
+      "id": "DECLINED_MANAGER_CANCEL",
+      "status": "PASS",
+      "expected": "manager cancel with a reason closes the job as CANCELLED",
+      "actual": "cancel 200; status CANCELLED; offer DECLINED"
+    },
+    {
+      "id": "EXPIRED_STATE",
+      "status": "PASS",
+      "expected": "status NEW, offer EXPIRED",
+      "actual": "status NEW, offer EXPIRED"
+    },
+    {
+      "id": "EXPIRED_NO_COMPLETION_PATH",
+      "status": "PASS",
+      "expected": "no APPROVE/SUBMIT/START/RECORD_PAST_MEETING; PM and MEETING_HELD unavailable",
+      "actual": "allowedCommands=[\"CANCEL\"] allowedActions=[\"EDIT_JOB_FIELDS\",\"VIEW_NOTES\",\"ADD_NOTE\"] pm=false held=false"
+    },
+    {
+      "id": "EXPIRED_COMPLETION_REFUSED",
+      "status": "PASS",
+      "expected": "approve and record-past-meeting refused; version unchanged",
+      "actual": "approve 409/INVALID_TRANSITION; record-past-meeting 409/PAST_MEETING_RECORD_NOT_ELIGIBLE; version 1→1"
+    },
+    {
+      "id": "EXPIRED_MANAGER_CANCEL",
+      "status": "PASS",
+      "expected": "manager cancel with a reason closes the job as CANCELLED",
+      "actual": "cancel 200; status CANCELLED; offer EXPIRED"
+    },
+    {
+      "id": "CHANGE_REQUEST_CLOSE_SEPARATE",
+      "status": "PASS",
+      "expected": "resolving the change request (REJECTED) leaves the job ACCEPTED: not a cancel, not a completion",
+      "actual": "resolve 200; job ACCEPTED→ACCEPTED"
+    }
+  ]
+}

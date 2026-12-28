@@ -45,7 +45,7 @@ it('READ-05, UI-08: unavailable sources stay listed without headers and without 
   expect(html).toContain('İnceleme kaydı');
   expect(html).toContain('Kaynak kullanılamıyor');
   expect(html).not.toContain('İncelemeyi aç');
-  expect(html).not.toContain('Mükerrer olarak doğrula');
+  expect(html).not.toContain('Yinelenen kayıt olarak doğrula');
 });
 
 it('UI-02/09: available rows keep distinct A/B identities, safe decision fields and a keyboard link', () => {
@@ -55,7 +55,7 @@ it('UI-02/09: available rows keep distinct A/B identities, safe decision fields 
   expect(html).toContain('Sentetik Klinik'); expect(html).toContain('SENTETİK KLİNİK');
   expect(html).toContain('Ayrı müşteri');
   expect(html).toContain(`/customers/duplicate-review-pairs/${pair.customerAId}/${pair.customerBId}`);
-  expect(html).not.toContain('Mükerrer olarak doğrula');
+  expect(html).not.toContain('Yinelenen kayıt olarak doğrula');
 });
 
 it('READ-03, UI-08: register distinguishes empty attention, continuation and read-only notice', () => {
@@ -119,7 +119,7 @@ it('F26: an over-budget row still exposes the frozen-attempt recovery while comp
     expect(html).toContain('Yanıtı alınamamış inceleme isteği');
     expect(html).toContain('Özgün isteği tekrar dene');
     expect(html).toContain('Karar geçmişini aç');
-    expect(html).not.toContain('Mükerrer olarak doğrula');
+    expect(html).not.toContain('Yinelenen kayıt olarak doğrula');
     expect(html).not.toContain('İncelemeyi aç');
 
     // A comparable row keeps recovery on the comparison surface only.

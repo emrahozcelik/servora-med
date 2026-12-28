@@ -1,0 +1,120 @@
+[
+  {
+    "mode": "phone-390",
+    "width": 390,
+    "height": 844,
+    "saveHeight": 47.75,
+    "confirmHeight": 47.75,
+    "reopened": "COMPLETED",
+    "status": "WAITING_APPROVAL",
+    "version": 6,
+    "snapshots": 1,
+    "submits": 1,
+    "responses": [
+      200,
+      200,
+      200,
+      200
+    ]
+  },
+  {
+    "mode": "phone-320",
+    "width": 320,
+    "height": 800,
+    "saveHeight": 47.75,
+    "confirmHeight": 47.75,
+    "status": "WAITING_APPROVAL",
+    "version": 6,
+    "snapshots": 1,
+    "submits": 1,
+    "responses": [
+      200,
+      200,
+      200
+    ]
+  },
+  {
+    "mode": "tablet",
+    "width": 768,
+    "height": 1024,
+    "saveHeight": 47.75,
+    "confirmHeight": 47.75,
+    "reopened": "COMPLETED",
+    "status": "WAITING_APPROVAL",
+    "version": 6,
+    "snapshots": 1,
+    "submits": 1,
+    "responses": [
+      200,
+      200,
+      200
+    ]
+  },
+  {
+    "mode": "desktop",
+    "width": 1440,
+    "height": 900,
+    "saveHeight": 47.75,
+    "confirmHeight": 47.75,
+    "reopened": "COMPLETED",
+    "status": "WAITING_APPROVAL",
+    "version": 7,
+    "snapshots": 1,
+    "submits": 1,
+    "responses": [
+      200,
+      409,
+      200,
+      200
+    ]
+  },
+  {
+    "mode": "text-200",
+    "width": 1280,
+    "height": 900,
+    "saveHeight": 88,
+    "confirmHeight": 88,
+    "status": "WAITING_APPROVAL",
+    "version": 6,
+    "snapshots": 1,
+    "submits": 1,
+    "responses": [
+      200,
+      200,
+      200
+    ]
+  },
+  {
+    "mode": "reflow-400",
+    "width": 320,
+    "height": 225,
+    "saveHeight": 47.75,
+    "confirmHeight": 47.75,
+    "status": "WAITING_APPROVAL",
+    "version": 6,
+    "snapshots": 1,
+    "submits": 1,
+    "responses": [
+      200,
+      200,
+      200
+    ]
+  },
+  {
+    "mode": "reduced-motion",
+    "width": 390,
+    "height": 844,
+    "saveHeight": 47.75,
+    "confirmHeight": 47.75,
+    "status": "WAITING_APPROVAL",
+    "version": 6,
+    "snapshots": 1,
+    "submits": 1,
+    "responses": [
+      200,
+      200,
+      200,
+      200
+    ]
+  }
+]

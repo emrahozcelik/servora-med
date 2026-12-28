@@ -11,6 +11,7 @@ export type OverviewRecentWork = {
   title: string;
   customerName: string | null;
   assigneeName: string | null;
+  avatar?: { userId: string; version: string };
   completedAt: string;
 };
 
@@ -35,6 +36,7 @@ type OverviewCommon = {
       startsAt: string;
       endsAt: string | null;
       assignedUserName: string;
+      avatar?: { userId: string; version: string };
       path: string;
     }>;
     window: { from: string; to: string };
@@ -73,6 +75,15 @@ function nullable(value: unknown, field: string): string | null {
   return value === null ? null : string(value, field);
 }
 
+function parseAvatar(value: unknown) {
+  if (value === undefined) return {};
+  const avatar = object(value);
+  return { avatar: {
+    userId: string(avatar.userId, 'avatar.userId'),
+    version: string(avatar.version, 'avatar.version'),
+  } };
+}
+
 function parseCommon(value: Record<string, unknown>): OverviewCommon {
   const range = object(value.range);
   const work = Array.isArray(value.recentCompletedWork) ? value.recentCompletedWork : [];
@@ -94,6 +105,7 @@ function parseCommon(value: Record<string, unknown>): OverviewCommon {
         id: string(item.id, 'recentCompletedWork.id'),
         title: string(item.title, 'recentCompletedWork.title'),
         customerName: nullable(item.customerName, 'recentCompletedWork.customerName'),
+        ...parseAvatar(item.avatar),
         assigneeName: nullable(item.assigneeName, 'recentCompletedWork.assigneeName'),
         completedAt: string(item.completedAt, 'recentCompletedWork.completedAt'),
       };
@@ -121,6 +133,7 @@ function parseCommon(value: Record<string, unknown>): OverviewCommon {
           title: string(item.title, 'upcomingWork.title'),
           startsAt: string(item.startsAt, 'upcomingWork.startsAt'),
           endsAt: nullable(item.endsAt, 'upcomingWork.endsAt'),
+          ...parseAvatar(item.avatar),
           assignedUserName: string(item.assignedUserName, 'upcomingWork.assignedUserName'),
           path: string(item.path, 'upcomingWork.path'),
         };

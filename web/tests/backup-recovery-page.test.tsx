@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BackupRecoveryPage } from '../src/settings/BackupRecoveryPage';
 import { stubMatchMedia } from './helpers/match-media';
+import { clickGuard, guardDialog, renderInGuardedRouter } from './unsaved-guard-router';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -195,5 +196,30 @@ describe('BackupRecoveryPage', () => {
     expect(container.querySelector('input[name*="access" i]')).toBeNull();
     expect(fetchMock.mock.calls.flatMap(([url]) => String(url))).not.toContain('r2');
     await act(async () => root.unmount());
+  });
+
+  it('UI-GUARD-001 phase 5: holds a section switch while the schedule differs from the stored policy', async () => {
+    resizeTo(1024);
+    installFetch();
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    try {
+      const path = '/settings/data-management/backup-recovery';
+      const router = await renderInGuardedRouter(root, `${path}?section=schedule`, <BackupRecoveryPage />);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+      const daily = container.querySelector<HTMLInputElement>('#backup-daily-retention')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(daily, String(Number(daily.value) + 1));
+        daily.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      // The section is the record: another section unmounts this form.
+      await act(async () => { void router.navigate(`${path}?section=overview`); });
+      expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+      await clickGuard('Düzenlemeye devam et');
+      expect(router.state.location.search).toBe('?section=schedule');
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
   });
 });

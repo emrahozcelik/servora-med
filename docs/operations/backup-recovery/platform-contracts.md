@@ -31,7 +31,7 @@ files.
 | `retention_class` | TEXT CHECK | `DAILY`, `WEEKLY`, `MONTHLY`, `MANUAL`, `PRE_RESTORE` |
 | `created_by` | UUID NULL → `users(id)` | null for system/scheduled runs |
 | `created_at` / `started_at` / `completed_at` | TIMESTAMPTZ | nullable before the corresponding point |
-| `format_version` | INT NOT NULL DEFAULT 1 | |
+| `format_version` | INT NOT NULL DEFAULT 1 | Inner manifest version, exposed as API `formatVersion`. The row keeps its default until the worker writes the manifest and advances to `CHECKSUM`. This field does not indicate that packaging, upload, or verification succeeded. |
 | `app_version` | TEXT | |
 | `git_commit` | TEXT | |
 | `schema_version` | TEXT | latest applied migration id |

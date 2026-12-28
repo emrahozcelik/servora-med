@@ -1,0 +1,1612 @@
+{
+  "date": "2026-12-12",
+  "runners": {
+    "capture-f39.mjs": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae",
+    "live-f40-focus.mjs": "a73fbc3a384bc44cb2da291e1c69ac40812eb7f0db9262c88ef0f6b0edd1c975",
+    "native-focus.mjs": "7fdc47d14a17094517addaf1bbb3167ffa0d4e05a3cebea43e69946c184697d1"
+  },
+  "nativeEnvironment": {
+    "platform": "darwin",
+    "release": "24.6.0",
+    "arch": "arm64",
+    "node": "v22.23.3",
+    "playwright": "1.55.1",
+    "runnerSha256": "7fdc47d14a17094517addaf1bbb3167ffa0d4e05a3cebea43e69946c184697d1"
+  },
+  "standalone": [
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "text",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "text",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "datetime-local",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "datetime-local",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "date",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "date",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "time",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "chromium",
+      "version": "140.0.7339.186",
+      "type": "time",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "text",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "PASS",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "reverse",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "text",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "test"
+        },
+        {
+          "step": "reverse",
+          "id": "BODY",
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "value": "test"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "datetime-local",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "BODY",
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "value": "2026-11-27T12:00"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "datetime-local",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "value": "2026-11-27T12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "BODY",
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "value": "2026-11-27T12:00"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "date",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "reverse",
+          "id": "BODY",
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "value": "2026-11-27"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "date",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "value": "2026-11-27"
+        },
+        {
+          "step": "reverse",
+          "id": "BODY",
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "value": "2026-11-27"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "time",
+      "profile": "option",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "value": "12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "BODY",
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "value": "12:00"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "type": "time",
+      "profile": "tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "trace": [
+        {
+          "step": "setup-retry",
+          "id": "retry",
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "value": "12:00"
+        },
+        {
+          "step": "forward",
+          "id": "field",
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "value": "12:00"
+        },
+        {
+          "step": "reverse",
+          "id": "BODY",
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "value": "12:00"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "f39": [
+    {
+      "phase": "baseline",
+      "rawFile": "f39-final-baseline/webkit-option-D3-DENSE-TRANSFER-1440x960-100.json",
+      "rawSha256": "815bae67a5844fc7319df1a6d597266eb68dabe71899858c08bd3b584ea099ca",
+      "sha": "d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "cdf4761eee640f17b771d0988d445d9b34e47050d8bc5177f4490b37248585f4",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "27b8e3b05a9d5848600860cacc61ca2deae07638ff9296b3599820c54b5842e1",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "862b9444ddc3bc68f56f32eefaba47f59ce0146c2f401c7b7724bd4afaa13bca",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-option-D3-DENSE-TRANSFER-1440x960-100",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 100
+      },
+      "tab": "Alt+Tab",
+      "back": "Alt+Shift+Tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "loadingVerdict": "FAIL",
+      "readOnlyVerdict": "PASS",
+      "reads": 2,
+      "writes": [],
+      "transfers": 0,
+      "errors": [],
+      "checkpoints": {
+        "forward": {
+          "target": "BUTTON",
+          "label": "Tekrar dene",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "neighbor": {
+          "target": "INPUT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "reverse": {
+          "target": "BODY",
+          "label": "\nOPERASYON\nGenel Bakış\nİşler\nTakvim\nMesajlar\nMüşteriler\nÜrün",
+          "inside": false,
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "loading": {
+          "target": "BODY",
+          "label": "\nOPERASYON\nGenel Bakış\nİşler\nTakvim\nMesajlar\nMüşteriler\nÜrün",
+          "inside": false,
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "ready": {
+          "target": "SELECT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "return": {
+          "target": "BUTTON",
+          "label": "Personeli ve zamanı birlikte değiştir",
+          "inside": null,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "phase": "baseline",
+      "rawFile": "f39-final-baseline/webkit-option-D3-DENSE-TRANSFER-1440x960-200.json",
+      "rawSha256": "9ffbe0814b7e1b94301e7648194e580dbe6059457a897a6f2879facf83cf6a58",
+      "sha": "d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "cdf4761eee640f17b771d0988d445d9b34e47050d8bc5177f4490b37248585f4",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "27b8e3b05a9d5848600860cacc61ca2deae07638ff9296b3599820c54b5842e1",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "862b9444ddc3bc68f56f32eefaba47f59ce0146c2f401c7b7724bd4afaa13bca",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-option-D3-DENSE-TRANSFER-1440x960-200",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 200
+      },
+      "tab": "Alt+Tab",
+      "back": "Alt+Shift+Tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "loadingVerdict": "FAIL",
+      "readOnlyVerdict": "PASS",
+      "reads": 2,
+      "writes": [],
+      "transfers": 0,
+      "errors": [],
+      "checkpoints": {
+        "forward": {
+          "target": "BUTTON",
+          "label": "Tekrar dene",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "neighbor": {
+          "target": "INPUT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "reverse": {
+          "target": "BODY",
+          "label": "\nOPERASYON\nGenel Bakış\nİşler\nTakvim\nMesajlar\nMüşteriler\nÜrün",
+          "inside": false,
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "loading": {
+          "target": "BODY",
+          "label": "\nOPERASYON\nGenel Bakış\nİşler\nTakvim\nMesajlar\nMüşteriler\nÜrün",
+          "inside": false,
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "ready": {
+          "target": "SELECT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "return": {
+          "target": "BUTTON",
+          "label": "Personeli ve zamanı birlikte değiştir",
+          "inside": null,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "phase": "baseline",
+      "rawFile": "f39-final-baseline/webkit-tab-D3-DENSE-TRANSFER-1440x960-100.json",
+      "rawSha256": "3831a1fd2745fd844f92f10cad2909021a4573905b95fb77a138b0020878e74d",
+      "sha": "d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "cdf4761eee640f17b771d0988d445d9b34e47050d8bc5177f4490b37248585f4",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "27b8e3b05a9d5848600860cacc61ca2deae07638ff9296b3599820c54b5842e1",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "862b9444ddc3bc68f56f32eefaba47f59ce0146c2f401c7b7724bd4afaa13bca",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-tab-D3-DENSE-TRANSFER-1440x960-100",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 100
+      },
+      "tab": "Tab",
+      "back": "Shift+Tab",
+      "captureStatus": "BLOCKED",
+      "reverseVerdict": "NOT_RUN",
+      "loadingVerdict": "NOT_RUN",
+      "readOnlyVerdict": "NOT_RUN",
+      "reads": 0,
+      "writes": [],
+      "transfers": null,
+      "errors": [
+        "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(await reach(opener))\n"
+      ],
+      "checkpoints": {}
+    },
+    {
+      "phase": "baseline",
+      "rawFile": "f39-final-baseline/webkit-tab-D3-DENSE-TRANSFER-1440x960-200.json",
+      "rawSha256": "a5d1fed38d8d3a116478176bb31e28d989ebb7945ce8a56aa61bccfb37796b75",
+      "sha": "d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "cdf4761eee640f17b771d0988d445d9b34e47050d8bc5177f4490b37248585f4",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "27b8e3b05a9d5848600860cacc61ca2deae07638ff9296b3599820c54b5842e1",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "862b9444ddc3bc68f56f32eefaba47f59ce0146c2f401c7b7724bd4afaa13bca",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-tab-D3-DENSE-TRANSFER-1440x960-200",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 200
+      },
+      "tab": "Tab",
+      "back": "Shift+Tab",
+      "captureStatus": "BLOCKED",
+      "reverseVerdict": "NOT_RUN",
+      "loadingVerdict": "NOT_RUN",
+      "readOnlyVerdict": "NOT_RUN",
+      "reads": 0,
+      "writes": [],
+      "transfers": null,
+      "errors": [
+        "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(await reach(opener))\n"
+      ],
+      "checkpoints": {}
+    },
+    {
+      "phase": "candidate",
+      "rawFile": "f39-final-candidate/webkit-option-D3-DENSE-TRANSFER-1440x960-100.json",
+      "rawSha256": "7918472f48810472750068f229f849b0f1914314aa0403e65d2d5b4a3b0fe364",
+      "sha": "03d51ce1a7fcc7639004cb85f54d4b440d99824b",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "a44f479a62af3118e58ce95c25ec271e1ebb370cff7d6d49abb3e5387ddfb6de",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "18e6e00a6544861170e8d543ad963757b7610c77008f3c5a66ec2a961c34b5c4",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "35540aa2663da95fae0ea7019f80aced1bf7ea3861f8264e2f5f1ec35548c5dd",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-option-D3-DENSE-TRANSFER-1440x960-100",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 100
+      },
+      "tab": "Alt+Tab",
+      "back": "Alt+Shift+Tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "loadingVerdict": "PASS",
+      "readOnlyVerdict": "PASS",
+      "reads": 2,
+      "writes": [],
+      "transfers": 0,
+      "errors": [],
+      "checkpoints": {
+        "forward": {
+          "target": "BUTTON",
+          "label": "Tekrar dene",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "neighbor": {
+          "target": "INPUT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "reverse": {
+          "target": "BODY",
+          "label": "\nOPERASYON\nGenel Bakış\nİşler\nTakvim\nMesajlar\nMüşteriler\nÜrün",
+          "inside": false,
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "loading": {
+          "target": "DIV",
+          "label": "Personeli ve zamanı birlikte değiştir\n\nİş yeni personele dev",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "ready": {
+          "target": "SELECT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "return": {
+          "target": "BUTTON",
+          "label": "Personeli ve zamanı birlikte değiştir",
+          "inside": null,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "phase": "candidate",
+      "rawFile": "f39-final-candidate/webkit-option-D3-DENSE-TRANSFER-1440x960-200.json",
+      "rawSha256": "bd441f12a331d6d79389de55bc88e687969b1e17b9e77cb0506f250d802e5cdb",
+      "sha": "03d51ce1a7fcc7639004cb85f54d4b440d99824b",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "a44f479a62af3118e58ce95c25ec271e1ebb370cff7d6d49abb3e5387ddfb6de",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "18e6e00a6544861170e8d543ad963757b7610c77008f3c5a66ec2a961c34b5c4",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "35540aa2663da95fae0ea7019f80aced1bf7ea3861f8264e2f5f1ec35548c5dd",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-option-D3-DENSE-TRANSFER-1440x960-200",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 200
+      },
+      "tab": "Alt+Tab",
+      "back": "Alt+Shift+Tab",
+      "captureStatus": "CAPTURED",
+      "reverseVerdict": "FAIL",
+      "loadingVerdict": "PASS",
+      "readOnlyVerdict": "PASS",
+      "reads": 2,
+      "writes": [],
+      "transfers": 0,
+      "errors": [],
+      "checkpoints": {
+        "forward": {
+          "target": "BUTTON",
+          "label": "Tekrar dene",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "neighbor": {
+          "target": "INPUT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "reverse": {
+          "target": "BODY",
+          "label": "\nOPERASYON\nGenel Bakış\nİşler\nTakvim\nMesajlar\nMüşteriler\nÜrün",
+          "inside": false,
+          "documentHasFocus": false,
+          "focusVisible": false,
+          "outline": "oklch(0.23 0.018 250) none 0px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "loading": {
+          "target": "DIV",
+          "label": "Personeli ve zamanı birlikte değiştir\n\nİş yeni personele dev",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "ready": {
+          "target": "SELECT",
+          "label": "",
+          "inside": true,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "return": {
+          "target": "BUTTON",
+          "label": "Personeli ve zamanı birlikte değiştir",
+          "inside": null,
+          "documentHasFocus": true,
+          "focusVisible": true,
+          "outline": "oklch(0.53 0.15 242) solid 3px",
+          "hit": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "phase": "candidate",
+      "rawFile": "f39-final-candidate/webkit-tab-D3-DENSE-TRANSFER-1440x960-100.json",
+      "rawSha256": "657c450eb81c17878ff70851e3755b8389ec1908c82a715aad06560860d38e89",
+      "sha": "03d51ce1a7fcc7639004cb85f54d4b440d99824b",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "a44f479a62af3118e58ce95c25ec271e1ebb370cff7d6d49abb3e5387ddfb6de",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "18e6e00a6544861170e8d543ad963757b7610c77008f3c5a66ec2a961c34b5c4",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "35540aa2663da95fae0ea7019f80aced1bf7ea3861f8264e2f5f1ec35548c5dd",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-tab-D3-DENSE-TRANSFER-1440x960-100",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 100
+      },
+      "tab": "Tab",
+      "back": "Shift+Tab",
+      "captureStatus": "BLOCKED",
+      "reverseVerdict": "NOT_RUN",
+      "loadingVerdict": "NOT_RUN",
+      "readOnlyVerdict": "NOT_RUN",
+      "reads": 0,
+      "writes": [],
+      "transfers": null,
+      "errors": [
+        "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(await reach(opener))\n"
+      ],
+      "checkpoints": {}
+    },
+    {
+      "phase": "candidate",
+      "rawFile": "f39-final-candidate/webkit-tab-D3-DENSE-TRANSFER-1440x960-200.json",
+      "rawSha256": "b3a7ecd545db09d6a8ddefef7ca655f8ec6389dceaf2145512854eb0bb9e426c",
+      "sha": "03d51ce1a7fcc7639004cb85f54d4b440d99824b",
+      "sourceHashes": {
+        "web/package-lock.json": "98e4badab5a2698b39019c91aaedd01358418bafdc9781572cd806bfb1d8d3a4",
+        "web/src/styles.css": "a44f479a62af3118e58ce95c25ec271e1ebb370cff7d6d49abb3e5387ddfb6de",
+        "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+        "web/scripts/ui-009-s3b-fixtures.mjs": "84ee42a7651be4263ec808c9a826681e86d5770a8bc69a86ac7f1320454e84c8",
+        "web/src/jobs/AssignmentTransferForm.tsx": "39b17448fd33f2965a834d4dece9ae45e3adb01123a41c1589414d1f92aa95a7",
+        "web/src/ui/antd/overlay-focus.ts": "18e6e00a6544861170e8d543ad963757b7610c77008f3c5a66ec2a961c34b5c4",
+        "web/src/ui/antd/ResponsiveFormDrawer.tsx": "35540aa2663da95fae0ea7019f80aced1bf7ea3861f8264e2f5f1ec35548c5dd",
+        "docs/evidence/ui-009-s3b-audit/p01-d3-g/fragments.tsx": "1204e3dc76b9ec919e348306d0e40f426dde957a38c0a899cad3605582e69d52"
+      },
+      "environment": {
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "playwright": "1.55.1",
+        "runnerSha256": "b49fd6f4487c52098d5235fb8f40922b6228e956e45f762f5d1ed352a901c5ae"
+      },
+      "dirty": "?? web/node_modules\n",
+      "trackedStatus": "",
+      "engine": "webkit",
+      "version": "26.0",
+      "name": "webkit-tab-D3-DENSE-TRANSFER-1440x960-200",
+      "vp": {
+        "width": 1440,
+        "height": 960,
+        "textScale": 200
+      },
+      "tab": "Tab",
+      "back": "Shift+Tab",
+      "captureStatus": "BLOCKED",
+      "reverseVerdict": "NOT_RUN",
+      "loadingVerdict": "NOT_RUN",
+      "readOnlyVerdict": "NOT_RUN",
+      "reads": 0,
+      "writes": [],
+      "transfers": null,
+      "errors": [
+        "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert(await reach(opener))\n"
+      ],
+      "checkpoints": {}
+    }
+  ],
+  "f40": [
+    {
+      "phase": "baseline",
+      "source": {
+        "source": "d5ae4c7250d55da0f3b08b3af2cacc5218ce6a18",
+        "trackedStatus": "",
+        "runnerSha256": "b8f78f450e97bd2e5d63693599f25eb650c96e6db6bd5e2e217e865b4310bdbd",
+        "diagnosticSha256": "a73fbc3a384bc44cb2da291e1c69ac40812eb7f0db9262c88ef0f6b0edd1c975",
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "engine": "webkit"
+      },
+      "rawFile": "f40-final-baseline/measurements.json",
+      "rawSha256": "6119a2e7c56a2c422deb0133d4780809e4ff31bac969957d21fd418492a968e7",
+      "browser": "26.0",
+      "records": [
+        {
+          "textScale": 100,
+          "profile": "option",
+          "trace": [
+            {
+              "key": "opened by pointer",
+              "tag": "BUTTON",
+              "id": "",
+              "type": "button",
+              "label": "Formu kapat",
+              "name": null,
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-decision-RESCHEDULE",
+              "type": "radio",
+              "label": "",
+              "name": "manager-recovery-decision",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": true
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-reschedule-time",
+              "type": "datetime-local",
+              "label": "",
+              "name": "scheduledAt",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            }
+          ],
+          "errors": [],
+          "captureStatus": "CAPTURED",
+          "reverseVerdict": "FAIL",
+          "before": {
+            "key": "Alt+Tab",
+            "tag": "INPUT",
+            "id": "_r_7_-decision-RESCHEDULE",
+            "type": "radio",
+            "label": "",
+            "name": "manager-recovery-decision",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": true
+          },
+          "forward": {
+            "tag": "INPUT",
+            "id": "_r_7_-reschedule-time",
+            "type": "datetime-local",
+            "label": "",
+            "name": "scheduledAt",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": false
+          },
+          "valueBefore": "2026-11-27T16:30",
+          "reverse": {
+            "tag": "BODY",
+            "id": "",
+            "type": null,
+            "label": "OPERASYON\nİşler\nMüşteriler\nÜrünler\nANALİZ\nRaporlar\nEKİP\nPers",
+            "name": null,
+            "inside": false,
+            "documentHasFocus": false,
+            "focusVisible": false
+          },
+          "valueAfter": "2026-11-27T16:30",
+          "mutations": [],
+          "unexpected": []
+        },
+        {
+          "textScale": 200,
+          "profile": "option",
+          "trace": [
+            {
+              "key": "opened by pointer",
+              "tag": "BUTTON",
+              "id": "",
+              "type": "button",
+              "label": "Formu kapat",
+              "name": null,
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-decision-RESCHEDULE",
+              "type": "radio",
+              "label": "",
+              "name": "manager-recovery-decision",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": true
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-reschedule-time",
+              "type": "datetime-local",
+              "label": "",
+              "name": "scheduledAt",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            }
+          ],
+          "errors": [],
+          "captureStatus": "CAPTURED",
+          "reverseVerdict": "FAIL",
+          "before": {
+            "key": "Alt+Tab",
+            "tag": "INPUT",
+            "id": "_r_7_-decision-RESCHEDULE",
+            "type": "radio",
+            "label": "",
+            "name": "manager-recovery-decision",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": true
+          },
+          "forward": {
+            "tag": "INPUT",
+            "id": "_r_7_-reschedule-time",
+            "type": "datetime-local",
+            "label": "",
+            "name": "scheduledAt",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": false
+          },
+          "valueBefore": "2026-11-27T16:30",
+          "reverse": {
+            "tag": "BODY",
+            "id": "",
+            "type": null,
+            "label": "OPERASYON\nİşler\nMüşteriler\nÜrünler\nANALİZ\nRaporlar\nEKİP\nPers",
+            "name": null,
+            "inside": false,
+            "documentHasFocus": false,
+            "focusVisible": false
+          },
+          "valueAfter": "2026-11-27T16:30",
+          "mutations": [],
+          "unexpected": []
+        }
+      ]
+    },
+    {
+      "phase": "candidate",
+      "source": {
+        "source": "03d51ce1a7fcc7639004cb85f54d4b440d99824b",
+        "trackedStatus": "",
+        "runnerSha256": "4477886ea7ec6b652a2b6cf432136bff33bebaa919c382d5c01371a36d7e2bfc",
+        "diagnosticSha256": "a73fbc3a384bc44cb2da291e1c69ac40812eb7f0db9262c88ef0f6b0edd1c975",
+        "platform": "darwin",
+        "release": "24.6.0",
+        "arch": "arm64",
+        "node": "v22.23.3",
+        "engine": "webkit"
+      },
+      "rawFile": "f40-final-candidate/measurements.json",
+      "rawSha256": "fe93c2dc666865bba5a54dad2d807da5e2c94301f392dc0ab46eb7a23d935587",
+      "browser": "26.0",
+      "records": [
+        {
+          "textScale": 100,
+          "profile": "option",
+          "trace": [
+            {
+              "key": "opened by pointer",
+              "tag": "BUTTON",
+              "id": "",
+              "type": "button",
+              "label": "Formu kapat",
+              "name": null,
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-decision-RESCHEDULE",
+              "type": "radio",
+              "label": "",
+              "name": "manager-recovery-decision",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": true
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-reschedule-time",
+              "type": "datetime-local",
+              "label": "",
+              "name": "scheduledAt",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            }
+          ],
+          "errors": [],
+          "captureStatus": "CAPTURED",
+          "reverseVerdict": "FAIL",
+          "before": {
+            "key": "Alt+Tab",
+            "tag": "INPUT",
+            "id": "_r_7_-decision-RESCHEDULE",
+            "type": "radio",
+            "label": "",
+            "name": "manager-recovery-decision",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": true
+          },
+          "forward": {
+            "tag": "INPUT",
+            "id": "_r_7_-reschedule-time",
+            "type": "datetime-local",
+            "label": "",
+            "name": "scheduledAt",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": false
+          },
+          "valueBefore": "2026-11-27T16:30",
+          "reverse": {
+            "tag": "BODY",
+            "id": "",
+            "type": null,
+            "label": "OPERASYON\nİşler\nMüşteriler\nÜrünler\nANALİZ\nRaporlar\nEKİP\nPers",
+            "name": null,
+            "inside": false,
+            "documentHasFocus": false,
+            "focusVisible": false
+          },
+          "valueAfter": "2026-11-27T16:30",
+          "mutations": [],
+          "unexpected": []
+        },
+        {
+          "textScale": 200,
+          "profile": "option",
+          "trace": [
+            {
+              "key": "opened by pointer",
+              "tag": "BUTTON",
+              "id": "",
+              "type": "button",
+              "label": "Formu kapat",
+              "name": null,
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-decision-RESCHEDULE",
+              "type": "radio",
+              "label": "",
+              "name": "manager-recovery-decision",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": true
+            },
+            {
+              "key": "Alt+Tab",
+              "tag": "INPUT",
+              "id": "_r_7_-reschedule-time",
+              "type": "datetime-local",
+              "label": "",
+              "name": "scheduledAt",
+              "inside": true,
+              "documentHasFocus": true,
+              "focusVisible": false
+            }
+          ],
+          "errors": [],
+          "captureStatus": "CAPTURED",
+          "reverseVerdict": "FAIL",
+          "before": {
+            "key": "Alt+Tab",
+            "tag": "INPUT",
+            "id": "_r_7_-decision-RESCHEDULE",
+            "type": "radio",
+            "label": "",
+            "name": "manager-recovery-decision",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": true
+          },
+          "forward": {
+            "tag": "INPUT",
+            "id": "_r_7_-reschedule-time",
+            "type": "datetime-local",
+            "label": "",
+            "name": "scheduledAt",
+            "inside": true,
+            "documentHasFocus": true,
+            "focusVisible": false
+          },
+          "valueBefore": "2026-11-27T16:30",
+          "reverse": {
+            "tag": "BODY",
+            "id": "",
+            "type": null,
+            "label": "OPERASYON\nİşler\nMüşteriler\nÜrünler\nANALİZ\nRaporlar\nEKİP\nPers",
+            "name": null,
+            "inside": false,
+            "documentHasFocus": false,
+            "focusVisible": false
+          },
+          "valueAfter": "2026-11-27T16:30",
+          "mutations": [],
+          "unexpected": []
+        }
+      ]
+    }
+  ]
+}

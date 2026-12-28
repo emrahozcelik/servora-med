@@ -60,19 +60,19 @@ try {
   await context.addCookies([{ name: 'servora_session', value: token.rawToken, url: origin, httpOnly: true, sameSite: 'Lax' }]);
   const page = await context.newPage(); const errors = []; page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${origin}/duplicate-browser-test?comparison`);
-  await page.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).check();
+  await page.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).check();
   await page.locator('.duplicate-reason select').selectOption('SAME_OPERATIONAL_CUSTOMER_VERIFIED');
   await pool.query("UPDATE contacts SET name='Sentetik değişen kişi' WHERE id=$1", [contact]);
   await page.waitForTimeout(1_050); await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.getByRole('button', { name: 'Güncel kanıtı inceledim', exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Mükerrer olarak doğrula', exact: true }).isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula', exact: true }).isDisabled(), true);
   await page.getByRole('button', { name: 'Güncel kanıtı inceledim', exact: true }).click();
   let lostBody; let firstReceipt;
   await page.route('**/api/customers/duplicate-review-pairs/*/*/decisions', async (route) => {
     lostBody = route.request().postDataJSON(); const response = await route.fetch(); assert.equal(response.status(), 200); firstReceipt = await response.json();
     await route.abort('failed'); await page.unroute('**/api/customers/duplicate-review-pairs/*/*/decisions');
   });
-  await page.getByRole('button', { name: 'Mükerrer olarak doğrula', exact: true }).click();
+  await page.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Kararı kaydet' }).click();
   await page.getByRole('button', { name: 'Özgün isteği tekrar dene' }).waitFor();
   assert.equal((await pool.query('SELECT count(*) FROM customer_duplicate_review_events')).rows[0].count, '1');
@@ -84,11 +84,11 @@ try {
   await page.getByText('Güncel durum yüklendi.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Yeniden incele', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Yeniden incelemeye aç' }).click();
-  await page.getByRole('radio', { name: 'Mükerrer olarak doğrula' }).waitFor();
+  await page.getByRole('radio', { name: 'Yinelenen kayıt olarak doğrula' }).waitFor();
   await page.getByRole('radio', { name: 'Eşleşmeyi reddet' }).check(); await page.locator('.duplicate-reason select').selectOption('DISTINCT_BRANCH');
   await page.getByRole('button', { name: 'Eşleşmeyi reddet', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Kararı kaydet' }).click();
   await page.getByText('Güncel durum yüklendi.', { exact: true }).waitFor();
-  await page.getByRole('link', { name: /Olası mükerrerler'e dön/ }).click();
+  await page.getByRole('link', { name: /Olası yinelenenlere dön/ }).click();
   await page.getByLabel('İnceleme görünümü').selectOption('ALL');
   await page.getByRole('link', { name: /İki müşteriyi karşılaştır/ }).click(); await page.getByText('Karar geçmişi').waitFor();
   assert.equal(await page.locator('.duplicate-history-list > li').count(), 3);

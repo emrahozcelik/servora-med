@@ -67,6 +67,16 @@ export const NOTIFICATION_MESSAGES: Record<NotificationKind, Readonly<{ title: s
     title: 'Kabul edilmemiş iş',
     body: 'Bir işin planlanan saati geçti ve henüz kabul edilmedi.',
   },
+  // V3-FIX-01/02. The request names the operational question, not a lifecycle
+  // change: the card stays open and nothing is completed by answering it.
+  'job.outcome_review_requested': {
+    title: 'İş sonucu bekleniyor',
+    body: 'Yöneticiniz işin sonucunu bildirmenizi istiyor.',
+  },
+  'job.outcome_review_answered': {
+    title: 'Sonuç bildirimi yanıtlandı',
+    body: 'Personel sonuç bildirimini yanıtladı. İş kartını açıp karar verin.',
+  },
   'calendar.assigned': {
     title: 'Yeni takvim planı',
     body: 'Takviminize yeni bir plan eklendi.',
@@ -89,8 +99,30 @@ export const NOTIFICATION_MESSAGES: Record<NotificationKind, Readonly<{ title: s
   },
 };
 
+function notificationMessage(record: NotificationRecord) {
+  const subject = record.outcomeJobType === 'SALES_MEETING' ? 'Görüşme'
+    : record.outcomeJobType === 'PRODUCT_DELIVERY' ? 'Teslimat' : null;
+  if (subject && record.kind === 'job.outcome_review_requested') {
+    return {
+      title: `${subject} sonucunuz bekleniyor`,
+      body: `Yöneticiniz ${subject.toLocaleLowerCase('tr-TR')} sonucunu bildirmenizi istiyor.`,
+    };
+  }
+  if (subject && record.kind === 'job.outcome_review_answered') {
+    if (record.outcomeRetracted) return {
+      title: `${subject} yanıtı geri çekildi`,
+      body: 'Personel önceki yanıtını geri çekti. Gerekçeyi inceleyip karar verin.',
+    };
+    return {
+      title: `${subject} yanıtı geldi`,
+      body: `${subject} için personelin yanıtını inceleyip karar verin.`,
+    };
+  }
+  return NOTIFICATION_MESSAGES[record.kind];
+}
+
 export function presentNotification(record: NotificationRecord): PublicNotification {
-  const message = NOTIFICATION_MESSAGES[record.kind];
+  const message = notificationMessage(record);
   return {
     id: record.id,
     kind: record.kind,

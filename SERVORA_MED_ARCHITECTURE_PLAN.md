@@ -115,6 +115,46 @@ reports
 health
 ```
 
+Weekly Report submit readiness rules and immutable submission assembly live in
+`weekly-reports/submission.ts`. JobCard orchestrates the lifecycle transition
+and canonical activity, then calls the Weekly Report append through a narrow
+port on the same transaction. The JobCard transaction provides the report-row
+lock and passes its client to `weekly-reports/repository.ts` to allocate the
+next sequence, insert the snapshot and bump the report draft version.
+
+Weekly Report draft replacement lives in `weekly-reports/draft.ts`, using the
+JobCard repository transaction to lock the current user, JobCard and report in
+that order. Its versioned SQL runs on the checked-out client, and JobCard reads
+the response detail after the transaction commits.
+
+Weekly Report single creation and bulk requests share the creation flow in
+`weekly-reports/create.ts`. Weekly Reports owns the reporting period, deadline,
+staff/week identity and report row. JobCard owns the ordered assignee locks,
+initial card state and `JOB_CREATED` activity. The card, report, activity and
+idempotency receipt commit in one transaction.
+
+Weekly Report detail, submission history and PDF rendering live in
+`weekly-reports/read.ts`. Staff access requires both the owning JobCard's
+assignee and the original report owner to match the actor. Detail reads live work for the stored reporting
+period while editable. History and PDF use immutable submissions, with PDF
+selecting the requested sequence and resolving the submitter's display name.
+
+People reads staff profile Weekly Report history through
+`WeeklyReportHistoryReadPort`. The adapter in `weekly-reports/history-repository.ts`
+reads the canonical report rows, JobCard status and submission summaries in two
+bounded queries.
+
+Weekly Report removal preview, ownership and version checks, and period release
+live in `weekly-reports/removal.ts`. The command uses the same JobCard
+transaction for invalidation, overdue closure, removal metadata, audit and
+realtime events. JobCard owns the lifecycle transition and calendar cleanup.
+
+The Weekly Report HTTP plugin in `weekly-reports/routes.ts` registers the
+existing `/api/job-cards` URLs with the same authentication and JobCard
+visibility checks. The period reference reads the authenticated organization's
+timezone through `weekly-reports/reference.ts` and uses the same injected clock
+as single creation and bulk requests.
+
 ## 6. Frontend Contract
 
 | Area | Responsibility |
@@ -360,7 +400,7 @@ If the stored version differs, the operation performs no mutation and returns `4
 
 - PostgreSQL migrations are append-only after application.
 - Migrations are grouped by executable slice dependency, not one monolithic initial schema and not one file per table.
-- Development/demo data is loaded by `npm run db:seed:dev`, which refuses production execution.
+- Development seed data is loaded by `npm run db:seed:dev`, which refuses production execution.
 - Production first-admin setup uses a separate bootstrap CLI or environment-controlled one-shot operation.
 - Critical relational and numeric invariants use database constraints where practical.
 - DTO, row type, and schema draft terminology stay aligned.
@@ -389,6 +429,19 @@ The product may later support controlled saved views and display preferences. Co
 - completed and cancelled immutability
 
 General JSON settings bags, custom fields, user-created database tables, form builders, and workflow designers are outside MVP.
+
+### Installation availability and data ownership
+
+[MOD-012](DECISIONS.md#mod-012--installation-profiles-and-module-dependencies) separates installation availability,
+data authority and individual access. Check all three on the server, including
+queued effects and retries. A business may use an external authority without
+an automated connector. Never duplicate stock or finance balances. Keep
+Core occupancy and authorized completion independent of optional screens.
+
+Use [the existing operator](docs/features/operator-module-pilot.md) for supported
+runtime changes. Retain MOD-007 and MOD-011 boundaries. The
+[profile plan](docs/features/mod-012-installation-profiles.md) specifies target transitions
+without choosing a storage model or adding a new control plane.
 
 ## 14. Deployment and Operations
 
@@ -457,7 +510,7 @@ Critical UI coverage includes mobile width, keyboard completion, visible focus, 
 
 - warehouse and stock movements
 - accounting, invoices, payments, and financial performance
-- attachment upload in pilot core
+- attachment upload in pilot core (narrow exception: user profile photos, `DECISIONS.md` PEOPLE-001)
 - native mobile and offline-first database
 - multi-tenant SaaS administration
 - user-defined tables, custom fields, and workflow design

@@ -6,7 +6,7 @@ import {
 } from '../../config.js';
 import { hashSessionToken } from './crypto.js';
 import { createAuthHandlers } from './handlers.js';
-import { requireAuthentication, SESSION_COOKIE_NAME } from './middleware.js';
+import { requireAuthentication, requirePasswordChanged, SESSION_COOKIE_NAME } from './middleware.js';
 import type { ModuleStateReader } from '../installation-modules/state.js';
 import type { AuthService } from './service.js';
 
@@ -43,7 +43,6 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
   const handlers = createAuthHandlers(options.authService, {
     httpOnly: true, sameSite: 'lax', path: '/',
     secure: options.config.nodeEnv === 'production',
-    maxAge: options.config.sessionTtlSeconds,
   }, options.config.capabilities, options.config.support, options.moduleStateReader);
   const authenticated = requireAuthentication(options.authService);
 
@@ -51,6 +50,9 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, opt
     config: { rateLimit: { max: options.config.loginRateLimitMax, timeWindow: options.config.rateLimitWindowMs } },
   }, handlers.login);
   app.get('/me', { preHandler: authenticated }, handlers.me);
+  const sessionGuards = [authenticated, requirePasswordChanged()];
+  app.get('/sessions', { preHandler: sessionGuards }, handlers.sessions);
+  app.post('/sessions/revoke-others', { preHandler: sessionGuards }, handlers.revokeOthers);
   app.post('/logout', { preHandler: authenticated }, handlers.logout);
   app.post('/change-password', {
     preHandler: authenticated,

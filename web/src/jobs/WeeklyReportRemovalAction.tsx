@@ -121,8 +121,8 @@ export function WeeklyReportRemovalAction({ report, disabled, onRemoved, onBusyC
             disabled={busy || attempt!==null} onChange={event=>setReason(event.target.value)} />
         </div>
         {!attempt && <div className="form-actions">
-          <button ref={continueButton} type="submit" className="secondary-button" disabled={disabled || busy || !preview?.canRemove || stale}>Devam et</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={()=>{setOpen(false);setError('');}}>Vazgeç</button>
+          <button ref={continueButton} type="submit" className="primary-button" disabled={disabled || busy || !preview?.canRemove || stale}>Devam et</button>
         </div>}
       </form>
     </>}

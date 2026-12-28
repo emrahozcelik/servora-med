@@ -2,7 +2,11 @@
 
 Bu kılavuz **pilot ve günlük kullanım** içindir. Kurulum için [README](../../README.md) ve [macOS Tunnel runbook](../operations/local-macos-cloudflare-tunnel.md) belgelerine bakın.
 
-Uygulamadaki menü adları ve ekranlar gerçek arayüzle uyumludur. Yetki kuralları sunucu tarafından uygulanır.
+Görebileceğiniz seçenekler rolünüze ve işletmenizin kullandığı süreçlere bağlıdır. Yetki kurallarını sunucu uygular.
+
+**İlk işinizde** size atanmış kartı İşler’den açın. Gerçekleşen sonucu kaydedip kontrole gönderin. Gönderimden sonra aynı kartta yönetici incelemesini beklediğini doğrulayın. Düzeltme istenirse gerekçeyi aynı karttan okuyun.
+
+**Yardım ararken** Dokümantasyon’da yapmak istediğiniz işi, Yardım Merkezi’nde karşılaştığınız sorunu arayın. Bağlantı kesilirse işlemi tekrarlamadan önce kaydın güncel durumunu kontrol edin.
 
 ---
 

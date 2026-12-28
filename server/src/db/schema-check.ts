@@ -1,3 +1,6 @@
+import { installedRelease } from './eng-host.js';
+import { verifyStartup } from './eng-gates.js';
+import { verifyPlatformRuntime } from './platform-access.js';
 import { readDatabaseUrl, readHealthSchemaVersion, readNodeEnvironment } from '../config.js';
 import { closeDatabase, createDatabase } from './index.js';
 import {
@@ -37,7 +40,9 @@ let database: ReturnType<typeof createDatabase> | null = null;
 try {
   // Narrow database-maintenance config: schema-check needs only DATABASE_URL
   // and HEALTH_SCHEMA_VERSION. It must NOT require unrelated
-  // application-runtime config (notably SERVORA_RELEASE_SHA).
+  // application-runtime config. V5b independently requires the release SHA.
+  const release = installedRelease();
+  const requirePlatform = process.env.SERVORA_REQUIRE_PLATFORM_ACCESS === '1' || Boolean(process.env.PLATFORM_DB_NAME);
   const nodeEnv = readNodeEnvironment(process.env.NODE_ENV);
   const databaseUrl = readDatabaseUrl(process.env.DATABASE_URL);
   const healthSchemaVersion = readHealthSchemaVersion(process.env.HEALTH_SCHEMA_VERSION, nodeEnv);
@@ -94,6 +99,13 @@ try {
   const compatibility = compareMigrationState(catalog, appliedVersions);
 
   if (compatibility.status === 'COMPATIBLE') {
+    if (release.kind !== 'legacy') {
+      await verifyStartup(release, database.pool, process.env, catalog.entries.map(entry => entry.version));
+      console.info('Platform DB access: VERIFIED');
+    } else if (requirePlatform) {
+      await verifyPlatformRuntime(database.pool, process.env, catalog.entries.map(({ version }) => version));
+      console.info('Platform DB access: VERIFIED');
+    }
     console.info(`Schema check: COMPATIBLE (catalog ${catalog.head.version}, count ${catalog.count})`);
     exitCode = 0;
   } else if (compatibility.status === 'BEHIND') {

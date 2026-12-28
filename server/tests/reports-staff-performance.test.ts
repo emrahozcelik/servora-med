@@ -66,7 +66,7 @@ function servicePorts() {
     getStaffPerformanceScope: vi.fn(async ({ includeInactive }) => ({
       range,
       staff: [
-        { userId: ACTIVE_STAFF_ID, name: 'Aktif Personel', isActive: true,
+        { userId: ACTIVE_STAFF_ID, name: 'Aktif Personel', isActive: true, avatarVersion: 'abc',
           createdAt: CREATED_BEFORE_PRIOR },
         ...(includeInactive
           ? [{ userId: INACTIVE_STAFF_ID, name: 'Eski Personel', isActive: false,
@@ -246,6 +246,19 @@ describe('ReportsService manager-wide Staff performance', () => {
       staffUserIds: [ACTIVE_STAFF_ID],
       requestedRange: { from: priorRange.from, to: priorRange.to },
     }));
+  });
+
+  it('only adds the version for clients requesting avatars', async () => {
+    const ports = servicePorts();
+    const service = new ReportsService(ports.reports as never,
+      passThroughReportReadSnapshot(ports.reports, ports.approvalItems), () => requestTime);
+    const legacy = await service.getStaffPerformance(actor('ADMIN'), { requestedRange: null });
+    expect(legacy.items[0].staff).not.toHaveProperty('avatarVersion');
+    const current = await service.getStaffPerformance(actor('ADMIN'), {
+      requestedRange: null, includeAvatarVersion: true,
+    });
+    expect(current.items[0].staff.avatarVersion).toBe('abc');
+    expect(current.items[1].staff).not.toHaveProperty('avatarVersion');
   });
 
   it('includes inactive Staff for Admin and returns neutral zero ratios', async () => {

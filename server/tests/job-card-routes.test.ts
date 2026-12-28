@@ -2,7 +2,8 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError, toErrorResponse } from '../src/errors/index.js';
-import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
+import { jobCardRoutes, type JobCardRoutesOptions } from '../src/modules/job-cards/routes.js';
+import { weeklyReportRoutes } from '../src/modules/weekly-reports/routes.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 
 const actor: JobCardActor = { id: 'staff-1', organizationId: 'org-1', role: 'STAFF' };
@@ -12,6 +13,8 @@ function serviceDouble() {
   const result = { id: 'job-1', version: 1 };
   const page = { items: [result], total: 1, limit: 25, offset: 0 };
   return {
+    previewDraftFollowUpTime: vi.fn().mockResolvedValue({ targetDays: 7 }),
+    saveDraftTimePreference: vi.fn().mockResolvedValue({ jobCardVersion: 2 }),
     assertSaleCapability: vi.fn().mockResolvedValue(undefined),
     create: vi.fn().mockResolvedValue(result), list: vi.fn().mockResolvedValue(page),
     createProductDelivery: vi.fn().mockResolvedValue({ jobCardId: 'job-1', version: 4 }),
@@ -53,6 +56,7 @@ function serviceDouble() {
     removeDeliveryItem: vi.fn().mockResolvedValue({ id: 'item-1', jobCardVersion: 4 }),
     acceptAssignment: vi.fn().mockResolvedValue({ ...result, status: 'ACCEPTED' }),
     start: vi.fn().mockResolvedValue({ ...result, status: 'IN_PROGRESS' }),
+    recordPastMeeting: vi.fn().mockResolvedValue({ ...result, status: 'IN_PROGRESS' }),
     submitForApproval: vi.fn().mockResolvedValue({ ...result, status: 'WAITING_APPROVAL' }),
     approve: vi.fn().mockResolvedValue({ ...result, status: 'COMPLETED' }),
     requestRevision: vi.fn().mockResolvedValue({ ...result, status: 'REVISION_REQUESTED' }),
@@ -73,17 +77,32 @@ function serviceDouble() {
       id: 'note-1', jobCardId: 'job-1', note: 'Klinik arandı',
       author: { id: 'staff-1', name: 'Staff' }, createdAt: '2026-07-13T12:00:00.000Z',
     }),
+    listRecoveryStaffCandidates: vi.fn().mockResolvedValue({
+      jobCardId: 'job-1', jobVersion: 3,
+      scheduledAt: '2026-07-20T08:00:00.000Z', scheduledEndsAt: '2026-07-20T09:00:00.000Z',
+      items: [{ id: 'staff-2', name: 'Personel B', availability: 'AVAILABLE' }],
+      limit: 25, offset: 0, hasMore: false,
+    }),
   };
 }
 
-async function createApp(authenticated = true) {
+async function createApp(authenticated = true, role: JobCardActor['role'] = 'STAFF',
+  followUpPlans?: JobCardRoutesOptions['followUpPlans'],
+  timing: Pick<JobCardRoutesOptions, 'draftFollowUpTimeEnabled' | 'draftTimePreferenceEnabled' | 'bringForwardEnabled'> = {}) {
   const app = Fastify({ logger: false }); const service = serviceDouble();
   app.setErrorHandler((error, _request, reply) => { const response = toErrorResponse(error); reply.code(response.statusCode).send(response.body); });
   const authenticate = async (request: FastifyRequest, _reply: FastifyReply) => {
     if (!authenticated) throw new AppError('UNAUTHENTICATED', 401, 'Oturum açmanız gerekiyor.');
-    request.currentUser = { ...actor, name: 'Staff', email: 'staff@example.com', mustChangePassword: false };
+    request.currentUser = {
+      ...actor, role, name: 'Staff', email: 'staff@example.com', mustChangePassword: false, isActive: true, version: 1,
+    };
   };
-  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate });
+  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate, followUpPlans, ...timing });
+  await app.register(weeklyReportRoutes, {
+    prefix: '/api/job-cards',
+    service: service as never,
+    authenticate,
+  });
   apps.push(app); return { app, service };
 }
 
@@ -148,11 +167,84 @@ describe('JobCard routes', () => {
     });
   });
 
+  it('lists recovery staff candidates for management with the shared page contract', async () => {
+    const { app, service } = await createApp(true, 'MANAGER');
+    const jobCardId = '66666666-6666-4666-8666-666666666666';
+    const response = await app.inject({
+      method: 'GET', url: `/api/job-cards/${jobCardId}/recovery-staff-candidates?limit=25&offset=0`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      jobCardId: 'job-1', jobVersion: 3,
+      scheduledAt: '2026-07-20T08:00:00.000Z', scheduledEndsAt: '2026-07-20T09:00:00.000Z',
+      items: [{ id: 'staff-2', name: 'Personel B', availability: 'AVAILABLE' }],
+      limit: 25, offset: 0, hasMore: false,
+    });
+    expect(service.listRecoveryStaffCandidates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'staff-1', organizationId: 'org-1', role: 'MANAGER' }),
+      jobCardId,
+      { limit: 25, offset: 0 },
+    );
+
+    const unauthenticated = await createApp(false, 'MANAGER');
+    expect((await unauthenticated.app.inject({
+      method: 'GET', url: `/api/job-cards/${jobCardId}/recovery-staff-candidates`,
+    })).statusCode).toBe(401);
+  });
+
+  it('rejects malformed recovery-candidate paging and unknown query keys', async () => {
+    const { app } = await createApp(true, 'MANAGER');
+    for (const query of ['limit=0', 'limit=101', 'limit=abc', 'offset=-1', 'unknown=1']) {
+      const response = await app.inject({
+        method: 'GET', url: `/api/job-cards/job-1/recovery-staff-candidates?${query}`,
+      });
+      expect(response.statusCode).toBe(400);
+    }
+    const malformedId = await app.inject({
+      method: 'GET', url: '/api/job-cards/not-a-uuid/recovery-staff-candidates',
+    });
+    expect(malformedId.statusCode).toBe(400);
+  });
+
+  it('forwards a safe-integer offset above int32 through the shared page contract', async () => {
+    const { app, service } = await createApp(true, 'MANAGER');
+    const jobCardId = '66666666-6666-4666-8666-666666666666';
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/job-cards/${jobCardId}/recovery-staff-candidates?offset=2147483648`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(service.listRecoveryStaffCandidates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ role: 'MANAGER' }),
+      jobCardId,
+      { limit: 25, offset: 2_147_483_648 },
+    );
+  });
+
   it('gates the SUBMIT capability flag behind an explicit reader opt-in', async () => {
     const { app, service } = await createApp();
     await app.inject({ method: 'GET', url: '/api/job-cards/job-1?includeSubmitLocationCapability=true' });
     expect(service.detail).toHaveBeenCalledWith(
       expect.anything(), 'job-1', { includeSubmitLocationCapability: true },
+    );
+  });
+
+  it('passes the SUBMIT capability opt-in to RECORD_PAST_MEETING like START', async () => {
+    const { app, service } = await createApp();
+    const payload = {
+      clientActionId: 'record-1', expectedVersion: 3, meetingAt: '2026-07-15T10:00:00.000Z',
+    };
+    await app.inject({
+      method: 'POST', url: '/api/job-cards/job-1/record-past-meeting?includeSubmitLocationCapability=true', payload,
+    });
+    expect(service.recordPastMeeting).toHaveBeenLastCalledWith(
+      expect.anything(), 'job-1', payload, { includeSubmitLocationCapability: true },
+    );
+    await app.inject({ method: 'POST', url: '/api/job-cards/job-1/record-past-meeting', payload });
+    expect(service.recordPastMeeting).toHaveBeenLastCalledWith(
+      expect.anything(), 'job-1', payload, { includeSubmitLocationCapability: false },
     );
   });
 
@@ -218,6 +310,55 @@ describe('JobCard routes', () => {
         jobCardId: null,
       },
     );
+  });
+
+  it('dispatches the additive expectedJobVersion and its versioned receipt', async () => {
+    const { app, service } = await createApp();
+    service.availableSlots.mockResolvedValueOnce({ slots: [], jobVersion: 7 });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/job-cards/available-slots',
+      payload: {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T14:00:00+03:00',
+        jobCardId: '33333333-3333-4333-8333-333333333333',
+        expectedJobVersion: 7,
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ slots: [], jobVersion: 7 });
+    expect(service.availableSlots).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'staff-1', organizationId: 'org-1' }),
+      {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T11:00:00.000Z',
+        scheduledEndsAt: undefined,
+        jobCardId: '33333333-3333-4333-8333-333333333333',
+        expectedJobVersion: 7,
+      },
+    );
+
+    const rejected = await app.inject({
+      method: 'POST',
+      url: '/api/job-cards/available-slots',
+      payload: {
+        type: 'SALES_MEETING',
+        customerId: '22222222-2222-4222-8222-222222222222',
+        assignedTo: '11111111-1111-4111-8111-111111111111',
+        scheduledAt: '2026-07-17T14:00:00+03:00',
+        expectedJobVersion: 7,
+      },
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fieldErrors: { expectedJobVersion: expect.any(String) } },
+    });
   });
 
   it('dispatches patch with an override reason for frequency-exceeded reschedules', async () => {
@@ -426,6 +567,54 @@ describe('JobCard routes', () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(service.list).not.toHaveBeenCalled();
+  });
+
+  it('keeps visit plan discovery unregistered without the controlled reader', async () => {
+    const { app } = await createApp();
+    const response = await app.inject({ method: 'GET',
+      url: '/api/job-cards/customers/11111111-1111-4111-8111-111111111111/follow-up-plans' });
+    expect(response.statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET',
+      url: '/api/job-cards/11111111-1111-4111-8111-111111111111/meeting-details/follow-up-time?expectedVersion=1',
+    })).statusCode).toBe(404);
+  });
+
+  it.each([
+    [false, false], [false, true], [true, false], [true, true],
+  ])('gates time preview=%s and preference writer=%s independently', async (preview, writer) => {
+    const { app, service } = await createApp(true, 'STAFF', undefined, {
+      draftFollowUpTimeEnabled: preview, draftTimePreferenceEnabled: writer,
+    });
+    const id = '11111111-1111-4111-8111-111111111111';
+    const url = `/api/job-cards/${id}/meeting-details/follow-up-time`;
+    const get = await app.inject({ method: 'GET', url: url + '?expectedVersion=1' });
+    const post = await app.inject({ method: 'POST', url, payload: { expectedVersion: 1 } });
+    expect(get.statusCode).toBe(preview ? 200 : 404);
+    expect(post.statusCode).toBe(preview && writer ? 200 : 404);
+    expect(service.previewDraftFollowUpTime).toHaveBeenCalledTimes(preview ? 1 : 0);
+    if (preview) expect(service.previewDraftFollowUpTime).toHaveBeenCalledWith(actor, id, 1, writer);
+    expect(service.saveDraftTimePreference).toHaveBeenCalledTimes(preview && writer ? 1 : 0);
+  });
+
+  it('authenticates before plan discovery and prevents caching the scoped page', async () => {
+    const read = vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
+    const customer = '11111111-1111-4111-8111-111111111111';
+    const url = `/api/job-cards/customers/${customer}/follow-up-plans`;
+    const anonymous = await createApp(false, 'STAFF', read);
+    expect((await anonymous.app.inject({ method: 'GET', url })).statusCode).toBe(401);
+    expect(read).not.toHaveBeenCalled();
+    const { app } = await createApp(true, 'STAFF', read);
+    const result = await app.inject({ method: 'GET', url });
+    expect(result.statusCode).toBe(200);
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(result.headers['x-bring-forward-enabled']).toBeUndefined();
+    expect(read).toHaveBeenCalledWith(actor, customer, { limit: 25, offset: 0 }, false);
+    const enabled = await createApp(true, 'STAFF', read, { bringForwardEnabled: true });
+    const page = await enabled.app.inject({ method: 'GET', url: url + '?limit=6&offset=6' });
+    expect(page.headers['x-bring-forward-enabled']).toBe('true');
+    expect(read).toHaveBeenLastCalledWith(actor, customer, { limit: 6, offset: 6 }, true);
+    expect((await app.inject({ method: 'POST', url: `/api/job-cards/${customer}/bring-forward`,
+      payload: {} })).statusCode).toBe(404);
   });
 
   it('dispatches the static board route with parsed defaults and Staff actor', async () => {
@@ -888,9 +1077,8 @@ describe('JobCard routes', () => {
       method: 'GET', url: '/api/job-cards/weekly-reports/reference',
     });
     expect(response.statusCode).toBe(200);
-    expect(service.weeklyReportReference).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'staff-1', organizationId: 'org-1' }),
-    );
+    expect(service.weeklyReportReference).toHaveBeenCalledExactlyOnceWith(actor);
+    expect(service.assertSaleCapability).not.toHaveBeenCalled();
     // The job-scoped route's second segment is the literal `weekly-report`, so it
     // cannot match `reference`; this pins the reference handler to the path and
     // guards against a future wildcard route swallowing it.

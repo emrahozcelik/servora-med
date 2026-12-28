@@ -260,8 +260,23 @@ describe('Customer create phone contract', () => {
       await submit();
       expect(crmApi.createCustomer, value).not.toHaveBeenCalled();
       expect(container.querySelector('#customer-phone-error')?.textContent, value)
-        .toContain('Geçerli bir telefon numarası girin.');
+        .toContain(value === '0532' ? '7 rakam daha' : value === '0532123456' ? '1 rakam daha'
+          : 'Geçerli bir telefon numarası girin.');
     }
+  });
+
+  it('puts a precise local deficit before help and clears it on edit', async () => {
+    await renderScreen();
+    change(container.querySelector('#customer-name') as HTMLInputElement, 'Ada Klinik');
+    await setCustomerPhone(container, '053212345');
+    await submit();
+    const phone = container.querySelector('#customer-phone')!;
+    expect(phone.getAttribute('aria-describedby')).toBe('customer-phone-error customer-phone-help');
+    expect(phone.nextElementSibling?.textContent).toContain('2 rakam daha');
+    expect(phone.nextElementSibling?.nextElementSibling?.id).toBe('customer-phone-help');
+    await setCustomerPhone(container, '0532123456');
+    expect(container.querySelector('#customer-phone-error')).toBeNull();
+    expect(phone.getAttribute('aria-describedby')).toBe('customer-phone-help');
   });
 
   it('surfaces the server phone field error inline when the API rejects it', async () => {

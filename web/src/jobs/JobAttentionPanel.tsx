@@ -264,8 +264,13 @@ function ManagementAttentionPanel({
   const total = loadedGroups.reduce((sum, group) => sum + group.total, 0);
   const hasMore = loadedGroups.some((group) => group.total > group.shown);
 
-  // Loading never delays the board, and a clean empty result shows nothing.
-  if (!failed && total === 0) return null;
+  // Keep the full center reachable from Jobs even when every compact source is
+  // empty. The compact link does not add another summary card to the board.
+  if (!failed && total === 0) return (
+    <nav className="job-attention-center-link" aria-label="Müdahale Merkezi">
+      <Link to={paths.interventions}>Müdahale Merkezi</Link>
+    </nav>
+  );
 
   const heading = (
     <h2 className="job-attention-title" id="job-attention-title">
@@ -308,11 +313,9 @@ function ManagementAttentionPanel({
         title="Kabul bekleyen işler"
         rows={unacceptedPastStartRows}
       />
-      {hasMore && (
-        <p className="job-attention-overview-link">
-          <Link to={paths.overview}>Tümünü Genel bakışta gör</Link>
-        </p>
-      )}
+      <p className="job-attention-overview-link">
+        <Link to={paths.interventions}>Müdahale Merkezi{hasMore ? ' · Tüm kayıtları gör' : ''}</Link>
+      </p>
     </>
   );
 

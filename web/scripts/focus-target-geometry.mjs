@@ -112,9 +112,11 @@ try {
           // Ant 6.7 moved the click target to a full-size inner button.
           button: element.querySelector('button') ? rect(element.querySelector('button')) : null,
         }));
-      const tabs = [...document.querySelectorAll('.servora-settings-tabs [role="tab"]')]
-        .map(element => ({ name: element.textContent?.trim(), ...rect(element), link: rect(element.querySelector('a') ?? element) }));
-      return { pagination, tabs, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      // UI-009 P-05 C2a: settings navigation is a named nav of real links (no role="tab").
+      const tabs = [...document.querySelectorAll('nav.servora-route-nav .servora-settings-tabs > a')]
+        .map(element => ({ name: element.textContent?.trim(), ...rect(element), link: rect(element) }));
+      const roleTabs = document.querySelectorAll('.servora-settings-tabs [role="tab"]').length;
+      return { pagination, tabs, roleTabs, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
     });
     assert.equal(targets.overflow, false, `${width}: horizontal overflow`);
     assert.equal(targets.pagination.length, 2, `${width}: prev/next pagination items`);
@@ -122,7 +124,8 @@ try {
       assert.ok(item.width >= MIN_TARGET_PX && item.height >= MIN_TARGET_PX,
         `${width}: pagination ${item.name} target ${item.width}×${item.height}`);
     }
-    assert.equal(targets.tabs.length, 4, `${width}: settings tabs`);
+    assert.equal(targets.tabs.length, 4, `${width}: settings navigation links`);
+    assert.equal(targets.roleTabs, 0, `${width}: settings navigation must not use role="tab"`);
     for (const tab of targets.tabs) {
       assert.ok(tab.link.width >= MIN_TARGET_PX && tab.link.height >= MIN_TARGET_PX,
         `${width}: settings tab ${tab.name} link target ${tab.link.width}×${tab.link.height}`);
@@ -149,16 +152,14 @@ try {
     await summary.filter({ hasText: 'Sayfa 2 / 3' }).waitFor();
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('servora-list-pagination')), true,
       `${width}: Space on the previous arrow restores pager focus`);
-    // Ant 6.7 keeps the role="tab" element as the keyboard focus target and
-    // uses arrow keys for roving focus; the nested link remains the pointer
-    // destination and is measured above.
-    const firstTab = page.locator('.servora-settings-tabs [role="tab"]').first();
+    // UI-009 P-05 C2a: settings navigation links are in the normal Tab order.
+    const firstTab = page.locator('nav.servora-route-nav .servora-settings-tabs > a').first();
     await firstTab.focus();
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'tab',
-      `${width}: settings tab is keyboard focusable`);
-    await page.keyboard.press('ArrowRight');
-    const secondTabName = await page.evaluate(() => document.activeElement?.textContent?.replace('Tab 2 of 4', '').trim());
-    assert.equal(secondTabName, 'Güvenlik', `${width}: ArrowRight moves roving tab focus`);
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'A',
+      `${width}: settings navigation link is keyboard focusable`);
+    await page.keyboard.press('Tab');
+    const secondTabName = await page.evaluate(() => document.activeElement?.textContent?.trim());
+    assert.equal(secondTabName, 'Güvenlik', `${width}: Tab moves to the next settings navigation link`);
     results.push({ engine, width, selectRing: selectRing.ring, inputRing: inputRing.ring, ...targets });
     await page.close();
   }

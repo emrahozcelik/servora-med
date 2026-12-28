@@ -11,7 +11,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const customerA = { id: 'a', name: 'SYNTHETIC OLD CUSTOMER', status: 'active' as const, city: null, district: null };
 const customerB = { ...customerA, id: 'b' };
 const readyPage: DuplicatePage = {
-  scope: { dataClass: 'BUSINESS', includesInactive: true, anchorCustomerId: null },
+  scope: { includesInactive: true, anchorCustomerId: null },
   asOf: '2026-10-19T10:00:00.000Z',
   matchingRuleVersion: 'crm-duplicate-v1',
   coverage: 'COMPLETE_SOURCE',

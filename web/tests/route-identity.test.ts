@@ -11,14 +11,14 @@ import {
 } from '../src/shell/route-identity';
 
 describe('route identity registry', () => {
-  it('contains the actual 44 registered identities', () => {
-    expect(routeIdentityIds()).toHaveLength(44);
+  it('contains the actual 45 registered identities', () => {
+    expect(routeIdentityIds()).toHaveLength(45);
   });
 
   it('resolves every canonical static path to an identity', () => {
     const staticPaths = [
       paths.overview, paths.calendar, paths.messages, paths.jobs,
-      paths.newDelivery, paths.newTask, paths.newMeeting, paths.newWeeklyReport,
+      paths.interventions, paths.newDelivery, paths.newTask, paths.newMeeting, paths.newWeeklyReport,
       paths.newStandaloneSale,
       paths.customers, paths.newCustomer, paths.duplicateCustomers, paths.duplicateReviewRegister,
       paths.products, paths.newProduct,
@@ -28,7 +28,7 @@ describe('route identity registry', () => {
       paths.staff,
       paths.settings, paths.settingsProfile, paths.settingsSecurity,
       paths.settingsNotifications, paths.settingsApplication,
-      paths.settingsDataManagement, paths.settingsDemoData, paths.settingsBackupRecovery,
+      paths.settingsDataManagement, paths.settingsBackupRecovery,
       paths.docs, paths.help,
     ];
     for (const path of staticPaths) {
@@ -94,14 +94,6 @@ describe('route identity registry', () => {
 
     const job = matchRouteIdentity('/jobs/abc');
     expect(resolveParentPath(job!.identity, job!.params)).toBe(paths.jobs);
-
-    const nested = matchRouteIdentity('/settings/data-management/demo-data');
-    expect(nested?.identity.id).toBe('settingsDemoData');
-    expect(resolveParentPath(nested!.identity, nested!.params)).toBe(paths.settingsDataManagement);
-
-    const demoChain = parentChain('settingsDemoData');
-    expect(demoChain).toEqual(['settingsDemoData', 'settingsDataManagement', 'settings']);
-    expect(resolveParentPath(getRouteIdentity('settingsDemoData'), {})).toBe(paths.settingsDataManagement);
 
     const backupChain = parentChain('settingsBackupRecovery');
     expect(backupChain).toEqual(['settingsBackupRecovery', 'settingsDataManagement', 'settings']);

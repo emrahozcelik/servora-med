@@ -53,8 +53,8 @@ async function insertUser(
 ): Promise<SafeUser> {
   const row = (await pool.query<SafeUser>(
     `INSERT INTO users (
-       organization_id, name, email, password_hash, role, is_active, data_class
-     ) VALUES ($1, $2, $3, 'test-hash', $4, TRUE, 'BUSINESS')
+       organization_id, name, email, password_hash, role, is_active
+     ) VALUES ($1, $2, $3, 'test-hash', $4, TRUE)
      RETURNING id, organization_id AS "organizationId", name, email, role,
        must_change_password AS "mustChangePassword", is_active AS "isActive", version`,
     [organizationId, `WR-LEGACY ${role} ${randomUUID()}`, `${randomUUID()}@test.local`, role],

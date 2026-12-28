@@ -115,7 +115,10 @@ export function OperatorModulesPage({ operator, onSessionEnded, onSignedOut }: {
     const seq = ++loadSeq.current;
     setState({ kind: 'loading' });
     try {
-      const modules = await listInstallationModules();
+      // A cached list or the pre-bridge server can still include JobCard controls.
+      const modules = (await listInstallationModules()).filter(
+        ({ key }) => key !== 'JOB_OUTCOME_REVIEW' && key !== 'PAST_MEETING_RECOVERY',
+      );
       if (!mounted.current || seq !== loadSeq.current) return;
       setState({ kind: 'ready', modules });
       setStale(false);

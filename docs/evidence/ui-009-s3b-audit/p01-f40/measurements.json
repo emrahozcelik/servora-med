@@ -1,0 +1,399 @@
+{
+  "scope": "P-01 / F40",
+  "runs": {
+    "before": {
+      "createdAt": "2026-12-06T18:10:04.863Z",
+      "gitHead": "0d0769f177d3821d2b3bc96399179d5066c0660e",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v22.23.3",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    },
+    "after": {
+      "createdAt": "2026-12-06T18:13:16.713Z",
+      "gitHead": "cb0cdd8e21f6b96a77f2003fd558ec629b3ccdb4",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v22.23.3",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    }
+  },
+  "footerChecks": [
+    {
+      "caseId": "F40-A-r22-open-decision-reject-390x844",
+      "before": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 795.578125,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Talebi reddet",
+          "x": 17,
+          "y": 741.1875,
+          "width": 356,
+          "height": 44,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 795.578125,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      },
+      "after": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 741.1875,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Talebi reddet",
+          "x": 17,
+          "y": 799.328125,
+          "width": 356,
+          "height": 44,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 741.1875,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      }
+    },
+    {
+      "caseId": "F40-M-r22-open-1440x960",
+      "before": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 1311,
+          "y": 911.25,
+          "width": 112,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Önerilen zamanı onayla",
+          "x": 1104.6875,
+          "y": 911.25,
+          "width": 195.921875,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 1311,
+          "y": 911.25,
+          "width": 112,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      },
+      "after": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 1104.6875,
+          "y": 911.25,
+          "width": 112,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Önerilen zamanı onayla",
+          "x": 1227.078125,
+          "y": 911.25,
+          "width": 195.921875,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 1104.6875,
+          "y": 911.25,
+          "width": 112,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      }
+    },
+    {
+      "caseId": "F40-A-r14-open-390x844",
+      "before": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 796.046875,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Önerilen zamanı onayla",
+          "x": 17,
+          "y": 741.65625,
+          "width": 356,
+          "height": 44,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 796.046875,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      },
+      "after": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 741.65625,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Önerilen zamanı onayla",
+          "x": 17,
+          "y": 799.796875,
+          "width": 356,
+          "height": 44,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 17,
+          "y": 741.65625,
+          "width": 356,
+          "height": 47.75,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      }
+    },
+    {
+      "caseId": "F40-M-r14-open-text200-390x844",
+      "before": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 33,
+          "y": 749.59375,
+          "width": 324,
+          "height": 93.5,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Önerilen zamanı onayla",
+          "x": 33,
+          "y": 595.609375,
+          "width": 324,
+          "height": 133.1875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 33,
+          "y": 749.59375,
+          "width": 324,
+          "height": 93.5,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      },
+      "after": {
+        "cancelTab": {
+          "label": "Vazgeç",
+          "x": 33,
+          "y": 595.609375,
+          "width": 324,
+          "height": 93.5,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "submitTab": {
+          "label": "Önerilen zamanı onayla",
+          "x": 33,
+          "y": 709.90625,
+          "width": 324,
+          "height": 133.1875,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "cancelReverse": {
+          "label": "Vazgeç",
+          "x": 33,
+          "y": 595.609375,
+          "width": 324,
+          "height": 93.5,
+          "focused": true,
+          "focusVisible": true,
+          "outline": "solid"
+        },
+        "formOverflow": 0
+      }
+    }
+  ],
+  "cases": [
+    {"caseId": "F40-A-r22-open-390x844", "state": "open", "viewport": "390x844", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-1440x960", "state": "open", "viewport": "1440x960", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-320x800", "state": "open", "viewport": "320x800", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-text200-390x844", "state": "open-text200", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-validation-error-390x844", "state": "validation-error", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-validation-error-1440x960", "state": "validation-error", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-pending-390x844", "state": "pending", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-A-r22-pending-1440x960", "state": "pending", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-A-r22-server-error-390x844", "state": "server-error", "viewport": "390x844"},
+    {"caseId": "F40-A-r22-server-error-1440x960", "state": "server-error", "viewport": "1440x960"},
+    {"caseId": "F40-A-r22-rejected-390x844", "state": "rejected", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-rejected-1440x960", "state": "rejected", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-dismissed-390x844", "state": "dismissed", "viewport": "390x844", "focusReturnedToTrigger": true},
+    {"caseId": "F40-A-r22-dismissed-1440x960", "state": "dismissed", "viewport": "1440x960", "focusReturnedToTrigger": true},
+    {"caseId": "F40-A-r22-open-decision-reschedule-390x844", "state": "open-decision-reschedule", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-decision-reschedule-1440x960", "state": "open-decision-reschedule", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-decision-reassign-keep-390x844", "state": "open-decision-reassign-keep", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-decision-reassign-keep-1440x960", "state": "open-decision-reassign-keep", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-decision-reject-390x844", "state": "open-decision-reject", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r22-open-decision-reject-1440x960", "state": "open-decision-reject", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-390x844", "state": "open", "viewport": "390x844", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-1440x960", "state": "open", "viewport": "1440x960", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-320x800", "state": "open", "viewport": "320x800", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-text200-390x844", "state": "open-text200", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-validation-error-390x844", "state": "validation-error", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-validation-error-1440x960", "state": "validation-error", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-pending-390x844", "state": "pending", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-M-r22-pending-1440x960", "state": "pending", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-M-r22-server-error-390x844", "state": "server-error", "viewport": "390x844"},
+    {"caseId": "F40-M-r22-server-error-1440x960", "state": "server-error", "viewport": "1440x960"},
+    {"caseId": "F40-M-r22-rejected-390x844", "state": "rejected", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-rejected-1440x960", "state": "rejected", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-dismissed-390x844", "state": "dismissed", "viewport": "390x844", "focusReturnedToTrigger": true},
+    {"caseId": "F40-M-r22-dismissed-1440x960", "state": "dismissed", "viewport": "1440x960", "focusReturnedToTrigger": true},
+    {"caseId": "F40-M-r22-open-decision-reschedule-390x844", "state": "open-decision-reschedule", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-decision-reschedule-1440x960", "state": "open-decision-reschedule", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-decision-reassign-keep-390x844", "state": "open-decision-reassign-keep", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-decision-reassign-keep-1440x960", "state": "open-decision-reassign-keep", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-decision-reject-390x844", "state": "open-decision-reject", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r22-open-decision-reject-1440x960", "state": "open-decision-reject", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-390x844", "state": "open", "viewport": "390x844", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-1440x960", "state": "open", "viewport": "1440x960", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-320x800", "state": "open", "viewport": "320x800", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-text200-390x844", "state": "open-text200", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-validation-error-390x844", "state": "validation-error", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-validation-error-1440x960", "state": "validation-error", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-pending-390x844", "state": "pending", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-A-r14-pending-1440x960", "state": "pending", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-A-r14-server-error-390x844", "state": "server-error", "viewport": "390x844"},
+    {"caseId": "F40-A-r14-server-error-1440x960", "state": "server-error", "viewport": "1440x960"},
+    {"caseId": "F40-A-r14-rejected-390x844", "state": "rejected", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-rejected-1440x960", "state": "rejected", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-dismissed-390x844", "state": "dismissed", "viewport": "390x844", "focusReturnedToTrigger": true},
+    {"caseId": "F40-A-r14-dismissed-1440x960", "state": "dismissed", "viewport": "1440x960", "focusReturnedToTrigger": true},
+    {"caseId": "F40-A-r14-open-decision-reschedule-390x844", "state": "open-decision-reschedule", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-decision-reschedule-1440x960", "state": "open-decision-reschedule", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-decision-reassign-keep-390x844", "state": "open-decision-reassign-keep", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-decision-reassign-keep-1440x960", "state": "open-decision-reassign-keep", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-decision-reject-390x844", "state": "open-decision-reject", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-A-r14-open-decision-reject-1440x960", "state": "open-decision-reject", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-390x844", "state": "open", "viewport": "390x844", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-1440x960", "state": "open", "viewport": "1440x960", "tab": ["Vazgeç", "Önerilen zamanı onayla"], "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-320x800", "state": "open", "viewport": "320x800", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-text200-390x844", "state": "open-text200", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Önerilen zamanı onayla"], "visualBefore": ["Önerilen zamanı onayla", "Vazgeç"], "visualAfter": ["Vazgeç", "Önerilen zamanı onayla"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-validation-error-390x844", "state": "validation-error", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-validation-error-1440x960", "state": "validation-error", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-pending-390x844", "state": "pending", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-M-r14-pending-1440x960", "state": "pending", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Kaydediliyor…"], "visualBefore": ["Kaydediliyor…", "Vazgeç"], "visualAfter": ["Vazgeç", "Kaydediliyor…"], "disabled": [true, true]}},
+    {"caseId": "F40-M-r14-server-error-390x844", "state": "server-error", "viewport": "390x844"},
+    {"caseId": "F40-M-r14-server-error-1440x960", "state": "server-error", "viewport": "1440x960"},
+    {"caseId": "F40-M-r14-rejected-390x844", "state": "rejected", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-rejected-1440x960", "state": "rejected", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "En güncel bilgileri yükle"], "visualBefore": ["En güncel bilgileri yükle", "Vazgeç"], "visualAfter": ["Vazgeç", "En güncel bilgileri yükle"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-dismissed-390x844", "state": "dismissed", "viewport": "390x844", "focusReturnedToTrigger": true},
+    {"caseId": "F40-M-r14-dismissed-1440x960", "state": "dismissed", "viewport": "1440x960", "focusReturnedToTrigger": true},
+    {"caseId": "F40-M-r14-open-decision-reschedule-390x844", "state": "open-decision-reschedule", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-decision-reschedule-1440x960", "state": "open-decision-reschedule", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Planlanan zamanı kaydet"], "visualBefore": ["Planlanan zamanı kaydet", "Vazgeç"], "visualAfter": ["Vazgeç", "Planlanan zamanı kaydet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-decision-reassign-keep-390x844", "state": "open-decision-reassign-keep", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-decision-reassign-keep-1440x960", "state": "open-decision-reassign-keep", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Personeli değiştir"], "visualBefore": ["Personeli değiştir", "Vazgeç"], "visualAfter": ["Vazgeç", "Personeli değiştir"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-decision-reject-390x844", "state": "open-decision-reject", "viewport": "390x844", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}},
+    {"caseId": "F40-M-r14-open-decision-reject-1440x960", "state": "open-decision-reject", "viewport": "1440x960", "footer": {"dom": ["Vazgeç", "Talebi reddet"], "visualBefore": ["Talebi reddet", "Vazgeç"], "visualAfter": ["Vazgeç", "Talebi reddet"], "disabled": [false, false]}}
+  ]
+}

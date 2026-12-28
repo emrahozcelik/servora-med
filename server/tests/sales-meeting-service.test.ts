@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   CreateJobCardRecord,
@@ -76,6 +76,17 @@ class SalesMeetingRepository implements JobCardRepository {
     const activitiesBefore = [...this.activities];
     const activityMetadataBefore = [...this.activityMetadata];
     const transaction = {
+      lockMeetingReferences: async ({ organizationId, jobCardId, staffId, expectedVersion, metContactId }:
+        Parameters<JobCardTransaction['lockMeetingReferences']>[0]) => {
+        const job = await this.findJobCard(organizationId, jobCardId);
+        if (!job || job.version !== expectedVersion || (staffId && staffId !== job.assignedTo)) return null;
+        const previousMetContactId = (await this.findMeetingDetails(organizationId, jobCardId))?.metContactId ?? null;
+        const next = metContactId === undefined ? previousMetContactId : metContactId;
+        if (job.customerId) this.lockOrder.push('customers');
+        if (next || previousMetContactId || job.contactId) this.lockOrder.push('contacts');
+        return { customerId: job.customerId, plannedContactId: job.contactId, previousMetContactId,
+          metContact: this.contacts.find(c => c.organizationId === organizationId && c.id === next) ?? null };
+      },
       getJobForUpdate: async (organizationId: string, jobCardId: string) => {
         this.lockOrder.push('job_cards');
         return this.jobs.find(
@@ -305,10 +316,49 @@ describe('Sales Meeting create transaction', () => {
 
   it('replays JOB_CREATE without another JobCard, detail row or activity', async () => {
     const repository = new SalesMeetingRepository();
-    const service = new JobCardService(repository);
+    // JOB_CREATE persists only {jobCardId}, so a replay must present a fresh
+    // detail read. An injected clock advanced by exactly the 1 ms that leaked
+    // in CI (.081Z -> .082Z) makes that fresh read deterministic instead of
+    // wall-clock dependent.
+    let now = new Date('2026-07-19T14:30:00.081Z');
+    const service = new JobCardService(repository, () => now);
 
     const first = await service.create(staff, input);
-    await expect(service.create(staff, input)).resolves.toEqual(first);
+    now = new Date('2026-07-19T14:30:00.082Z');
+    const replay = await service.create(staff, input);
+
+    expect(repository.completed.get('org-1:staff-1:meeting-create-1:JOB_CREATE'))
+      .toEqual({ jobCardId: first.id });
+
+    const { recoveryTiming: firstTiming, ...firstStable } = first;
+    const { recoveryTiming: replayTiming, ...replayStable } = replay;
+
+    // Every persisted-derived detail field is identical across the replay.
+    expect(replayStable).toEqual(firstStable);
+    // RESCUE-004/D1: timing is a request-clock read, not a frozen receipt
+    // fact, so each side reports its own exact evaluatedAt.
+    expect(firstTiming).toEqual({
+      evaluatedAt: '2026-07-19T14:30:00.081Z',
+      proposalStatus: 'NONE',
+      scheduledStartPassed: false,
+      scheduledEndPassed: false,
+      durations: {
+        assignmentResponseDeadlineDeltaMs: null,
+        scheduledStartDeltaMs: 70_199_919,
+        scheduledEndDeltaMs: 73_799_919,
+      },
+    });
+    expect(replayTiming).toEqual({
+      evaluatedAt: '2026-07-19T14:30:00.082Z',
+      proposalStatus: 'NONE',
+      scheduledStartPassed: false,
+      scheduledEndPassed: false,
+      durations: {
+        assignmentResponseDeadlineDeltaMs: null,
+        scheduledStartDeltaMs: 70_199_918,
+        scheduledEndDeltaMs: 73_799_918,
+      },
+    });
 
     expect(repository.jobs).toHaveLength(1);
     expect(repository.meetingDetails).toHaveLength(1);
@@ -448,7 +498,7 @@ describe('Sales Meeting detail reads and mutations', () => {
     expect(repository.activityMetadata).toEqual([{
       changedFields: ['outcome', 'unsuccessfulReason', 'meetingSummary'],
     }]);
-    expect(repository.lockOrder).toEqual(['job_cards', 'meeting_details']);
+    expect(repository.lockOrder).toEqual(['customers', 'job_cards', 'meeting_details']);
   });
 
   it('clears a stale unsuccessful reason when the outcome leaves the follow-up path', async () => {
@@ -610,9 +660,9 @@ describe('Sales Meeting detail reads and mutations', () => {
     const job = repository.seedMeeting();
     const service = new JobCardService(repository);
     const first = await service.patchMeetingDetails(staff, job.id, patch);
-    await expect(service.patchMeetingDetails(staff, job.id, {
-      ...patch, outcome: 'NOT_INTERESTED', meetingSummary: 'Başka payload',
-    })).resolves.toEqual(first);
+    const currentMeetingLookup = vi.spyOn(repository, 'findJobCard');
+    await expect(service.patchMeetingDetails(staff, job.id, patch)).resolves.toEqual(first);
+    expect(currentMeetingLookup).toHaveBeenCalledExactlyOnceWith(staff.organizationId, job.id);
     expect(repository.jobs[0]!.version).toBe(3);
     expect(repository.activities).toHaveLength(1);
 

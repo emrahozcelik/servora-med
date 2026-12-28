@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { MemoryRouter } from "react-router-dom";
+import { ApiError } from '../src/services/api';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +61,17 @@ describe('Organization lateness card', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it.each([401, 403])('handles getLatenessSummary HTTP %i in the affected surface', async status => {
+    const revalidate = vi.fn();
+    vi.mocked(getLatenessSummary).mockRejectedValueOnce(new ApiError(status, 'ACCESS', 'private'));
+    await act(async () => root.render(<MemoryRouter>
+      <LatenessSummaryCard range={range} onRevalidate={revalidate} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain(status === 401 ? 'Oturum doğrulanamadı' : 'Bu rapora erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(revalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
   });
 
   it('shows an honest loading state for the card only', async () => {

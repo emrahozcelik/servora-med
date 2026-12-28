@@ -216,6 +216,11 @@ describe('report latest-request-wins', () => {
       await Promise.resolve();
     });
 
+    const period = container.querySelector<HTMLDetailsElement>('.dashboard-period')!;
+    const toggle = period.querySelector('summary')!;
+    expect(period.open).toBe(false);
+    await act(async () => toggle.click());
+    expect(period.open).toBe(true);
     const labels = [...container.querySelectorAll<HTMLButtonElement>('.report-preset-button')]
       .map((button) => button.textContent);
     expect(labels).toEqual(['Son 7 gün', 'Son 30 gün', 'Son 90 gün', 'Bu ay', 'Özel aralık']);
@@ -230,6 +235,9 @@ describe('report latest-request-wins', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    expect(period.open).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    await act(async () => toggle.click());
     expect(last90?.getAttribute('aria-pressed')).toBe('true');
     expect(getDashboardReport).toHaveBeenLastCalledWith(expectedRange);
     const selectedSearch = new URLSearchParams(
@@ -245,6 +253,10 @@ describe('report latest-request-wins', () => {
       await Promise.resolve();
     });
     expect(custom?.getAttribute('aria-pressed')).toBe('false');
+    expect(period.open).toBe(true);
+    await act(async () => custom!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(period.open).toBe(false);
+    expect(document.activeElement).toBe(toggle);
     expect(last90?.getAttribute('aria-pressed')).toBe('true');
   });
 

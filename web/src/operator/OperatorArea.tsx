@@ -6,6 +6,7 @@ import { OperatorModulesPage } from './OperatorModulesPage';
 import { getOperatorSession, type OperatorProfile } from './operator-api';
 import { operatorPaths } from './operator-paths';
 import './operator.css';
+import { bypassUnsavedChanges } from '../navigation/unsaved-changes';
 
 const OPERATOR_DOCUMENT_TITLE = 'Operatör · Servora-Med';
 
@@ -62,7 +63,7 @@ export function OperatorArea() {
         path={operatorPaths.modules}
         element={<OperatorModulesPage operator={operator} onSessionEnded={endSession} onSignedOut={signedOut} />}
       />
-      <Route path="*" element={<Navigate to={operatorPaths.modules} replace />} />
+      <Route path="*" element={<Navigate to={operatorPaths.modules} replace state={bypassUnsavedChanges()} />} />
     </Routes>
   );
 }

@@ -1,0 +1,9 @@
+date: 2026-11-29T12:07:56Z
+branch: fleet/20261129-145552-deepseek-4b1e
+head: 9ecc090f0d4f558d02575efd6df15125873a68bf
+base: 947cbd86659021d51a635deee1efc6c8fd9dd4e6
+status:
+?? docs/evidence/rescue-004d-review/
+commits:
+9ecc090 fix(web): stop previewing the recorded recovery choice while timing is unverified (RESCUE-004/D1 P2)
+947cbd8 test(web): frame the recovery timing failure and retry captures on the canonical state block (RESCUE-004/D2)

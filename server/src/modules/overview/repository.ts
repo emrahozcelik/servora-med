@@ -1,3 +1,4 @@
+import { avatarVersionSql } from '../people/avatar-version-sql.js';
 import type { Pool } from 'pg';
 
 import type { SafeUser } from '../auth/types.js';
@@ -33,6 +34,8 @@ type RecentWorkRow = {
   title: string;
   customer_name: string | null;
   assignee_name: string | null;
+  avatar_user_id: string | null;
+  avatar_version: string | null;
   completed_at: Date;
 };
 
@@ -48,6 +51,7 @@ type RecentNoteRow = {
 // recently-completed-work feed must not present one as completed service work.
 const RECENT_COMPLETED_SQL = (includeSaleCapability: boolean) => `
 SELECT j.id, j.title, c.name AS customer_name, assignee.name AS assignee_name,
+  assignee.id AS avatar_user_id, ${avatarVersionSql('assignee')} AS avatar_version,
   j.manager_approved_at AS completed_at
 FROM job_cards j
 JOIN organizations o ON o.id = j.organization_id
@@ -180,9 +184,11 @@ export class PostgresOverviewRepository implements OverviewReadModel {
     const result = await this.pool.query<{
       id: string; source: 'JOB' | 'MANUAL'; title: string; starts_at: Date;
       ends_at: Date | null; assigned_user_name: string;
+      avatar_user_id: string; avatar_version: string | null;
     }>(
       `SELECT j.id, 'JOB'::text AS source, j.title, j.scheduled_at AS starts_at,
-         j.scheduled_ends_at AS ends_at, u.name AS assigned_user_name
+         j.scheduled_ends_at AS ends_at, u.name AS assigned_user_name,
+         u.id AS avatar_user_id, ${avatarVersionSql('u')} AS avatar_version
        FROM job_cards j
        JOIN users u ON u.organization_id = j.organization_id AND u.id = j.assigned_to
        WHERE j.organization_id = $1
@@ -190,7 +196,7 @@ export class PostgresOverviewRepository implements OverviewReadModel {
          AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
          AND j.scheduled_at >= $4 AND j.scheduled_at < $5
        UNION ALL
-       SELECT e.id, 'MANUAL', e.title, e.starts_at, e.ends_at, u.name
+       SELECT e.id, 'MANUAL', e.title, e.starts_at, e.ends_at, u.name, u.id, ${avatarVersionSql('u')}
        FROM calendar_events e
        JOIN users u ON u.organization_id = e.organization_id AND u.id = e.assigned_user_id
        WHERE e.organization_id = $1
@@ -207,6 +213,9 @@ export class PostgresOverviewRepository implements OverviewReadModel {
         startsAt: row.starts_at.toISOString(),
         endsAt: row.ends_at?.toISOString() ?? null,
         assignedUserName: row.assigned_user_name,
+        ...(row.avatar_user_id && row.avatar_version && {
+          avatar: { userId: row.avatar_user_id, version: row.avatar_version },
+        }),
         path: row.source === 'JOB'
           ? `/jobs/${row.id}`
           : `/calendar?event=${row.id}`,
@@ -237,6 +246,9 @@ export class PostgresOverviewRepository implements OverviewReadModel {
         title: row.title,
         customerName: row.customer_name,
         assigneeName: row.assignee_name,
+        ...(row.avatar_user_id && row.avatar_version && {
+          avatar: { userId: row.avatar_user_id, version: row.avatar_version },
+        }),
         completedAt: row.completed_at.toISOString(),
       })),
       notes.rows.map((row) => ({

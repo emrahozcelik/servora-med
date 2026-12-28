@@ -1,3 +1,4 @@
+import { bindFixture, restoreLogin } from './support/outcome-restore.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -26,33 +27,37 @@ describe('FOUNDATION-1 restore integrity contract', () => {
   it.skipIf(!databaseUrl)('passes with both foundation relations and fails closed when either is missing', async () => {
     const adminPool = new Pool({ connectionString: databaseUrl, max: 1 });
     const schema = `f1rs_${randomUUID().replaceAll('-', '')}`;
-    await adminPool.query(`CREATE SCHEMA ${schema}`);
-    const pool = new Pool({ connectionString: databaseUrl, max: 4, options: `-c search_path=${schema}` });
+    const loader=restoreLogin(databaseUrl!);
+    await loader.create(adminPool);
+    await adminPool.query(`CREATE DATABASE ${schema} OWNER ${loader.role}`);
+    const targetUrl = new URL(loader.url);
+    targetUrl.pathname='/'+schema;
+    const pool = new Pool({ connectionString: targetUrl.toString(), max: 4 });
     try {
       await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
       const catalog = await loadMigrationCatalog(migrationsDirectory);
       const schemaVersion = catalog.head!.version;
-      const targetUrl = new URL(databaseUrl!);
-      targetUrl.searchParams.set('options', `-c search_path=${schema}`);
+      const binding=await bindFixture(pool,schema);
       const manifest = { database: { schemaVersion } } as unknown as RestoreManifestV1;
 
-      const evidence = await validateRestoredDatabase(targetUrl.toString(), manifest, catalog);
+      const evidence = await validateRestoredDatabase(targetUrl.toString(), manifest, catalog, binding);
       expect(evidence.relations).toEqual(expect.arrayContaining([
         'job_card_schedule_revisions',
         'job_card_assignment_history',
       ]));
 
       await pool.query('ALTER TABLE job_card_schedule_revisions RENAME TO missing_schedule_revisions');
-      await expect(validateRestoredDatabase(targetUrl.toString(), manifest, catalog))
+      await expect(validateRestoredDatabase(targetUrl.toString(), manifest, catalog, binding))
         .rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
       await pool.query('ALTER TABLE missing_schedule_revisions RENAME TO job_card_schedule_revisions');
 
       await pool.query('ALTER TABLE job_card_assignment_history RENAME TO missing_assignment_history');
-      await expect(validateRestoredDatabase(targetUrl.toString(), manifest, catalog))
+      await expect(validateRestoredDatabase(targetUrl.toString(), manifest, catalog, binding))
         .rejects.toMatchObject({ code: 'RESTORE_INTEGRITY_FAILED' });
     } finally {
       await pool.end();
-      await adminPool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await adminPool.query(`DROP DATABASE IF EXISTS ${schema}`);
+      await loader.end(adminPool);
       await adminPool.end();
     }
   }, 20_000);

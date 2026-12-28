@@ -94,7 +94,7 @@ try {
   assert.equal(await allPage.getByRole('heading', { name: `Müşteri B: ${customerB.name}` }).isVisible(), true);
   assert.equal(await allPage.getByText('Ayrı müşteri').isVisible(), true);
   assert.equal(await allPage.getByRole('link', { name: /İncelemeyi aç/ }).count(), 1);
-  assert.equal(await allPage.getByRole('link', { name: 'Olası mükerrerlere dön' }).isVisible(), true);
+  assert.equal(await allPage.getByRole('link', { name: 'Olası yinelenenlere dön' }).isVisible(), true);
   pass('REG-01 register ALL keeps A/B identity, reason, time and comparison link');
   await allPage.screenshot({ path: join(out, 'reg-01-all.png'), fullPage: true });
   await allPage.close();
@@ -192,7 +192,7 @@ try {
     await errorPage.route('**/api/customers/**', (route) => fulfill(route, status, { error: `Sentetik ${status}`, code: status === 403 ? 'FORBIDDEN' : status === 404 ? 'DUPLICATE_REVIEW_NOT_FOUND' : 'REVIEW_TEMPORARILY_UNAVAILABLE' }));
     await errorPage.goto(`${origin}/duplicate-browser-test?register&view=ALL`, { waitUntil: 'domcontentloaded' });
     await errorPage.getByText(status === 404 ? 'Bu kayıt kullanılamıyor veya erişim kapsamınızda değil.' : `Sentetik ${status}`).waitFor({ timeout: 10000 });
-    assert.equal(await errorPage.getByRole('button', { name: 'Mükerrer olarak doğrula' }).count(), 0);
+    assert.equal(await errorPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula' }).count(), 0);
     if (status === 403 || status === 404) assert.equal(await errorPage.getByRole('button', { name: 'Tekrar dene' }).count(), 0);
     else assert.equal(await errorPage.getByRole('button', { name: 'Tekrar dene' }).count(), 1);
     pass(`REG-06 ${status} keeps an explanatory state without commands`);
@@ -228,7 +228,7 @@ try {
   await historyPage.getByRole('button', { name: 'Daha eski kararlar' }).click();
   await historyPage.locator('.duplicate-history-list > li').nth(20).waitFor({ timeout: 10000 });
   assert.equal(await historyPage.locator('.duplicate-history-list > li').count(), 21);
-  assert.equal(await historyPage.getByRole('button', { name: 'Mükerrer olarak doğrula' }).count(), 0);
+  assert.equal(await historyPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula' }).count(), 0);
   assert.equal(await historyPage.getByRole('button', { name: 'Yeniden incele' }).count(), 0);
   pass('F22 unavailable source opens the full safe history with pagination and no commands', `historyCalls=${historyCalls}`);
   await historyPage.screenshot({ path: join(out, 'f22-history.png'), fullPage: true });
@@ -342,7 +342,7 @@ try {
   await overBudgetPage.getByRole('heading', { name: 'Yanıtı alınamamış inceleme isteği' }).waitFor({ timeout: 10000 });
   assert.equal(await overBudgetPage.getByRole('button', { name: 'Karar geçmişini aç' }).count(), 1);
   assert.equal(await overBudgetPage.getByRole('link', { name: /İncelemeyi aç/ }).count(), 0);
-  assert.equal(await overBudgetPage.getByRole('button', { name: 'Mükerrer olarak doğrula' }).count(), 0);
+  assert.equal(await overBudgetPage.getByRole('button', { name: 'Yinelenen kayıt olarak doğrula' }).count(), 0);
   pass('F26 over-budget row keeps recovery and history while comparison stays closed');
   await overBudgetPage.screenshot({ path: join(out, 'f26-over-budget-recovery.png'), fullPage: true });
   await overBudgetPage.close();

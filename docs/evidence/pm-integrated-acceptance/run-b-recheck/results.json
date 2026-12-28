@@ -1,0 +1,342 @@
+[
+  {
+    "id": "S2",
+    "status": "PASS",
+    "method": "Browser UI (1440x900 & 390x844) + PostgreSQL verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Staff records past meeting, edits result, creates linked sale, saves sale draft, and pair-submits visit+sale together; started_at NULL, retrospective_recorded_at set once, 1 active linked sale.",
+    "actual": "Recorded visit (7541bb55-a6c9-48fd-84dd-39f3c9848d95), created & saved draft on sale (d69444ee-c5d1-42e7-84fe-f1ad1ce04925), pair-submitted both to WAITING_APPROVAL with started_at=NULL.",
+    "dbChecks": [
+      {
+        "purpose": "Visit WAITING_APPROVAL with started_at=NULL and retrospective_recorded_at set",
+        "result": {
+          "id": "7541bb55-a6c9-48fd-84dd-39f3c9848d95",
+          "status": "WAITING_APPROVAL",
+          "started_at": null,
+          "retrospective_recorded_at": "2026-12-11T12:35:05.505Z"
+        }
+      },
+      {
+        "purpose": "Exactly 1 active linked sale submitted together to WAITING_APPROVAL",
+        "result": {
+          "id": "d69444ee-c5d1-42e7-84fe-f1ad1ce04925",
+          "status": "WAITING_APPROVAL",
+          "started_at": null,
+          "sale_source_visit_id": "7541bb55-a6c9-48fd-84dd-39f3c9848d95"
+        }
+      },
+      {
+        "purpose": "Pair activity logs (1 past-record, 0 started, 1 submit each)",
+        "result": [
+          {
+            "job_card_id": "7541bb55-a6c9-48fd-84dd-39f3c9848d95",
+            "event_type": "JOB_PAST_MEETING_RECORDED",
+            "cnt": 1
+          },
+          {
+            "job_card_id": "7541bb55-a6c9-48fd-84dd-39f3c9848d95",
+            "event_type": "JOB_SUBMITTED_FOR_APPROVAL",
+            "cnt": 1
+          },
+          {
+            "job_card_id": "d69444ee-c5d1-42e7-84fe-f1ad1ce04925",
+            "event_type": "JOB_SUBMITTED_FOR_APPROVAL",
+            "cnt": 1
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "s2-entry-390.png",
+      "s2-visit-before-sale-1440.png",
+      "s2-sale-create-1440.png",
+      "s2-sale-draft-1440.png",
+      "s2-pair-submit-dialog-1440.png",
+      "s2-pair-submitted-1440.png"
+    ]
+  },
+  {
+    "id": "S4",
+    "status": "PASS",
+    "method": "Browser UI (1440x900 pair approve & 390x844 single approve) + DB verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Manager approves S2 pair and S4b single retrospective meeting; all cards COMPLETED, open CRs closed SUPERSEDED, LATE_START incidents closed.",
+    "actual": "Approved S2 pair (7541bb55-a6c9-48fd-84dd-39f3c9848d95 + d69444ee-c5d1-42e7-84fe-f1ad1ce04925) and S4b (ac41df33-ece4-4897-ad9b-7e891cf85c3f); all COMPLETED, CRs SUPERSEDED, LATE_START recovered.",
+    "dbChecks": [
+      {
+        "purpose": "S2 visit, linked sale, and S4b visit all COMPLETED",
+        "result": [
+          {
+            "id": "d69444ee-c5d1-42e7-84fe-f1ad1ce04925",
+            "type": "SALE",
+            "status": "COMPLETED",
+            "started_at": null,
+            "retrospective_recorded_at": null
+          },
+          {
+            "id": "7541bb55-a6c9-48fd-84dd-39f3c9848d95",
+            "type": "SALES_MEETING",
+            "status": "COMPLETED",
+            "started_at": null,
+            "retrospective_recorded_at": "2026-12-11T12:35:05.505Z"
+          },
+          {
+            "id": "ac41df33-ece4-4897-ad9b-7e891cf85c3f",
+            "type": "SALES_MEETING",
+            "status": "COMPLETED",
+            "started_at": null,
+            "retrospective_recorded_at": "2026-12-11T12:35:08.489Z"
+          }
+        ]
+      },
+      {
+        "purpose": "Open change requests closed SUPERSEDED on approve",
+        "result": [
+          {
+            "job_card_id": "ac41df33-ece4-4897-ad9b-7e891cf85c3f",
+            "state": "CLOSED",
+            "resolution": "SUPERSEDED",
+            "resolved_by": "7733cf7c-3eb9-43e9-8647-04b5254812da"
+          },
+          {
+            "job_card_id": "7541bb55-a6c9-48fd-84dd-39f3c9848d95",
+            "state": "CLOSED",
+            "resolution": "SUPERSEDED",
+            "resolved_by": "7733cf7c-3eb9-43e9-8647-04b5254812da"
+          }
+        ]
+      },
+      {
+        "purpose": "LATE_START incidents closed for both approved retrospective cards",
+        "result": [
+          {
+            "job_card_id": "7541bb55-a6c9-48fd-84dd-39f3c9848d95",
+            "delay_type": "LATE_START",
+            "recovered_at": "2026-12-11T12:35:05.505Z",
+            "ended_at": null
+          },
+          {
+            "job_card_id": "ac41df33-ece4-4897-ad9b-7e891cf85c3f",
+            "delay_type": "LATE_START",
+            "recovered_at": "2026-12-11T12:35:08.489Z",
+            "ended_at": null
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "s4-pair-approve-dialog-1440.png",
+      "s4-pair-approved-1440.png",
+      "s4-single-approved-390.png"
+    ]
+  },
+  {
+    "id": "S7",
+    "status": "PASS",
+    "method": "Browser UI (revision & withdraw) + concurrent API Promise.all + DB verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Revision & withdraw preserve retrospective_recorded_at and started_at=NULL; concurrent races produce one consistent outcome; stale expectedVersion=409; idempotent replay returns original receipt and different payload conflicts (409).",
+    "actual": "All S7(a)-(e) checks passed: revision & withdraw preserved invariants; races (START, MEETING_HELD, reschedule) stayed consistent; stale=409/VERSION_CONFLICT; replay=200 (1 activity) and mismatch=409.",
+    "dbChecks": [
+      {
+        "purpose": "S7a revision/resubmit keeps retrospective_recorded_at unchanged and started_at=NULL",
+        "result": {
+          "status": "WAITING_APPROVAL",
+          "started_at": null,
+          "retrospective_recorded_at": "2026-12-11T12:35:11.727Z"
+        }
+      },
+      {
+        "purpose": "S7b withdraw/resubmit keeps retrospective_recorded_at unchanged and started_at=NULL",
+        "result": {
+          "status": "WAITING_APPROVAL",
+          "started_at": null,
+          "retrospective_recorded_at": "2026-12-11T12:35:14.744Z"
+        }
+      },
+      {
+        "purpose": "S7c1 RECORD_PAST_MEETING vs START single winner",
+        "result": {
+          "statuses": {
+            "record": 200,
+            "start": 409
+          },
+          "db": {
+            "status": "IN_PROGRESS",
+            "started_at": null,
+            "retrospective_recorded_at": "2026-12-11T12:35:16.384Z"
+          }
+        }
+      },
+      {
+        "purpose": "S7c2 RECORD_PAST_MEETING vs MEETING_HELD consistent outcome",
+        "result": {
+          "statuses": {
+            "record": 200,
+            "held": 200
+          },
+          "db": {
+            "status": "IN_PROGRESS",
+            "started_at": null,
+            "retrospective_recorded_at": "2026-12-11T12:35:16.395Z",
+            "cr_state": "CLOSED",
+            "cr_resolution": "MEETING_HELD"
+          }
+        }
+      },
+      {
+        "purpose": "S7c3 RECORD_PAST_MEETING vs manager reschedule single winner",
+        "result": {
+          "statuses": {
+            "record": 409,
+            "reschedule": 200
+          },
+          "db": {
+            "status": "NEW",
+            "started_at": null,
+            "retrospective_recorded_at": null,
+            "scheduled_at": "2026-12-13T18:35:16.408Z",
+            "cr_state": "CLOSED",
+            "cr_resolution": "RESCHEDULED"
+          }
+        }
+      },
+      {
+        "purpose": "S7d stale version 409 & S7e idempotent replay (1 activity) / mismatch 409",
+        "result": {
+          "staleCode": "VERSION_CONFLICT",
+          "conflictStatus": 409,
+          "activityCount": 1
+        }
+      }
+    ],
+    "evidence": [
+      "s7a-revision-requested-1440.png",
+      "s7a-resubmitted-1440.png",
+      "s7b-withdrawn-1440.png",
+      "s7b-resubmitted-1440.png"
+    ]
+  },
+  {
+    "id": "S7f",
+    "status": "NOT_RUN",
+    "method": "PostgreSQL integration suite reference (fault-injection rollback unavailable via real HTTP API)",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Transactional rollback leaves zero partial state if a step inside RECORD_PAST_MEETING or pair lifecycle fails.",
+    "actual": "NOT_RUN in browser/API runner: real Fastify exposes no fault-injection hook to abort mid-transaction after partial writes. Transactional atomicity and rollback invariants are covered by server/tests/pm-record-past-meeting-postgres.test.ts and server/tests/pm-sale-pair-postgres.test.ts.",
+    "dbChecks": [],
+    "evidence": []
+  },
+  {
+    "id": "S8",
+    "status": "PASS",
+    "method": "Browser UI (1440x900) + DB verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Normal SALES_MEETING goes START -> result -> submit -> approve with PM button absent; started_at set, retrospective_recorded_at NULL; /reports, /reports/staff, /staff/:id/reports, /staff load with zero errors.",
+    "actual": "Normal meeting (ac8bb0df-35cc-4c60-b7ea-edfd57155762) completed via START; PM button count=0; reports overview and staff report pages loaded with zero page/console errors.",
+    "dbChecks": [
+      {
+        "purpose": "Normal live meeting COMPLETED with started_at set and retrospective_recorded_at NULL",
+        "result": {
+          "status": "COMPLETED",
+          "started_at": "2026-12-11T12:35:17.813Z",
+          "retrospective_recorded_at": null
+        }
+      }
+    ],
+    "evidence": [
+      "s8-normal-started-1440.png",
+      "s8-normal-approved-1440.png",
+      "s8-reports-overview-1440.png",
+      "s8-reports-staff-1440.png",
+      "s8-staff-report-1440.png",
+      "s8-staff-own-report-1440.png"
+    ]
+  },
+  {
+    "id": "S11",
+    "status": "PASS",
+    "method": "Browser UI (1440 & 390 min/max attrs) + API bounds + DB verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "UI enforces min=ceil(acceptedAt) and max=now; POST /record-past-meeting and PATCH /meeting-details reject < acceptedAt, > now, and null; submit readiness rejects invalid/incomplete state.",
+    "actual": "UI min=2026-12-11T15:35, max=now verified on 1440 & 390; POST/PATCH rejected < acceptedAt (400), > now (400), null (400). Note: out-of-range persisted meeting_at cannot be injected via HTTP API because POST & PATCH block it; submit-readiness rejection for out-of-bounds persisted meeting_at is verified in server/tests/pm-record-past-meeting-postgres.test.ts (§6).",
+    "dbChecks": [
+      {
+        "purpose": "S11 persisted meeting_at stays within [acceptedAt, now]",
+        "result": {
+          "meeting_at": "2026-12-11T12:35:23.797Z",
+          "outcome": null
+        }
+      }
+    ],
+    "evidence": [
+      "s11-time-bounds-1440.png"
+    ]
+  },
+  {
+    "id": "ACCESS",
+    "status": "PASS",
+    "method": "Browser UI request/response interception (no REST mocks) + Org2 API + DB",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Reassigned staff POST is refused (stale UI version: 409 VERSION_CONFLICT; version-matched non-assignee: 403 FORBIDDEN, checked in run-b-followup; unreadable record: 404), followed by canonical GET, POST not resent (count=1), terminal access-lost or refreshed read-only UI shown; Org2 POST rejected 403/404.",
+    "actual": "POST=409/VERSION_CONFLICT (count=1), canonical GET=404 (count=1), Terminal access-lost UI \"İş yüklenemedi\" shown (canonical GET=404); Org2 POST=404.",
+    "dbChecks": [
+      {
+        "purpose": "Reassigned jobAccess remained unrecorded",
+        "result": {
+          "id": "ceca3ca4-aca1-42b4-811c-2ec986e037f1",
+          "assigned_to": "c1647796-3b6b-4396-8958-4e91b3db963a",
+          "status": "NEW",
+          "retrospective_recorded_at": null
+        }
+      }
+    ],
+    "evidence": [
+      "access-loss-1440.png"
+    ]
+  },
+  {
+    "id": "LOCATION",
+    "status": "PASS",
+    "method": "Secondary Fastify on 127.0.0.1:3001 (ACTION_SCOPED_GEOLOCATION_ENABLED=true) + DB check",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "record-past-meeting?includeSubmitLocationCapability=true returns submitLocationCaptureEnabled=true, sends no location, writes 0 job_action_locations rows, and stops 3001 cleanly.",
+    "actual": "Secondary Fastify (pid=85804) on http://127.0.0.1:3001 returned submitLocationCaptureEnabled=true on record & detail; 0 job_action_locations rows written; 3001 stopped.",
+    "dbChecks": [
+      {
+        "purpose": "Zero job_action_locations rows for RECORD_PAST_MEETING under geolocation profile",
+        "result": {
+          "cnt": 0
+        }
+      }
+    ],
+    "evidence": []
+  },
+  {
+    "id": "P14_UI010",
+    "status": "PASS",
+    "method": "Browser UI (1440x900 & 390x844, SSE realtime) + DB verification",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "expected": "Open record drawer keeps typed time and shows deferred notice on manager API update; closing drawer applies refresh; P-14 lifecycle indicator captured for staff and manager.",
+    "actual": "UI-010 deferred notice preserved typed time (2026-12-11T15:35) and refreshed on close with \"UI-010 yönetici canlı güncelleme notu (Run B)\"; captured P-14 lifecycle indicator for staff and manager at 1440 & 390.",
+    "dbChecks": [
+      {
+        "purpose": "P14_UI010 updated description applied and retrospective card IN_PROGRESS",
+        "result": {
+          "status": "IN_PROGRESS",
+          "description": "UI-010 yönetici canlı güncelleme notu (Run B)",
+          "started_at": null,
+          "retrospective_recorded_at": "2026-12-11T12:35:30.336Z"
+        }
+      }
+    ],
+    "evidence": [
+      "p14-ui010-drawer-deferred-1440.png",
+      "p14-ui010-after-close-refresh-1440.png",
+      "p14-lifecycle-staff-1440.png",
+      "p14-lifecycle-staff-390.png",
+      "p14-lifecycle-manager-1440.png",
+      "p14-lifecycle-manager-390.png"
+    ]
+  }
+]

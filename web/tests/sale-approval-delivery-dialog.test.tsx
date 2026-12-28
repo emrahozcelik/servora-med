@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +51,11 @@ const baseCard = {
   earlyStartAuthorization: null, submitLocationComparison: null,
   changeRequest: null, assignmentOffer: null,
   hasOpenOverdueIncident: false, correctionDueAt: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
 };
 
 function visitCard(status: JobCardStatus = 'WAITING_APPROVAL', extra: Partial<JobCard> = {}): JobCard {
@@ -276,24 +282,33 @@ describe('SALE-002 S3 approval delivery section', () => {
   }
 
   it('renders and commits the compact wheel trigger for the delivery time', async () => {
+    // Pin the device clock: late in the day the tomorrow +1h default lands on
+    // hour 23, where ArrowUp is a boundary no-op and the label could not change.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 6, 15, 10, 2, 30));
     stubMatchMedia({ narrow: true });
     resizeTo(390);
-    await openVisitApproval(pairScenario());
-    const trigger = section().querySelector<HTMLButtonElement>('.wheel-field-trigger')!;
-    expect(trigger.tagName).toBe('BUTTON');
-    expect(trigger.hasAttribute('name')).toBe(false);
-    const before = trigger.textContent;
-    await act(async () => trigger.click());
-    const hour = document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
-    await act(async () => {
-      hour.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
-    });
-    const ok = [...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')]
-      .find((button) => button.textContent === 'Tamam')!;
-    await act(async () => ok.click());
-    expect(trigger.textContent).not.toBe(before);
-    stubMatchMedia();
-    resizeTo(1024);
+    try {
+      await openVisitApproval(pairScenario());
+      const trigger = section().querySelector<HTMLButtonElement>('.wheel-field-trigger')!;
+      expect(trigger.tagName).toBe('BUTTON');
+      expect(trigger.hasAttribute('name')).toBe(false);
+      const before = trigger.textContent;
+      expect(before).toBe('Per 16 Tem · 11:30');
+      await act(async () => trigger.click());
+      const hour = document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
+      await act(async () => {
+        hour.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      });
+      const ok = [...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')]
+        .find((button) => button.textContent === 'Tamam')!;
+      await act(async () => ok.click());
+      expect(trigger.textContent).toBe('Per 16 Tem · 12:30');
+    } finally {
+      vi.useRealTimers();
+      stubMatchMedia();
+      resizeTo(1024);
+    }
   });
   const independentScenario = (extra: Partial<Scenario> = {}): Scenario => ({
     main: saleCard('WAITING_APPROVAL', { workflowContext: context(['APPROVE', 'REQUEST_REVISION', 'CANCEL']) }),
@@ -478,8 +493,8 @@ describe('SALE-002 S3 approval delivery section', () => {
     expect(section().querySelector('input[id$="-qty-product-2"]')).toBeNull();
 
     await fill(section().querySelector<HTMLInputElement>('input[type="search"]')!, 'poşet');
-    await act(async () => { buttonByName(section(), 'Ürün ara')!.click(); await flush(); await flush(); });
-    expect(mock.urls.some((url) => url.startsWith('/api/products') && url.includes('dataClass=BUSINESS')
+    await act(async () => { submitProductSearch(section()); await flush(); await flush(); });
+    expect(mock.urls.some((url) => url.startsWith('/api/products') && !url.includes('dataClass')
       && url.includes('status=active'))).toBe(true);
     await act(async () => {
       section().querySelector<HTMLButtonElement>('button[data-product-id="product-9"]')!.click();
@@ -808,8 +823,11 @@ describe('SALE-002 S3 approval delivery section', () => {
         linkedDelivery: { id: 'delivery-9', status: 'NEW' },
       });
       await renderCard({ main: completed, sale: completed, standalone: true });
+      // SALE-003.1B: the continuity read fails in this fixture, so the section
+      // shows its own heading and error line with the legacy facts inline.
+      expect(host.querySelector('[data-sale-delivery-section="error"]')?.textContent)
+        .toContain('Teslimat geçmişi yüklenemedi.');
       const panel = host.querySelector('[data-sale-delivery-link]');
-      expect(panel?.textContent).toContain('Bağlı teslimat');
       expect(panel?.querySelector('a[href="/jobs/delivery-9"]')).not.toBeNull();
       expect(panel?.textContent).toContain('Atandı');
     });

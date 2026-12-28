@@ -1,0 +1,1125 @@
+{
+  "feature": "RESCUE-005/C4-a",
+  "source": "5422c7b7a967c08c59ea2d7bb232dcd2577c3053",
+  "gitHead": "5422c7b7a967c08c59ea2d7bb232dcd2577c3053",
+  "sourceFileHashes": {
+    "web/scripts/rescue-005b-intervention-acceptance.mjs": "aa857d9e0eabbcc46949642d357500f648eebf084d9ac332641fef57e1f50be1",
+    "web/src/App.tsx": "9c6fc031c287a9db9cce6c9c6414fbe1c2a603e032050ed5db37419f84a1823d",
+    "web/src/AppShell.tsx": "1fe476d19f177ad5e7b4b8452368d92c6ef6638f7ce805db76a5714a1b939b76",
+    "web/src/jobs/InterventionCenterPage.tsx": "f8b7841a4e8fbcd750df58ef0e37bc976713e37390c5e93d7d0d393a5a76016a",
+    "web/src/jobs/intervention-center.css": "bb2167dbf70a15cd2fec458fba564a073be5a8380d85adae00a420fbb47dfbc0",
+    "web/src/jobs/useInterventionQueue.ts": "2fb9bd0fca3d2c90866b1ebd3026f770d5d8cff2a0c24b29b1eaabee98c8eb11",
+    "web/src/jobs/intervention-queue-api.ts": "b67b28b057e6a4c2f7073ecc0b308488ac48747298d548b275a46d12fda737bb",
+    "web/scripts/rescue-005c4a-history-acceptance.mjs": "b1688a09afca6b4e1deec111c78dc76f5dc6294e7741e130d26825a4e4f18e31",
+    "web/src/jobs/InterventionHistoryView.tsx": "c80bf52da51a8968b1f7e19d0dd58c7bc6b1eb69da91ae79e12e344bcb5f32ea",
+    "web/src/jobs/intervention-history-api.ts": "84685ae817b1aee282510060b34ba5b7f876bff27c1cf7cfc1faf3130e1f7a5b",
+    "web/src/jobs/useInterventionHistory.ts": "35e69d2a95d2e83afb4f5ed9654de4f2d7983819b39dfd4e95d7df35f19a13a5",
+    "web/src/jobs/intervention-return.ts": "b11d00f7c946b54b5dc57556b051f4b93176e632ece57b70e10469d6e047d72a",
+    "web/src/ui/antd/SettingsTabs.tsx": "97208b09b980ab4d3e9c2e42de08c52a2fa2173471d94910d16c6543905ae67a",
+    "web/src/ui/WheelDateTimeField.tsx": "34d0a6d98870e6a8d0703b8b103e4a27cd6f05aa57dac38318dcfb2bb0f69e2c",
+    "web/src/ui/wheel-picker.css": "a0209ddd537e29e9d04ccf7653c3987a434d7432b1c7433c6edd59c3174fc812",
+    "web/src/styles.css": "ad97699ebcd2f8dd0d6e2cccf387c3c190b62eea471c5ef01af477e01293ea7c"
+  },
+  "generatedAt": "2026-12-01T17:26:13.261Z",
+  "fixedClock": "2026-11-30T09:00:00.000Z",
+  "timezone": "Europe/Istanbul",
+  "runner": "web/scripts/rescue-005b-intervention-acceptance.mjs",
+  "scenario": "ready",
+  "mocked": [
+    "GET /api/auth/me (synthetic MANAGER/ADMIN/STAFF)",
+    "GET /api/job-cards/interventions and related Jobs GETs (synthetic DTOs)",
+    "local synthetic EventSource carrying canonical servora.change envelopes",
+    "C1 history DTOs at the API boundary"
+  ],
+  "selectorContract": {
+    "root": "[data-intervention-center=\"true\"]",
+    "card": "[data-intervention-card]",
+    "filter": "[data-intervention-filter]",
+    "phase": "[data-intervention-phase=\"active\"]",
+    "state": "[data-intervention-state]",
+    "filters": [
+      "all",
+      "appointment-risk",
+      "staff-requests",
+      "offers",
+      "unaccepted"
+    ],
+    "entryAction": "İşi incele",
+    "navigation": "Müdahale Merkezi"
+  },
+  "fixture": {
+    "jobs": 30,
+    "cases": 31,
+    "filterValues": [
+      "ALL",
+      "APPOINTMENT_RISK",
+      "CHANGE_REQUEST",
+      "ASSIGNMENT_OFFER",
+      "UNACCEPTED_PAST_START"
+    ]
+  },
+  "captures": [
+    {
+      "name": "small-mobile",
+      "width": 320,
+      "height": 800,
+      "geometry": {
+        "width": 320,
+        "rootFont": 16,
+        "targets": [
+          {
+            "text": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44
+          },
+          {
+            "text": "Geçmiş",
+            "width": 61.84375,
+            "height": 44
+          },
+          {
+            "text": "Bugün",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "7 gün",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "31 gün",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "Özel aralık",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "Uygula",
+            "width": 83.640625,
+            "height": 47.75
+          },
+          {
+            "text": "Tümü",
+            "width": 67.328125,
+            "height": 44
+          },
+          {
+            "text": "Teklifler",
+            "width": 84.84375,
+            "height": 44
+          },
+          {
+            "text": "Personel talepleri",
+            "width": 150.515625,
+            "height": 44
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "historyReads": [
+        {
+          "filter": "ALL",
+          "fromDate": "2026-11-24",
+          "toDate": "2026-11-30",
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/history-small-mobile.png"
+    },
+    {
+      "name": "standard-phone",
+      "width": 390,
+      "height": 844,
+      "geometry": {
+        "width": 390,
+        "rootFont": 16,
+        "targets": [
+          {
+            "text": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44
+          },
+          {
+            "text": "Geçmiş",
+            "width": 61.84375,
+            "height": 44
+          },
+          {
+            "text": "Bugün",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "7 gün",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "31 gün",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "Özel aralık",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "Uygula",
+            "width": 83.640625,
+            "height": 47.75
+          },
+          {
+            "text": "Tümü",
+            "width": 67.328125,
+            "height": 44
+          },
+          {
+            "text": "Teklifler",
+            "width": 84.84375,
+            "height": 44
+          },
+          {
+            "text": "Personel talepleri",
+            "width": 150.515625,
+            "height": 44
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "historyReads": [
+        {
+          "filter": "ALL",
+          "fromDate": "2026-11-24",
+          "toDate": "2026-11-30",
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/history-standard-phone.png"
+    },
+    {
+      "name": "tablet",
+      "width": 768,
+      "height": 1024,
+      "geometry": {
+        "width": 768,
+        "rootFont": 16,
+        "targets": [
+          {
+            "text": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44
+          },
+          {
+            "text": "Geçmiş",
+            "width": 61.84375,
+            "height": 44
+          },
+          {
+            "text": "Bugün",
+            "width": 183,
+            "height": 44
+          },
+          {
+            "text": "7 gün",
+            "width": 183,
+            "height": 44
+          },
+          {
+            "text": "31 gün",
+            "width": 183,
+            "height": 44
+          },
+          {
+            "text": "Özel aralık",
+            "width": 183,
+            "height": 44
+          },
+          {
+            "text": "Sal 24 Kas 2026",
+            "width": 287,
+            "height": 49.03125
+          },
+          {
+            "text": "Pzt 30 Kas 2026",
+            "width": 287,
+            "height": 49.03125
+          },
+          {
+            "text": "Uygula",
+            "width": 112,
+            "height": 47.75
+          },
+          {
+            "text": "Tümü",
+            "width": 67.328125,
+            "height": 44
+          },
+          {
+            "text": "Teklifler",
+            "width": 84.84375,
+            "height": 44
+          },
+          {
+            "text": "Personel talepleri",
+            "width": 150.515625,
+            "height": 44
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "historyReads": [
+        {
+          "filter": "ALL",
+          "fromDate": "2026-11-24",
+          "toDate": "2026-11-30",
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/history-tablet.png"
+    },
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900,
+      "geometry": {
+        "width": 1440,
+        "rootFont": 16,
+        "targets": [
+          {
+            "text": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44
+          },
+          {
+            "text": "Geçmiş",
+            "width": 61.84375,
+            "height": 44
+          },
+          {
+            "text": "Bugün",
+            "width": 271,
+            "height": 44
+          },
+          {
+            "text": "7 gün",
+            "width": 271,
+            "height": 44
+          },
+          {
+            "text": "31 gün",
+            "width": 271,
+            "height": 44
+          },
+          {
+            "text": "Özel aralık",
+            "width": 271,
+            "height": 44
+          },
+          {
+            "text": "",
+            "width": 463,
+            "height": 51.03125
+          },
+          {
+            "text": "",
+            "width": 463,
+            "height": 51.03125
+          },
+          {
+            "text": "Uygula",
+            "width": 112,
+            "height": 47.75
+          },
+          {
+            "text": "Tümü",
+            "width": 67.328125,
+            "height": 44
+          },
+          {
+            "text": "Teklifler",
+            "width": 84.84375,
+            "height": 44
+          },
+          {
+            "text": "Personel talepleri",
+            "width": 150.515625,
+            "height": 44
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "historyReads": [
+        {
+          "filter": "ALL",
+          "fromDate": "2026-11-24",
+          "toDate": "2026-11-30",
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/history-desktop.png"
+    },
+    {
+      "name": "text-200",
+      "width": 390,
+      "height": 844,
+      "textScale": 200,
+      "geometry": {
+        "width": 390,
+        "rootFont": 32,
+        "targets": [
+          {
+            "text": "Müdahale gerekenler",
+            "width": 315.421875,
+            "height": 79.78125
+          },
+          {
+            "text": "Geçmiş",
+            "width": 123.6875,
+            "height": 79.78125
+          },
+          {
+            "text": "Bugün",
+            "width": 322,
+            "height": 88
+          },
+          {
+            "text": "7 gün",
+            "width": 322,
+            "height": 88
+          },
+          {
+            "text": "31 gün",
+            "width": 322,
+            "height": 88
+          },
+          {
+            "text": "Özel aralık",
+            "width": 322,
+            "height": 88
+          },
+          {
+            "text": "Uygula",
+            "width": 165.265625,
+            "height": 93.5
+          },
+          {
+            "text": "Tümü",
+            "width": 132.65625,
+            "height": 72.375
+          },
+          {
+            "text": "Teklifler",
+            "width": 167.671875,
+            "height": 72.375
+          },
+          {
+            "text": "Personel talepleri",
+            "width": 299.015625,
+            "height": 72.375
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 272.8125,
+            "height": 141.5
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 272.8125,
+            "height": 141.5
+          },
+          {
+            "text": "Daha fazla yükle",
+            "width": 297.15625,
+            "height": 93.5
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "historyReads": [
+        {
+          "filter": "ALL",
+          "fromDate": "2026-11-24",
+          "toDate": "2026-11-30",
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/history-text-200.png"
+    },
+    {
+      "name": "reflow-400-equivalent",
+      "width": 320,
+      "height": 225,
+      "dpr": 4,
+      "geometry": {
+        "width": 320,
+        "rootFont": 16,
+        "targets": [
+          {
+            "text": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44
+          },
+          {
+            "text": "Geçmiş",
+            "width": 61.84375,
+            "height": 44
+          },
+          {
+            "text": "Bugün",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "7 gün",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "31 gün",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "Özel aralık",
+            "width": 284,
+            "height": 44
+          },
+          {
+            "text": "Uygula",
+            "width": 83.640625,
+            "height": 47.75
+          },
+          {
+            "text": "Tümü",
+            "width": 67.328125,
+            "height": 44
+          },
+          {
+            "text": "Teklifler",
+            "width": 84.84375,
+            "height": 44
+          },
+          {
+            "text": "Personel talepleri",
+            "width": 150.515625,
+            "height": 44
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "historyReads": [
+        {
+          "filter": "ALL",
+          "fromDate": "2026-11-24",
+          "toDate": "2026-11-30",
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/history-reflow-400-equivalent.png"
+    },
+    {
+      "name": "reduced-motion",
+      "width": 390,
+      "height": 844,
+      "motion": "reduce",
+      "geometry": {
+        "width": 390,
+        "rootFont": 16,
+        "targets": [
+          {
+            "text": "Müdahale gerekenler",
+            "width": 157.71875,
+            "height": 44
+          },
+          {
+            "text": "Geçmiş",
+            "width": 61.84375,
+            "height": 44
+          },
+          {
+            "text": "Bugün",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "7 gün",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "31 gün",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "Özel aralık",
+            "width": 354,
+            "height": 44
+          },
+          {
+            "text": "Uygula",
+            "width": 83.640625,
+            "height": 47.75
+          },
+          {
+            "text": "Tümü",
+            "width": 67.328125,
+            "height": 44
+          },
+          {
+            "text": "Teklifler",
+            "width": 84.84375,
+            "height": 44
+          },
+          {
+            "text": "Personel talepleri",
+            "width": 150.515625,
+            "height": 44
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "İşin güncel durumunu aç",
+            "width": 206.484375,
+            "height": 47.75
+          },
+          {
+            "text": "Daha fazla yükle",
+            "width": 149.578125,
+            "height": 47.75
+          }
+        ]
+      },
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ],
+      "historyReads": [
+        {
+          "filter": "ALL",
+          "fromDate": "2026-11-24",
+          "toDate": "2026-11-30",
+          "cursor": null
+        }
+      ],
+      "screenshot": "screenshots/history-reduced-motion.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "small-mobile date wheel",
+      "status": "passed",
+      "screenshot": "screenshots/history-small-mobile-wheel.png"
+    },
+    {
+      "name": "standard-phone date wheel",
+      "status": "passed",
+      "screenshot": "screenshots/history-standard-phone-wheel.png"
+    },
+    {
+      "name": "text-200 history action",
+      "status": "passed",
+      "screenshot": "screenshots/history-text-200-action.png"
+    },
+    {
+      "name": "text-200 date wheel",
+      "status": "passed",
+      "screenshot": "screenshots/history-text-200-wheel.png"
+    },
+    {
+      "name": "reflow-400-equivalent history action",
+      "status": "passed",
+      "screenshot": "screenshots/history-reflow-400-equivalent-action.png"
+    },
+    {
+      "name": "reflow-400-equivalent date wheel",
+      "status": "passed",
+      "screenshot": "screenshots/history-reflow-400-equivalent-wheel.png"
+    },
+    {
+      "name": "Draft date, apply and empty state",
+      "status": "passed",
+      "screenshot": "screenshots/history-empty.png"
+    },
+    {
+      "name": "Range validation does not read",
+      "status": "passed",
+      "screenshot": "screenshots/history-invalid-range.png"
+    },
+    {
+      "name": "URL persists filter and episode focus on detail return",
+      "status": "passed"
+    },
+    {
+      "name": "Absent return episode focuses the empty state",
+      "status": "passed"
+    },
+    {
+      "name": "Continuation error retains current episodes",
+      "status": "passed",
+      "screenshot": "screenshots/history-append-error.png"
+    },
+    {
+      "name": "Expired cursor requires first-page refresh",
+      "status": "passed",
+      "screenshot": "screenshots/history-stale.png"
+    },
+    {
+      "name": "Cursor continuation and unavailable records",
+      "status": "passed"
+    },
+    {
+      "name": "Manual keyboard activation and cancellation on view switch",
+      "status": "passed",
+      "apiCalls": [
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001",
+          "query": "?includeSubmitLocationCapability=true&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/delivery-items",
+          "query": ""
+        },
+        {
+          "method": "POST",
+          "path": "/api/notifications/read-by-entity",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/submission-lateness",
+          "query": "?includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/overdue-incidents",
+          "query": "?limit=6&offset=0&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/notes",
+          "query": "?limit=25&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/activity",
+          "query": "?limit=50&offset=0&includeSubmitLocationCapability=true&includeMetContactCapability=true&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/follow-ups",
+          "query": "?limit=100&offset=0"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001",
+          "query": "?includeSubmitLocationCapability=true&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/delivery-items",
+          "query": ""
+        },
+        {
+          "method": "POST",
+          "path": "/api/notifications/read-by-entity",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/submission-lateness",
+          "query": "?includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/overdue-incidents",
+          "query": "?limit=6&offset=0&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/notes",
+          "query": "?limit=25&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/activity",
+          "query": "?limit=50&offset=0&includeSubmitLocationCapability=true&includeMetContactCapability=true&includeSaleCapability=true"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/10000000-0000-4000-8000-000000000001/follow-ups",
+          "query": "?limit=100&offset=0"
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        },
+        {
+          "method": "GET",
+          "path": "/api/job-cards/interventions",
+          "query": "?filter=ALL&limit=25"
+        },
+        {
+          "method": "GET",
+          "path": "/api/auth/me",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/notifications/unread-count",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        },
+        {
+          "method": "GET",
+          "path": "/api/web-push/status",
+          "query": ""
+        }
+      ]
+    },
+    {
+      "name": "Loading waits for the organization timezone",
+      "status": "passed",
+      "screenshot": "screenshots/history-loading.png"
+    },
+    {
+      "name": "First read failure",
+      "status": "passed",
+      "screenshot": "screenshots/history-error.png"
+    },
+    {
+      "name": "Realtime stale state",
+      "status": "passed",
+      "screenshot": "screenshots/history-realtime-stale.png"
+    },
+    {
+      "name": "Access loss clears records",
+      "status": "passed",
+      "screenshot": "screenshots/history-forbidden.png"
+    },
+    {
+      "name": "Today preset crosses organization-local midnight",
+      "status": "passed"
+    },
+    {
+      "name": "Mobile cursor recovery at the end of 25 records",
+      "status": "passed",
+      "screenshot": "screenshots/history-pagination-phone.png"
+    },
+    {
+      "name": "ADMIN direct history route",
+      "status": "passed"
+    },
+    {
+      "name": "STAFF direct history route",
+      "status": "passed"
+    }
+  ],
+  "dialogs": [],
+  "limitations": [
+    "Role checks verify UI presentation with synthetic sessions. The JOB-016 server suite verifies authorization.",
+    "400% reflow is emulated by 320×225 CSS px with deviceScaleFactor 4; it is not browser zoom.",
+    "Realtime uses a local synthetic EventSource, not a live server connection."
+  ],
+  "browser": "140.0.7339.186",
+  "unexpectedApiCalls": []
+}

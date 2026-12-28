@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# One-time infrastructure transition only. Never add this to deploy sudoers.
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset NODE_OPTIONS NODE_PATH BASH_ENV ENV
+fail() { printf '%s\n' "$1" >&2; exit 1; }
+[[ "$EUID" -eq 0 && "$#" -eq 1 ]] || fail MOD008_ARGUMENTS_INVALID
+case "$1" in
+  --check|--apply|--check-rollback|--rollback) ;;
+  *) fail MOD008_ARGUMENTS_INVALID ;;
+esac
+
+directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+[[ "$(stat -c '%U:%G:%a' "$directory")" == root:root:700 ]] || fail MOD008_DIRECTORY_UNTRUSTED
+trusted_file() {
+  local path="$1" mode="$2" parent
+  [[ "$(realpath -e "$path")" == "$path" && -f "$path" && ! -L "$path" \
+    && "$(stat -c '%U:%G:%a:%h' "$path")" == "root:root:$mode:1" ]] || fail MOD008_FILE_UNTRUSTED
+  parent="$(dirname "$path")"
+  while [[ "$parent" != / ]]; do
+    [[ -d "$parent" && ! -L "$parent" && "$(stat -c %u "$parent")" == 0 \
+      && $((8#$(stat -c %a "$parent") & 8#022)) -eq 0 ]] || fail MOD008_DIRECTORY_UNTRUSTED
+    parent="$(dirname "$parent")"
+  done
+}
+pin() {
+  trusted_file "$1" "$2"
+  [[ "$(sha256sum "$1" | awk '{print $1}')" == "$3" ]] || fail MOD008_PIN_MISMATCH
+}
+trusted_file "$directory/host-readiness-transition" 755
+pin "$directory/host-readiness-transition.mjs" 644 0804b383236dcd935aad26d57f033c6c4815f930b5f60abb4b4e3b7501970774
+pin "$directory/normal-deploy-transition.mjs" 644 215d27b09bde9fe978d2a4ff301d8b9b5888ca2438bedbb88158d3b45c56ef61
+pin "$directory/bootstrap-fence.sh" 755 3c34250f00b10b3ffae92afc38eb04b204553a0fddeabc98011f87d14005019b
+pin "$directory/bootstrap-fence.mjs" 644 d5085eeffd13645404c9c25b4be304703e90a869918b0ebe36a7193cbb1a0925
+library=/usr/local/libexec/servora-med/host-operation-lock.sh
+pin "$library" 644 a5564b6e82256fed8260a86d8c3d582c009c6fac4f2ad4216a61e566bb5f500e
+# Even a dry run must refuse a missing lock rather than creating it.
+trusted_file /var/lib/servora-med/deploy/host.lock 600
+# shellcheck disable=SC1090,SC1091
+source "$library"
+servora_acquire_host_lock
+servora_assert_no_pending_attempt
+node="$(realpath -e /usr/bin/node)"
+trusted_file "$node" 755
+exec /usr/bin/env -i PATH="$PATH" LANG=C LC_ALL=C "$node" --no-addons \
+  "$directory/host-readiness-transition.mjs" "$1"

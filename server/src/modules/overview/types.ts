@@ -10,6 +10,7 @@ export type OverviewRecentWork = Readonly<{
   title: string;
   customerName: string | null;
   assigneeName: string | null;
+  avatar?: { userId: string; version: string };
   completedAt: string;
 }>;
 
@@ -36,6 +37,7 @@ export type OverviewUpcomingItem = Readonly<{
   startsAt: string;
   endsAt: string | null;
   assignedUserName: string;
+  avatar?: { userId: string; version: string };
   path: string;
 }>;
 

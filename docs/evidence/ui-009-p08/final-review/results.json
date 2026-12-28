@@ -1,0 +1,2086 @@
+{
+  "generatedAt": "2026-12-14T18:02:37.496Z",
+  "engines": [
+    {
+      "name": "chromium",
+      "modes": [
+        "phone-320",
+        "phone-390",
+        "tablet-768",
+        "desktop-1440",
+        "text-200",
+        "reflow-400",
+        "reduced-motion"
+      ]
+    },
+    {
+      "name": "webkit",
+      "modes": [
+        "phone-320",
+        "phone-390",
+        "desktop-1440",
+        "text-200",
+        "reflow-400",
+        "reduced-motion"
+      ]
+    }
+  ],
+  "totalRuns": 39,
+  "passed": 39,
+  "failed": 0,
+  "totalTargets": 156,
+  "totalShots": 70,
+  "runs": [
+    {
+      "id": "chromium-phone-320-contact",
+      "engine": "chromium",
+      "mode": "phone-320",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 288,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 288,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-phone-320-saved.png",
+        "chromium-phone-320-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-phone-320-proposal",
+      "engine": "chromium",
+      "mode": "phone-320",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 46.55,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-phone-320-unknown.png",
+        "chromium-phone-320-retry.png",
+        "chromium-phone-320-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-phone-320-notif-cancel",
+      "engine": "chromium",
+      "mode": "phone-320",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 254,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 238,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-phone-320-reason.png",
+        "chromium-phone-320-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-phone-390-contact",
+      "engine": "chromium",
+      "mode": "phone-390",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 358,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 358,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-phone-390-saved.png",
+        "chromium-phone-390-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-phone-390-proposal",
+      "engine": "chromium",
+      "mode": "phone-390",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 46.55,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-phone-390-unknown.png",
+        "chromium-phone-390-retry.png",
+        "chromium-phone-390-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-phone-390-notif-cancel",
+      "engine": "chromium",
+      "mode": "phone-390",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 324,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 308,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-phone-390-reason.png",
+        "chromium-phone-390-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-tablet-768-contact",
+      "engine": "chromium",
+      "mode": "tablet-768",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 136.36,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 140.67,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 88,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 140.67,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-tablet-768-proposal",
+      "engine": "chromium",
+      "mode": "tablet-768",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 164.31,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 202.8,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 46.55,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-tablet-768-notif-cancel",
+      "engine": "chromium",
+      "mode": "tablet-768",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 120.34,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 88,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 98.16,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-desktop-1440-contact",
+      "engine": "chromium",
+      "mode": "desktop-1440",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 136.36,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 140.67,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 88,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 140.67,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-desktop-1440-saved.png",
+        "chromium-desktop-1440-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-desktop-1440-proposal",
+      "engine": "chromium",
+      "mode": "desktop-1440",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 164.31,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 202.8,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 46.55,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-desktop-1440-unknown.png",
+        "chromium-desktop-1440-retry.png",
+        "chromium-desktop-1440-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-desktop-1440-notif-cancel",
+      "engine": "chromium",
+      "mode": "desktop-1440",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 120.34,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 88,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 98.16,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-desktop-1440-reason.png",
+        "chromium-desktop-1440-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-text-200-contact",
+      "engine": "chromium",
+      "mode": "text-200",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 326,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 326,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-text-200-saved.png",
+        "chromium-text-200-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-text-200-proposal",
+      "engine": "chromium",
+      "mode": "text-200",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 324,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 324,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 266.41,
+          "height": 136.72,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-text-200-unknown.png",
+        "chromium-text-200-retry.png",
+        "chromium-text-200-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-text-200-notif-cancel",
+      "engine": "chromium",
+      "mode": "text-200",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 260,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 176,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 176,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-text-200-reason.png",
+        "chromium-text-200-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-reflow-400-contact",
+      "engine": "chromium",
+      "mode": "reflow-400",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 288,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 288,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-reflow-400-saved.png",
+        "chromium-reflow-400-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-reflow-400-proposal",
+      "engine": "chromium",
+      "mode": "reflow-400",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 46.55,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-reflow-400-unknown.png",
+        "chromium-reflow-400-retry.png",
+        "chromium-reflow-400-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-reflow-400-notif-cancel",
+      "engine": "chromium",
+      "mode": "reflow-400",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 254,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 238,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "chromium-reflow-400-reason.png",
+        "chromium-reflow-400-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-reduced-motion-contact",
+      "engine": "chromium",
+      "mode": "reduced-motion",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 358,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 358,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-reduced-motion-proposal",
+      "engine": "chromium",
+      "mode": "reduced-motion",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 46.55,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "chromium-reduced-motion-notif-cancel",
+      "engine": "chromium",
+      "mode": "reduced-motion",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 324,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 308,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-phone-320-contact",
+      "engine": "webkit",
+      "mode": "phone-320",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 288,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 288,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-phone-320-saved.png",
+        "webkit-phone-320-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-phone-320-proposal",
+      "engine": "webkit",
+      "mode": "phone-320",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 45.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-phone-320-unknown.png",
+        "webkit-phone-320-retry.png",
+        "webkit-phone-320-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-phone-320-notif-cancel",
+      "engine": "webkit",
+      "mode": "phone-320",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 254,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 238,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-phone-320-reason.png",
+        "webkit-phone-320-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-phone-390-contact",
+      "engine": "webkit",
+      "mode": "phone-390",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 358,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 358,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-phone-390-saved.png",
+        "webkit-phone-390-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-phone-390-proposal",
+      "engine": "webkit",
+      "mode": "phone-390",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 45.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-phone-390-unknown.png",
+        "webkit-phone-390-retry.png",
+        "webkit-phone-390-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-phone-390-notif-cancel",
+      "engine": "webkit",
+      "mode": "phone-390",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 324,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 308,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-phone-390-reason.png",
+        "webkit-phone-390-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-desktop-1440-contact",
+      "engine": "webkit",
+      "mode": "desktop-1440",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 136.36,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 140.67,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 88,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 140.67,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-desktop-1440-saved.png",
+        "webkit-desktop-1440-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-desktop-1440-proposal",
+      "engine": "webkit",
+      "mode": "desktop-1440",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 164.31,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 202.8,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 45.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-desktop-1440-unknown.png",
+        "webkit-desktop-1440-retry.png",
+        "webkit-desktop-1440-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-desktop-1440-notif-cancel",
+      "engine": "webkit",
+      "mode": "desktop-1440",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 120.34,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 88,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 98.16,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-desktop-1440-reason.png",
+        "webkit-desktop-1440-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-text-200-contact",
+      "engine": "webkit",
+      "mode": "text-200",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 326,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 326,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-text-200-saved.png",
+        "webkit-text-200-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-text-200-proposal",
+      "engine": "webkit",
+      "mode": "text-200",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 324,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 324,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 266.41,
+          "height": 135.5,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-text-200-unknown.png",
+        "webkit-text-200-retry.png",
+        "webkit-text-200-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-text-200-notif-cancel",
+      "engine": "webkit",
+      "mode": "text-200",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 260,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 228,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 176,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 176,
+          "height": 88,
+          "min": 88,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-text-200-reason.png",
+        "webkit-text-200-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-reflow-400-contact",
+      "engine": "webkit",
+      "mode": "reflow-400",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 288,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 288,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-reflow-400-saved.png",
+        "webkit-reflow-400-delete.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-reflow-400-proposal",
+      "engine": "webkit",
+      "mode": "reflow-400",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 286,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 45.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-reflow-400-unknown.png",
+        "webkit-reflow-400-retry.png",
+        "webkit-reflow-400-receipt.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-reflow-400-notif-cancel",
+      "engine": "webkit",
+      "mode": "reflow-400",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 254,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 238,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 238,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [
+        "webkit-reflow-400-reason.png",
+        "webkit-reflow-400-clear.png"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-reduced-motion-contact",
+      "engine": "webkit",
+      "mode": "reduced-motion",
+      "scenarios": [
+        "P-08.1 saved",
+        "P-08.4 delete"
+      ],
+      "requests": {
+        "patch": 1,
+        "delete": 0
+      },
+      "targets": [
+        {
+          "label": "contact-save",
+          "width": 358,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "contact-delete-trigger",
+          "width": 358,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-cancel",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "delete-confirm",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-reduced-motion-proposal",
+      "engine": "webkit",
+      "mode": "reduced-motion",
+      "scenarios": [
+        "P-08.2 unknown",
+        "P-08.2 retry",
+        "P-08.2 receipt"
+      ],
+      "requests": {
+        "post": 2,
+        "intercepted503Reads": 2
+      },
+      "targets": [
+        {
+          "label": "proposal-check",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-replay",
+          "width": 356,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "proposal-refresh",
+          "width": 157.13,
+          "height": 45.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    },
+    {
+      "id": "webkit-reduced-motion-notif-cancel",
+      "engine": "webkit",
+      "mode": "reduced-motion",
+      "scenarios": [
+        "P-08.3 clear",
+        "P-08.4 reason"
+      ],
+      "requests": {
+        "clearAll": 1,
+        "listReads": 3,
+        "countReads": 3,
+        "cancelPosts": 0
+      },
+      "targets": [
+        {
+          "label": "job-cancel-trigger",
+          "width": 324,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-dismiss",
+          "width": 308,
+          "height": 47.75,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "cancel-confirm",
+          "width": 308,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-cancel",
+          "width": 88,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        },
+        {
+          "label": "clear-confirm",
+          "width": 124.3,
+          "height": 44,
+          "min": 44,
+          "hits": 9,
+          "inViewport": true
+        }
+      ],
+      "shots": [],
+      "status": "PASS"
+    }
+  ],
+  "failures": []
+}

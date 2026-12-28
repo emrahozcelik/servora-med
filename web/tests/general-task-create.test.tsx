@@ -15,6 +15,7 @@ import {
   stubMatchMedia as stubHarnessMatchMedia,
 } from './customer-search-select-harness';
 import { stubMatchMedia } from './helpers/match-media';
+import { clickGuard, GUARD_ELSEWHERE, guardDialog, leave, renderInGuardedRouter } from './unsaved-guard-router';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let uuidSeq = 0;
@@ -204,6 +205,62 @@ describe('General Task quick create', () => {
     await settle();
     expect((container.querySelector('#task-scheduled-at') as HTMLInputElement).value).toBe('2026-08-10T08:30');
     expect(scheduling.defaultScheduledLocalValue).not.toHaveBeenCalled();
+  });
+
+  describe('UI-GUARD-001 phase 5: leaving an unsent task', () => {
+    const path = '/jobs/new/task';
+    async function renderGuarded(created: (id: string) => void = onCreated) {
+      const router = await renderInGuardedRouter(root, path,
+        <GeneralTaskCreateScreen user={staff} onCancel={() => {}} onCreated={created} />);
+      await settle();
+      return router;
+    }
+
+    it('lets an untouched form leave and holds a leave after a typed title', async () => {
+      const router = await renderGuarded();
+      await leave(router);
+      expect(guardDialog()).toBeNull();
+      await act(async () => { void router.navigate(path); });
+      await settle();
+      await act(async () => change(container.querySelector('#task-title') as HTMLInputElement, 'Doktoru ara'));
+      await leave(router);
+      expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+      await clickGuard('Düzenlemeye devam et');
+      expect(router.state.location.pathname).toBe(path);
+    });
+
+    it('counts a value held only in component state, such as a quick schedule chip', async () => {
+      const router = await renderGuarded();
+      const chip = container.querySelector('.schedule-quick-chip') as HTMLButtonElement;
+      await act(async () => {
+        chip.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        chip.click();
+      });
+      await leave(router);
+      expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+    });
+
+    it('releases the guard for the post-create navigation', async () => {
+      let router: Awaited<ReturnType<typeof renderGuarded>> | null = null;
+      router = await renderGuarded((id) => { void router!.navigate(`/jobs/${id}`); });
+      await act(async () => change(container.querySelector('#task-title') as HTMLInputElement, 'Doktoru ara'));
+      await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit());
+      await settle();
+      expect(guardDialog()).toBeNull();
+      expect(router.state.location.pathname).toBe('/jobs/job-task-1');
+    });
+
+    it('holds a leave with the unconfirmed copy after an unknown-outcome create', async () => {
+      jobs.createJobCard.mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'Bağlantı kesildi.', true));
+      const router = await renderGuarded();
+      await act(async () => change(container.querySelector('#task-title') as HTMLInputElement, 'Doktoru ara'));
+      await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit());
+      await settle();
+      await leave(router);
+      expect(guardDialog()?.textContent).toContain('Kaydın sonucu doğrulanamadı');
+      await clickGuard('Yine de ayrıl');
+      expect(router.state.location.pathname).toBe(GUARD_ELSEWHERE);
+    });
   });
 
   it('uses the existing design-system border token for optional fields', () => {

@@ -35,14 +35,21 @@ export function useVisitPairSale(input: {
   visitStatus: JobCardStatus;
   visitAssignedTo: string;
   visitVersion: number;
-}): [VisitPairState, () => void] {
+}): [VisitPairState, () => void, boolean, () => boolean] {
   const { visitId, visitType, visitStatus, visitAssignedTo, visitVersion } = input;
   const applicable = visitType === 'SALES_MEETING'
     && COORDINATING_VISIT_STATUSES.includes(visitStatus);
   const [state, setState] = useState<VisitPairState>({ kind: applicable ? 'loading' : 'idle' });
   const [reloadKey, setReloadKey] = useState(0);
+  // Keep display guidance off a previous snapshot before the loading effect runs.
+  const queryKey = JSON.stringify([applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey]);
+  const [snapshotKey, setSnapshotKey] = useState<string>();
   const saleIdRef = useRef<string | null>(null);
-  const reload = useCallback(() => setReloadKey((value) => value + 1), []);
+  const invalidation = useRef(0);
+  const reload = useCallback(() => {
+    // A keyboard submit may run before React commits the pending render.
+    setReloadKey(++invalidation.current);
+  }, []);
 
   useRealtimeInvalidation(
     ['job-detail:' + visitId, ...(saleIdRef.current ? ['job-detail:' + saleIdRef.current] : [])],
@@ -56,11 +63,16 @@ export function useVisitPairSale(input: {
       return;
     }
     let current = true;
+    setSnapshotKey(queryKey);
     setState({ kind: 'loading' });
     void (async () => {
       try {
         const context = await getSaleCreateContext(visitId);
         if (!current) return;
+        if (context.sourceVisitId !== visitId) {
+          setState({ kind: 'error' });
+          return;
+        }
         const activeSale = context.activeSale;
         if (activeSale === null) {
           saleIdRef.current = null;
@@ -80,6 +92,13 @@ export function useVisitPairSale(input: {
           getSaleDetails(activeSale.id),
         ]);
         if (!current) return;
+        // Independent GETs can straddle a sale edit. Never pair a new
+        // expectedSaleVersion with products from another snapshot.
+        if (card.type !== 'SALE' || card.id !== activeSale.id || details.jobCardId !== activeSale.id
+          || details.jobCardVersion !== card.version) {
+          setState({ kind: 'error' });
+          return;
+        }
         setState({
           kind: 'ready',
           sale: {
@@ -99,7 +118,7 @@ export function useVisitPairSale(input: {
       } catch (caught) {
         if (!current) return;
         saleIdRef.current = null;
-        if (caught instanceof ApiError && caught.status === 404) {
+        if (visitStatus !== 'WAITING_APPROVAL' && caught instanceof ApiError && caught.status === 404) {
           setState({ kind: 'none' });
           return;
         }
@@ -107,7 +126,7 @@ export function useVisitPairSale(input: {
       }
     })();
     return () => { current = false; };
-  }, [applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey]);
+  }, [applicable, visitId, visitStatus, visitAssignedTo, visitVersion, reloadKey, queryKey]);
 
-  return [state, reload];
+  return [state, reload, snapshotKey === queryKey, () => reloadKey === invalidation.current];
 }

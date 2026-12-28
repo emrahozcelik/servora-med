@@ -1,0 +1,7684 @@
+{
+ "base": "main 56f2896",
+ "run": "lead independent rerun, 202 CAPTURED / 2 NOT_APPLICABLE_FOR_HARNESS / 0 BLOCKED",
+ "rawArchive": {
+  "file": "web/.ui-evidence/ui-009-p01-final-e-56f2896.zip (main checkout, not committed)",
+  "sha256": "87e59689ef5691320306ddd515eabf0fac7dbe1dcb42d7bfdcb3974a3dcb7626"
+ },
+ "cases": {
+  "F16/admin-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Parolayı değiştir",
+     "Oturumu kapat"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Parolayı değiştir",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Oturumu kapat",
+      "classes": "secondary-button password-signout",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": false
+   },
+   "panels": [],
+   "notes": []
+  },
+  "F16/admin-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Parolayı değiştir",
+     "Oturumu kapat"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Parolayı değiştir",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Oturumu kapat",
+      "classes": "secondary-button password-signout",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": false
+   },
+   "panels": [],
+   "notes": []
+  },
+  "F16/admin-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Parolayı değiştir",
+     "Oturumu kapat"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Parolayı değiştir",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Oturumu kapat",
+      "classes": "secondary-button password-signout",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": false
+   },
+   "panels": [],
+   "notes": []
+  },
+  "F16/admin-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Parolayı değiştir",
+     "Oturumu kapat"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Parolayı değiştir",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Oturumu kapat",
+      "classes": "secondary-button password-signout",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": false
+   },
+   "panels": [],
+   "notes": []
+  },
+  "F16/admin-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Parolayı değiştir",
+     "Oturumu kapat"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Parolayı değiştir",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Oturumu kapat",
+      "classes": "secondary-button password-signout",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": false
+   },
+   "panels": [],
+   "notes": []
+  },
+  "R02-A/admin-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-A/admin-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-A/admin-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R02-A/admin-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R02-A/admin-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R02-A/admin-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R02-A/admin-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-A/admin-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-A/admin-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R02-A/admin-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R02-M/manager-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-M/manager-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-M/manager-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R02-M/manager-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R02-M/manager-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R02-M/manager-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R02-M/manager-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-M/manager-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-M/manager-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R02-M/manager-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R02-S/staff-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-S/staff-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-S/staff-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R02-S/staff-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R02-S/staff-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-S/staff-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R02-S/staff-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R02-S/staff-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kişisel plan ekle",
+     "classes": "primary-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R15-A/admin-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-A/admin-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-A/admin-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-A/admin-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-A/admin-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-M/manager-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-M/manager-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-M/manager-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-M/manager-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-M/manager-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-S/staff-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-S/staff-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-S/staff-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-S/staff-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R15-S/staff-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Teslimat oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Teslimat oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": true,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-A/admin-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-A/admin-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-A/admin-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-A/admin-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-A/admin-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-M/manager-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-M/manager-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-M/manager-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-M/manager-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R16-M/manager-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görevi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görevi oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-A/admin-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-A/admin-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-A/admin-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-A/admin-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-A/admin-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-M/manager-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-M/manager-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-M/manager-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-M/manager-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R17-M/manager-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Görüşme / ziyareti planla"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Görüşme / ziyareti planla",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-A/admin-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Rapor isteklerini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Rapor isteklerini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-A/admin-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Rapor isteklerini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Rapor isteklerini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-A/admin-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Rapor isteklerini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Rapor isteklerini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-A/admin-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Rapor isteklerini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Rapor isteklerini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-A/admin-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Rapor isteklerini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Rapor isteklerini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-S/staff-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Raporu oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Raporu oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-S/staff-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Raporu oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Raporu oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-S/staff-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Raporu oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Raporu oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-S/staff-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Raporu oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Raporu oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R18-S/staff-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Raporu oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Raporu oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-A/admin-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-A/admin-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-A/admin-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-A/admin-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-A/admin-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-M/manager-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-M/manager-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-M/manager-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-M/manager-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-M/manager-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Takip işini oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Takip işini oluştur",
+      "classes": "primary-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R19-S/staff-role-gated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "role-gated",
+   "textScale": 100,
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "İşlere dön",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "STAFF is role-gated before the page renders: web/src/shell/route-access.ts:43-53 (followUpCreate -> role !== STAFF) and web/src/AppRouter.tsx:387 (ForbiddenView)."
+   ]
+  },
+  "R19-S/staff-role-gated-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "role-gated",
+   "textScale": 100,
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "İşlere dön",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "STAFF is role-gated before the page renders: web/src/shell/route-access.ts:43-53 (followUpCreate -> role !== STAFF) and web/src/AppRouter.tsx:387 (ForbiddenView)."
+   ]
+  },
+  "R19-S/staff-role-gated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "role-gated",
+   "textScale": 100,
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "İşlere dön",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "STAFF is role-gated before the page renders: web/src/shell/route-access.ts:43-53 (followUpCreate -> role !== STAFF) and web/src/AppRouter.tsx:387 (ForbiddenView)."
+   ]
+  },
+  "R19-S/staff-role-gated-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "role-gated",
+   "textScale": 100,
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "İşlere dön",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "STAFF is role-gated before the page renders: web/src/shell/route-access.ts:43-53 (followUpCreate -> role !== STAFF) and web/src/AppRouter.tsx:387 (ForbiddenView)."
+   ]
+  },
+  "R19-S/staff-role-gated-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "role-gated-text200",
+   "textScale": 200,
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "İşlere dön",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 88,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "STAFF is role-gated before the page renders: web/src/shell/route-access.ts:43-53 (followUpCreate -> role !== STAFF) and web/src/AppRouter.tsx:387 (ForbiddenView)."
+   ]
+  },
+  "R23-A/admin-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kullanıcı oluştur",
+     "classes": "primary-button compact-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R23-A/admin-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kullanıcı oluştur",
+     "classes": "primary-button compact-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R23-A/admin-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R23-A/admin-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R23-A/admin-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kullanıcı oluştur",
+     "classes": "primary-button compact-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R23-A/admin-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kullanıcı oluştur",
+     "classes": "primary-button compact-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R23-A/admin-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "panels": [],
+   "notes": []
+  },
+  "R23-A/admin-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "panels": [],
+   "notes": []
+  },
+  "R23-A/admin-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kullanıcı oluştur",
+     "classes": "primary-button compact-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R23-A/admin-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Kullanıcı oluştur",
+     "classes": "primary-button compact-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R36-A/admin-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Filtreleri temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Filtreleri temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "section.customer-loading",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "section.customer-loading",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-A/admin-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R36-A/admin-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R36-M/manager-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Filtreleri temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Filtreleri temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "section.customer-loading",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "section.customer-loading",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-M/manager-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R36-M/manager-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Olası mükerrerler",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R36-S/staff-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Filtreleri temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Filtreleri temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "section.customer-loading",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "section.customer-loading",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R36-S/staff-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R36-S/staff-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni müşteri",
+     "classes": "primary-button compact-button page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 43.59375,
+     "minTarget44": false,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R37-A/admin-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-A/admin-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-A/admin-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-A/admin-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-A/admin-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-A/admin-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-A/admin-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-A/admin-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-A/admin-next-page-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "next-page",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [
+    {
+     "label": "Sonraki sayfa",
+     "classes": "primary-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "notes": []
+  },
+  "R37-A/admin-next-page-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "next-page",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [
+    {
+     "label": "Sonraki sayfa",
+     "classes": "primary-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "notes": []
+  },
+  "R37-A/admin-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-A/admin-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-M/manager-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-M/manager-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-M/manager-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-M/manager-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-M/manager-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-M/manager-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-M/manager-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-M/manager-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": true,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-loading-skeleton=\"true\"]",
+     "controls": []
+    }
+   ],
+   "rowActions": [],
+   "notes": []
+  },
+  "R37-M/manager-next-page-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "next-page",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [
+    {
+     "label": "Sonraki sayfa",
+     "classes": "primary-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "notes": []
+  },
+  "R37-M/manager-next-page-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "next-page",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [
+    {
+     "label": "Sonraki sayfa",
+     "classes": "primary-button",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "notes": []
+  },
+  "R37-M/manager-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R37-M/manager-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "İnceleme kayıtları",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    },
+    {
+     "label": "Yenile",
+     "classes": "secondary-button",
+     "primary": false,
+     "secondary": true,
+     "disabled": false,
+     "height": 47.75,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "rowActions": [
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Anadolu Ağız ve Diş Sağlığı Polikliniği / Anadolu Ağız ve Diş Polikliniği Şube",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ],
+    [
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "Bu müşterinin adayları",
+      "tag": "a",
+      "classes": "",
+      "primary": false
+     },
+     {
+      "label": "İki müşteriyi karşılaştır : Ege İmplant ve Protez Merkezi / Ege İmplant Kliniği",
+      "tag": "a",
+      "classes": "secondary-button",
+      "primary": false
+     }
+    ]
+   ],
+   "pagination": [],
+   "notes": []
+  },
+  "R40-A/admin-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-A/admin-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-A/admin-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-A/admin-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-A/admin-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 80,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-M/manager-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-M/manager-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-M/manager-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-M/manager-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-M/manager-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 80,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-S/staff-open-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-S/staff-open-320x800": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-S/staff-open-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-S/staff-open-720x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open",
+   "textScale": 100,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 47.75,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 43.59375,
+      "minTarget44": false,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R40-S/staff-open-text200-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "open-text200",
+   "textScale": 200,
+   "footer": {
+    "domOrder": [
+     "Vazgeç",
+     "Müşteriyi oluştur"
+    ],
+    "visualMatchesDom": true,
+    "allHitTests": true,
+    "anyNavOverlap": false,
+    "anyTopBarOverlap": false,
+    "controls": [
+     {
+      "label": "Vazgeç",
+      "classes": "secondary-button",
+      "primary": false,
+      "secondary": true,
+      "disabled": false,
+      "height": 88,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     },
+     {
+      "label": "Müşteriyi oluştur",
+      "classes": "primary-button compact-button",
+      "primary": true,
+      "secondary": false,
+      "disabled": false,
+      "height": 80,
+      "minTarget44": true,
+      "navOverlap": false,
+      "topBarOverlap": false,
+      "hitTest": true
+     }
+    ],
+    "keyboard": {
+     "forwardMatchesEnabledOrder": true,
+     "reverseMatchesEnabledOrder": true
+    },
+    "formActionsPresent": true
+   },
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R43-A/admin-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Aramayı temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Aramayı temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "main.product-workspace .product-results[aria-busy=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "main.product-workspace .product-results[aria-busy=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-A/admin-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R43-A/admin-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R43-M/manager-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Aramayı temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Aramayı temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "main.product-workspace .product-results[aria-busy=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [
+    {
+     "selector": "main.product-workspace .product-results[aria-busy=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-M/manager-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R43-M/manager-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [
+    {
+     "label": "Yeni ürün",
+     "classes": "primary-button compact-button product-create-link page-create-action",
+     "primary": true,
+     "secondary": false,
+     "disabled": false,
+     "height": 44,
+     "minTarget44": true,
+     "navOverlap": false,
+     "topBarOverlap": false,
+     "hitTest": true
+    }
+   ],
+   "panels": [],
+   "notes": []
+  },
+  "R43-S/staff-empty-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-empty-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "empty",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-error-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-error-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "error",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-result-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Tekrar dene",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-filter-active-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Aramayı temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-filter-active-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "filter-active",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "[data-servora-empty-state=\"true\"]",
+     "controls": [
+      {
+       "label": "Aramayı temizle",
+       "classes": "secondary-button",
+       "primary": false,
+       "secondary": true,
+       "disabled": false,
+       "height": 47.75,
+       "minTarget44": true,
+       "navOverlap": false,
+       "topBarOverlap": false,
+       "hitTest": true
+      }
+     ]
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-loading-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "main.product-workspace .product-results[aria-busy=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-loading-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "loading",
+   "textScale": 100,
+   "header": [],
+   "panels": [
+    {
+     "selector": "main.product-workspace .product-results[aria-busy=\"true\"]",
+     "controls": []
+    }
+   ],
+   "notes": []
+  },
+  "R43-S/staff-populated-1440x960": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  },
+  "R43-S/staff-populated-390x844": {
+   "captureStatus": "CAPTURED",
+   "state": "populated",
+   "textScale": 100,
+   "header": [],
+   "panels": [],
+   "notes": []
+  }
+ }
+}

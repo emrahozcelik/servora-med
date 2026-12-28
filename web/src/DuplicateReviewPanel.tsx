@@ -228,7 +228,7 @@ export function DuplicateReviewPanel({ user, aId, bId, data, onRefresh }: {
       {waitingForRetry && <p role="status">Kota nedeniyle yaklaşık {Math.max(1, Math.ceil(((retryAt ?? Date.now()) - Date.now()) / 1000))} saniye bekleyin.</p>}
       {blockedByChange && <p role="status">Güncel kanıtı inceledim düğmesine basmadan yeni istek gönderilemez.</p>}
       <button type="button" className="primary-button compact-button" onClick={beginDecision} disabled={!canDecide || !choice || !reason || waitingForRetry}>
-        {choice === 'DISMISSED' ? 'Eşleşmeyi reddet' : 'Mükerrer olarak doğrula'}
+        {choice === 'DISMISSED' ? 'Eşleşmeyi reddet' : duplicateDecisionLabels.CONFIRMED_DUPLICATE}
       </button>
       <button type="button" className="secondary-button" onClick={() => { setChoice(''); setReason(''); setDraftContext(null); setError(''); }} disabled={pending || attempt !== null}>Daha sonra</button>
     </div>}
@@ -236,7 +236,7 @@ export function DuplicateReviewPanel({ user, aId, bId, data, onRefresh }: {
     {review.id && <DuplicateReviewHistory key={`${identity}:${review.id}:${review.version}:${reloadKey}`} reviewId={review.id} pauseScope={duplicateReadPauseScope('DETAIL', user)} />}
     <ConfirmationAction
       open={confirmOpen}
-      title={attempt?.kind === 'REOPEN' ? 'Yeniden incelemeye aç' : attempt?.decision === 'DISMISSED' ? 'Eşleşmeyi reddet' : 'Mükerrer olarak doğrula'}
+      title={attempt?.kind === 'REOPEN' ? 'Yeniden incelemeye aç' : attempt?.decision === 'DISMISSED' ? 'Eşleşmeyi reddet' : duplicateDecisionLabels.CONFIRMED_DUPLICATE}
       description={attempt?.kind === 'REOPEN'
         ? 'Eski karar silinmez; aynı çift için yeni bir inceleme turu açılır.'
         : `Yalnız inceleme kararı kaydedilir. ${attempt?.reasonCode ? decisionText(attempt.reasonCode) : ''} Müşteri kayıtları birleştirilmez, pasifleştirilmez veya silinmez.`}

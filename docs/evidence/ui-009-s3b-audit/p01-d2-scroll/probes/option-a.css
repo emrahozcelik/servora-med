@@ -1,0 +1,6 @@
+/* Option A probe (evidence only): one shell-level clearance for every mobile
+   authenticated route, reusing the accepted F31 / R22.1 values. */
+html:has(.authenticated-shell--mobile) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}

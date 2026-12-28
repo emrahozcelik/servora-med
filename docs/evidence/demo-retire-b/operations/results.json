@@ -1,0 +1,911 @@
+{
+  "runId": "2026-12-04T19:23:57.644Z",
+  "generatedAt": "2026-12-04T19:23:59.909Z",
+  "status": "PASS",
+  "command": "node docs/evidence/demo-retire-b/operations/rehearsal.mjs",
+  "prerequisite": "cd server && npm run build",
+  "environment": {
+    "node": "v26.11.0",
+    "psql": "psql (PostgreSQL) 17.11 (Homebrew)",
+    "pgDump": "pg_dump (PostgreSQL) 17.11 (Homebrew)",
+    "pgRestore": "pg_restore (PostgreSQL) 17.11 (Homebrew)",
+    "gitCommit": "04b1191941de0adb15c153e3343a129f22078487",
+    "gitBranch": "feat/demo-retire-b",
+    "databaseUrlSource": "server/.env TEST_DATABASE_URL",
+    "pgHost": "127.0.0.1",
+    "pgPort": "5432",
+    "pgServerVersion": "17.11 (Homebrew)"
+  },
+  "databases": {
+    "a": "servora_med_test_demoretire_rh_a",
+    "b": "servora_med_test_demoretire_rh_b",
+    "c": "servora_med_test_demoretire_rh_c",
+    "d": "servora_med_test_demoretire_rh_d"
+  },
+  "invariantKeys": [
+    "organizations",
+    "admins",
+    "staff",
+    "customers",
+    "products",
+    "jobs",
+    "demo_data"
+  ],
+  "steps": [
+    {
+      "id": "00_preflight",
+      "title": "Tool versions, repository state, server/.env URL",
+      "status": "PASS",
+      "durationMs": 39,
+      "checks": [
+        {
+          "name": "node runtime is >= 22",
+          "ok": true,
+          "detail": "v26.11.0"
+        },
+        {
+          "name": "psql 17 client",
+          "ok": true,
+          "detail": "psql (PostgreSQL) 17.11 (Homebrew)"
+        },
+        {
+          "name": "pg_dump 17 client",
+          "ok": true,
+          "detail": "pg_dump (PostgreSQL) 17.11 (Homebrew)"
+        },
+        {
+          "name": "pg_restore 17 client",
+          "ok": true,
+          "detail": "pg_restore (PostgreSQL) 17.11 (Homebrew)"
+        },
+        {
+          "name": "TEST_DATABASE_URL came from server/.env or the environment",
+          "ok": true,
+          "detail": "server/.env TEST_DATABASE_URL"
+        }
+      ],
+      "commands": [
+        {
+          "command": "psql --version",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "psql (PostgreSQL) 17.11 (Homebrew)"
+        },
+        {
+          "command": "pg_dump --version",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "pg_dump (PostgreSQL) 17.11 (Homebrew)"
+        },
+        {
+          "command": "pg_restore --version",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "pg_restore (PostgreSQL) 17.11 (Homebrew)"
+        },
+        {
+          "command": "git rev-parse HEAD",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "04b1191941de0adb15c153e3343a129f22078487"
+        },
+        {
+          "command": "git rev-parse --abbrev-ref HEAD",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "feat/demo-retire-b"
+        }
+      ],
+      "summary": "v26.11.0; psql (PostgreSQL) 17.11 (Homebrew)"
+    },
+    {
+      "id": "01_cleanup_stale",
+      "title": "Drop only marker-owned leftovers of an interrupted run",
+      "status": "PASS",
+      "durationMs": 2,
+      "checks": [
+        {
+          "name": "no rehearsal database pre-exists without our marker",
+          "ok": true,
+          "detail": "0 marker-owned leftovers removed"
+        }
+      ],
+      "commands": [
+        {
+          "command": "SELECT datname, shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = ANY('{servora_med_test_demoretire_rh_a,servora_med_test_demoretire_rh_b,servora_med_test_demoretire_rh_c,servora_med_test_demoretire_rh_d}')",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "0 rows"
+        }
+      ],
+      "summary": "clean start"
+    },
+    {
+      "id": "02_create_a",
+      "title": "Create database A",
+      "status": "PASS",
+      "durationMs": 65,
+      "checks": [
+        {
+          "name": "A exists",
+          "ok": true,
+          "detail": "servora_med_test_demoretire_rh_a"
+        }
+      ],
+      "commands": [
+        {
+          "command": "psql -c 'CREATE DATABASE \"servora_med_test_demoretire_rh_a\"' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "CREATE DATABASE"
+        }
+      ],
+      "summary": "servora_med_test_demoretire_rh_a"
+    },
+    {
+      "id": "03_migrate_a_to_079",
+      "title": "Apply real migrations 001-079 with the built runner",
+      "status": "PASS",
+      "durationMs": 219,
+      "checks": [
+        {
+          "name": "copied migration catalog is 001-079",
+          "ok": true,
+          "detail": "79 files"
+        },
+        {
+          "name": "last copied migration is 079",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer.sql"
+        },
+        {
+          "name": "79 migrations applied",
+          "ok": true,
+          "detail": "79"
+        },
+        {
+          "name": "last applied is 079",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        },
+        {
+          "name": "head is 079",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        },
+        {
+          "name": "schema_migrations has 79 rows",
+          "ok": true,
+          "detail": "79"
+        }
+      ],
+      "commands": [
+        {
+          "command": "node -e \"runMigrations({migrationsDirectory:'<tmp>/migrations', store:new PostgresMigrationStore(pool)})\" [A]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "applied=79"
+        }
+      ],
+      "summary": "001-079 applied through server/dist/db/migrate-runner.js API"
+    },
+    {
+      "id": "04_seed_business_graph",
+      "title": "Seed a realistic BUSINESS graph into A (no DEMO rows)",
+      "status": "PASS",
+      "durationMs": 29,
+      "checks": [
+        {
+          "name": "organizations seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "users seeded",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "name": "staff seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "customers seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "contacts seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "products seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "job_cards seeded",
+          "ok": true,
+          "detail": "5"
+        },
+        {
+          "name": "conversations seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "messages seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "calendar_events seeded",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "audit_events seeded",
+          "ok": true,
+          "detail": "3"
+        },
+        {
+          "name": "5 job cards (visit, sale, 2 deliveries, follow-up)",
+          "ok": true,
+          "detail": "5"
+        },
+        {
+          "name": "historical DEMO_DATASET_* audit rows exist",
+          "ok": true,
+          "detail": "DEMO_DATASET_CREATED,DEMO_DATASET_PURGED"
+        },
+        {
+          "name": "zero DEMO-classified roots in A",
+          "ok": true,
+          "detail": "0"
+        }
+      ],
+      "commands": [
+        {
+          "command": "node -e \"seedBusinessGraph(A)\" [in-process SQL through pg]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "{\"organizations\":1,\"users\":3,\"staff\":1,\"customers\":1,\"contacts\":1,\"products\":1,\"job_cards\":5,\"conversations\":1,\"messages\":1,\"calendar_events\":1,\"audit_events\":3}"
+        }
+      ],
+      "summary": "business graph seeded (1 org, 3 users, 1 staff profile, 1 customer, 1 contact, 1 product, 5 job cards, 1 conversation, 1 message, 1 calendar event, audit history)"
+    },
+    {
+      "id": "05_migration_state_a_079",
+      "title": "Run the real ops/scripts/migration-state.mjs against A",
+      "status": "PASS",
+      "durationMs": 82,
+      "checks": [
+        {
+          "name": "catalog head is 080",
+          "ok": true,
+          "detail": "080_demo_data_retirement"
+        },
+        {
+          "name": "catalog count is 80",
+          "ok": true,
+          "detail": "80"
+        },
+        {
+          "name": "applied head is 079",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        },
+        {
+          "name": "applied count is 79",
+          "ok": true,
+          "detail": "79"
+        },
+        {
+          "name": "pending is only 080",
+          "ok": true,
+          "detail": "080_demo_data_retirement"
+        },
+        {
+          "name": "migration status is PREFIX_WITH_PENDING",
+          "ok": true,
+          "detail": "PREFIX_WITH_PENDING"
+        },
+        {
+          "name": "demo_data is 0",
+          "ok": true,
+          "detail": "0"
+        },
+        {
+          "name": "organizations is 1",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "admins is 1",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "staff is 1",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "customers is 1",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "products is 1",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "jobs is 5",
+          "ok": true,
+          "detail": "5"
+        }
+      ],
+      "commands": [
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_a node ops/scripts/migration-state.mjs <repo>",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "catalog_count=80\ncatalog_head=080_demo_data_retirement\napplied_count=79\napplied_head=079_sale_delivery_attempts_writer\npending_versions=080_demo_data_retirement\npending_count=1\nunexpected_versions=\nunexpected_count=0\nmigration_status=PREFIX_WITH_PENDING\nmigration_reason=PREFIX_WITH_PENDING\nduplicate_versions=\nexact_catalog=false\norganizations=1\nadmins=1\nstaff=1\ncustomers=1\nproducts=1\njobs=5\ndemo_data=0"
+        }
+      ],
+      "summary": "{\"organizations\":\"1\",\"admins\":\"1\",\"staff\":\"1\",\"customers\":\"1\",\"products\":\"1\",\"jobs\":\"5\",\"demo_data\":\"0\"}"
+    },
+    {
+      "id": "06_dump_a",
+      "title": "pg_dump -Fc database A",
+      "status": "PASS",
+      "durationMs": 88,
+      "checks": [
+        {
+          "name": "dump archive listing succeeds",
+          "ok": true,
+          "detail": "exit=0"
+        },
+        {
+          "name": "dump contains schema_migrations",
+          "ok": true,
+          "detail": "schema_migrations in TOC"
+        }
+      ],
+      "commands": [
+        {
+          "command": "pg_dump -Fc --no-owner --no-acl -f <tmp>/servora_med_test_demoretire_rh_a.dump [PGDATABASE=servora_med_test_demoretire_rh_a]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": ""
+        },
+        {
+          "command": "pg_restore --list <tmp>/a.dump",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": ";\n; Archive created at 2026-12-04 22:23:58 +03\n;     dbname: servora_med_test_demoretire_rh_a\n;     TOC Entries: 571\n;     Compression: gzip\n;     Dump Version: 1.16-0\n;     Format: CUSTOM\n;     Integer: 4 bytes\n;     Offset: 8 bytes\n;     Dumped from database version: 17.11 (Homebrew)\n;     Dumped by pg_dump version: 17.11 (Homebrew)\n;\n;\n; Selected TOC Entries:\n;\n2; 3079 576005741 EXTENSION - pgcrypto \n5249; 0 0 COMMENT - EXTENSION pgcrypto \n229; 1259 576006083 TABLE public audit_events servora_med_test_runner\n250; 1259 576006813 TABLE public backup_policy servora_med_test_runner\n249; 1259 576006778 TABLE public backup_runs servora_med_test_runner\n251; 1259 576006839 TABLE public backup_storage servora_med_test_runner\n253; 1259 576006897 TABLE public backup_worker_state servora_med_test_runner\n241; 1259 576006454 TABLE public calendar_event_activity_logs servora_med_test_runner\n240; 1259 576006404 TABLE public calendar_events servora_med_test_runner\n242; 1259 576006483 TABLE public calendar_reminders servora_med_test_runner\n230; 1259 576006111 TABLE public contacts servora_med_test_runner\n245; 1259 576006600 TABLE public conversation_participants servora_med_test_runner\n248; 1259 576006762 TABLE public conversation_user_states servora_med_test_runner\n243; 1259 576006549 TABLE public conversations servora_med_test_runner\n270; 1259 576007596 TABLE public customer_duplicate_review_events servora_med_test_runner\n269; 1259 576007578 TABLE public customer_duplicate_reviews servora\n... [60664 chars omitted]"
+        }
+      ],
+      "summary": "A dumped in custom format"
+    },
+    {
+      "id": "07_restore_a_into_b",
+      "title": "Create B and pg_restore A dump into it",
+      "status": "PASS",
+      "durationMs": 214,
+      "checks": [
+        {
+          "name": "B restored with exit-on-error/single-transaction",
+          "ok": true,
+          "detail": "servora_med_test_demoretire_rh_b"
+        }
+      ],
+      "commands": [
+        {
+          "command": "psql -c 'CREATE DATABASE \"servora_med_test_demoretire_rh_b\"' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "CREATE DATABASE"
+        },
+        {
+          "command": "pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d servora_med_test_demoretire_rh_b <tmp>/servora_med_test_demoretire_rh_a.dump",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": ""
+        }
+      ],
+      "summary": "servora_med_test_demoretire_rh_b"
+    },
+    {
+      "id": "08_state_b_equals_a",
+      "title": "Assert B head is 079 and invariants equal A",
+      "status": "PASS",
+      "durationMs": 67,
+      "checks": [
+        {
+          "name": "B head is 079",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        },
+        {
+          "name": "B has 79 migration rows",
+          "ok": true,
+          "detail": "79"
+        },
+        {
+          "name": "B invariant output equals A",
+          "ok": true,
+          "detail": "{\"organizations\":\"1\",\"admins\":\"1\",\"staff\":\"1\",\"customers\":\"1\",\"products\":\"1\",\"jobs\":\"5\",\"demo_data\":\"0\"} vs {\"organizations\":\"1\",\"admins\":\"1\",\"staff\":\"1\",\"customers\":\"1\",\"products\":\"1\",\"jobs\":\"5\",\"demo_data\":\"0\"}"
+        },
+        {
+          "name": "B applied head equals A",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        }
+      ],
+      "commands": [
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_b node ops/scripts/migration-state.mjs <repo>",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "catalog_count=80\ncatalog_head=080_demo_data_retirement\napplied_count=79\napplied_head=079_sale_delivery_attempts_writer\npending_versions=080_demo_data_retirement\npending_count=1\nunexpected_versions=\nunexpected_count=0\nmigration_status=PREFIX_WITH_PENDING\nmigration_reason=PREFIX_WITH_PENDING\nduplicate_versions=\nexact_catalog=false\norganizations=1\nadmins=1\nstaff=1\ncustomers=1\nproducts=1\njobs=5\ndemo_data=0"
+        }
+      ],
+      "summary": "{\"organizations\":\"1\",\"admins\":\"1\",\"staff\":\"1\",\"customers\":\"1\",\"products\":\"1\",\"jobs\":\"5\",\"demo_data\":\"0\"}"
+    },
+    {
+      "id": "09_migrate_b_to_080",
+      "title": "Apply 080 on B with the real dist/db/migrate.js",
+      "status": "PASS",
+      "durationMs": 77,
+      "checks": [
+        {
+          "name": "migrate.js exits 0",
+          "ok": true,
+          "detail": "exit=0"
+        },
+        {
+          "name": "migrate.js reports 080 applied",
+          "ok": true,
+          "detail": "Migration applied: 080_demo_data_retirement.sql"
+        },
+        {
+          "name": "B head is 080",
+          "ok": true,
+          "detail": "080_demo_data_retirement"
+        },
+        {
+          "name": "B has 80 migration rows",
+          "ok": true,
+          "detail": "80"
+        },
+        {
+          "name": "B has no demo columns",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "B has no demo tables",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "commands": [
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_b node server/dist/db/migrate.js",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "Migration applied: 080_demo_data_retirement.sql"
+        }
+      ],
+      "summary": "080 applied on B"
+    },
+    {
+      "id": "10_schema_check_b",
+      "title": "Run the real dist/db/schema-check.js CLI on B",
+      "status": "PASS",
+      "durationMs": 53,
+      "checks": [
+        {
+          "name": "schema-check exits 0",
+          "ok": true,
+          "detail": "exit=0"
+        },
+        {
+          "name": "schema-check reports COMPATIBLE at 080",
+          "ok": true,
+          "detail": "Schema check: COMPATIBLE (catalog 080_demo_data_retirement, count 80)"
+        }
+      ],
+      "commands": [
+        {
+          "command": "NODE_ENV=production HEALTH_SCHEMA_VERSION=080_demo_data_retirement DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_b node server/dist/db/schema-check.js",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "Schema check: COMPATIBLE (catalog 080_demo_data_retirement, count 80)"
+        }
+      ],
+      "summary": "Schema check: COMPATIBLE (catalog 080_demo_data_retirement, count 80)"
+    },
+    {
+      "id": "11_state_b_after_080",
+      "title": "migration-state.mjs on B after 080",
+      "status": "PASS",
+      "durationMs": 62,
+      "checks": [
+        {
+          "name": "applied head is 080",
+          "ok": true,
+          "detail": "080_demo_data_retirement"
+        },
+        {
+          "name": "applied count is 80",
+          "ok": true,
+          "detail": "80"
+        },
+        {
+          "name": "migration status is EXACT",
+          "ok": true,
+          "detail": "EXACT"
+        },
+        {
+          "name": "demo_data is 0",
+          "ok": true,
+          "detail": "0"
+        },
+        {
+          "name": "organizations unchanged",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "admins unchanged",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "staff unchanged",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "customers unchanged",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "products unchanged",
+          "ok": true,
+          "detail": "1"
+        },
+        {
+          "name": "jobs unchanged",
+          "ok": true,
+          "detail": "5"
+        },
+        {
+          "name": "business invariant counts equal A",
+          "ok": true,
+          "detail": "{\"organizations\":\"1\",\"admins\":\"1\",\"staff\":\"1\",\"customers\":\"1\",\"products\":\"1\",\"jobs\":\"5\",\"demo_data\":\"0\"}"
+        }
+      ],
+      "commands": [
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_b node ops/scripts/migration-state.mjs <repo>",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "catalog_count=80\ncatalog_head=080_demo_data_retirement\napplied_count=80\napplied_head=080_demo_data_retirement\npending_versions=\npending_count=0\nunexpected_versions=\nunexpected_count=0\nmigration_status=EXACT\nmigration_reason=EXACT\nduplicate_versions=\nexact_catalog=true\norganizations=1\nadmins=1\nstaff=1\ncustomers=1\nproducts=1\njobs=5\ndemo_data=0"
+        }
+      ],
+      "summary": "{\"organizations\":\"1\",\"admins\":\"1\",\"staff\":\"1\",\"customers\":\"1\",\"products\":\"1\",\"jobs\":\"5\",\"demo_data\":\"0\"}"
+    },
+    {
+      "id": "12_dump_b",
+      "title": "pg_dump -Fc database B after 080",
+      "status": "PASS",
+      "durationMs": 113,
+      "checks": [
+        {
+          "name": "B dump archive listing succeeds",
+          "ok": true,
+          "detail": "exit=0"
+        },
+        {
+          "name": "B dump no longer references demo_datasets",
+          "ok": true,
+          "detail": "demo_datasets absent from TOC"
+        }
+      ],
+      "commands": [
+        {
+          "command": "pg_dump -Fc --no-owner --no-acl -f <tmp>/servora_med_test_demoretire_rh_b.dump [PGDATABASE=servora_med_test_demoretire_rh_b]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": ""
+        },
+        {
+          "command": "pg_restore --list <tmp>/b.dump",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": ";\n; Archive created at 2026-12-04 22:23:58 +03\n;     dbname: servora_med_test_demoretire_rh_b\n;     TOC Entries: 545\n;     Compression: gzip\n;     Dump Version: 1.16-0\n;     Format: CUSTOM\n;     Integer: 4 bytes\n;     Offset: 8 bytes\n;     Dumped from database version: 17.11 (Homebrew)\n;     Dumped by pg_dump version: 17.11 (Homebrew)\n;\n;\n; Selected TOC Entries:\n;\n2; 3079 576007986 EXTENSION - pgcrypto \n5185; 0 0 COMMENT - EXTENSION pgcrypto \n218; 1259 576008023 TABLE public audit_events servora_med_test_runner\n219; 1259 576008034 TABLE public backup_policy servora_med_test_runner\n220; 1259 576008051 TABLE public backup_runs servora_med_test_runner\n221; 1259 576008076 TABLE public backup_storage servora_med_test_runner\n222; 1259 576008087 TABLE public backup_worker_state servora_med_test_runner\n223; 1259 576008093 TABLE public calendar_event_activity_logs servora_med_test_runner\n224; 1259 576008104 TABLE public calendar_events servora_med_test_runner\n225; 1259 576008124 TABLE public calendar_reminders servora_med_test_runner\n226; 1259 576008141 TABLE public contacts servora_med_test_runner\n227; 1259 576008154 TABLE public conversation_participants servora_med_test_runner\n228; 1259 576008158 TABLE public conversation_user_states servora_med_test_runner\n229; 1259 576008161 TABLE public conversations servora_med_test_runner\n230; 1259 576008176 TABLE public customer_duplicate_review_events servora_med_test_runner\n231; 1259 576008190 TABLE public customer_duplicate_reviews servora\n... [58110 chars omitted]"
+        }
+      ],
+      "summary": "B dumped"
+    },
+    {
+      "id": "13_restore_b_into_c",
+      "title": "Create C and pg_restore B dump into it",
+      "status": "PASS",
+      "durationMs": 228,
+      "checks": [
+        {
+          "name": "C restored",
+          "ok": true,
+          "detail": "servora_med_test_demoretire_rh_c"
+        }
+      ],
+      "commands": [
+        {
+          "command": "psql -c 'CREATE DATABASE \"servora_med_test_demoretire_rh_c\"' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "CREATE DATABASE"
+        },
+        {
+          "command": "pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d servora_med_test_demoretire_rh_c <tmp>/servora_med_test_demoretire_rh_b.dump",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": ""
+        }
+      ],
+      "summary": "servora_med_test_demoretire_rh_c"
+    },
+    {
+      "id": "14_assert_c_equals_b",
+      "title": "C head 080, no demo schema, identical invariants and PK sets",
+      "status": "PASS",
+      "durationMs": 142,
+      "checks": [
+        {
+          "name": "C head is 080",
+          "ok": true,
+          "detail": "080_demo_data_retirement"
+        },
+        {
+          "name": "C has no data_class/demo_dataset_id columns",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "C has no demo tables",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "C invariant output equals B after 080",
+          "ok": true,
+          "detail": "{\"organizations\":\"1\",\"admins\":\"1\",\"staff\":\"1\",\"customers\":\"1\",\"products\":\"1\",\"jobs\":\"5\",\"demo_data\":\"0\"}"
+        },
+        {
+          "name": "C applied head equals B",
+          "ok": true,
+          "detail": "080_demo_data_retirement"
+        },
+        {
+          "name": "C migration status is EXACT",
+          "ok": true,
+          "detail": "EXACT"
+        },
+        {
+          "name": "B and C expose the same table set",
+          "ok": true,
+          "detail": "60 tables"
+        },
+        {
+          "name": "identical PK sets per table between B and C",
+          "ok": true,
+          "detail": "all equal"
+        },
+        {
+          "name": "identical row counts per table between B and C",
+          "ok": true,
+          "detail": "row counts equal"
+        }
+      ],
+      "commands": [
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_c node ops/scripts/migration-state.mjs <repo>",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "catalog_count=80\ncatalog_head=080_demo_data_retirement\napplied_count=80\napplied_head=080_demo_data_retirement\npending_versions=\npending_count=0\nunexpected_versions=\nunexpected_count=0\nmigration_status=EXACT\nmigration_reason=EXACT\nduplicate_versions=\nexact_catalog=true\norganizations=1\nadmins=1\nstaff=1\ncustomers=1\nproducts=1\njobs=5\ndemo_data=0"
+        }
+      ],
+      "summary": "60 tables compared"
+    },
+    {
+      "id": "15_negative_d_setup",
+      "title": "Create D from A dump and add one DEMO user in one demo dataset",
+      "status": "PASS",
+      "durationMs": 287,
+      "checks": [
+        {
+          "name": "D head is 079 before the negative test",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        },
+        {
+          "name": "one demo dataset and one DEMO user inserted",
+          "ok": true,
+          "detail": "cd029da8-32a3-437f-9c44-42338c4e2f88/9b3e7900-88b7-4af7-a256-c95be0dfc2d2"
+        },
+        {
+          "name": "D has 12 demo columns before migration",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "name": "D has both demo tables before migration",
+          "ok": true,
+          "detail": "demo_dataset_purge_operations,demo_datasets"
+        },
+        {
+          "name": "demo_data is 2 before migration (dataset + user)",
+          "ok": true,
+          "detail": "2"
+        },
+        {
+          "name": "D applied head is 079 before migration",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        }
+      ],
+      "commands": [
+        {
+          "command": "psql -c 'CREATE DATABASE \"servora_med_test_demoretire_rh_d\"' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "CREATE DATABASE"
+        },
+        {
+          "command": "pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d servora_med_test_demoretire_rh_d <tmp>/servora_med_test_demoretire_rh_a.dump",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": ""
+        },
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_d node ops/scripts/migration-state.mjs <repo>",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "catalog_count=80\ncatalog_head=080_demo_data_retirement\napplied_count=79\napplied_head=079_sale_delivery_attempts_writer\npending_versions=080_demo_data_retirement\npending_count=1\nunexpected_versions=\nunexpected_count=0\nmigration_status=PREFIX_WITH_PENDING\nmigration_reason=PREFIX_WITH_PENDING\nduplicate_versions=\nexact_catalog=false\norganizations=1\nadmins=1\nstaff=1\ncustomers=1\nproducts=1\njobs=5\ndemo_data=2"
+        }
+      ],
+      "summary": "demo_data=2"
+    },
+    {
+      "id": "16_negative_d_migrate_fails",
+      "title": "080 must abort on D and leave the database untouched",
+      "status": "PASS",
+      "durationMs": 120,
+      "checks": [
+        {
+          "name": "migrate.js exits non-zero",
+          "ok": true,
+          "detail": "exit=1"
+        },
+        {
+          "name": "failure is DEMO_RETIREMENT_PRECONDITION_FAILED",
+          "ok": true,
+          "detail": "message present"
+        },
+        {
+          "name": "failure reports demo_roots=1, demo_datasets=1, purge_receipts=0",
+          "ok": true,
+          "detail": "precondition counters present"
+        },
+        {
+          "name": "D head stays 079",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        },
+        {
+          "name": "D still has 79 migration rows",
+          "ok": true,
+          "detail": "79"
+        },
+        {
+          "name": "D still has 12 demo columns",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "name": "D still has both demo tables",
+          "ok": true,
+          "detail": "demo_dataset_purge_operations,demo_datasets"
+        },
+        {
+          "name": "DEMO user row and its dataset link remain",
+          "ok": true,
+          "detail": "{\"data_class\":\"DEMO\",\"demo_dataset_id\":\"cd029da8-32a3-437f-9c44-42338c4e2f88\"}"
+        },
+        {
+          "name": "demo_data is still 2 after the abort",
+          "ok": true,
+          "detail": "2"
+        },
+        {
+          "name": "D applied head is still 079",
+          "ok": true,
+          "detail": "079_sale_delivery_attempts_writer"
+        },
+        {
+          "name": "D pending is still 080",
+          "ok": true,
+          "detail": "080_demo_data_retirement"
+        }
+      ],
+      "commands": [
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_d node server/dist/db/migrate.js",
+          "exitCode": 1,
+          "signal": null,
+          "outputSummary": "Migration failed: 080_demo_data_retirement.sql\n<repo>/server/node_modules/pg/lib/client.js:652\n          Error.captureStackTrace(err)\n                ^\n\nerror: DEMO_RETIREMENT_PRECONDITION_FAILED: demo_roots=1, demo_datasets=1, purge_receipts=0\n    at <repo>/server/node_modules/pg/lib/client.js:652:17\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async PostgresMigrationStore.applyMigration (file://<repo>/server/dist/db/index.js:28:13)\n    at async applyPending (file://<repo>/server/dist/db/migrate-runner.js:14:13)\n    at async PostgresMigrationStore.withMigrationLock (file://<repo>/server/dist/db/index.js:44:20)\n    at async file://<repo>/server/dist/db/migrate.js:12:5 {\n  length: 371,\n  severity: 'ERROR',\n  code: 'P0001',\n  detail: undefined,\n  hint: 'DATA-001: no demo data may exist. Nothing was changed. A local development database is recreated with db:seed:dev; any other environment needs a separate owner decision.',\n  position: undefined,\n  internalPosition: undefined,\n  internalQuery: undefi\n... [265 chars omitted]"
+        },
+        {
+          "command": "NODE_ENV=production DATABASE_URL=postgresql://servora_med_test_runner:<redacted>@127.0.0.1:5432/servora_med_test_demoretire_rh_d node ops/scripts/migration-state.mjs <repo>",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "catalog_count=80\ncatalog_head=080_demo_data_retirement\napplied_count=79\napplied_head=079_sale_delivery_attempts_writer\npending_versions=080_demo_data_retirement\npending_count=1\nunexpected_versions=\nunexpected_count=0\nmigration_status=PREFIX_WITH_PENDING\nmigration_reason=PREFIX_WITH_PENDING\nduplicate_versions=\nexact_catalog=false\norganizations=1\nadmins=1\nstaff=1\ncustomers=1\nproducts=1\njobs=5\ndemo_data=2"
+        }
+      ],
+      "summary": "exit=1; demo_data=2"
+    },
+    {
+      "id": "17_drop_databases",
+      "title": "Drop every rehearsal database and verify none remain",
+      "status": "PASS",
+      "durationMs": 353,
+      "checks": [
+        {
+          "name": "no rehearsal database remains",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "all created databases were dropped",
+          "ok": true,
+          "detail": "4 dropped"
+        }
+      ],
+      "commands": [
+        {
+          "command": "psql -c 'DROP DATABASE IF EXISTS \"servora_med_test_demoretire_rh_a\" WITH (FORCE)' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "DROP DATABASE"
+        },
+        {
+          "command": "psql -c 'DROP DATABASE IF EXISTS \"servora_med_test_demoretire_rh_b\" WITH (FORCE)' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "DROP DATABASE"
+        },
+        {
+          "command": "psql -c 'DROP DATABASE IF EXISTS \"servora_med_test_demoretire_rh_c\" WITH (FORCE)' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "DROP DATABASE"
+        },
+        {
+          "command": "psql -c 'DROP DATABASE IF EXISTS \"servora_med_test_demoretire_rh_d\" WITH (FORCE)' [PGDATABASE=postgres]",
+          "exitCode": 0,
+          "signal": null,
+          "outputSummary": "DROP DATABASE"
+        }
+      ],
+      "summary": "servora_med_test_demoretire_rh_a, servora_med_test_demoretire_rh_b, servora_med_test_demoretire_rh_c, servora_med_test_demoretire_rh_d"
+    }
+  ]
+}

@@ -1,5 +1,11 @@
 # B1-01 — Persistent bootstrap fence
 
+> **Scope after OPS-DEPLOY-002.** The attempt requirements below describe
+> the original bootstrap contract. After the [one-time host transition](production-deployment.md#one-time-host-transition-ops-deploy-002)
+> in RELEASED, normal deploy, postdeploy and rollback can run without a
+> UUID. Keep the fence, pending-attempt checks and separate R4 authorization.
+> Legacy deploy and in-place restore remain disabled.
+
 Status: owner-authorized source implementation and synthetic acceptance scope.
 Production **NO-GO**. This document authorizes no host installation, credential,
 sudoers, systemd, backup, disposition, staging, re-seal or deployment operation.
@@ -113,16 +119,17 @@ opens the existing empty root-owned host.lock, obtains nonblocking flock, checks
 the same inode and rechecks the persistent guard before the write. It cannot
 create or reclaim the lock.
 
-Normal deploy, postdeploy, attempt-preflight, forward-recovery, pre-migration-abort
-and controller commands require an attempt UUID after RELEASED. A UUID itself
+Before OPS-DEPLOY-002, normal deploy and postdeploy also required an attempt
+UUID after RELEASED. Attempt-preflight, forward-recovery, pre-migration-abort
+and controller commands still require one. A UUID itself
 is not authority: existing controller code still loads and verifies the genuine
 root approval/profile, time, phase, database and grant scopes. Helper phases
 check the fence before lock acquisition and again while holding the stable lock.
 Forward/emergency mutators also check before and after their existing lock.
 
-Attempt-less host deployment, legacy deploy-release, generic rollback and
-legacy in-place production restore remain disabled **after RELEASED**. Releasing
-the fence does not restore those paths. Approved pre-migration abort and forward
+RELEASED alone does not enable normal deployment or rollback without an
+attempt. Those phases require the OPS-DEPLOY-002 transition. Legacy
+deploy-release and legacy in-place production restore stay disabled. Approved pre-migration abort and forward
 recovery continue through their existing attempt contract. Any future
 production restore needs a separately accepted authority integration; this PR
 does not invent a restore approval or relax database safety.
@@ -132,7 +139,7 @@ does not invent a restore approval or relax database safety.
 | Management surface | Boundary / coverage |
 |---|---|
 | `ops/deploy-production.sh`, deploy workflow, SCP | Runner calls fixed helper. Attempt preflight precedes transfer for attempt-bound runs. Host guard remains authoritative; a legacy runner can leave an unprivileged `/var/tmp` transfer, but cannot activate it. No new remote grant. |
-| `deploy-production-host`: deploy/postdeploy/rollback/forward-recovery/pre-migration-abort/attempt-preflight | Guard before and after host.lock. Only existing approved attempt paths are usable after RELEASED; rollback and attempt-less paths refuse. |
+| `deploy-production-host`: deploy/postdeploy/rollback/forward-recovery/pre-migration-abort/attempt-preflight | Guard before and after host.lock. The original RELEASED contract refused rollback and attempt-less paths. OPS-DEPLOY-002 allows normal deploy/postdeploy/rollback after transition. |
 | `deployment-controller.mjs` CLI, including admit/event/barrier/backup/observe/abort/recover | Guard at CLI dispatch; existing approval/attempt checks continue. Direct imported functions are root administrator APIs, never delegated entrypoints. |
 | `deploy-release.sh` | On an installed production host: always refuses `legacy-deploy`, including RELEASED. Historical non-host algorithm harness remains available only when all three fixed production roots are provably absent. |
 | `production-recovery.sh` | Same installed-host check; legacy in-place restore remains disabled. TEST_DATABASE_URL cannot bypass an installed host fence. Explicitly non-host isolated recovery tests keep the original catalog/restore algorithm. |
@@ -247,7 +254,7 @@ none of those permissions, collector units, lock-library bytes or re-seal tools.
 | Process death releases flock without releasing fence | Actual Linux child SIGKILL and fresh CLI reads in a disposable container |
 | Reboot/changed boot cannot open CLOSED | Synthetic port changes boot/time and reconstructs the reader; fresh process reads retained records. Real VM/kernel reboot acceptance remains NOT_RUN here. |
 | RELEASED without owner/verification/profile/tool match | Synthetic negatives and Linux canonical readback |
-| RELEASED without an attempt/real approval | Actual helper refusal and actual controller refusal with a valid-looking UUID and no approval |
+| Original B1-01 RELEASED before OPS-DEPLOY-002, without an attempt/real approval | Actual helper refusal and actual controller refusal with a valid-looking UUID and no approval |
 | Legacy deploy/rollback/restore after RELEASED | Fixed-path executable Linux negatives, including a test DB selector |
 | Service and scheduled backup preservation | Source contract tests, unchanged unit/script diffs, existing server backup regressions; a synthetic runtime child remains alive. Real systemd/Chrony/timer acceptance is a separate gate. |
 | History/current/profile untouched | 26 synthetic historical sentinel hashes/metadata, profile bytes and current link compared before/after Linux negatives |

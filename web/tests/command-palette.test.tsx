@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -161,19 +161,101 @@ describe('CommandPalette', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-    const dialog = container.querySelector<HTMLElement>('.command-palette-dialog')!;
     await act(async () => {
-      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     });
     const options = Array.from(container.querySelectorAll<HTMLButtonElement>('.command-palette-option'));
     expect(options.length).toBeGreaterThan(1);
     expect(options[1]?.getAttribute('aria-selected')).toBe('true');
 
     await act(async () => {
-      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     expect(onClose).toHaveBeenCalledWith(false);
     expect(container.querySelector('[data-location]')?.textContent).not.toBe('/jobs');
+  });
+
+  it('does not activate a result during composition even if Enter lacks the native IME flag', async () => {
+    const onClose = vi.fn();
+    await act(async () => root.render(
+      <MemoryRouter>
+        <CommandPalette user={manager} destinations={buildNavigationModel(manager).destinations} onClose={onClose} />
+      </MemoryRouter>,
+    ));
+    const input = container.querySelector<HTMLInputElement>('.command-palette-input')!;
+    expect(document.activeElement).toBe(input);
+    expect(input.hasAttribute('aria-activedescendant')).toBe(true);
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    const enter = () => act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: false }));
+    });
+    await enter();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await enter();
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('clears unfinished IME text without starting a remote search', async () => {
+    await act(async () => root.render(
+      <MemoryRouter>
+        <CommandPalette user={manager} destinations={buildNavigationModel(manager).destinations} onClose={vi.fn()} />
+      </MemoryRouter>,
+    ));
+    const input = container.querySelector<HTMLInputElement>('.command-palette-input')!;
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    });
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '東京');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const clear = container.querySelector<HTMLButtonElement>('.list-search-field button');
+    expect(clear).not.toBeNull();
+    await act(async () => clear!.click());
+    expect(input.value).toBe('');
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(mocks.listCustomers).not.toHaveBeenCalled();
+  });
+
+  it('drops previous remote options immediately and cancels the next search on clear', async () => {
+    mocks.listCustomers.mockResolvedValue({ items: [{ id: 'old', name: 'Eski Klinik', customerType: 'clinic' }] });
+    mocks.listJobCards.mockResolvedValue({ items: [] });
+    const staleCommits: string[] = [];
+    function checkResults() {
+      const input = container.querySelector<HTMLInputElement>('.command-palette-input');
+      if (input?.value === 'Yeni' && container.textContent?.includes('Eski Klinik')) {
+        staleCommits.push(input.value);
+      }
+    }
+    const model = buildNavigationModel(manager);
+    await act(async () => root.render(
+      <Profiler id="palette" onRender={checkResults}>
+        <MemoryRouter><CommandPalette user={manager} destinations={model.destinations} onClose={vi.fn()} /></MemoryRouter>
+      </Profiler>,
+    ));
+    const input = container.querySelector<HTMLInputElement>('.command-palette-input')!;
+    const type = (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await type('Eski');
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(container.textContent).toContain('Eski Klinik');
+    await type('Yeni');
+    expect(container.textContent).not.toContain('Eski Klinik');
+    expect(staleCommits).toEqual([]);
+    const clear = container.querySelector<HTMLButtonElement>('.list-search-field button')!;
+    expect(clear.textContent).toBe('Temizle');
+    await act(async () => clear.click());
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(mocks.listCustomers).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute('role')).toBe('combobox');
   });
 
   it('debounces remote customer & job searches and tolerates partial endpoint failure', async () => {
@@ -224,7 +306,9 @@ describe('CommandPalette', () => {
     expect(mocks.listCustomers).not.toHaveBeenCalled();
 
     await act(async () => {
-      vi.advanceTimersByTime(250);
+      vi.advanceTimersByTime(299);
+      expect(mocks.listCustomers).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
     });
     await act(async () => {});
 

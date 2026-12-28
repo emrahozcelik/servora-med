@@ -99,8 +99,10 @@ export class LeaseBoundBackupService implements BackupServiceTransitionPrimitive
     id: string,
     toPhase: Parameters<BackupServiceTransitionPrimitives['advancePhase']>[1],
     filesArchiveRequired: boolean,
+    _leaseToken?: string,
+    manifestFormatVersion?: 1 | 2,
   ) {
-    return this.service.advancePhase(id, toPhase, filesArchiveRequired, this.leaseToken);
+    return this.service.advancePhase(id, toPhase, filesArchiveRequired, this.leaseToken, manifestFormatVersion);
   }
 
   markFailed(

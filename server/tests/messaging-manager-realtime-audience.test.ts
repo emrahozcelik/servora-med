@@ -1,6 +1,6 @@
-import { loadMigrationCatalog } from '../src/db/migration-catalog.js';
+import { runMigrations } from '../src/db/migrate-runner.js';
+import { PostgresMigrationStore } from '../src/db/index.js';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,9 +16,7 @@ import type { RealtimeEventRecord, RealtimeViewer } from '../src/modules/realtim
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
-const MIGRATIONS = (await loadMigrationCatalog(
-  fileURLToPath(new URL('../src/db/migrations', import.meta.url)),
-)).entries.map((entry) => entry.filename);
+const migrationsDirectory=fileURLToPath(new URL('../src/db/migrations', import.meta.url));
 
 type Fixture = {
   pool: Pool;
@@ -62,12 +60,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>) {
       connectionString: databaseUrl,
       options: `-c search_path=${schema},public`,
     });
-    for (const migration of MIGRATIONS) {
-      const path = fileURLToPath(
-        new URL(`../src/db/migrations/${migration}`, import.meta.url),
-      );
-      await pool.query(await readFile(path, 'utf8'));
-    }
+    await runMigrations({migrationsDirectory,store:new PostgresMigrationStore(pool)});
 
     const orgA = (await pool.query<{ id: string }>(
       `INSERT INTO organizations (name) VALUES ('Org A') RETURNING id`,

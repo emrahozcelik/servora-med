@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -31,24 +32,32 @@ afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.clearAll
 async function render(){await act(async()=>root.render(<SaleCreateScreen mode={{kind:'visit',visitId:'visit'}} user={{id:'staff',organizationId:'org',role:'STAFF'} as never} onCancel={cancelled} onCreated={created} />));}
 function button(label:string){return [...host.querySelectorAll('button')].find((b)=>b.textContent===label)!;}
 async function input(selector:string,value:string){await act(async()=>{const node=host.querySelector(selector) as HTMLInputElement;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(node,value);node.dispatchEvent(new Event('input',{bubbles:true}));});}
-async function add(id:string){await input('.product-select input[type="search"]','dental');await act(async()=>button('Ürün ara').click());await act(async()=>{(host.querySelector('[data-product-id="'+id+'"]') as HTMLButtonElement).click();});}
+async function add(id:string){await input('.product-select input[type="search"]','dental');await act(async()=>submitProductSearch(host));await act(async()=>{(host.querySelector('[data-product-id="'+id+'"]') as HTMLButtonElement).click();});}
 async function submit(){await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});}
 
 describe('SaleCreate',()=>{
  it('uses the compact wheel trigger and commits without adding a form name',async()=>{
-  resizeTo(390);
-  await render();
-  const trigger=host.querySelector<HTMLButtonElement>('#sale-sold-at')!;
-  expect(trigger.tagName).toBe('BUTTON');
-  expect(trigger.hasAttribute('name')).toBe(false);
-  const before=trigger.textContent;
-  await act(async()=>trigger.click());
-  const hour=document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
-  await act(async()=>{hour.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));});
-  const ok=[...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')].find((b)=>b.textContent==='Tamam')!;
-  await act(async()=>ok.click());
-  expect(trigger.textContent).not.toBe(before);
-  expect(document.body.style.overflow).toBe('');
+  // Pin the device clock: from 23:00 the default sold time sits on hour 23,
+  // where ArrowUp is a boundary no-op and the label could not change.
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date(2026,6,15,10,2,30));
+  try {
+   resizeTo(390);
+   await render();
+   const trigger=host.querySelector<HTMLButtonElement>('#sale-sold-at')!;
+   expect(trigger.tagName).toBe('BUTTON');
+   expect(trigger.hasAttribute('name')).toBe(false);
+   expect(trigger.textContent).toBe('Çar 15 Tem · 10:02');
+   await act(async()=>trigger.click());
+   const hour=document.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Saat"]')!;
+   await act(async()=>{hour.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));});
+   const ok=[...document.querySelectorAll<HTMLButtonElement>('.wheel-sheet-actions button')].find((b)=>b.textContent==='Tamam')!;
+   await act(async()=>ok.click());
+   expect(trigger.textContent).toBe('Çar 15 Tem · 11:02');
+   expect(document.body.style.overflow).toBe('');
+  } finally {
+   vi.useRealTimers();
+  }
  });
  it('loads a deep link through server context and shows immutable identity and distinct contacts',async()=>{
   await render();expect(api.getSaleCreateContext).toHaveBeenCalledWith('visit');
@@ -62,7 +71,8 @@ describe('SaleCreate',()=>{
   await input('[aria-label="Ürün p2 satış adedi"]','15');
   await act(async()=>{(host.querySelector('[aria-label="Kaldır: Ürün p1"]') as HTMLButtonElement).click();});
   await add('p1');await submit();
-  expect(listProducts).toHaveBeenCalledWith(expect.objectContaining({status:'active',dataClass:'BUSINESS',limit:6,offset:0}));
+  expect(listProducts).toHaveBeenCalledWith(expect.objectContaining({status:'active',limit:6,offset:0}));
+  for (const [filters] of vi.mocked(listProducts).mock.calls) expect(filters).not.toHaveProperty('dataClass');
   expect(api.createSaleFromVisit).toHaveBeenCalledWith('visit',expect.objectContaining({expectedSourceVersion:3,saleContactId:null,items:[{productId:'p2',quantity:15},{productId:'p1',quantity:1}]}));
   expect(created).toHaveBeenCalledWith('sale');
  });
@@ -100,6 +110,12 @@ describe('SaleCreate',()=>{
   vi.mocked(api.getSaleCreateContext).mockResolvedValue({...context,eligible:false,blockedReason:'ACTIVE_SALE_EXISTS',activeSale:access==='FULL'?{access,id:'sale',title:'Mevcut satış',status:'ACCEPTED'}:{access}});
   await render();expect(host.querySelector('form')).toBeNull();expect(host.textContent).not.toContain('Satış kaydını oluştur');
   expect(host.querySelector('a[href="/jobs/sale"]')!==null).toBe(access==='FULL');
+ });
+ it('orders form actions Vazgeç before primary submit in DOM order',async()=>{
+  await render();
+  const actions=[...host.querySelectorAll<HTMLButtonElement>('.form-actions button')];
+  expect(actions.map((b)=>b.textContent)).toEqual(['Vazgeç','Satış kaydını oluştur']);
+  expect(actions.map((b)=>b.type)).toEqual(['button','submit']);
  });
  it('does not expose a form when deep-link authorization is revoked',async()=>{
   vi.mocked(api.getSaleCreateContext).mockRejectedValue(new ApiError(404,'JOB_CARD_NOT_FOUND','Bulunamadı'));

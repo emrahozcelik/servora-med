@@ -209,10 +209,23 @@ describe('JobDetail suggestion failure semantics', () => {
         revisionRequestedAt: null, revisionRequestedBy: null, revisionReason: null,
         cancelledAt: null, cancelledBy: null, cancelReason: null, cancelledFromStatus: null,
       },
-      submissionReadiness: null,
+      // VISIT-SUBMIT-001: a submittable visit carries canonical ready readiness.
+      submissionReadiness: {
+        evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true,
+        items: [
+          { code: 'MEETING_TIME_VALID', state: 'met', field: 'meetingAt' },
+          { code: 'MEETING_OUTCOME_VALID', state: 'met', field: 'outcome' },
+          { code: 'MEETING_SUMMARY_PRESENT', state: 'met', field: 'meetingSummary' },
+        ],
+      },
     },
     followUpContext: null,
     followUpProposal: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
   };
 
   const staff = {
@@ -268,6 +281,7 @@ describe('JobDetail suggestion failure semantics', () => {
   }
 
   async function openSubmitDialog(host: HTMLElement) {
+    await act(async () => vi.dynamicImportSettled());
     const submit = Array.from(host.querySelectorAll('button'))
       .find((button) => button.textContent === 'Kontrole gönder')!;
     await act(async () => { submit.click(); await flush(); await flush(); });
@@ -358,10 +372,23 @@ describe('JobDetail Staff AUTO submit integration', () => {
         revisionRequestedAt: null, revisionRequestedBy: null, revisionReason: null,
         cancelledAt: null, cancelledBy: null, cancelReason: null, cancelledFromStatus: null,
       },
-      submissionReadiness: null,
+      // VISIT-SUBMIT-001: a submittable visit carries canonical ready readiness.
+      submissionReadiness: {
+        evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true,
+        items: [
+          { code: 'MEETING_TIME_VALID', state: 'met', field: 'meetingAt' },
+          { code: 'MEETING_OUTCOME_VALID', state: 'met', field: 'outcome' },
+          { code: 'MEETING_SUMMARY_PRESENT', state: 'met', field: 'meetingSummary' },
+        ],
+      },
     },
     followUpContext: null,
     followUpProposal: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
   };
 
   const staff = {
@@ -423,6 +450,7 @@ describe('JobDetail Staff AUTO submit integration', () => {
   }
 
   async function openSubmitDialog(host: HTMLElement) {
+    await act(async () => vi.dynamicImportSettled());
     const submit = Array.from(host.querySelectorAll('button'))
       .find((button) => button.textContent === 'Kontrole gönder')!;
     await act(async () => { submit.click(); await flush(); await flush(); });

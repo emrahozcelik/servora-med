@@ -1,3 +1,4 @@
+import { lockCreationAddresses, matchesAddress } from './address-reservation.js';
 import { createHash } from 'node:crypto';
 import { lstat, open, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -267,13 +268,12 @@ async function readState(client: PoolClient, organizationId: string, actorUserId
     is_active: boolean; must_change_password: boolean; profile_id: string | null;
     title: string | null; phone: string | null; region: string | null; manager_user_id: string | null;
   }>(
-    `SELECT u.id, u.organization_id, u.name, lower(u.email) AS email, u.role,
+    `SELECT u.id, u.organization_id, u.name, candidate.email, u.role,
             u.is_active, u.must_change_password, sp.id AS profile_id, sp.title, sp.phone,
             sp.region, sp.manager_user_id
-       FROM users u
+       FROM unnest($1::text[]) candidate(email) JOIN users u ON ${matchesAddress}
        LEFT JOIN staff_profiles sp ON sp.user_id = u.id AND sp.organization_id = u.organization_id
-      WHERE lower(u.email) = ANY($1::text[])
-      ORDER BY lower(u.email), u.id`,
+      ORDER BY candidate.email, u.id`,
     [emails],
   );
   const usersByEmail = new Map<string, ExistingUser[]>();
@@ -497,6 +497,7 @@ export async function importPersonnel(
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${IMPORT_SOURCE}:${organizationId}`]);
     }
     const emails = input.manifest.personnel.map((entry) => entry.email);
+    if (input.apply) await lockCreationAddresses(client, emails);
     const state = await readState(client, organizationId, actorUserId, emails);
     const plan = buildPlan(input.manifest, state, organizationId);
     if (!input.apply) {

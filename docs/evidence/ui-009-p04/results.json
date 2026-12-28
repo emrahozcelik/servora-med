@@ -1,0 +1,629 @@
+{
+  "browser": "140.0.7339.186",
+  "results": [
+    {
+      "id": "customers-MANAGER-return",
+      "name": "Anadolu Ağız ve Diş Sağlığı Polikliniği",
+      "query": "?q=Anadolu"
+    },
+    {
+      "id": "customers-STAFF-return",
+      "name": "Anadolu Ağız ve Diş Sağlığı Polikliniği",
+      "query": "?q=Anadolu"
+    },
+    {
+      "id": "staff-ADMIN-return",
+      "name": "Burak Yılmaz",
+      "query": ""
+    },
+    {
+      "id": "staff-MANAGER-return",
+      "name": "Ayşe Kaya",
+      "query": ""
+    },
+    {
+      "id": "jobs-STAFF-return",
+      "name": "Titanyum implant ve abutment seti klinik teslimatı",
+      "query": "?q=Titanyum"
+    },
+    {
+      "id": "jobs-MANAGER-return",
+      "name": "Titanyum implant ve abutment seti klinik teslimatı",
+      "query": "?q=Titanyum"
+    },
+    {
+      "id": "jobs-STAFF-command-page-two",
+      "name": "Titanyum implant ve abutment seti klinik teslimatı",
+      "query": "?q=Titanyum&offset=25"
+    },
+    {
+      "id": "customers-phone-320",
+      "measures": [
+        {
+          "width": 288,
+          "height": 163.125,
+          "hits": 9,
+          "label": "Göztepe Ağız ve Diş Sağlığı Polikliniği"
+        },
+        {
+          "width": 157.921875,
+          "height": 71.75,
+          "hits": 9,
+          "label": "Olası yinelenenler"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Eğitim Kliniği 7"
+    },
+    {
+      "id": "customers-phone-390",
+      "measures": [
+        {
+          "width": 358,
+          "height": 140.453125,
+          "hits": 9,
+          "label": "Göztepe Ağız ve Diş Sağlığı Polikliniği"
+        },
+        {
+          "width": 161.5625,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Olası yinelenenler"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Eğitim Kliniği 7"
+    },
+    {
+      "id": "customers-tablet-768",
+      "measures": [
+        {
+          "width": 736,
+          "height": 84.234375,
+          "hits": 9,
+          "label": "Göztepe Ağız ve Diş Sağlığı Polikliniği"
+        },
+        {
+          "width": 161.5625,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Olası yinelenenler"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Eğitim Kliniği 7"
+    },
+    {
+      "id": "customers-desktop-1440",
+      "measures": [
+        {
+          "width": 1088,
+          "height": 84.234375,
+          "hits": 9,
+          "label": "Göztepe Ağız ve Diş Sağlığı Polikliniği"
+        },
+        {
+          "width": 161.5625,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Olası yinelenenler"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Eğitim Kliniği 7"
+    },
+    {
+      "id": "customers-text-200",
+      "measures": [
+        {
+          "width": 326,
+          "height": 480.453125,
+          "hits": 9,
+          "label": "Göztepe Ağız ve Diş Sağlığı Polikliniği"
+        },
+        {
+          "width": 167.84375,
+          "height": 93.5,
+          "hits": 9,
+          "label": "Olası yinelenenler"
+        },
+        {
+          "width": 88,
+          "height": 88,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 88,
+          "height": 88,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Eğitim Kliniği 7"
+    },
+    {
+      "id": "customers-reflow-400",
+      "measures": [
+        {
+          "width": 288,
+          "height": 163.125,
+          "hits": 9,
+          "label": "Göztepe Ağız ve Diş Sağlığı Polikliniği"
+        },
+        {
+          "width": 157.921875,
+          "height": 71.75,
+          "hits": 9,
+          "label": "Olası yinelenenler"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Eğitim Kliniği 7"
+    },
+    {
+      "id": "customers-reduced-motion",
+      "measures": [
+        {
+          "width": 358,
+          "height": 140.453125,
+          "hits": 9,
+          "label": "Göztepe Ağız ve Diş Sağlığı Polikliniği"
+        },
+        {
+          "width": 161.5625,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Olası yinelenenler"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Eğitim Kliniği 7"
+    },
+    {
+      "id": "staff-phone-320",
+      "measures": [
+        {
+          "width": 288,
+          "height": 92.0625,
+          "hits": 9,
+          "label": "Ayşe Nur Aksoy"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Gökçe Güneş"
+    },
+    {
+      "id": "staff-phone-390",
+      "measures": [
+        {
+          "width": 358,
+          "height": 92.0625,
+          "hits": 9,
+          "label": "Ayşe Nur Aksoy"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Gökçe Güneş"
+    },
+    {
+      "id": "staff-tablet-768",
+      "measures": [
+        {
+          "width": 736,
+          "height": 92.0625,
+          "hits": 9,
+          "label": "Ayşe Nur Aksoy"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Gökçe Güneş"
+    },
+    {
+      "id": "staff-desktop-1440",
+      "measures": [
+        {
+          "width": 1088,
+          "height": 64,
+          "hits": 9,
+          "label": "Ayşe Nur Aksoy"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Gökçe Güneş"
+    },
+    {
+      "id": "staff-text-200",
+      "measures": [
+        {
+          "width": 326,
+          "height": 184.203125,
+          "hits": 9,
+          "label": "Ayşe Nur Aksoy"
+        },
+        {
+          "width": 88,
+          "height": 88,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 88,
+          "height": 88,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Gökçe Güneş"
+    },
+    {
+      "id": "staff-reflow-400",
+      "measures": [
+        {
+          "width": 288,
+          "height": 92.0625,
+          "hits": 9,
+          "label": "Ayşe Nur Aksoy"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Gökçe Güneş"
+    },
+    {
+      "id": "staff-reduced-motion",
+      "measures": [
+        {
+          "width": 358,
+          "height": 92.0625,
+          "hits": 9,
+          "label": "Ayşe Nur Aksoy"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Gökçe Güneş"
+    },
+    {
+      "id": "jobs-phone-320",
+      "measures": [
+        {
+          "width": 283.21875,
+          "height": 46.78125,
+          "hits": 9,
+          "label": "Titanyum implant seti ve cerrahi frez teslimatı"
+        },
+        {
+          "width": 283.21875,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Kabul etmek için aç"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Teslimat 25"
+    },
+    {
+      "id": "jobs-phone-390",
+      "measures": [
+        {
+          "width": 353.078125,
+          "height": 44,
+          "hits": 9,
+          "label": "Titanyum implant seti ve cerrahi frez teslimatı"
+        },
+        {
+          "width": 353.21875,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Kabul etmek için aç"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Teslimat 25"
+    },
+    {
+      "id": "jobs-tablet-768",
+      "measures": [
+        {
+          "width": 353.078125,
+          "height": 44,
+          "hits": 9,
+          "label": "Titanyum implant seti ve cerrahi frez teslimatı"
+        },
+        {
+          "width": 731.21875,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Kabul etmek için aç"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Teslimat 25"
+    },
+    {
+      "id": "jobs-desktop-1440",
+      "measures": [
+        {
+          "width": 353.078125,
+          "height": 44,
+          "hits": 9,
+          "label": "Titanyum implant seti ve cerrahi frez teslimatı"
+        },
+        {
+          "width": 194.09375,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Kabul etmek için aç"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Teslimat 25"
+    },
+    {
+      "id": "jobs-text-200",
+      "measures": [
+        {
+          "width": 316.40625,
+          "height": 140.390625,
+          "hits": 9,
+          "label": "Titanyum implant seti ve cerrahi frez teslimatı"
+        },
+        {
+          "width": 316.40625,
+          "height": 88,
+          "hits": 9,
+          "label": "Kabul etmek için aç"
+        },
+        {
+          "width": 88,
+          "height": 88,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 88,
+          "height": 88,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Teslimat 25"
+    },
+    {
+      "id": "jobs-reflow-400",
+      "measures": [
+        {
+          "width": 283.21875,
+          "height": 46.78125,
+          "hits": 9,
+          "label": "Titanyum implant seti ve cerrahi frez teslimatı"
+        },
+        {
+          "width": 283.21875,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Kabul etmek için aç"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Teslimat 25"
+    },
+    {
+      "id": "jobs-reduced-motion",
+      "measures": [
+        {
+          "width": 353.078125,
+          "height": 44,
+          "hits": 9,
+          "label": "Titanyum implant seti ve cerrahi frez teslimatı"
+        },
+        {
+          "width": 353.21875,
+          "height": 47.75,
+          "hits": 9,
+          "label": "Kabul etmek için aç"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Sonraki sayfa"
+        },
+        {
+          "width": 44,
+          "height": 44,
+          "hits": 9,
+          "label": "Önceki sayfa"
+        }
+      ],
+      "lastName": "Teslimat 25"
+    }
+  ],
+  "failures": []
+}

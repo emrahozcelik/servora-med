@@ -1,5 +1,7 @@
-import { Link } from 'react-router-dom';
+import { InlineAvatar } from '../ui/InlineAvatar';
+import { Link, useLocation } from 'react-router-dom';
 
+import { buildContextState } from '../shell/context-return';
 import { paths } from '../paths';
 import type { CurrentUser } from '../services/api';
 import { PriorityChip } from '../ui/PriorityChip';
@@ -7,6 +9,7 @@ import { StatusChip } from '../ui/StatusChip';
 import { formatOverdueLateness } from '../ui/duration';
 import { JobTypeIcon, SignalGlyph, WorkflowCommandIcon } from '../ui/signal-icons';
 import { CompactWorkflowSummary } from './CompactWorkflowSummary';
+import { PastMeetingPendingBadge } from './PastMeetingPendingBadge';
 import type { JobCardListItem, LifecycleCommand } from './jobs-api';
 import { jobEngagementLabel, jobTypeLabels } from './job-labels';
 import {
@@ -102,7 +105,12 @@ export function JobRow({ job, user, onCommand }: {
   user: CurrentUser;
   onCommand: (intent: JobCommandIntent) => void;
 }) {
+  const location = useLocation();
   const summary = deriveCompactWorkflowSummary({ job, user });
+  // Both labels derive from job.status. Keep exceptional and terminal summaries intact.
+  const stage = summary.ordinal !== null && !summary.attention && job.status !== 'COMPLETED'
+    ? { ordinal: summary.ordinal, total: summary.total }
+    : undefined;
   const primaryCommand = listPrimaryOpenCommand(user, job);
   const openCommands = listOpenCommands(user, job);
   const schedule = cardScheduleFact(job);
@@ -121,11 +129,14 @@ export function JobRow({ job, user, onCommand }: {
     >
       <div className="job-row-primary">
         <h2>
-          <Link className="job-row-title-link" to={paths.job(job.id)}>{job.title}</Link>
+          <Link className="job-row-title-link" to={paths.job(job.id)} state={buildContextState(location)}>{job.title}</Link>
         </h2>
         <p className="job-row-type">
           <JobTypeIcon type={job.type} engagementKind={job.engagementKind} />
           {typeLabel(job)}
+          {job.type === 'PRODUCT_DELIVERY' && (
+            <span className="job-delivery-count">{job.deliveryItemCount} ürün kalemi</span>
+          )}
         </p>
         <dl className="job-row-relations">
           <div>
@@ -140,21 +151,16 @@ export function JobRow({ job, user, onCommand }: {
           )}
         </dl>
         <div className="job-row-signals" data-job-row-signals="true">
-          <StatusChip status={job.status} />
+          <StatusChip status={job.status} stage={stage} />
           <PriorityChip priority={job.priority} longLabel />
-          {overdueSignal && (
-            <span className="job-overdue-signal" data-job-overdue-signal="true">
-              <SignalGlyph name="clock" className="job-overdue-signal-icon" />
-              {overdueSignal}
-            </span>
-          )}
+          <PastMeetingPendingBadge visible={Boolean(job.pastMeetingResultPending)} />
         </div>
-        <CompactWorkflowSummary summary={summary} assigneeName={job.assignee.name} />
+        <CompactWorkflowSummary summary={summary} stageInStatus={Boolean(stage)} assigneeName={job.assignee.name} />
       </div>
       <dl className="job-row-facts">
         <div>
           <dt>Sorumlu</dt>
-          <dd>{job.assignee.name}</dd>
+          <dd><InlineAvatar {...job.assignee} />{job.assignee.name}</dd>
         </div>
         <div>
           <dt>{schedule.label}</dt>
@@ -169,13 +175,15 @@ export function JobRow({ job, user, onCommand }: {
               <span className="job-schedule-signal"> · Bitiş saati eksik</span>
             )}
           </dd>
+          {overdueSignal && (
+            <dd>
+              <span className="job-overdue-signal" data-job-overdue-signal="true">
+                <SignalGlyph name="clock" className="job-overdue-signal-icon" />
+                {overdueSignal}
+              </span>
+            </dd>
+          )}
         </div>
-        {job.type === 'PRODUCT_DELIVERY' && (
-          <div>
-            <dt>Teslim</dt>
-            <dd>{job.deliveryItemCount} ürün kalemi</dd>
-          </div>
-        )}
       </dl>
       {primaryCommand && (
         <div className="job-row-mobile-primary">

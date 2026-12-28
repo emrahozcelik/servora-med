@@ -13,6 +13,7 @@ export type CriticalActionClaim = {
 };
 
 export type CriticalActionWorkResult<T> = Readonly<{
+  afterReceipt?: (receiptId: string) => Promise<void>;
   response: T;
   realtimeEvents: readonly RealtimeEventRecord[];
 }>;
@@ -39,17 +40,19 @@ export type CriticalActionOptions = {
   requestTimeoutMs?: number;
 };
 
+export function clientActionReused(): AppError {
+  return new AppError(
+    'CLIENT_ACTION_REUSED',
+    409,
+    'clientActionId farklı bir işlem içeriğiyle yeniden kullanılamaz.',
+  );
+}
+
 export function assertCriticalActionRequestHash(
   expected: string | undefined,
   stored: string | null | undefined,
 ) {
-  if (expected !== undefined && stored !== expected) {
-    throw new AppError(
-      'CLIENT_ACTION_REUSED',
-      409,
-      'clientActionId farklı bir işlem içeriğiyle yeniden kullanılamaz.',
-    );
-  }
+  if (expected !== undefined && stored !== expected) throw clientActionReused();
 }
 
 /**
@@ -61,7 +64,7 @@ export function assertCriticalActionRequestHash(
  * share the existing `409 ACTION_IN_PROGRESS` retry contract instead of
  * surfacing as an opaque 500.
  */
-function retryableTransactionConflict(error: unknown): AppError | null {
+export function retryableTransactionConflict(error: unknown): AppError | null {
   const code = (error as { code?: unknown } | null)?.code;
   if (code !== '40P01' && code !== '40001') return null;
   return new AppError(
@@ -200,6 +203,7 @@ export async function runCriticalAction<T>(
     if (completed.rowCount !== 1 || !completed.rows[0]) {
       throw new AppError('CRITICAL_ACTION_RECEIPT_INCOMPLETE', 500, 'İşlem makbuzu tamamlanamadı.');
     }
+    await workResult.afterReceipt?.(completed.rows[0].id);
     await client.query('COMMIT');
     return {
       kind: 'completed',

@@ -1,8 +1,14 @@
 # R2B Demo Data UI Runtime Evidence
 
+> **Historical / superseded.** Managed demo data was retired by `DECISIONS.md`
+> DATA-001 (DEMO-RETIRE slice A, 2026-12-03). The Demo Data Admin UI, its API and
+> the `acceptance:r2b-demo-data` runner were removed, so the command below no
+> longer exists on current `main`. This evidence is kept unchanged as provenance;
+> to reproduce it, check out a commit before DEMO-RETIRE slice A.
+
 This directory contains reproducible runtime evidence for the destructive Demo Data Admin UI.
 
-Run from the repository root:
+Run from the repository root (historical; pre-DEMO-RETIRE checkouts only):
 
 ```bash
 cd web

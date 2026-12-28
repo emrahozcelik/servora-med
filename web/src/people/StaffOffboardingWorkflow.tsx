@@ -40,6 +40,8 @@ import {
   type StaffOffboardingActor,
   type StaffOffboardingAttempt,
 } from './staff-offboarding-attempt';
+import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
+import { useFormChanges } from '../navigation/form-changes';
 
 const REASON_LABELS: Readonly<Record<StaffOffboardingReasonCode, string>> = {
   ACCESS_ENDED: 'Erişim artık gerekli değil',
@@ -234,6 +236,16 @@ function ActorScopedOffboardingWorkflow({ viewer, target, onCompleted, startWith
   });
   const [plan, setPlan] = useState<StaffOffboardingPlan | null>(null);
   const [draft, setDraft] = useState<StaffOffboardingDraft | null>(null);
+  // UI-GUARD-001 phase 5: responsibility decisions exist only in this drawer
+  // until submitted. A retained attempt is persisted and recovered on return,
+  // so only the in-flight request is 'saving'; there is no 'unconfirmed'.
+  const formChanges = useFormChanges();
+  const leaveGuard = useUnsavedChanges(
+    operation.kind === 'submitting' || operation.kind === 'reconciling' ? 'saving'
+      : operation.kind === 'editing' && formChanges.dirty ? 'dirty' : null,
+    'Personel ayrılma planı',
+    { sameRecord: samePathname },
+  );
   const [replacements, setReplacements] = useState<StaffProfile[]>([]);
   const [context, setContext] = useState<ContextLabels>(EMPTY_CONTEXT);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -428,6 +440,7 @@ function ActorScopedOffboardingWorkflow({ viewer, target, onCompleted, startWith
       const next = await executeStaffOffboarding(target.id, attempt.request);
       if (!activeRef.current) return;
       resolveAttemptAfterSuccess(attempt);
+      leaveGuard.saved();
       setOperation({ kind: 'success', response: next });
       onCompleted(next);
     } catch (error) {
@@ -557,7 +570,7 @@ function ActorScopedOffboardingWorkflow({ viewer, target, onCompleted, startWith
             <li>{operation.response.summary.followUpAssignmentsTransferred} takip ataması aktarıldı</li>
             <li>{operation.response.summary.remindersHandled} hatırlatıcı işlendi</li></ul></div>}
         action={<button className="primary-button compact-button" type="button" onClick={closeWorkflow}>Tamam</button>} />}
-      {operation.kind === 'editing' && plan && draft && <form className="offboarding-form" onSubmit={requestConfirmation}>
+      {operation.kind === 'editing' && plan && draft && <form ref={formChanges.ref} className="offboarding-form" onSubmit={requestConfirmation}>
         {operation.message && <div className="offboarding-alert" role="status">{operation.message}</div>}
         <div className="offboarding-intro"><p>Sunucu, aktif sorumlulukları bu an için doğruladı. Erişim sonlanmadan önce her kayıt için açık karar verin.</p>
           <dl><div><dt>Aktif oturum</dt><dd>{plan.sessions.activeCount}</dd></div>

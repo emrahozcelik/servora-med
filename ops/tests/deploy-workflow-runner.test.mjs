@@ -16,8 +16,8 @@ const CI_RUN_ID = '123456789';
  * Minimal, dependency-free extraction of one `- name:` step block from the
  * workflow. Steps live at six-space indentation under the single `deploy` job.
  */
-function stepBlock(name) {
-  const lines = workflow.split('\n');
+function stepBlock(name, source = workflow) {
+  const lines = source.split('\n');
   const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
   assert.notEqual(start, -1, `workflow step not found: ${name}`);
   let end = lines.length;
@@ -32,8 +32,8 @@ function stepBlock(name) {
 }
 
 /** Extract the literal `run: |` script of a named step and dedent it. */
-function stepScript(name) {
-  const lines = stepBlock(name).split('\n');
+function stepScript(name, source = workflow) {
+  const lines = stepBlock(name, source).split('\n');
   const runIndex = lines.findIndex((line) => /^\s+run: \|\s*$/.test(line));
   assert.notEqual(runIndex, -1, `${name} must have a literal run block`);
   const indent = lines[runIndex].match(/^\s*/)[0].length;
@@ -346,7 +346,10 @@ test('every Playwright --with-deps install first prefers the Azure apt mirror un
       const stepStart = Math.max(before.lastIndexOf('\n      - name:'), before.lastIndexOf('\n      - run:'));
       const step = before.slice(stepStart);
       assert.match(step, /\n {8}timeout-minutes: 15\n/, `${file}: install step must be time-bounded`);
-      assert.match(step, /\n {10}sudo bash \.\.\/ops\/ci\/use-azure-apt-mirror\.sh\n/, `${file}: mirror guard must run first`);
+      // 2026-12-15: a 403 from the unused packages.microsoft.com source failed the
+      // production deploy's browser install; third-party sources go aside first.
+      assert.match(step, /\n {10}set -Eeuo pipefail\n {10}sudo bash \.\.\/ops\/ci\/apt-ubuntu-sources-only\.sh\n {10}sudo bash \.\.\/ops\/ci\/use-azure-apt-mirror\.sh\n/,
+        `${file}: the source guard, then the mirror guard, must run first`);
       // 2026-11-20: a slow-but-alive Azure connection held both web jobs for the full 15 minutes.
       assert.match(step, /use-azure-apt-mirror\.sh\n(?: {10}npm ci\n)? {10}bash \.\.\/ops\/ci\/prefetch-playwright-apt-deps\.sh\n {10}$/,
         `${file}: bounded apt prefetch must run between the mirror guard and the install`);
@@ -536,6 +539,7 @@ test('bounded Playwright apt prefetch retries a stalled download on the runner m
     assert.match(result.stdout, /PLAYWRIGHT_APT_PREFETCH_READY attempt=1/);
     assert.equal(read('calls'), 'playwright install-deps chromium webkit\n');
     assert.equal(read('conf-seen'), 'APT::Get::Download-Only "true";\n');
+    assert.match(result.stdout, /PLAYWRIGHT_APT_DOWNLOAD attempt=1 azure_demoted=false status=0 elapsed=[0-9]+s/);
     assert.equal(mirrors, guarded);
   });
 
@@ -545,6 +549,7 @@ test('bounded Playwright apt prefetch retries a stalled download on the runner m
     assert.match(result.stderr, /PLAYWRIGHT_APT_PREFETCH_ATTEMPT_FAILED attempt=1 status=124 limit=1s/);
     assert.match(result.stdout, /APT_AZURE_MIRROR_DEMOTED \/etc\/apt\/apt-mirrors\.txt/);
     assert.match(result.stdout, /PLAYWRIGHT_APT_PREFETCH_READY attempt=2/);
+    assert.match(result.stdout, /PLAYWRIGHT_APT_DOWNLOAD attempt=2 azure_demoted=true status=0 elapsed=[0-9]+s/);
     assert.doesNotMatch(result.stderr, /APT_GET_STILL_RUNNING/);
     assert.equal(read('pkill-calls'), '');
     assert.equal(read('calls'), 'playwright install-deps chromium webkit\n'.repeat(2));
@@ -571,4 +576,25 @@ test('bounded Playwright apt prefetch retries a stalled download on the runner m
     assert.equal(read('count'), '2\n');
     assert.equal(mirrors, demoted);
   });
+});
+
+test('package failures stay fatal and only an exact remote main mismatch gets a separate diagnosis', () => {
+  const ci = readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+  const script = stepScript('Package exact-main Linux release without deployment', ci);
+  for (const reason of ['REMOTE_MAIN_MISMATCH', 'REMOTE_MAIN_LOOKUP_FAILED', 'SOURCE_TREE_NOT_EXACT']) {
+    withTempDir(root => {
+      const result = spawnSync('/bin/bash', ['-c', `
+        bash() {
+          echo "PRODUCTION_DEPLOYMENT_FAILED phase=SOURCE sha=$GITHUB_SHA reason=$REASON" >&2
+          return 17
+        }
+        ${script}
+      `], {
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', RUNNER_TEMP: root, GITHUB_SHA: DEPLOY_SHA, REASON: reason },
+      });
+      assert.equal(result.status, 17);
+      assert.equal(result.stdout.includes('::error title=REMOTE_MAIN_MISMATCH::'), reason === 'REMOTE_MAIN_MISMATCH');
+    });
+  }
 });

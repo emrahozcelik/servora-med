@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { submitProductSearch } from './helpers/submit-product-search';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -85,8 +86,7 @@ function changeInput(input: HTMLInputElement | HTMLTextAreaElement, value: strin
 async function selectProduct(container: HTMLElement, productId = 'product-1', query = 'implant') {
   const search = container.querySelector('.product-select input[type="search"]') as HTMLInputElement;
   await act(async () => changeInput(search, query));
-  await act(async () => (Array.from(container.querySelectorAll('button'))
-    .find((button) => button.textContent === 'Ürün ara') as HTMLButtonElement).click());
+  await act(async () => submitProductSearch(container));
   await settle();
   await act(async () => (container.querySelector(`[data-product-id="${productId}"]`) as HTMLButtonElement).click());
 }
@@ -151,7 +151,7 @@ describe('Delivery create CRM defaults', () => {
     await act(async () => changeInput(container.querySelector('#delivery-quantity-product-1') as HTMLInputElement, '2'));
     await act(async () => (container.querySelector('.delivery-form') as HTMLFormElement).requestSubmit()); await settle();
     expect(productsApi.listProducts).toHaveBeenCalledWith({
-      status: 'active', q: 'implant', limit: 6, offset: 0, dataClass: 'BUSINESS',
+      status: 'active', q: 'implant', limit: 6, offset: 0,
     });
     expect(api.createProductDelivery).toHaveBeenCalledWith(expect.objectContaining({
       customerId: 'customer-a', assignedTo: 'staff-2',
@@ -335,7 +335,7 @@ describe('Delivery create CRM defaults', () => {
     }));
   });
 
-  it('requests only BUSINESS products for the delivery picker', async () => {
+  it('requests the active product catalog for the delivery picker without a data class', async () => {
     await act(async () => root.render(view(staffUser)));
     await settle();
     await pickCustomerByName(container, 'delivery-customer', 'A Klinik');
@@ -343,7 +343,8 @@ describe('Delivery create CRM defaults', () => {
 
     expect(productsApi.listProducts).toHaveBeenCalled();
     for (const [filters] of productsApi.listProducts.mock.calls) {
-      expect(filters).toMatchObject({ dataClass: 'BUSINESS', status: 'active' });
+      expect(filters).toMatchObject({ status: 'active' });
+      expect(filters).not.toHaveProperty('dataClass');
     }
   });
 

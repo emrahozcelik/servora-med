@@ -53,6 +53,7 @@ function activeJob(id: string, scheduledAt: string): ActiveJob {
 }
 
 class CountingTransaction {
+  excludeJobId?: string | null;
   counts: Record<string, number> = {};
   ranges: Record<string, [string, string][]> = {};
   constructor(
@@ -82,7 +83,8 @@ class CountingTransaction {
         this.record('listRecentOnSiteVisits', from, to);
         return this.recentVisits;
       },
-      listAssigneeCalendarIntervals: async (_o, _a, from, to, _e) => {
+      listAssigneeCalendarIntervals: async (_o, _a, from, to, excludeJobId: string | null) => {
+        this.excludeJobId = excludeJobId;
         this.record('listAssigneeCalendarIntervals', from, to);
         return this.intervals;
       },
@@ -130,6 +132,7 @@ describe('autoScheduleFollowUpProposal lazy selection', () => {
       getOrganizationTimezone: 1,
       listAssigneeCalendarIntervals: 1,
     });
+    expect(tx.excludeJobId).toBe(makeJob().id);
     expect(tx.counts.listActiveOnSiteJobs ?? 0).toBe(0);
     expect(tx.counts.listRecentOnSiteVisits ?? 0).toBe(0);
     // Calendar envelope stays anchored to the first candidate (exact old

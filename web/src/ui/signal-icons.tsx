@@ -313,7 +313,7 @@ const SIGNAL_GLYPHS: Record<SignalGlyphName, ReactNode> = {
       <circle cx="12" cy="10" r="2.2" />
     </>
   ),
-  // List search submit and filter-sheet trigger (compact toolbars only). Both
+  // Search fields, compact search submit and filter-sheet trigger. All
   // stay decorative SVG: the button's accessible name carries the Turkish label.
   search: (
     <>

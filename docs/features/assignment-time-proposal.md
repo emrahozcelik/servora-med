@@ -3,6 +3,7 @@
 - **Status:** Accepted product contract (owner, 2026-11-24, PR review of the
   declined-offer guidance: "personel alternatif zaman önersin"; Q1–Q4 answered
   with the recommended defaults). Extends [JOB-010](assignment-acceptance-sla.md).
+  Q1 is amended by JOB-013 (2026-11-27, RESCUE-002); see § JOB-013 below.
 - **Scope:** `PRODUCT_DELIVERY` and `SALES_MEETING` jobs in the JOB-010
   acceptance window (flag on). Customer time stays management-only: Staff only
   *propose*; management confirms. Management may still set any other time.
@@ -11,7 +12,7 @@
 
 | # | Question | Decision |
 |---|---|---|
-| Q1 | When is a proposal asked for? | **Required** when the Staff answer's reason is `SCHEDULE_CONFLICT`; not accepted for any other reason. |
+| Q1 | When is a proposal asked for? | **Required** when the Staff answer's reason is `SCHEDULE_CONFLICT`; not accepted for any other reason. *Amended by JOB-013:* required with the suggestion `RESCHEDULE_SELF`, forbidden with every other suggestion, whatever the reason; the original rule remains only for a request without a suggestion. |
 | Q2 | What does management confirmation do? | The job moves to the proposed time **and is accepted for the proposing Staff member** in the same transaction (no second Staff acceptance). |
 | Q3 | Which checks apply? | The proposed start must be in the future and the proposed interval must not conflict with the Staff member's calendar. Sunday / outside 08:00–19:00 are advisory warnings only (human-choice rule). |
 | Q4 | Which answers carry it? | Both `DECLINE_ASSIGNMENT` and `RELEASE_ASSIGNMENT`. |
@@ -25,6 +26,7 @@ On `job_card_assignment_offers`:
 - `proposal_accepted_at TIMESTAMPTZ NULL`, `proposal_accepted_by UUID NULL` —
   set once, when management confirms.
 - `CHECK (proposed_scheduled_at IS NULL OR (state IN ('DECLINED','RELEASED') AND close_reason = 'SCHEDULE_CONFLICT'))`
+  (replaced by migration 076, see § JOB-013)
 - `CHECK ((proposal_accepted_at IS NULL) = (proposal_accepted_by IS NULL))`
 - `CHECK (proposal_accepted_at IS NULL OR proposed_scheduled_at IS NOT NULL)`
 - `opened_reason` vocabulary gains `PROPOSAL_ACCEPTED`. The widened CHECK keeps
@@ -83,12 +85,17 @@ Effects, one transaction:
    authorization voided (`RESCHEDULED`), `JOB_FIELDS_UPDATED` activity with
    `scheduledAt` / `scheduledEndsAt`, calendar realtime and the existing
    "rescheduled" notification to the assignee.
-2. The declined/released offer gets `proposal_accepted_at = requestTime`,
-   `proposal_accepted_by = actor`.
+2. The declined/released offer gets `proposal_accepted_at = acceptedAt`,
+   `proposal_accepted_by = actor`. `acceptedAt` is the offer-ordering instant
+   `max(requestTime, answeredOffer.closed_at, answeredOffer.opened_at + 1 ms)`,
+   computed once under the JobCard lock (RESCUE-005/C PRE-1, Hardening A
+   P3-01). It equals `requestTime` unless the clock tied or regressed against
+   the answered offer; it is never earlier than the staff answer it confirms.
 3. A new offer: `opened_reason = 'PROPOSAL_ACCEPTED'`, `opened_by = actor`,
    addressed to the assignee, created directly in state `ACCEPTED` with
-   `closed_at = requestTime`, `closed_by = assignee` (the proposer accepted by
-   proposing). Its `acceptance_due_at` follows the existing ACCEPTED-offer
+   `opened_at = closed_at = acceptedAt`, `closed_by = assignee` (the proposer
+   accepted by proposing). It is therefore always the canonical latest offer,
+   and the C1 history successor link (`opened_at = proposal_accepted_at`) holds. Its `acceptance_due_at` follows the existing ACCEPTED-offer
    constraints. `JOB_ASSIGNMENT_OFFER_OPENED` is **not** emitted for it and no
    offer reminder/expiry is scheduled.
 4. Job `NEW → ACCEPTED`, `accepted_at = requestTime`, `accepted_by = assignee`;
@@ -106,6 +113,38 @@ Response `200 { jobCardId, offerId, scheduledAt, scheduledEndsAt }`, where
 - Job detail `assignmentOffer` gains `proposedScheduledAt: string | null` and
   `proposedScheduledEndsAt: string | null` (derived interval), and
   `proposalAcceptedAt: string | null`. Same readers as today.
+- **RESCUE-004/D1 server timing.** The job detail and every detail-shaped
+  response (including 049 receipt replays) add one top-level
+  `recoveryTiming: { evaluatedAt: string; proposalStatus: 'NONE' | 'VALID' |
+  'EXPIRED'; scheduledStartPassed: boolean | null; scheduledEndPassed: boolean
+  | null }`, derived from the same request instant the detail already used (the
+  049 reservation instant on a replay). `VALID`/`EXPIRED` are time facts about
+  a visible, unconfirmed proposal: `VALID` strictly before
+  `proposedScheduledAt`, `EXPIRED` at or after it; `NONE` means no proposal, an
+  already accepted one, or one hidden from this viewer. Schedule boundaries are
+  inclusive, and a missing bound stays `null` (`START_ONLY`, unscheduled
+  historical jobs). The field changes no permission, eligibility, occupancy or
+  command precondition.
+- **RESCUE-004/D2 server durations.** The same top-level `recoveryTiming` gains
+  one additive child `durations: { assignmentResponseDeadlineDeltaMs,
+  scheduledStartDeltaMs, scheduledEndDeltaMs }`. Each value is the persisted
+  boundary instant minus the same `evaluatedAt`, as a signed integer
+  millisecond count (positive remaining, negative elapsed, `0` exactly on the
+  boundary), or `null` when the bound is absent, inapplicable, malformed or
+  outside the safe integer range. The response deadline is counted only from
+  the role-filtered latest offer view while that offer is `OPEN` or `EXPIRED`
+  (including an `OPEN` offer the read presents as expired); `DECLINED`,
+  `RELEASED`, `ACCEPTED` and `WITHDRAWN` answers report `null` because they no
+  longer have a deadline to count. The start and end deltas follow the
+  persisted planned boundaries independently: a `START_ONLY` schedule reports
+  the start and a null end, and no missing bound is guessed. The child adds no
+  threshold, urgency rank, permission, eligibility, occupancy or command
+  precondition, does not compute a proposed alternative time (D1
+  `proposalStatus` stays that fact), and never advances or changes the job
+  lifecycle. The projection reuses the one detail read and request instant (the
+  049 reservation instant on a receipt replay or reread); a legacy snapshot
+  that omits or cannot parse `durations` keeps its D1 facts and fails closed
+  for D2.
 - `ASSIGNMENT_DECISION` activity details gain `proposedScheduledAt: string |
   null`, under the same reader scope as `reasonCode` / `reasonText`
   (management and the answering Staff member; other Staff readers get `null`).
@@ -157,7 +196,87 @@ Response `200 { jobCardId, offerId, scheduledAt, scheduledEndsAt }`, where
 13. Management may ignore the proposal and reschedule freely; the existing
     reschedule path is unchanged.
 
+## JOB-013 — typed suggestion (RESCUE-002, 2026-11-27)
+
+### Vocabulary
+
+Decline/release reasons gain `OUT_OF_TOWN` ("Şehir dışındayım"),
+`CUSTOMER_POSTPONED` and `WRONG_PRODUCT` (same literals and labels as the
+change-request codes). Display order: `SCHEDULE_CONFLICT`, `ON_LEAVE`,
+`OUT_OF_TOWN`, `TOO_FAR`, `CUSTOMER_POSTPONED`, `WRONG_PRODUCT`,
+`MISSING_STOCK_OR_EQUIPMENT`, `OTHER`.
+
+Suggested solutions:
+
+| Code | Label |
+|---|---|
+| `RESCHEDULE_SELF` | Başka bir zamanda kendim yapabilirim |
+| `REASSIGN` | Başka bir personele verilsin |
+| `CORRECT_DETAILS` | İş bilgileri düzeltilsin |
+| `CANCEL_REQUEST` | İptal edilmesini öneriyorum |
+| `MANAGEMENT_DECIDES` | Yönetici karar versin |
+
+A suggestion never authorizes a mutation. `CANCEL_REQUEST` is a request to
+management; Staff never cancel (JOB-010 D1).
+
+### API
+
+Decline and release bodies gain `suggestedSolution?: string | null`.
+
+- **With a suggestion:** it must be one of the five codes (else `400
+  VALIDATION_ERROR`, `fieldErrors.suggestedSolution`); any of the eight
+  reasons is allowed. `proposedScheduledAt` is required with
+  `RESCHEDULE_SELF` ("Önerilen zaman zorunludur.") and forbidden with every
+  other suggestion ("Önerilen zaman yalnızca \"Başka bir zamanda kendim
+  yapabilirim\" seçildiğinde verilebilir."). The future, occupancy and replay
+  rules above apply unchanged.
+- **Without a suggestion** (absent or null, earlier client): the original Q1
+  rules apply and only the five original reasons are accepted; a new reason
+  returns `400` with `fieldErrors.suggestedSolution` ("Çözüm önerisi
+  zorunludur."). Nothing is inferred or stored as a suggestion.
+- The request hash includes `suggestedSolution` only when it is non-null, so
+  an earlier client's body hashes as before.
+- The detail offer view and the decline/release activity details gain
+  `suggestedSolution` (null when none), reader-scoped like `reasonCode`.
+- The management confirmation command is unchanged; it accepts any latest
+  offer that carries a proposal.
+
+### Data (migration `076`)
+
+- `close_reason` CHECKs (`close_reason_check` and the `DECLINED`/`RELEASED`
+  branch of `closure_check`) gain the three reasons.
+- `suggested_solution TEXT NULL`, CHECK in the five codes, and only on
+  `DECLINED` / `RELEASED`.
+- `proposed_scheduled_at IS NULL OR (state IN ('DECLINED','RELEASED') AND
+  (suggested_solution = 'RESCHEDULE_SELF' OR (suggested_solution IS NULL AND
+  close_reason = 'SCHEDULE_CONFLICT')) IS TRUE)`. `IS TRUE` keeps the check
+  null-safe: without it a null suggestion with another reason evaluates to
+  NULL and PostgreSQL would accept the row.
+- `suggested_solution IS DISTINCT FROM 'RESCHEDULE_SELF' OR
+  proposed_scheduled_at IS NOT NULL`.
+- Additive and forward-only, no backfill; existing rows keep a null
+  suggestion.
+
+### Web
+
+The Staff form asks for the reason, then the suggestion (mandatory), then the
+time only for `RESCHEDULE_SELF`, and the explanation. Management sees
+"Personelin önerisi: <label>" beside the reason; rows without a suggestion
+look as before. Recovery action ordering is unchanged (RESCUE-003).
+
+### Acceptance scenarios (JOB-013)
+
+14. Decline or release with `OUT_OF_TOWN` + `RESCHEDULE_SELF` + a free future
+    time → proposal stored; management confirmation accepts it as in scenario 5.
+15. `SCHEDULE_CONFLICT` + `REASSIGN` with no time → accepted, no proposal.
+16. `RESCHEDULE_SELF` without a time, or a time with any other suggestion → `400`.
+17. A new reason without a suggestion → `400`; an earlier client's
+    `SCHEDULE_CONFLICT` + time without a suggestion → accepted as before.
+18. Same key with a different suggestion → idempotency conflict.
+
 ## Out of scope
 
 Staff choosing the customer time directly, multiple proposals per answer,
-proposals on `OTHER` reasons, automatic confirmation without management.
+automatic confirmation without management, a single manager recovery form and
+suggestion-based action ordering (RESCUE-003), releasing declined staff time
+(RESCUE-004).

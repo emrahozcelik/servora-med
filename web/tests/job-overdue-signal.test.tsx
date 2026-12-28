@@ -105,6 +105,9 @@ describe('OVR-1 overdue row signal', () => {
     expect(html).toContain('status-chip');
     expect(html).toContain('priority-chip');
     expect(html).toContain('job-overdue-signal-icon');
+    const facts = html.indexOf('class="job-row-facts"');
+    expect(facts).toBeGreaterThan(html.indexOf('data-job-row-signals'));
+    expect(html.indexOf('data-job-overdue-signal')).toBeGreaterThan(facts);
     expect(html).toContain('job-type-icon');
   });
 

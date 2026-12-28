@@ -11,6 +11,7 @@ import {
 
 import {
   ensureFocusInsideOverlay,
+  focusMovedToUpperModal,
   focusOverlay,
   restoreFocus,
   trapTabKey,
@@ -21,6 +22,7 @@ import { ProgressiveCounter } from '../ProgressiveCounter';
 export type ReasonDialogProps = {
   open: boolean;
   title: string;
+  context?: ReactNode;
   description: ReactNode;
   /** Consequence list rendered under the description, like ConfirmationAction. */
   details?: readonly string[];
@@ -37,10 +39,22 @@ export type ReasonDialogProps = {
   destructive?: boolean;
   prelude?: ReactNode;
   validatePrelude?: () => string | null;
+  compactDecision?: boolean;
+  hideConfirm?: boolean;
+  beforeActions?: ReactNode;
+  nextAction?: { id: string; label: string; onNavigate: () => void };
   confirmDisabled?: boolean;
+  /** A background check blocks submission without dropping keyboard focus. */
+  confirmSuspended?: boolean;
   /** Optional focus target for content that is loaded after the dialog opens. */
   initialFocusRef?: RefObject<HTMLElement | null>;
   initialFocusReady?: boolean;
+  /**
+   * Server/feature-owned error for the reason textarea. Rendered with the
+   * textarea's own error slot and focused when it appears.
+   */
+  externalError?: string | null;
+  onReasonChange?: (reason: string) => void;
   onConfirm: (reason: string) => void;
   onCancel: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -54,6 +68,7 @@ export type ReasonDialogProps = {
 export function ReasonDialog({
   open,
   title,
+  context,
   description,
   details = [],
   reasonLabel,
@@ -69,15 +84,23 @@ export function ReasonDialog({
   destructive = false,
   prelude,
   validatePrelude,
+  compactDecision = false,
+  hideConfirm = false,
+  beforeActions,
+  nextAction,
   confirmDisabled = false,
+  confirmSuspended = false,
   initialFocusRef,
   initialFocusReady = false,
+  externalError = null,
+  onReasonChange,
   onConfirm,
   onCancel,
   returnFocusRef,
   restoreFocusEnabledRef,
 }: ReasonDialogProps): ReactNode {
   const titleId = useId();
+  const contextId = useId();
   const descriptionId = useId();
   const detailsId = useId();
   const errorId = useId();
@@ -89,6 +112,7 @@ export function ReasonDialog({
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [reason, setReason] = useState('');
+  const [showNote, setShowNote] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -98,14 +122,16 @@ export function ReasonDialog({
       return;
     }
     setReason('');
+    setShowNote(false);
     setError('');
     openerRef.current = returnFocusRef?.current
       ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    focusOverlay(dialogRef.current, cancelRef.current);
+    focusOverlay(dialogRef.current, dialogRef.current?.hasAttribute('data-compact-decision') ? null : cancelRef.current);
 
     function keepFocusInside(event: FocusEvent) {
       if (dialogRef.current?.contains(event.target as Node)) return;
-      focusOverlay(dialogRef.current, cancelRef.current);
+      if (focusMovedToUpperModal(dialogRef.current, event.target)) return;
+      focusOverlay(dialogRef.current, dialogRef.current?.hasAttribute('data-compact-decision') ? null : cancelRef.current);
     }
     document.addEventListener('focusin', keepFocusInside);
     return () => {
@@ -124,6 +150,14 @@ export function ReasonDialog({
     if (active !== cancelRef.current && active !== dialogRef.current) return;
     target.focus();
   }, [initialFocusReady, initialFocusRef, open]);
+
+  // RESCUE-002: a server/feature field error appears after the submit. Drive
+  // the focus from the settled response (`pending` false) so a repeated
+  // identical error still refocuses the textarea once it is enabled again.
+  useEffect(() => {
+    if (!open || pending || !externalError) return;
+    reasonRef.current?.focus();
+  }, [open, pending, externalError]);
 
   useEffect(() => {
     if (!open || !pending) return;
@@ -148,7 +182,7 @@ export function ReasonDialog({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || confirmDisabled) return;
+    if (pending || confirmDisabled || confirmSuspended) return;
     const preludeError = validatePrelude?.();
     if (preludeError) {
       setError('');
@@ -181,26 +215,43 @@ export function ReasonDialog({
   const descriptionParagraphs = typeof description === 'string' && description.includes('\n')
     ? description.split('\n').map((line) => line.trim()).filter((line) => line.length > 0)
     : null;
+  const shownError = error || externalError || '';
+
+  const describedBy = [
+    context ? contextId : null,
+    descriptionId,
+    details.length > 0 ? detailsId : null,
+  ].filter(Boolean).join(' ');
 
   return (
     <div className="dialog-backdrop product-dialog-backdrop">
       <div
         ref={dialogRef}
         className="workflow-dialog reason-dialog product-dialog"
+        data-compact-decision={compactDecision || undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={details.length > 0 ? `${descriptionId} ${detailsId}` : undefined}
+        aria-describedby={describedBy}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
       >
-        <h2 id={titleId}>{title}</h2>
+        {compactDecision ? (
+          <div className="approval-heading">
+            <h2 id={titleId}>{title}</h2>
+            <button type="button" className="secondary-button compact-button" disabled={pending || inputsDisabled}
+              onClick={handleCancel} aria-label="Onay ekranını kapat">Kapat</button>
+          </div>
+        ) : <h2 id={titleId}>{title}</h2>}
+        {context && <div id={contextId} className="workflow-dialog-context">{context}</div>}
         {descriptionParagraphs ? (
           <div id={descriptionId} className="reason-dialog-description">
             {descriptionParagraphs.map((line, i) => <p key={i}>{line}</p>)}
           </div>
-        ) : (
+        ) : typeof description === 'string' || typeof description === 'number' ? (
           <p id={descriptionId}>{description}</p>
+        ) : (
+          <div id={descriptionId} className="reason-dialog-description">{description}</div>
         )}
         {details.length > 0 && (
           <ul id={detailsId} className="workflow-dialog-details">
@@ -209,8 +260,17 @@ export function ReasonDialog({
         )}
         {prelude}
         <form onSubmit={submit} noValidate>
-          <div className="field-group">
-            <label htmlFor={reasonId}>{reasonLabel}</label>
+          {compactDecision && !required && !showNote && (
+            <button type="button" className="secondary-button approval-add-note" disabled={pending || inputsDisabled}
+              onClick={() => { setShowNote(true); requestAnimationFrame(() => reasonRef.current?.focus()); }}>
+              Onay notu ekle
+            </button>
+          )}
+          <div className="field-group" hidden={compactDecision && !required && !showNote}>
+            <label htmlFor={reasonId}>
+              <span>{reasonLabel}{required && <span className="field-required-tag"> · Zorunlu</span>}</span>
+            </label>
+            {helperText && <p id={helpId} className="form-help">{helperText}</p>}
             <textarea
               ref={reasonRef}
               id={reasonId}
@@ -218,30 +278,32 @@ export function ReasonDialog({
               value={reason}
               disabled={pending || inputsDisabled}
               required={required}
-              aria-invalid={error ? 'true' : undefined}
+              aria-invalid={shownError ? 'true' : undefined}
               aria-describedby={[
                 helperText ? helpId : null,
                 counterState(maxLength - Array.from(reason.trim()).length) !== 'hidden' ? counterId : null,
-                error ? errorId : null,
+                shownError ? errorId : null,
               ].filter(Boolean).join(' ')}
               onChange={(event) => {
+                setShowNote(true);
                 setReason(event.target.value);
+                onReasonChange?.(event.target.value);
                 setError(Array.from(event.target.value.trim()).length > maxLength
                   ? `${reasonLabel} en fazla ${maxLength.toLocaleString('tr-TR')} karakter olmalıdır.`
                   : '');
               }}
             />
           </div>
-          {helperText && <p id={helpId} className="form-help">{helperText}</p>}
           <ProgressiveCounter
             remaining={maxLength - Array.from(reason.trim()).length}
             dataCounter="reason"
           >{Math.max(0, maxLength - Array.from(reason.trim()).length).toLocaleString('tr-TR')} karakter kaldı
           </ProgressiveCounter>
-          {error && (
-            <p id={errorId} className="field-error" role="alert">{error}</p>
+          {shownError && (
+            <p id={errorId} className="field-error" role="alert">{shownError}</p>
           )}
-          <div className="review-buttons product-dialog-actions">
+          {beforeActions}
+          <div className="review-buttons product-dialog-actions review-buttons--dom-order">
             <button
               ref={cancelRef}
               className="secondary-button"
@@ -251,13 +313,21 @@ export function ReasonDialog({
             >
               {cancelLabel}
             </button>
-            <button
+            {nextAction ? (
+              <button type="button" className="primary-button compact-button" onClick={() => {
+                nextAction.onNavigate();
+                const target = dialogRef.current?.querySelector<HTMLElement>('#' + nextAction.id);
+                target?.focus();
+                target?.scrollIntoView?.({ block: 'center' });
+              }}>{nextAction.label}</button>
+            ) : !hideConfirm && <button
               className={destructive ? 'destructive-button compact-button' : 'primary-button compact-button'}
               type="submit"
               disabled={pending || Boolean(confirmDisabled)}
+              aria-disabled={confirmSuspended || undefined}
             >
               {pending ? pendingLabel : confirmLabel}
-            </button>
+            </button>}
           </div>
         </form>
       </div>

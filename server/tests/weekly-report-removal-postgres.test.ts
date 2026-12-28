@@ -2,16 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import Fastify from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { aroundEach, describe, expect, it, vi } from 'vitest';
 
 import { PostgresMigrationStore } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate-runner.js';
 import { PostgresJobCardRepository, PostgresJobCardTransaction } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
-import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
+import { weeklyReportRoutes } from '../src/modules/weekly-reports/routes.js';
 import { AppError, toErrorResponse } from '../src/errors/index.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 import { parseWeeklyReportBulkRequestInput, parseWeeklyReportCreateInput } from '../src/modules/weekly-reports/create-input.js';
+import { PostgresWeeklyReportHistoryRepository } from '../src/modules/weekly-reports/history-repository.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const migrationsDirectory = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
@@ -64,15 +65,18 @@ async function selectActivityMetadata(
   )).rows.map((row) => row.metadata);
 }
 
-async function withFixture(run: (fixture: {
-  pool: Pool; service: JobCardService; admin: JobCardActor; staff: JobCardActor; manager: JobCardActor;
-}) => Promise<void>) {
+type Fixture = {
+  pool: Pool; applicationName: string; service: JobCardService;
+  admin: JobCardActor; staff: JobCardActor; manager: JobCardActor;
+};
+
+async function withFixture(run: (fixture: Fixture) => Promise<void>) {
   const owner = new Pool({ connectionString: databaseUrl });
   const schema = `wr_remove_${randomUUID().replaceAll('-', '')}`;
   let pool: Pool | undefined;
   try {
     await owner.query(`CREATE SCHEMA ${schema}`);
-    pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema},public` });
+    pool = new Pool({ connectionString: databaseUrl, application_name: schema, options: `-c search_path=${schema},public` });
     await runMigrations({ migrationsDirectory, store: new PostgresMigrationStore(pool) });
     const organizationId = (await pool.query("INSERT INTO organizations (name) VALUES ('Dental Test') RETURNING id")).rows[0].id;
     const user = async (role: JobCardActor['role']): Promise<JobCardActor> => ({
@@ -80,7 +84,7 @@ async function withFixture(run: (fixture: {
         VALUES ($1,$2,$3,'fixture-hash',$2) RETURNING id`, [organizationId,role,`${randomUUID()}@example.test`])).rows[0].id,
       organizationId, role,
     });
-    await run({ pool, service: new JobCardService(new PostgresJobCardRepository(pool),
+    await run({ pool, applicationName: schema, service: new JobCardService(new PostgresJobCardRepository(pool),
       () => new Date('2026-08-03T09:00:00.000Z')), admin: await user('ADMIN'), staff: await user('STAFF'),
       manager: await user('MANAGER') });
   } finally {
@@ -303,15 +307,36 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
     });
   });
 
-  it('rolls back removal, invalidation and period release when an audit write fails', async () => {
+  it('rolls back invalidation and period release when the later report audit fails', async () => {
     await withFixture(async ({ pool, service, admin, staff }) => {
       const created = await service.createWeeklyReport(staff,
         parseWeeklyReportCreateInput({ clientActionId: randomUUID(),periodStart }));
-      const spy = vi.spyOn(PostgresJobCardTransaction.prototype,'appendAudit').mockRejectedValueOnce(new Error('forced audit failure'));
+      const actionId = randomUUID();
+      const countRealtime = async () => (await pool.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM realtime_events WHERE organization_id=$1 AND entity_id=$2',
+        [admin.organizationId, created.jobCardId],
+      )).rows[0]!.n;
+      const realtimeBefore = await countRealtime();
+      const appendAudit = PostgresJobCardTransaction.prototype.appendAudit;
+      const spy = vi.spyOn(PostgresJobCardTransaction.prototype, 'appendAudit')
+        .mockImplementation(function (input) {
+          if (input.eventType === 'WEEKLY_REPORT_REMOVED') {
+            return Promise.reject(new Error('forced removal audit failure'));
+          }
+          return appendAudit.call(this, input);
+        });
       try {
-        await expect(service.removeWeeklyReport(admin,created.jobCardId,{ clientActionId: randomUUID(),
-          expectedVersion: 1,expectedReportVersion: 1,reason: 'Hatalı hafta.' })).rejects.toThrow('forced audit failure');
+        await expect(service.removeWeeklyReport(admin, created.jobCardId, { clientActionId: actionId,
+          expectedVersion: 1, expectedReportVersion: 1, reason: 'Hatalı hafta.' }))
+          .rejects.toThrow('forced removal audit failure');
       } finally { spy.mockRestore(); }
+      expect(await countRealtime()).toBe(realtimeBefore);
+      expect((await pool.query(
+        'SELECT count(*)::int AS n FROM processed_actions WHERE client_action_id=$1', [actionId],
+      )).rows[0].n).toBe(0);
+      expect((await pool.query(
+        'SELECT count(*)::int AS n FROM audit_events WHERE subject_id=$1', [created.jobCardId],
+      )).rows[0].n).toBe(0);
       expect(await service.getWeeklyReport(admin,created.jobCardId)).toMatchObject({ removal: null,version: 1,jobVersion: 1,jobStatus: 'ACCEPTED' });
       expect((await pool.query("SELECT count(*)::int AS n FROM job_card_activity_logs WHERE event_type IN ('WEEKLY_REPORT_REMOVED','JOB_INVALIDATED')")).rows[0].n).toBe(0);
       await expect(service.createWeeklyReport(staff,parseWeeklyReportCreateInput({ clientActionId: randomUUID(),periodStart })))
@@ -361,7 +386,7 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
       expect(latest.jobCardId).not.toBe(replacementId);
       expect(await service.createWeeklyReport(staff,input)).toEqual(original);
       expect(await service.bulkRequestWeeklyReports(admin,bulkInput)).toEqual(bulk);
-      const repository = new PostgresJobCardRepository(pool);
+      const repository = new PostgresWeeklyReportHistoryRepository(pool);
       const history = await repository.listForStaff({ organizationId: staff.organizationId,targetUserId: staff.id,actor: staff,limit: 20,offset: 0 });
       expect(history.total).toBe(3);
       expect(history.items[0]).toMatchObject({ jobCardId: latest.jobCardId,removedAt: null });
@@ -405,15 +430,24 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
    * removal instead of letting it slip past on a compatible SHARE lock: the
    * command must wait, write nothing, and finish once the holder releases.
    */
-  it('waits for a conflicting users lock on the report owner before touching the report', async () => {
-    await withFixture(async ({ pool, service, admin, staff }) => {
+  describe('report owner lock ordering', () => {
+    let fixture: Fixture;
+    aroundEach(async (runTest) => {
+      await withFixture(async (prepared) => {
+        fixture = prepared;
+        await runTest();
+      });
+    }, 20_000);
+
+    it('waits for a conflicting users lock on the report owner before touching the report', { timeout: 5_000 }, async () => {
+      const { pool, applicationName, service, admin, staff } = fixture;
       const original = await service.createWeeklyReport(staff,
         parseWeeklyReportCreateInput({ clientActionId: randomUUID(),periodStart }));
       const holder = await pool.connect();
       let removal: ReturnType<JobCardService['removeWeeklyReport']> | undefined;
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await holder.query('BEGIN');
+        const holderPid = (await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
         await holder.query(
           'SELECT id FROM users WHERE organization_id=$1 AND id=$2 FOR SHARE',
           [staff.organizationId, staff.id],
@@ -422,18 +456,27 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
           clientActionId: randomUUID(), expectedVersion: 1, expectedReportVersion: 1,
           reason: 'Yanlış hafta seçildi.',
         });
-        const outcome = await Promise.race([
-          removal.then(() => 'completed' as const),
-          new Promise<'blocked'>(resolve => { timer = setTimeout(() => resolve('blocked'), 3000); }),
-        ]);
-        expect(outcome).toBe('blocked');
-        expect((await pool.query('SELECT removed_at FROM weekly_reports WHERE id=$1',
-          [original.reportId])).rows[0].removed_at).toBeNull();
+        // Attach a rejection handler while observing PostgreSQL. Await the original command below.
+        void removal.catch(() => {});
+        await vi.waitFor(async () => {
+          const waiters = await pool.query<{ pid: number }>(
+            `SELECT pid FROM pg_stat_activity WHERE datname = current_database()
+              AND application_name = $1 AND wait_event_type = 'Lock'
+              AND $2 = ANY(pg_blocking_pids(pid))`, [applicationName, holderPid],
+          );
+          expect(waiters.rows, 'expected the removal backend to wait on the owner lock').toHaveLength(1);
+        }, { interval: 20, timeout: 2_500 });
+        // An MVCC read alone would miss uncommitted writes or an earlier row lock.
+        const report = await pool.query<{ removed_at: Date | null }>(
+          `SELECT r.removed_at FROM weekly_reports r JOIN job_cards j ON j.id = r.job_card_id
+            WHERE r.id = $1 AND j.id = $2 FOR UPDATE OF r, j NOWAIT`,
+          [original.reportId, original.jobCardId],
+        );
+        expect(report.rows).toEqual([{ removed_at: null }]);
         await holder.query('ROLLBACK');
         const removed = await removal;
         expect(removed.removal).not.toBeNull();
       } finally {
-        if (timer) clearTimeout(timer);
         await holder.query('ROLLBACK').catch(() => {});
         holder.release();
         await Promise.allSettled([removal]);
@@ -579,7 +622,7 @@ describe.skipIf(!databaseUrl)('Admin Weekly Report removal (PostgreSQL)', () => 
       app.setErrorHandler((error,_request,reply) => {
         const result = toErrorResponse(error);reply.code(result.statusCode).send(result.body);
       });
-      await app.register(jobCardRoutes,{ prefix: '/api/job-cards',service,authenticate: async request => {
+      await app.register(weeklyReportRoutes,{ prefix: '/api/job-cards',service,authenticate: async request => {
         if (!current) throw new AppError('UNAUTHORIZED',401,'Oturum açın.');
         request.currentUser = { ...current,name:'Test user',email:'test@example.test',isActive:true,mustChangePassword:false,version:1 };
       } });

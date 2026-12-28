@@ -152,7 +152,6 @@ async function deliveriesOf(f: Fixture, saleId: string) {
     id: string;
     type: string;
     status: string;
-    data_class: string;
     customer_id: string;
     assigned_to: string;
     created_by: string;
@@ -164,7 +163,7 @@ async function deliveriesOf(f: Fixture, saleId: string) {
     scheduled_at: Date;
     scheduled_ends_at: Date;
   }>(
-    `SELECT id, type, status, data_class, customer_id, assigned_to, created_by, title, description,
+    `SELECT id, type, status, customer_id, assigned_to, created_by, title, description,
             due_date, source_job_card_id, delivery_source_sale_id, scheduled_at, scheduled_ends_at
        FROM job_cards WHERE delivery_source_sale_id = $1`,
     [saleId],
@@ -300,19 +299,16 @@ async function waitingPair(f: Fixture, options: { followUp: boolean } = { follow
 
 async function extraProduct(
   f: Fixture,
-  options: { active?: boolean; organizationId?: string; demoDatasetId?: string | null } = {},
+  options: { active?: boolean; organizationId?: string } = {},
 ): Promise<string> {
-  const demo = options.demoDatasetId ?? null;
   return (await f.pool.query<{ id: string }>(
-    `INSERT INTO products (organization_id, name, sku, unit, is_active, data_class, demo_dataset_id)
-     VALUES ($1, $2, $3, 'adet', $4, $5, $6) RETURNING id`,
+    `INSERT INTO products (organization_id, name, sku, unit, is_active)
+     VALUES ($1, $2, $3, 'adet', $4) RETURNING id`,
     [
       options.organizationId ?? f.organizationId,
       `Ürün ${randomUUID().slice(0, 8)}`,
       `SKU-${randomUUID().slice(0, 12)}`,
       options.active ?? true,
-      demo === null ? 'BUSINESS' : 'DEMO',
-      demo,
     ],
   )).rows[0]!.id;
 }
@@ -393,7 +389,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 independent sale ap
       expect(delivery).toMatchObject({
         type: 'PRODUCT_DELIVERY',
         status: 'NEW',
-        data_class: 'BUSINESS',
         customer_id: f.customerId,
         assigned_to: f.staff.id,
         created_by: f.manager.id,
@@ -434,6 +429,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 independent sale ap
           { productId: f.products[1], quantity: 4 },
           { productId: f.products[0], quantity: 2 },
         ],
+        // SALE-003.1C: the approval delivery now records its origin; rows
+        // written before the slice have no key and read as APPROVAL.
+        origin: 'APPROVAL',
       });
       // The delivery carries no back-link fact of its own.
       expect(await activities(f, delivery.id, 'SALE_DELIVERY_CREATED')).toHaveLength(0);
@@ -831,17 +829,6 @@ const VALIDATION_CASES: ValidationCase[] = [
     }) },
   { name: 'unknown product id', status: 404, code: 'PRODUCT_NOT_FOUND',
     build: (f) => deliveryBody(f, { items: [{ productId: randomUUID(), quantity: 1 }] }) },
-  { name: 'DEMO (non-BUSINESS) product', status: 404, code: 'PRODUCT_NOT_FOUND',
-    build: async (f) => {
-      const datasetId = (await f.pool.query<{ id: string }>(
-        `INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
-         VALUES ($1, $2, 's3-test', $3) RETURNING id`,
-        [f.organizationId, `s3-${randomUUID()}`, f.manager.id],
-      )).rows[0]!.id;
-      return deliveryBody(f, {
-        items: [{ productId: await extraProduct(f, { demoDatasetId: datasetId }), quantity: 1 }],
-      });
-    } },
   { name: 'one bad line poisons a good batch', status: 404, code: 'PRODUCT_NOT_FOUND',
     build: async (f) => deliveryBody(f, {
       items: [
@@ -1382,9 +1369,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('SALE-002 S3 one delivery per sa
         deliveryNote: null,
         items: [{ productId: f.products[1]!, quantity: 1 }],
       });
+      // SALE-003.1C (M2) replaced 071's index. The second delivery has no
+      // predecessor, so it is a second root and the root rule is the index
+      // that refuses it.
       await expect(f.pool.query(
         'UPDATE job_cards SET delivery_source_sale_id = $2 WHERE id = $1', [second.jobCardId, saleId],
-      )).rejects.toMatchObject({ code: '23505', constraint: 'job_cards_one_delivery_per_sale_idx' });
+      )).rejects.toMatchObject({ code: '23505', constraint: 'job_cards_one_root_delivery_per_sale_idx' });
       expect(await deliveriesOf(f, saleId)).toHaveLength(1);
     });
   });

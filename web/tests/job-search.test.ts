@@ -9,6 +9,12 @@ import {
 } from '../src/jobs/job-search';
 
 describe('canonical JobCard URL state', () => {
+  it.each(['openWork', 'completedThisMonth'])('keeps %s scoped to a list across pagination', status => {
+    const assignedTo = '80000000-0000-4000-8000-000000000001';
+    const params = new URLSearchParams({ assignedTo, status, view: 'board', offset: '25' });
+    expect(parseJobSearch(canonicalJobSearchParams(params))).toEqual({ assignedTo, status, view: 'list', offset: 25 });
+  });
+
   it('resolves missing defaults without requiring default query keys', () => {
     expect(parseJobSearch(new URLSearchParams())).toEqual({ status: 'active', view: 'list', offset: 0 });
   });

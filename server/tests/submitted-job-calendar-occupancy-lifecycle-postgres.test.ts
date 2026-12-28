@@ -9,6 +9,7 @@ import { runMigrations } from '../src/db/migrate-runner.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
+import { projectReminderPushes } from './support/calendar-reminder-push.js';
 import {
   MINUTE_MS,
   baselineAlignedToGrid,
@@ -183,6 +184,32 @@ describe.skipIf(!databaseUrl)('JOB-007 real Staff lifecycle', () => {
     await pool?.end();
     await adminPool?.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await adminPool?.end();
+  });
+
+  it.each([
+    ['COMPLETED', 'JOB_COMPLETED'],
+    ['CANCELLED', 'REMINDER_CANCELLED'],
+  ] as const)('retires pending and claimed reminder pushes on %s without rescheduling', async (status, reason) => {
+    const staff = await newStaff('Hatırlatma');
+    const { plannedStart, plannedEnd } = await plannedInterval();
+    const due = new Date(Date.parse(plannedStart) - 30 * MINUTE_MS);
+    setClock(due);
+    const job = await createMeeting(staff, staff.id, await insertCustomer('Klinik C'), plannedStart);
+    const deliveries = await projectReminderPushes(pool, organizationId, staff.id, job.id, due);
+
+    setClock(plannedStart);
+    const started = await startVisit(staff, job.id, job.version);
+    const ready = status === 'COMPLETED' ? await submitVisit(staff, job.id, started.version, plannedStart) : started;
+    expect((await deliveries()).map(row => row.state)).toEqual(['CLAIMED', 'PENDING']);
+    const input = { clientActionId: randomUUID(), expectedVersion: ready.version };
+    if (status === 'COMPLETED') await service.approve(manager, job.id, input);
+    else await service.cancel(manager, job.id, { ...input, cancelReason: 'İptal' });
+    expect(await readJob(job.id)).toMatchObject({
+      status, scheduled_at: new Date(plannedStart), scheduled_ends_at: new Date(plannedEnd),
+    });
+    expect(await deliveries()).toEqual(Array(2).fill({
+      state: 'ABANDONED', last_error_code: reason, lease_token: null, lease_until: null,
+    }));
   });
 
   it('lets Staff start a different customer while the submitted job waits for approval', async () => {

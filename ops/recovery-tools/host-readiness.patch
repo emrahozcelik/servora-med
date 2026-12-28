@@ -1,0 +1,99 @@
+--- a/ops/scripts/bootstrap-fence.mjs
++++ b/ops/scripts/bootstrap-fence.mjs
+@@ -45,0 +46,6 @@
++  return trustedRead(file, mode, io, false);
++}
++
++// Only the resolved Node executable needs a large, streaming read. Preserve
++// the size bound and byte-returning API for all other fence inputs.
++function trustedRead(file, mode, io, nodeDigest) {
+@@ -58 +64 @@
+-      && info.nlink === 1n && (info.mode & 0o7777n) === BigInt(mode) && info.size <= 4n * 1024n * 1024n;
++      && info.nlink === 1n && (info.mode & 0o7777n) === BigInt(mode) && info.size <= (nodeDigest ? 256n : 4n) * 1024n * 1024n;
+@@ -64 +70,15 @@
+-      const bytes = io.readFileSync(fd);
++      let bytes, size = 0;
++      if (nodeDigest) {
++        const digest = createHash('sha256');
++        const chunk = Buffer.alloc(64 * 1024);
++        while (size < Number(opened.size)) {
++          const count = io.readSync(fd, chunk, 0, chunk.length, null);
++          if (count === 0) break;
++          size += count;
++          digest.update(chunk.subarray(0, count));
++        }
++        bytes = digest.digest('hex');
++      } else {
++        bytes = io.readFileSync(fd);
++        size = bytes.length;
++      }
+@@ -67 +87 @@
+-      if (!sameStat(before, after) || !sameStat(after, named) || BigInt(bytes.length) !== before.size) fail('FILE_CHANGED');
++      if (!sameStat(before, after) || !sameStat(after, named) || BigInt(size) !== before.size) fail('FILE_CHANGED');
+@@ -95,0 +116,33 @@
++}
++
++// Fixed paths only. This is a projection of verifyHostProfile's nine file
++// contracts, not an attempt preflight or a replacement for R4 admission.
++const contracts = {
++  helperSha256: [LIB + '/deploy-production-host', 0o755],
++  nodeSha256: ['/usr/bin/node', 0o755],
++  unitSha256: ['/etc/systemd/system/servora-med.service', 0o644],
++  attemptModuleSha256: [LIB + '/deployment-attempt.mjs', 0o644],
++  dbGuardModuleSha256: [LIB + '/deployment-db-guard.mjs', 0o644],
++  reconciliationModuleSha256: [LIB + '/migration-reconciliation.mjs', 0o644],
++  controllerModuleSha256: [LIB + '/deployment-controller.mjs', 0o644],
++  timeModuleSha256: [LIB + '/trusted-time.mjs', 0o644],
++  timeConfigSha256: ['/etc/chrony/chrony.conf', 0o644],
++};
++
++function verifyFileContracts(bytes, io) {
++  let profile;
++  try { profile = JSON.parse(bytes.toString('utf8')); }
++  catch { fail('CONTRACT_PROFILE_INVALID'); }
++  if (profile?.formatVersion !== 2 || canonical(profile) !== bytes.toString('utf8')
++    || profile.machineId !== io.machineId() || !exactKeys(profile.contracts, Object.keys(contracts))) {
++    fail('CONTRACT_PROFILE_INVALID');
++  }
++  for (const [key, [path, mode]] of Object.entries(contracts)) {
++    const expected = profile.contracts[key];
++    if (typeof expected !== 'string' || !SHA.test(expected)) fail('CONTRACT_PROFILE_INVALID');
++    let actual;
++    try {
++      actual = key === 'nodeSha256' ? io.nodeDigest() : hash(io.readTrusted(path, mode));
++    } catch { fail('CONTRACT_UNTRUSTED_' + key); }
++    if (actual !== expected) fail('CONTRACT_DRIFT_' + key);
++  }
+@@ -157 +210,2 @@
+-    if (hash(read(PROFILE)) !== a.profileSha256) fail('PROFILE_DRIFT');
++    const profileBytes = read(PROFILE);
++    if (hash(profileBytes) !== a.profileSha256) fail('PROFILE_DRIFT');
+@@ -162,0 +217,4 @@
++    // Run before the generic manifest loop so a changed managed file
++    // reports its contract name. Never block rollback or attempt recovery
++    // on this additional check. The caller runs deploy again under lock.
++    if (operation === 'deploy' && !attemptId) verifyFileContracts(profileBytes, io);
+@@ -179,0 +238,6 @@
++    nodeDigest: () => {
++      const file = fs.realpathSync('/usr/bin/node');
++      const digest = trustedRead(file, 0o755, fs, true);
++      if (file !== fs.realpathSync('/usr/bin/node')) fail('FILE_CHANGED');
++      return digest;
++    },
+@@ -222 +286,3 @@
+-    process.stdout.write(canonical(assertBootstrapManagementAllowed(operation, attemptId)));
++    const result = assertBootstrapManagementAllowed(operation, attemptId);
++    if (operation === 'deploy' && !attemptId) result.fileContracts = 'PASS';
++    process.stdout.write(canonical(result));
+@@ -224 +290,5 @@
+-    console.error(/^BOOTSTRAP_FENCE_[A-Z_]+$/.test(error.message) ? error.message : 'BOOTSTRAP_FENCE_UNREADABLE');
++    const named = Object.keys(contracts).some(key =>
++      error.message === 'BOOTSTRAP_FENCE_CONTRACT_DRIFT_' + key
++      || error.message === 'BOOTSTRAP_FENCE_CONTRACT_UNTRUSTED_' + key);
++    console.error(named || /^BOOTSTRAP_FENCE_[A-Z_]+$/.test(error.message)
++      ? error.message : 'BOOTSTRAP_FENCE_UNREADABLE');
+--- a/ops/scripts/bootstrap-fence.sh
++++ b/ops/scripts/bootstrap-fence.sh
+@@ -22 +22 @@
+-[[ "$(sha256sum "$module" | awk '{print $1}')" == 7142119e49d25b8b28050dab9251879353ad4da40b37292556272f860d682926 ]] || fail
++[[ "$(sha256sum "$module" | awk '{print $1}')" == d5085eeffd13645404c9c25b4be304703e90a869918b0ebe36a7193cbb1a0925 ]] || fail

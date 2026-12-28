@@ -12,6 +12,17 @@ Servora-Med is a browser-based B2B operations platform for medical and dental pr
 
 The product must provide the speed of a card-based workflow without sacrificing structured commercial data, role boundaries, auditability, or backend-owned business rules.
 
+## Work across modules
+
+Apply the [OPNEX product principles](PRODUCT.md#opnex-genel-uygulama-ilkeleri) to new and changed workflows, including handoffs between modules.
+
+- Start with the authorized current record. Reuse known facts and identify a relevant existing task before offering another one. Rescheduling keeps the task's identity. Distinct purposes may justify separate work. A denied or failed lookup cannot establish that a record is absent.
+- Require input only for a missing business fact, an authorized decision or a defined exception. Preserve independent evidence when two similar fields have different meanings. Never generate a human attestation, copy text into a separate declaration or silently make a decision to satisfy a validator.
+- Keep planned work, reported facts, customer statements and approvals attributable to their sources. Use the permitted correction path when the real event and the recorded workflow diverge. Keep the original evidence. Reports consume operational records and do not repair them.
+- Enforce scope, roles, concurrency, duplicate prevention and audit in the owning service. Protect drafts while access remains valid and prevent duplicate effects after an uncertain response. Preserve required approvals and recovery controls.
+
+The [decision record](DECISIONS.md#opnex-decisions-and-user-effort) distinguishes intended behavior from deployed contracts. These requirements do not enable modules, create new commands or change stored evidence.
+
 ## Users and Roles
 
 ### Admin
@@ -40,7 +51,7 @@ All permissions are enforced by the backend. Hiding an action in the UI is not a
 
 ### User and Staff lifecycle
 
-- Permanent deletion is an Admin-only action for a pristine `BUSINESS` user:
+- Permanent deletion is an Admin-only action for a pristine user:
   no meaningful business or operational history and no blocking active
   responsibilities.
 - The server is authoritative for `canPermanentlyDelete` and
@@ -52,8 +63,13 @@ All permissions are enforced by the backend. Hiding an action in the UI is not a
 - An offboarded (inactive) Staff user cannot be reactivated; the server rejects
   it with `OFFBOARDED_STAFF_REACTIVATION_FORBIDDEN`. Admin and Manager users can
   be deactivated and reactivated.
-- Demo users are deleted only as part of complete Demo dataset purge; they are
-  not deleted through the ordinary User endpoint.
+- Staff departure itself counts as operational history for permanent deletion,
+  even if the person had no assignments or the original audit event is missing.
+  Keep the inactive identity. Address release requires the separate PL-D5.3
+  process and cannot be triggered by deleting the account.
+- Managed demo data is retired (`DECISIONS.md` DATA-001). There is one data
+  universe and no demo-only user deletion rule; permanent deletion depends only
+  on the blockers below.
 - Self-delete is forbidden, and the last active Admin cannot be deleted or
   deactivated. A Manager with responsibilities may also block permanent
   deletion. Technical login/session history alone is not a business-history
@@ -200,7 +216,9 @@ invariants above describe runtime behavior.
   and `ACCEPTED`, Staff no longer cancel and no longer change `scheduledAt`,
   `scheduledEndsAt` or `dueDate`. Management keeps reasoned cancellation and
   recovers declined, released or expired offers by reassigning, re-offering,
-  rescheduling or cancelling.
+  rescheduling or cancelling. The [controlled ENG-B.1 exception](DECISIONS.md#controlled-eng-b1-exception-to-staff-scheduling-limits)
+  permits only an earlier time on the assigned Staff member's own unstarted
+  follow-up through its dedicated command.
 - An expired offer never cancels the JobCard and is not recorded as Staff
   fault. A visit or delivery that did not happen never gets a fabricated
   actual time.
@@ -353,20 +371,13 @@ Financial performance, revenue, margin, accounting, and inventory valuation repo
 
 ### Reporting amendment — REPORT-001, 2026-11-04
 
-The [accepted reporting contract](docs/features/reporting/README.md) defines
-completed customer visits, visits with a linked approved Sale, and independently
-planned sales meetings with a linked approved Sale. New personal activity and
-commercial-result metrics use the explicitly recorded performer verified within
-the existing work approval. Normal Staff submissions fill that identity
-automatically; unknown identity does not block otherwise valid operational work.
-Current assignment, command actor and historical breach responsibility remain
-separate. Existing delivery reports and future Warehouse boundaries are unchanged.
+**Amended by [REPORT-002](DECISIONS.md#report-002--staff-attribution-follows-the-assignee-at-completion) on 2026-11-23.** The [reporting contract](docs/features/reporting/README.md) defines completed customer visits, visits with a linked approved Sale and independently planned sales meetings with a linked approved Sale. Attribute completed work in Staff report metrics to the assignee at completion (`assigned_to`). Record the submission actor (`staff_completed_by`) separately. No separate performer declaration is required. Keep historical breach responsibility, metric-specific event times, delivery rules and Warehouse boundaries intact.
 
 Lateness explanations and visible manager notes are optional, with no excuse
 acceptance/rejection, response obligation or workflow gate. Distinct delayed-job
 and incident counts remain separate; summed lateness duration is outside V1.
-This is accepted product intent, not an implemented or verified feature. The
-owning contract contains the full attribution, history and acceptance rules.
+Optional lateness context remains accepted product intent. See the owning
+contract for implementation status, history and acceptance rules.
 
 ## Configurability Boundary
 
@@ -385,6 +396,16 @@ Servora-Med may support controlled user preferences and saved views. Configurati
 User-defined physical database tables, custom fields, form builders, workflow builders, and unrestricted JSON configuration are outside MVP.
 
 Company profile fields may be managed within admin scope. Small user preferences may be introduced with the Kanban UI when a verified need exists. Shared card layouts and configurable field ordering require post-pilot validation.
+
+### Installation profiles
+
+[MOD-012](DECISIONS.md#mod-012--installation-profiles-and-module-dependencies) establishes one subscription
+without per-module pricing. A business selects applicable processes. Determine
+new obligations from the installation, each product or service and the actual
+transaction. Do not demand optional stock, maintenance or finance steps in
+unrelated sales or deliveries. Retain the required identity, evidence and safe
+completion of existing work. The [area matrix](docs/features/mod-012-installation-profiles.md)
+is a planning target. It does not expand the pilot scope or waive the rules above.
 
 ## MVP Scope
 
@@ -421,7 +442,7 @@ rewriting historical delivery snapshots.
 - Accounting, invoices, payments, and e-invoice integration
 - Revenue, margin, discount, and commission tracking
 - Full quote, order, invoice, and collection chain
-- Attachments and file upload in the pilot core
+- Attachments and file upload in the pilot core (narrow exception: one profile photo per user, `DECISIONS.md` PEOPLE-001)
 - SMS, WhatsApp, and notification system
 - Native multi-tenant SaaS administration
 - User-defined tables, custom fields, form builder, and workflow designer

@@ -3,9 +3,11 @@ import type { CompactWorkflowSummary as CompactWorkflowSummaryModel } from './jo
 export function CompactWorkflowSummary({
   summary,
   assigneeName,
+  stageInStatus = false,
 }: {
   summary: CompactWorkflowSummaryModel;
   assigneeName: string;
+  stageInStatus?: boolean;
 }) {
   const secondary = summary.attention
     ? 'Yönetici notu mevcut'
@@ -17,15 +19,17 @@ export function CompactWorkflowSummary({
 
   return (
     <div className={`compact-workflow${summary.attention ? ' compact-workflow--attention' : ''}`}>
-      <p>
-        {summary.ordinal !== null && (
-          <>
-            <strong>{summary.ordinal} / {summary.total}</strong>
-            {' · '}
-          </>
-        )}
-        {summary.label}
-      </p>
+      {!stageInStatus && (
+        <p>
+          {summary.ordinal !== null && (
+            <>
+              <strong>{summary.ordinal} / {summary.total}</strong>
+              {' · '}
+            </>
+          )}
+          {summary.label}
+        </p>
+      )}
       <span>{secondary}</span>
     </div>
   );

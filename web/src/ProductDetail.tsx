@@ -10,6 +10,8 @@ import { ConfirmationAction } from './ui/antd/ConfirmationAction';
 import { PageHeader } from './ui/PageHeader';
 import { ResultState } from './ui/antd/ResultState';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
+import { samePathname, useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 type ProductDetailState =
   | { kind: 'loading' }
@@ -81,6 +83,14 @@ export function ProductDetailScreen({ productId, user, load = getProduct, update
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const setRouteRuntimeLabel = useSetRouteRuntimeLabel();
   const readyName = state.kind === 'ready' ? state.product.name : undefined;
+  // UI-GUARD-001 phase 5: product edits exist only in the open edit form. The
+  // record is the product (pathname).
+  const formChanges = useFormChanges();
+  const leaveGuard = useUnsavedChanges(
+    editing && formChanges.dirty ? (pending ? 'saving' : 'dirty') : null,
+    'Ürün bilgileri',
+    { sameRecord: samePathname },
+  );
 
   // Runtime overlay contract: plain label only; the identity layer owns
   // combination and resets on navigation (provider remount). Clearing on
@@ -133,6 +143,7 @@ export function ProductDetailScreen({ productId, user, load = getProduct, update
     setPending(true);
     try {
       const updated = await update(productId, { ...input, expectedVersion: product.version });
+      leaveGuard.saved();
       setState({ kind: 'ready', product: updated }); setEditing(false); setFeedback('Ürün bilgileri güncellendi.');
     } catch (caught) {
       const next = apiError(caught, 'Ürün güncellenemedi.');
@@ -188,7 +199,7 @@ export function ProductDetailScreen({ productId, user, load = getProduct, update
         {error && <> {error}</>}</p>
       <button className="secondary-button" type="button" onClick={() => void reloadCurrentValues()} disabled={pending}>Güncel değerleri yükle</button>
     </div>}
-    <ProductForm key={formKey} pending={pending} fieldErrors={fieldErrors} error={conflictVersion === undefined ? error : ''} errorRef={editErrorRef}
+    <ProductForm key={formKey} formRef={formChanges.ref} pending={pending} fieldErrors={fieldErrors} error={conflictVersion === undefined ? error : ''} errorRef={editErrorRef}
       initialProduct={product} title="Ürünü düzenle" intro="Katalog bilgisini güncelleyin. Kaydetme sırasında mevcut sürüm doğrulanır."
       submitLabel="Değişiklikleri kaydet" pendingLabel="Kaydediliyor…" pendingAnnouncement="Ürün değişiklikleri kaydediliyor."
       onCancel={() => { setEditing(false); setError(''); setConflictVersion(undefined); }} onSubmit={(event) => void submit(event)} />

@@ -9,7 +9,7 @@ import {
   hasValidPlannedInterval,
   isPlannedIntervalJobType,
 } from '../src/modules/job-cards/job-card-duration.js';
-import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
+import { PostgresJobCardRepository, PostgresJobCardTransaction } from '../src/modules/job-cards/repository.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import { readDbBaseline, DAY_MS, HOUR_MS } from './support/db-clock-baseline.js';
 import type { JobCardType } from '../src/modules/job-cards/types.js';
@@ -61,7 +61,7 @@ const migrations = [
   '055_job_submit_location_comparison.sql',
   '056_meeting_met_contact.sql',
   '057_sale_from_visit.sql',
-  '058_sale_integer_quantity.sql', '059_crm_duplicate_read_indexes.sql', '060_crm_duplicate_review_decisions.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '071_sale_standalone_and_delivery_link.sql', '073_assignment_offer_time_proposal.sql',
+  '058_sale_integer_quantity.sql', '059_crm_duplicate_read_indexes.sql', '060_crm_duplicate_review_decisions.sql', '062_follow_up_cycle_end_reason.sql', '063_job_card_early_start_authorizations.sql', '064_job_card_change_requests.sql', '065_job_card_assignment_offers.sql', '066_overdue_correction_deadline_and_extension.sql', '071_sale_standalone_and_delivery_link.sql', '072_sale_submit_without_start.sql', '073_assignment_offer_time_proposal.sql', '076_assignment_offer_suggested_solution.sql', '077_change_request_acknowledged_only.sql', '078_sale_delivery_attempt_foundation.sql', '079_sale_delivery_attempts_writer.sql', '080_demo_data_retirement.sql', '081_user_avatars.sql', '082_past_meeting_recovery.sql',
 ] as const;
 
 async function applyMigrations(pool: Pool) {
@@ -246,6 +246,35 @@ describe('hasValidPlannedInterval', () => {
 });
 
 describe.skipIf(!databaseUrl)('R3 SM/PD START requires a valid scheduled interval', () => {
+  it('reads the same pre-087 meeting before START with and without a row lock', async () => {
+    await withMigratedDatabase(async (pool) => {
+      const org = await createOrganization(pool);
+      const staff = await createUser(pool, org, 'STAFF');
+      const id = await createAcceptedJob(pool, org, staff, 'SALES_MEETING', {
+        at: '2026-09-09T09:00:00.000Z', endsAt: '2026-09-09T10:00:00.000Z',
+      });
+      await pool.query(
+        `INSERT INTO job_card_meeting_details (organization_id, job_card_id, meeting_summary)
+         VALUES ($1, $2, 'Legacy')`, [org, id],
+      );
+      const expected = {
+        meetingAt: null, outcome: null, unsuccessfulReason: null,
+        meetingSummary: 'Legacy', nextFollowUpAt: null, metContactId: null,
+      };
+      const repo = new PostgresJobCardRepository(pool);
+      expect(await repo.getSubmissionMeetingDetails(org, id)).toStrictEqual(expected);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const tx = new PostgresJobCardTransaction(client);
+        expect(await tx.getSubmissionMeetingDetails(org, id)).toStrictEqual(expected);
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    });
+  });
+
   it.each([
     ['PD canonical 30m', 'PRODUCT_DELIVERY', { at: '2026-09-09T10:00:00.000Z', endsAt: '2026-09-09T10:30:00.000Z' }],
     ['PD noncanonical 50m', 'PRODUCT_DELIVERY', { at: '2026-09-09T10:00:00.000Z', endsAt: '2026-09-09T10:50:00.000Z' }],

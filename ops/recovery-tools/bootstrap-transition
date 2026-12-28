@@ -42,7 +42,7 @@ pin "$BASE/ops/scripts/bootstrap-fence.sh" ffa7f31281f70a8c770eb54e2e59bf5e81929
 pin "$BASE/ops/scripts/deploy-production-host.sh" 7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483
 pin "$BASE/ops/scripts/deployment-attempt.mjs" 955034ccb742efd1a20dd688a5bc62ddff82f8cb68c38d7aee20a9df51f67676
 pin "$BASE/ops/scripts/deployment-controller.mjs" 46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d
-pin "$BASE/ops/scripts/deployment-db-guard.mjs" 3ea5931537ff6d1cb71bf02633ca77ae66ba1aa4aafabb16943c062648284552
+pin "$BASE/ops/scripts/deployment-db-guard.mjs" abf4f3bfe76223c405bee85938eefc4d8103225f44413f8b810948c9121d8d76
 pin "$BASE/ops/scripts/historical-recovery-evidence.mjs" c6c4eada519183056a05d8c982ef4eaba311289ed271456182a665b7362d254f
 pin "$BASE/ops/scripts/host-operation-lock.sh" a5564b6e82256fed8260a86d8c3d582c009c6fac4f2ad4216a61e566bb5f500e
 pin "$BASE/ops/scripts/migration-reconciliation.mjs" 6c1089cd6af171d22f0cf617cd944cc316fcc4fdfc8453c87b11653ebf887495

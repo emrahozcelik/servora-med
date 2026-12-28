@@ -1,6 +1,8 @@
+import { PasswordInput } from './ui/PasswordInput';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { PhoneInput } from './ui/PhoneInput';
 import { paths } from './paths';
 import {
   activateUser, changeUserRole, createUser, deactivateUser, getUser, listUsers,
@@ -15,15 +17,20 @@ import {
 } from './ui/password-policy';
 import { PageHeader } from './ui/PageHeader';
 import { ConfirmationAction } from './ui/antd/ConfirmationAction';
+import { AvatarEditor } from './settings/AvatarEditor';
+import { UserAvatar } from './ui/antd/UserAvatar';
+import { userAvatarSrc } from './services/avatar-api';
 import { useSetRouteRuntimeLabel } from './shell/resolved-identity';
 import { EmptyState } from './ui/antd/EmptyState';
 import { ResultState } from './ui/antd/ResultState';
 import { isInteractiveTarget } from './ui/clickable-card';
 import type { CurrentUser } from './services/api';
-import { PeopleStatusFilterTabs, type PeopleStatusFilter } from './ui/PeopleStatusFilterTabs';
+import { PeopleStatusFilter } from './ui/PeopleStatusFilter';
 import { ServoraListPagination } from './ui/antd/ServoraPagination';
 import { DEFAULT_LIST_PAGE_SIZE, lastListPageOffset } from './ui/pagination';
 import { StaffOffboardingWorkflow } from './people/StaffOffboardingWorkflow';
+import { samePathname, useUnsavedChanges } from './navigation/unsaved-changes';
+import { useFormChanges } from './navigation/form-changes';
 
 const roleLabel = { ADMIN: 'Sistem yöneticisi', MANAGER: 'Yönetici', STAFF: 'Personel' } as const;
 
@@ -46,13 +53,14 @@ export function UserListView({ users, onCreate, onOpen, notice }: {
   return <main className="workspace"><PageHeader fallbackTitle="Kullanıcılar"
     actions={<button className="primary-button compact-button" type="button" onClick={onCreate}>Kullanıcı oluştur</button>} />
     {notice && <div className="success-message" role="status">{notice}</div>}
-    {users.length > 0 && <PeopleStatusFilterTabs value={statusFilter} onChange={(next) => { setPageOffset(0); setStatusFilter(next); }} label="Kullanıcı durumu" />}
+    {users.length > 0 && <PeopleStatusFilter value={statusFilter} onChange={(next) => { setPageOffset(0); setStatusFilter(next); }} label="Kullanıcı durumu" />}
     {users.length === 0 ? <EmptyState title="Henüz kullanıcı yok" description="İlk kullanıcıyı oluşturarak başlayın." />
       : visibleUsers.length === 0 ? <EmptyState title={statusFilter === 'active' ? 'Aktif kullanıcı yok' : 'Pasif kullanıcı yok'}
         description={statusFilter === 'active' ? 'Pasif kullanıcıları görmek için Pasif veya Tümü seçin.' : 'Pasif kullanıcı bulunmuyor.'} />
       : <ul className="people-list">{visibleUsers.slice(boundedOffset, boundedOffset + DEFAULT_LIST_PAGE_SIZE).map((user) => <li key={user.id}>
         <article className="people-row people-list-card" data-user-id={user.id}
           onClick={(event) => openCardIfEmpty(event, onOpen, user.id)}>
+          <span aria-hidden="true"><UserAvatar userId={user.id} name={user.name} src={userAvatarSrc(user.id, user.avatarVersion)} /></span>
           <div className="people-identity">
             <h2><Link className="people-title-link" to={paths.user(user.id)}>{user.name}</Link></h2>
             <p>{user.email} · {roleLabel[user.role]}{user.isActive ? '' : ' · Pasif'}</p>
@@ -66,29 +74,36 @@ export function UserListView({ users, onCreate, onOpen, notice }: {
 export function UserCreateForm({ managers, onCancel, onCreated }: { managers: ManagedUser[]; onCancel: () => void; onCreated: (user: ManagedUser) => void }) {
   const [role, setRole] = useState<ManagedUser['role']>('STAFF'); const [pending, setPending] = useState(false); const [error, setError] = useState('');
   const errorRef = useRef<HTMLDivElement>(null); useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  // UI-GUARD-001 phase 5: typed user data exists only here until it is created.
+  const formChanges = useFormChanges();
+  const leaveGuard = useUnsavedChanges(pending ? 'saving' : formChanges.dirty ? 'dirty' : null, 'Yeni kullanıcı');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(''); const data = new FormData(event.currentTarget);
     const temporaryPassword = String(data.get('temporaryPassword') ?? '');
     const policyIssue = validateNewPasswordPolicy(temporaryPassword);
     if (policyIssue) { setError(newPasswordPolicyMessage(policyIssue)); return; }
     setPending(true);
-    try { onCreated(await createUser({ name: String(data.get('name') ?? ''), email: String(data.get('email') ?? ''), role,
-      temporaryPassword, ...(role === 'STAFF' ? { staffProfile: {
-        title: String(data.get('title') ?? '') || null, phone: String(data.get('phone') ?? '') || null,
-        region: String(data.get('region') ?? '') || null, managerUserId: String(data.get('managerUserId') ?? '') || null,
-      } } : {}) })); }
+    try {
+      const created = await createUser({ name: String(data.get('name') ?? ''), email: String(data.get('email') ?? ''), role,
+        temporaryPassword, ...(role === 'STAFF' ? { staffProfile: {
+          title: String(data.get('title') ?? '') || null, phone: String(data.get('phone') ?? '') || null,
+          region: String(data.get('region') ?? '') || null, managerUserId: String(data.get('managerUserId') ?? '') || null,
+        } } : {}) });
+      leaveGuard.release();
+      onCreated(created);
+    }
     catch (caught) { setError(caught instanceof Error ? caught.message : 'Kullanıcı oluşturulamadı.'); setPending(false); }
   }
   return <main className="people-form"><PageHeader fallbackTitle="Yeni kullanıcı" />
     {error && <div className="form-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</div>}
-    <form onSubmit={submit}><Field id="user-name" label="Ad soyad"><input id="user-name" name="name" required disabled={pending} /></Field>
+    <form ref={formChanges.ref} onSubmit={submit}><Field id="user-name" label="Ad soyad"><input id="user-name" name="name" required disabled={pending} /></Field>
       <Field id="user-email" label="E-posta"><input id="user-email" name="email" type="email" required disabled={pending} /></Field>
       <Field id="user-role" label="Rol"><select id="user-role" value={role} onChange={(e) => setRole(e.target.value as ManagedUser['role'])} disabled={pending}>
         <option value="STAFF">Personel</option><option value="MANAGER">Yönetici</option><option value="ADMIN">Sistem yöneticisi</option></select></Field>
       <Field id="temporary-password" label="Geçici parola" hintId="temporary-password-hint" hint={PASSWORD_POLICY_HINT_TR}>
-        <input id="temporary-password" name="temporaryPassword" type="password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="temporary-password-hint" /></Field>
+        <PasswordInput id="temporary-password" name="temporaryPassword" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required disabled={pending} aria-describedby="temporary-password-hint" /></Field>
       {role === 'STAFF' && <><Field id="staff-title" label="Unvan"><input id="staff-title" name="title" /></Field>
-        <Field id="staff-phone" label="Telefon"><input id="staff-phone" name="phone" type="tel" /></Field>
+        <Field id="staff-phone" label="Telefon"><PhoneInput mode="free" id="staff-phone" name="phone" /></Field>
         <Field id="staff-region" label="Bölge"><input id="staff-region" name="region" /></Field>
         <Field id="staff-manager" label="Yönetici"><select id="staff-manager" name="managerUserId"><option value="">Atanmadı</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field></>}
       <div className="form-actions"><button className="secondary-button" type="button" onClick={onCancel} disabled={pending}>Vazgeç</button>
@@ -110,12 +125,10 @@ const deleteBlockerLabels: Record<string, string> = {
   LAST_ADMIN: 'son aktif sistem yöneticisi olması',
   HAS_BUSINESS_HISTORY: 'operasyon geçmişi bulunması',
   HAS_ACTIVE_RESPONSIBILITIES: 'aktif sorumlulukları bulunması',
-  DEMO_USER: 'Demo veri kümesine ait olması',
 };
 
 function permanentDeleteUnavailableMessage(user: UserDetailRecord) {
   const blockers = user.permanentDeleteBlockers ?? [];
-  if (blockers.includes('DEMO_USER')) return 'Demo kullanıcıları Demo veri kümesi akışıyla kaldırılır; bu ekrandan kalıcı silinemez.';
   if (blockers.includes('HAS_BUSINESS_HISTORY') || blockers.includes('HAS_ACTIVE_RESPONSIBILITIES')) {
     return 'Operasyon geçmişi ve atıfları korunur. Bu kullanıcı kalıcı olarak silinemez; gerekiyorsa mevcut offboarding akışını kullanın.';
   }
@@ -126,9 +139,9 @@ function permanentDeleteUnavailableMessage(user: UserDetailRecord) {
   return null;
 }
 
-export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, startWithFreshPreview = false }: {
+export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, onOpenProfile, startWithFreshPreview = false }: {
   user: UserDetailRecord; viewer: Pick<CurrentUser, 'id' | 'organizationId' | 'role'>;
-  onChanged: (user: ManagedUser) => void; onDeleted?: () => void; startWithFreshPreview?: boolean;
+  onChanged: (user: ManagedUser) => void; onDeleted?: () => void; onOpenProfile?: (id: string) => void; startWithFreshPreview?: boolean;
 }) {
   const [user, setUser] = useState<UserDetailRecord>(initial); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const [deletePending, setDeletePending] = useState(false);
@@ -147,13 +160,20 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, st
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const resetTriggerRef = useRef<HTMLButtonElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  // UI-GUARD-001 phase 5: an edited name or role exists only in its form until
+  // saved. These saves keep no pending state, so the only state is dirty. The
+  // password reset form is a credential command and is not protected.
+  const nameChanges = useFormChanges();
+  const roleChanges = useFormChanges();
+  const userGuard = useUnsavedChanges(nameChanges.dirty || roleChanges.dirty ? 'dirty' : null, 'Kullanıcı bilgileri', { sameRecord: samePathname });
   async function run(action: () => Promise<ManagedUser>, message: string) {
     setError('');
     try {
       const next = await action();
       const merged = { ...user, ...next };
       setUser(merged); onChanged(merged); setNotice(message);
-    } catch (e) { setError(e instanceof Error ? e.message : 'İşlem tamamlanamadı.'); }
+      return true;
+    } catch (e) { setError(e instanceof Error ? e.message : 'İşlem tamamlanamadı.'); return false; }
   }
   async function runLifecycle(action: () => Promise<ManagedUser>, message: string) {
     if (lifecycleBusy.current) return;
@@ -171,7 +191,7 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, st
     if (user.canPermanentlyDelete !== true || deleteBusy.current || !deleteConfirmOpen) return;
     deleteBusy.current = true;
     setError(''); setNotice(''); setDeletePending(true);
-    try { await permanentlyDeleteUser(user.id, user.version); setDeleteConfirmOpen(false); onDeleted?.(); if (!onDeleted) setNotice('Kullanıcı kalıcı olarak silindi.'); }
+    try { await permanentlyDeleteUser(user.id, user.version); setDeleteConfirmOpen(false); userGuard.release(); onDeleted?.(); if (!onDeleted) setNotice('Kullanıcı kalıcı olarak silindi.'); }
     catch (e) { setError(e instanceof Error ? e.message : 'Kullanıcı silinemedi.'); setDeleteConfirmOpen(false); }
     finally { deleteBusy.current = false; setDeletePending(false); }
   }
@@ -197,16 +217,32 @@ export function UserDetailView({ user: initial, viewer, onChanged, onDeleted, st
   const deleteUnavailable = permanentDeleteUnavailableMessage(user);
   const canDeactivate = viewer.role === 'ADMIN' && user.role !== 'STAFF' && user.isActive && viewer.id !== user.id;
   const canReactivate = viewer.role === 'ADMIN' && user.role !== 'STAFF' && !user.isActive;
-  return <main className="people-form"><PageHeader eyebrow="Kullanıcı" fallbackTitle={user.name} />
+  return <main className="people-form"><PageHeader eyebrow="Kullanıcı" fallbackTitle={user.name}
+    actions={onOpenProfile && viewer.role === 'ADMIN' && viewer.organizationId === user.organizationId && user.role === 'STAFF'
+      ? <button type="button" className="secondary-button" onClick={() => onOpenProfile(user.id)}>Personel profilini aç</button>
+      : undefined} />
     {error && <div className="form-error" role="alert">{error}</div>}{notice && <div className="success-message" role="status">{notice}</div>}
-    <section><h2>Temel bilgiler</h2><form onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? ''); void run(() => updateUser(user.id, { expectedVersion: user.version, name }), 'Ad güncellendi.'); }}>
+    <section><h2>Temel bilgiler</h2><form ref={nameChanges.ref} onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? ''); void run(() => updateUser(user.id, { expectedVersion: user.version, name }), 'Ad güncellendi.').then((ok) => { if (ok) nameChanges.reset(); }); }}>
       <Field id="detail-name" label="Ad soyad"><input ref={nameInputRef} id="detail-name" name="name" defaultValue={user.name} required /></Field><button className="primary-button">Bilgileri kaydet</button></form></section>
-    <section className="security-section"><h2>Rol ve erişim</h2>{user.role !== 'STAFF' && <form onSubmit={(e) => { e.preventDefault(); const role = String(new FormData(e.currentTarget).get('role')) as 'ADMIN' | 'MANAGER'; void run(() => changeUserRole(user.id, { expectedVersion: user.version, role }), 'Rol güncellendi.'); }}>
+    {viewer.role === 'ADMIN' && viewer.organizationId === user.organizationId && (
+      <section className="user-avatar-section">
+        <h2>Profil fotoğrafı</h2>
+        <div className="user-avatar-row">
+          <UserAvatar name={user.name} size="large" src={userAvatarSrc(user.id, user.avatarVersion)} />
+        </div>
+        <AvatarEditor key={user.id} managed user={user} onChanged={(avatarVersion) => {
+          const next = { ...user, avatarVersion };
+          setUser(next);
+          onChanged(next);
+        }} />
+      </section>
+    )}
+    <section className="security-section"><h2>Rol ve erişim</h2>{user.role !== 'STAFF' && <form ref={roleChanges.ref} onSubmit={(e) => { e.preventDefault(); const role = String(new FormData(e.currentTarget).get('role')) as 'ADMIN' | 'MANAGER'; void run(() => changeUserRole(user.id, { expectedVersion: user.version, role }), 'Rol güncellendi.').then((ok) => { if (ok) roleChanges.reset(); }); }}>
       <Field id="detail-role" label="Rol"><select id="detail-role" name="role" defaultValue={user.role}><option value="ADMIN">Sistem yöneticisi</option><option value="MANAGER">Yönetici</option></select></Field><button className="primary-button">Rolü değiştir</button></form>}
       <form onSubmit={requestPasswordReset}>
         <Field id="reset-password" label="Geçici parola belirle" hintId="reset-password-hint" hint={PASSWORD_POLICY_HINT_TR}>
-          <input id="reset-password" name="temporaryPassword" type="password" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required aria-describedby="reset-password-hint" /></Field>
-        <button ref={resetTriggerRef} className="secondary-button command-button">Parolayı sıfırla</button></form>
+          <PasswordInput id="reset-password" name="temporaryPassword" minLength={NEW_PASSWORD_MIN_LENGTH} maxLength={NEW_PASSWORD_MAX_LENGTH} required aria-describedby="reset-password-hint" /></Field>
+        <button type="submit" ref={resetTriggerRef} className="secondary-button command-button">Parolayı sıfırla</button></form>
       {viewer.role === 'ADMIN' && user.role === 'STAFF' && <StaffOffboardingWorkflow viewer={viewer} target={user}
         startWithFreshPreview={startWithFreshPreview}
         onCompleted={() => {
@@ -299,7 +335,10 @@ export function UserCreateScreen() {
     onCreated={(created) => navigate(paths.user(created.id))} />;
 }
 
-export function UserDetailScreen({ viewer }: { viewer: Pick<CurrentUser, 'id' | 'organizationId' | 'role'> }) {
+export function UserDetailScreen({ viewer, onIdentityChanged }: {
+  viewer: Pick<CurrentUser, 'id' | 'organizationId' | 'role'>;
+  onIdentityChanged?: () => void;
+}) {
   const { userId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -330,9 +369,12 @@ export function UserDetailScreen({ viewer }: { viewer: Pick<CurrentUser, 'id' | 
   // Removal reason as above: PageHeader owns the hierarchy return (F-13).
   if (!user) return <main className="workspace"><PageHeader fallbackTitle="Kullanıcı" /><ResultState status="error" title="Kullanıcı yüklenemedi" description={error} headingLevel={2}
     action={<button className="secondary-button" type="button" onClick={() => setReload((value) => value + 1)}>Tekrar dene</button>} /></main>;
-  return <UserDetailView viewer={viewer} user={user}
+  return <UserDetailView viewer={viewer} user={user} onOpenProfile={(id) => navigate(paths.staffProfile(id))}
     startWithFreshPreview={new URLSearchParams(location.search).get('offboarding') === 'refresh'}
-    onChanged={(next) => setUser((current) => current ? { ...current, ...next } : next)}
+    onChanged={(next) => {
+      setUser(current => current?.id === next.id ? { ...current, ...next } : current);
+      if (next.id === viewer.id && next.avatarVersion !== user.avatarVersion) onIdentityChanged?.();
+    }}
     onDeleted={() => navigate(paths.users, { replace: true, state: { notice: 'Kullanıcı kalıcı olarak silindi.' } })} />;
 }
 

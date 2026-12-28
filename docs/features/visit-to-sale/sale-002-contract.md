@@ -34,7 +34,7 @@ forward-looking, not permanent prohibitions.
 | **D1** | Phone order already works and stays: staff or manager opens a `PRODUCT_DELIVERY`, management may assign it to any staff member, delivery completes, card closes. Verify and describe current behaviour; no change unless a gap is found. |
 | **D2** | A `SALE` can be opened (a) from an `IN_PROGRESS` visit (exists), (b) from a `COMPLETED` visit, (c) standalone with no visit (phone order). Standalone: staff for themselves, management for any staff; customer required. |
 | **D3** | A visit and its linked sale close with **one** submission and **one** approval: submitting the visit also submits its active linked sale; one manager approval completes both; a revision request returns **both** together and they come back together. |
-| **D4** | On a `SALE` approval the dialog offers an easy **"Teslim işi aç"** action (optionally with a note). The manager reviews products (prefilled from the sale items; may reduce quantity, remove or add products), chooses staff (default: the sale's staff, may differ) and date/time; on approval the `PRODUCT_DELIVERY` is created **atomically** with the approval. Only one delivery per sale for now (no partial deliveries; remaining-quantity tracking belongs to the future warehouse module). Items are planned (`deliveredAt` NULL); whole-unit quantities (DELIVERY-QTY-001); BUSINESS product eligibility as in delivery create. |
+| **D4** | On a `SALE` approval the dialog offers an easy **"Teslim işi aç"** action (optionally with a note). The manager reviews products (prefilled from the sale items; may reduce quantity, remove or add products), chooses staff (default: the sale's staff, may differ) and date/time; on approval the `PRODUCT_DELIVERY` is created **atomically** with the approval. Only one delivery per sale for now (no partial deliveries; remaining-quantity tracking belongs to the future warehouse module). Items are planned (`deliveredAt` NULL); whole-unit quantities (DELIVERY-QTY-001); active same-organization product eligibility as in delivery create. |
 | **D5** | Owner principle: make the staff member's work easier, avoid system barriers. Visits spawn visits (routine visits are core), visits turn into sales (most valuable), the sale later drives warehouse/logistics (MOD-001 boundary: no stock or accounting now). |
 | **D6** | Attribution: work belongs to the staff assigned at completion (REPORT-002, being implemented on a parallel branch); sale and delivery counts follow that rule. |
 | **D7** | Calendar changes are deferred. |
@@ -227,8 +227,10 @@ Notes that must hold in the real migration file:
   A NULL `sale_source_visit_id` never collides in a unique btree, so multiple standalone
   sales are allowed without touching the index. A comment must state that intent.
 - `job_cards_sale_source_self_check` (`057:15-16`) and `job_cards_sale_fields_check`
-  (`057:17-25`) stay as they are: a standalone sale still requires a customer, `BUSINESS`
-  data class, no root contact, no schedule/due date, no follow-up fields.
+  (`057:17-25`) stay as they are in 057: a standalone sale still requires a customer,
+  no root contact, no schedule/due date, no follow-up fields. Migration 080 recreates
+  `job_cards_sale_fields_check` with the same predicates minus the data-class one
+  (`DECISIONS.md` DATA-001 B-D5).
 - `job_card_sale_items` is untouched: SALE-QTY-001 integer CHECK, unique product per sale
   and snapshot columns already cover standalone sales.
 - The database cannot prove that `delivery_source_sale_id` points at a `SALE` row (a
@@ -260,8 +262,9 @@ Notes that must hold in the real migration file:
 Minimum surface changes (all in `server/src/modules/job-cards/repository.ts` unless noted):
 
 - `CreateJobCardRecord` gains one optional field, `deliverySourceSaleId`, used only by the
-  sale-approval delivery path (`repository.ts:3643-3680`). The DEMO insert branch never sets
-  it: a DEMO card cannot reference a sale, because a sale is `BUSINESS`-only by `057:17-25`.
+  sale-approval delivery path (`repository.ts:3643-3680`). The former DEMO insert branch is
+  gone (`DECISIONS.md` DATA-001 slice B), so every created card follows one insert path and
+  only a sale-linked delivery sets this field.
 - `SaleSubmissionSnapshot.sourceVisitId` becomes `string | null` (`sale-repository.ts:28-33`),
   and `selectSaleSubmission` returns a JSON `null` rather than a typed string for a
   standalone sale (`sale-repository.ts:36-57`).
@@ -573,8 +576,9 @@ processed_actions claim (anchor operation key)
 
    This satisfies the 049 FK/history model per card, makes `listLiveLifecycleIntents` report
    an in-flight command for **both** cards (`overdue-breach-scanner.ts:167`,
-   `assignment-offer-expiry-worker.ts:183`), and keeps demo purge correct
-   (`demo-data/repository.ts:417,466` delete/lock intents by `job_card_id`). Only the anchor
+   `assignment-offer-expiry-worker.ts:183`), and kept the demo purge correct while that
+   feature existed (`demo-data/repository.ts:417,466` deleted/locked intents by
+   `job_card_id`; the module is retired by `DECISIONS.md` DATA-001). Only the anchor
    owns a `processed_actions` row, so `lifecycleReceipt` (which joins on `operation_key`,
    `repository.ts:5152-5171`) is only ever called with the anchor claim; the participant's
    key has no receipt and is not used for replay.
@@ -723,8 +727,8 @@ POST /api/job-cards/:id/approve
 | --- | --- |
 | Item batch | `assertInitialProductDeliveryItems` / `parseInitialDeliveryItems`: 1–25 distinct products (`service.ts:490-504`, `create-input.ts:219-235`). |
 | Quantity | `parseDeliveryQuantity`: whole integer 1–999999999, no rounding (DELIVERY-QTY-001, `delivery-input.ts:32-39`). |
-| Product eligibility | `assertDeliveryProductEligible` against the `BUSINESS` scope (`service.ts:462-467`), identical to `createProductDelivery` (`service.ts:2642-2652`). Inactive/cross-org products stay `404 PRODUCT_NOT_FOUND`. |
-| Customer | The sale's customer. It is already `BUSINESS` by 057's sale-fields CHECK (`057:17-25`), so the delivery path reuses `validateJobReferences` (`service.ts:4087-4102` → `getCustomerForUpdate`, which selects only `id, status`, `repository.ts:3482-3488`): same organization and active. An inactive customer blocks **only** the delivery, with the existing `409 CUSTOMER_INACTIVE`; no second data-class check is invented. |
+| Product eligibility | `assertDeliveryProductEligible` (`service.ts:462-467`), identical to `createProductDelivery` (`service.ts:2642-2652`). Inactive/cross-org products stay `404 PRODUCT_NOT_FOUND`. The former `BUSINESS` scope is retired (`DECISIONS.md` DATA-001). |
+| Customer | The sale's customer. The delivery path reuses `validateJobReferences` (`service.ts:4087-4102` → `getCustomerForUpdate`, which selects only `id, status`, `repository.ts:3482-3488`): same organization and active. An inactive customer blocks **only** the delivery, with the existing `409 CUSTOMER_INACTIVE`. |
 | Assignee | `assertCanCreateForAssignee` (`policy.ts:223-227`): active same-organization STAFF; management may choose anyone, including a different person from the sale's staff. Default is the sale's `assigned_to`. |
 | Schedule | `scheduledAt` required (JOB-006 §4); `scheduledEndsAt` canonical (`canonicalScheduledEnd('PRODUCT_DELIVERY', …)`) when supplied. Calendar availability is checked when the calendar module is enabled, exactly like `createProductDelivery` (`service.ts:2629-2637`). |
 | Purpose | `DELIVERY_PURPOSES` from DOM-001. Default `SALE`. |
@@ -733,7 +737,7 @@ POST /api/job-cards/:id/approve
 
 ### 5.3 Card properties
 
-- `type = 'PRODUCT_DELIVERY'`, `data_class = 'BUSINESS'`, `status = 'NEW'` (management
+- `type = 'PRODUCT_DELIVERY'`, `status = 'NEW'` (management
   created it: `APPROVE` is management-only (`policy.ts:387-389`), and
   `assertCanCreateForAssignee` independently requires the assignee to be an active STAFF
   user, so the self-accepted branch of `createProductDelivery` cannot apply),
@@ -812,12 +816,12 @@ Rules:
 
 - **Permissions (D2):** STAFF creates only for themselves (`assertCanCreateForAssignee`);
   MANAGER/ADMIN may name any active same-organization STAFF user. Customer required, active,
-  `BUSINESS`, same organization. No `type`, `status`, snapshot, source, assignee-override or
+  same organization. No `type`, `status`, snapshot, source, assignee-override or
   unknown keys are accepted (strict allowlist, same parser style as
   `sale-input.ts`/`create-input.ts`).
 - **Sale contact:** optional; when present must be active and belong to the chosen customer
   (`sale-service.ts:127-136` semantics reused).
-- **Items:** 1–25 distinct active `BUSINESS` products; integer counts; snapshots
+- **Items:** 1–25 distinct active products; integer counts; snapshots
   name/SKU/brand/model/unit captured at creation (SALE-QTY-001).
 - **Status:** STAFF → `ACCEPTED` (`accepted_at`/`accepted_by` = request instant/actor);
   management → `NEW`. Same rule as visit-origin creation (`sale-service.ts:202-211`).
@@ -830,8 +834,8 @@ Rules:
   `{ jobCardId, version }`.
 - **Lock order:** users (actor + assignee, sorted) → customer `FOR UPDATE` → contacts
   `FOR SHARE` (sorted) → products `FOR SHARE` (sorted) → insert.
-- **Errors:** `CUSTOMER_NOT_FOUND` / `CUSTOMER_INACTIVE` / `SALE_REFERENCE_NOT_ELIGIBLE`
-  (non-BUSINESS customer or product) / `CONTACT_NOT_FOUND` / `CONTACT_NOT_IN_CUSTOMER` /
+- **Errors:** `CUSTOMER_NOT_FOUND` / `CUSTOMER_INACTIVE` /
+  `CONTACT_NOT_FOUND` / `CONTACT_NOT_IN_CUSTOMER` /
   `CONTACT_INACTIVE` / `PRODUCT_NOT_FOUND` / `SALE_PRODUCT_DUPLICATE` /
   `SALE_ITEM_LIMIT` / `SALE_TIME_INVALID` (existing vocabulary).
 - **No delivery, no follow-up, no visit mutation.** A standalone sale is still a `SALE`
@@ -937,7 +941,7 @@ below is the recommended one, not an owner-confirmed rule.
   customer makes it impossible.
 - Product lines prefilled from `saleDetails.items` with editable integer quantity
   (`min=1`, `max=999999999`, `step=1`, `inputMode=numeric`), each removable, plus the
-  shared `ProductSelect` for additions (BUSINESS-scoped loader, identical to
+  shared `ProductSelect` for additions (same catalog loader as
   `SaleCreate`/`DeliveryCreate`). A local pre-check rejects empty, fractional or duplicate
   products; the server remains authoritative.
 - Assignee select defaulting to the sale's staff; any active STAFF member is selectable. This
@@ -997,7 +1001,7 @@ environment-dependent case as passed.
 ### 9.2 Unit / policy
 
 - `sale-origin-policy`: `IN_PROGRESS` and `COMPLETED` eligible; `NEW`, `ACCEPTED`,
-  `WAITING_APPROVAL`, `REVISION_REQUESTED`, `CANCELLED`, `INVALIDATED`, DEMO, missing
+  `WAITING_APPROVAL`, `REVISION_REQUESTED`, `CANCELLED`, `INVALIDATED`, missing
   customer/engagement rejected.
 - Standalone input parser: strict allowlist, unknown keys, missing customer, missing
   assignee, staff-for-another-staff, 0/26 items, fractional/zero/overflow quantity,
@@ -1039,7 +1043,7 @@ environment-dependent case as passed.
   not force the sale, and the sale then runs its own lifecycle.
 - Joint approve without `delivery`: no delivery row, no `SALE_DELIVERY_CREATED`.
 - Delivery payload: default purpose, canonical `scheduledEndsAt`, integer quantities,
-  BUSINESS-only products, 25-line cap, note → description, different assignee from the sale.
+  active same-organization products, 25-line cap, note → description, different assignee from the sale.
 - JobCard/offer interplay: `SALE_APPROVAL` offer opened, `SHORT_NOTICE` vs
   `ASSIGNMENT_WINDOW_TOO_SHORT`, `PAST_START_ACKNOWLEDGEMENT_REQUIRED` with and without the
   acknowledgement, calendar conflict, inactive customer → `CUSTOMER_INACTIVE` and **no**
@@ -1247,7 +1251,7 @@ This is a UI default only; the manager may pick any time.
 
 1. **Origins.** A `SALE` may be created from an `IN_PROGRESS` visit, from a `COMPLETED`
    visit, or standalone (no visit), for example a phone order. A source, when present,
-   must still be a same-organization `BUSINESS` `SALES_MEETING` with an eligible engagement
+   must still be a same-organization `SALES_MEETING` with an eligible engagement
    kind and an active STAFF assignee. Migration 071 replaces the "SALE ⇔ source" CHECK with
    "only a SALE may carry a source" and relaxes the source snapshots to all-or-none.
 2. **Creation and authorization.** STAFF create only for themselves; MANAGER/ADMIN may
@@ -1280,7 +1284,7 @@ This is a UI default only; the manager may pick any time.
    staff (default the sale's staff, may differ), planned date/time, purpose and note. When
    requested, exactly one `PRODUCT_DELIVERY` is created atomically with the approval, linked
    by `job_cards.delivery_source_sale_id`, with planned items (`deliveredAt` NULL), whole-unit
-   quantities, BUSINESS eligibility and the existing assignment-offer window. At most one
+   quantities, product eligibility and the existing assignment-offer window. At most one
    delivery per sale; no partial deliveries, no remaining-quantity tracking. Sale creation and
    correction still never create a delivery.
 7. **Staff friction.** Making the staff member's work easier governs these choices: the

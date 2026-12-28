@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -221,6 +221,144 @@ describe('Customer report screen', () => {
       requestedRange: { from: '2026-07-01', to: '2026-07-31' }, offset: 0, limit: 6,
     }));
     expect(container.textContent).toContain('Klinik A');
+  });
+
+  it('resets unsubmitted filters when only search is applied', async () => {
+    vi.mocked(getCustomerReport).mockResolvedValue(baseReport());
+    await render('/reports/customers?from=2026-07-01&to=2026-07-31&search=Klinik&offset=0');
+    const status = () => container.querySelector<HTMLSelectElement>('select[name="status"]')!;
+    status().value = 'inactive';
+    await act(async () => container.querySelector<HTMLButtonElement>('.report-active-filters button')!.click());
+    expect(status().value).toBe('');
+    expect(container.querySelector<HTMLInputElement>('input[name="search"]')!.value).toBe('');
+  });
+
+  it.each(['Klinik A', 'Previous error'])('never restores "%s" when the debounce expires', async (previous) => {
+    vi.useFakeTimers();
+    try {
+      const api = vi.mocked(getCustomerReport);
+      if (previous === 'Klinik A') api.mockResolvedValueOnce(baseReport());
+      else api.mockRejectedValueOnce(new Error(previous));
+      api.mockImplementation(() => new Promise<CustomerReportResponse>(() => {}));
+
+      // Capture intermediate DOM commits before passive effects can hide stale content.
+      const staleCommits: string[] = [];
+      const path = '/reports/customers?from=2026-07-01&to=2026-07-31&offset=0';
+      await act(async () => root.render(
+        <Profiler id="report" onRender={() => {
+          if (container.textContent?.includes(previous)) staleCommits.push(previous);
+        }}>
+          <MemoryRouter initialEntries={[path]}><CustomerReport /></MemoryRouter>
+        </Profiler>,
+      ));
+      expect(container.textContent).toContain(previous);
+      const input = container.querySelector<HTMLInputElement>('input[name="search"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Yeni');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(container.textContent).not.toContain(previous);
+      staleCommits.length = 0;
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Yeni' }));
+      expect(staleCommits).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the focused search and pending edit while the first response supplies URL dates', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = vi.mocked(getCustomerReport);
+      let respond!: (report: CustomerReportResponse) => void;
+      api.mockResolvedValue(baseReport()).mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+      await render('/reports/customers?offset=0');
+      expect(api).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestedRange: null }));
+      const field = container.querySelector<HTMLInputElement>('#customer-report-search')!;
+      const form = field.form!;
+      const status = form.querySelector<HTMLSelectElement>('[name="status"]')!;
+      status.value = 'inactive';
+      field.focus();
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Kuzey ');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => respond(baseReport()));
+      const range = { from: '2026-07-01', to: '2026-07-31' };
+      expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ requestedRange: range, search: '' }));
+      expect(container.querySelector('#customer-report-search')).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe('Kuzey ');
+      expect(status.value).toBe('inactive');
+      expect(new FormData(form).get('from')).toBe(range.from);
+      expect(new FormData(form).get('to')).toBe(range.to);
+      api.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(api).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        requestedRange: range, search: 'Kuzey', status: null,
+      }));
+      expect(document.activeElement).toBe(field);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps a newer edit when the clear navigation finishes', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = vi.mocked(getCustomerReport).mockResolvedValue(baseReport());
+      await render('/reports/customers?from=2026-07-01&to=2026-07-31&search=Kuzey&offset=0');
+      const field = container.querySelector<HTMLInputElement>('#customer-report-search')!;
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('.report-query button')!.click();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Ege');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(field.value).toBe('Ege');
+      expect(document.activeElement).toBe(field);
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(api.mock.calls.map(([input]) => input.search)).toEqual(['Kuzey', '', 'Ege']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('searches on typing, preserves focus and filter drafts, and clears without a second request', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(getCustomerReport).mockImplementation(async input =>
+        baseReport({ items: input.search ? [inactiveRow] : [activeRow], total: 1, offset: 0 }));
+      await render('/reports/customers?from=2026-07-01&to=2026-07-31&status=active&offset=6');
+      const field = container.querySelector<HTMLInputElement>('input[name="search"]')!;
+      const status = container.querySelector<HTMLSelectElement>('select[name="status"]')!;
+      status.value = 'inactive';
+      field.focus();
+      const type = (text: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      vi.mocked(getCustomerReport).mockClear();
+      await type('Has');
+      await type('Hastane ');
+      await act(async () => vi.advanceTimersByTimeAsync(299));
+      expect(getCustomerReport).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(getCustomerReport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        search: 'Hastane', status: 'active', offset: 0, requestedRange: { from: '2026-07-01', to: '2026-07-31' },
+      }));
+      expect(container.textContent).toContain('Hastane B');
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe('Hastane ');
+      expect(status.value).toBe('inactive');
+      await type('Hastane B');
+      await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+      expect(getCustomerReport).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Hastane B', status: 'active' }));
+      await type('yeni');
+      await act(async () => container.querySelector<HTMLButtonElement>('.report-query button')!.click());
+      await act(async () => vi.advanceTimersByTimeAsync(400));
+      expect(getCustomerReport).toHaveBeenCalledTimes(3);
+      expect(getCustomerReport).toHaveBeenLastCalledWith(expect.objectContaining({ search: '', status: 'active' }));
+      expect(field.value).toBe('');
+      expect(document.activeElement).toBe(field);
+      expect(status.value).toBe('inactive');
+    } finally { vi.useRealTimers(); }
   });
 
   it('applies filters on explicit submit and resets the offset', async () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { useRealtimeInvalidation } from './realtime/RealtimeProvider';
 import { isDefinitiveMutationError } from './jobs/mutation-attempt-error';
+import { samePathname, useUnsavedChanges } from './navigation/unsaved-changes';
 import type { CurrentUser } from './services/api';
 import { createRequestGate } from './services/request-gate';
 import {
@@ -40,6 +41,13 @@ export function StaffConfidentialNotesSection({
   const [body, setBody] = useState('');
   const [pending, setPending] = useState(false);
   const [ambiguous, setAmbiguous] = useState(false);
+  // UI-GUARD-001 phase 5: an unsent note, a send in flight or a retained
+  // unknown-outcome attempt exists only on this page.
+  const noteGuard = useUnsavedChanges(
+    ambiguous ? 'unconfirmed' : pending ? 'saving' : body.trim() !== '' ? 'dirty' : null,
+    'Gizli yönetim notu',
+    { sameRecord: samePathname },
+  );
   const [createError, setCreateError] = useState('');
   const [notice, setNotice] = useState('');
   const requestGate = useRef(createRequestGate());
@@ -134,6 +142,7 @@ export function StaffConfidentialNotesSection({
         body: attempt.body,
       });
       if (!owned()) return;
+      noteGuard.saved();
       actionRef.current = null;
       setAmbiguous(false);
       setCreateError('');

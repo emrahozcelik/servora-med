@@ -11,12 +11,28 @@ import { isoInstantToLocalDateTime, localDateTimeToIso } from '../src/jobs/sched
 import type {
   AssignmentOffer,
   JobCard,
+  JobChangeRequest,
   JobLifecycleFacts,
   LifecycleCommand,
   MeetingDetails,
 } from '../src/jobs/jobs-api';
 import type { CurrentUser } from '../src/services/api';
 import { withoutSaleCapability, workflowContext } from './fixtures/job-workflow';
+
+const outcomeRealtime = vi.hoisted(() => ({
+  invalidateOutcomeReviews: () => {},
+}));
+
+vi.mock('../src/realtime/RealtimeProvider', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/realtime/RealtimeProvider')>();
+  return {
+    ...actual,
+    useRealtimeInvalidation(keys: readonly string[], onInvalidate: () => void) {
+      actual.useRealtimeInvalidation(keys, onInvalidate);
+      if (keys.includes('outcome-reviews')) outcomeRealtime.invalidateOutcomeReviews = onInvalidate;
+    },
+  };
+});
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -46,6 +62,7 @@ const offer: AssignmentOffer = {
   closedAt: null,
   closeReason: null,
   closeText: null,
+  suggestedSolution: null,
   proposedScheduledAt: null,
   proposedScheduledEndsAt: null,
   proposalAcceptedAt: null,
@@ -71,6 +88,7 @@ function proposedOffer(overrides: Partial<AssignmentOffer> = {}): AssignmentOffe
   return closedOffer({
     state: 'DECLINED',
     closeReason: 'SCHEDULE_CONFLICT',
+    suggestedSolution: 'RESCHEDULE_SELF',
     closeText: null,
     proposedScheduledAt: start.toISOString(),
     proposedScheduledEndsAt: new Date(start.getTime() + 30 * 60_000).toISOString(),
@@ -80,12 +98,31 @@ function proposedOffer(overrides: Partial<AssignmentOffer> = {}): AssignmentOffe
 }
 
 function jobCard(overrides: Partial<JobCard> = {}): JobCard {
+  const offerValue = overrides.assignmentOffer === undefined ? offer : overrides.assignmentOffer;
+  const scheduledAt = overrides.scheduledAt === undefined ? '2026-11-21T11:00:00.000Z' : overrides.scheduledAt;
+  const scheduledEndsAt = overrides.scheduledEndsAt === undefined ? '2026-11-21T12:00:00.000Z' : overrides.scheduledEndsAt;
+  const evaluatedAt = '2026-11-21T11:30:00.000Z';
+  const defaultRecoveryTiming = offerValue?.proposedScheduledAt && offerValue.proposalAcceptedAt === null
+    ? {
+        evaluatedAt,
+        proposalStatus: Date.parse(offerValue.proposedScheduledAt) <= Date.parse(evaluatedAt)
+          ? 'EXPIRED' as const
+          : 'VALID' as const,
+        scheduledStartPassed: scheduledAt ? Date.parse(scheduledAt) <= Date.parse(evaluatedAt) : null,
+        scheduledEndPassed: scheduledEndsAt ? Date.parse(scheduledEndsAt) <= Date.parse(evaluatedAt) : null,
+      }
+    : {
+        evaluatedAt,
+        proposalStatus: 'NONE' as const,
+        scheduledStartPassed: scheduledAt ? Date.parse(scheduledAt) <= Date.parse(evaluatedAt) : null,
+        scheduledEndPassed: scheduledEndsAt ? Date.parse(scheduledEndsAt) <= Date.parse(evaluatedAt) : null,
+      };
   return {
     id: 'job-1', organizationId: 'org-1', organizationTimezone: 'Europe/Istanbul',
     type: 'PRODUCT_DELIVERY', status: 'NEW', version: 3,
     title: 'Klinik teslimi', description: null, customerId: 'c1', contactId: null,
     assignedTo: 'staff-1', createdBy: 'manager-1', priority: 'normal', dueDate: null,
-    scheduledAt: '2026-11-21T11:00:00.000Z', scheduledEndsAt: '2026-11-21T12:00:00.000Z',
+    scheduledAt, scheduledEndsAt,
     engagementKind: null,
     assignee: { id: 'staff-1', name: 'Ayşe Personel' },
     customer: { id: 'c1', name: 'ABC Klinik' }, contact: null,
@@ -103,6 +140,12 @@ function jobCard(overrides: Partial<JobCard> = {}): JobCard {
     assignmentOffer: offer,
     hasOpenOverdueIncident: false,
     correctionDueAt: null,
+    retrospectiveRecordedAt: null,
+    pastMeetingRecordAvailable: false,
+    pastMeetingResultPending: false,
+    meetingHeldDecisionAvailable: false,
+    meetingHeldDeclaration: null,
+    recoveryTiming: defaultRecoveryTiming,
     ...overrides,
   };
 }
@@ -155,6 +198,15 @@ function selectValue(element: HTMLSelectElement, value: string) {
   element.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+/** RESCUE-002: the mandatory suggested-solution radio group. */
+async function chooseSuggestion(host: ParentNode, code: string) {
+  const input = host.querySelector<HTMLInputElement>(
+    `input[name="assignment-suggested-solution"][value="${code}"]`,
+  );
+  expect(input).not.toBeNull();
+  await act(async () => input!.click());
+}
+
 describe('assignment offer detail surface', () => {
   let host: HTMLDivElement;
   let root: Root;
@@ -186,6 +238,14 @@ describe('assignment offer detail surface', () => {
       <AssignmentOfferSection job={job} user={user} onReassign={onReassign} />,
     ));
   }
+
+  it('only offers a new delivery assignment when the window is confirmed active', async () => {
+    const assignmentOffer = closedOffer({ state: 'WITHDRAWN', closeReason: null, closeText: null });
+    for (const assignmentWindowApplies of [true, false, undefined]) {
+      await renderSection(jobCard({ assignmentOffer, assignmentWindowApplies }), manager);
+      expect(Boolean(buttonByText(host, 'Aynı zamanla yeniden teklif et'))).toBe(assignmentWindowApplies === true);
+    }
+  });
 
   it('shows the server deadline and the urgent badge to the assignee', async () => {
     await renderSection(jobCard());
@@ -225,7 +285,7 @@ describe('assignment offer detail surface', () => {
     ['OPEN', false],
   ] as const)('offers management re-offer for a %s offer only when recovery is expected', async (state, visible) => {
     await renderSection(
-      jobCard({ assignmentOffer: { ...offer, state } }),
+      jobCard({ assignmentWindowApplies: true, assignmentOffer: { ...offer, state } }),
       manager,
     );
     expect(buttonByText(host, 'Aynı zamanla yeniden teklif et') !== null).toBe(visible);
@@ -244,7 +304,8 @@ describe('assignment offer detail surface', () => {
 
     const block = host.querySelector('[data-assignment-offer-recovery="DECLINED"]');
     expect(block).not.toBeNull();
-    expect(block?.querySelector('h3')?.textContent).toBe('Ayşe Personel görevi reddetti');
+    expect(block?.matches('section[data-assignment-offer]')).toBe(true);
+    expect(block?.querySelector('h2')?.textContent).toBe('Ayşe Personel görevi reddetti');
     expect(block?.textContent).toContain('Plan çakışması');
     expect(block?.textContent).toContain('“Önümüzdeki haftaya ziyaret sağlanacak”');
     expect(block?.querySelector('time')?.getAttribute('dateTime')).toBe('2026-11-21T11:20:00.000Z');
@@ -270,14 +331,14 @@ describe('assignment offer detail surface', () => {
     ['EXPIRED', 'Ayşe Personel teklifi süresinde yanıtlamadı'],
   ] as const)('names the %s state in the guidance headline', async (state, headline) => {
     await renderSection(jobCard({ assignmentOffer: closedOffer({ state }) }), manager);
-    expect(host.querySelector('[data-assignment-offer-recovery] h3')?.textContent).toBe(headline);
+    expect(host.querySelector('[data-assignment-offer-recovery] h2')?.textContent).toBe(headline);
   });
 
   it('reads a passed planned window as a passed planned time, and only that withdrawal', async () => {
     await renderSection(jobCard({
       assignmentOffer: closedOffer({ state: 'WITHDRAWN', closeReason: 'PLANNED_WINDOW_PASSED', closeText: null }),
     }), manager);
-    expect(host.querySelector('[data-assignment-offer-recovery] h3')?.textContent)
+    expect(host.querySelector('[data-assignment-offer-recovery] h2')?.textContent)
       .toBe('Planlanan zaman geçti');
 
     // Any other withdrawal already opened a newer offer: no recovery copy.
@@ -607,6 +668,23 @@ describe('assignment offer detail surface', () => {
     expect(host.querySelector('[data-past-start-acknowledgement="true"]')).toBeNull();
   });
 
+  it('keeps the legacy onChanged callback out of a plain re-offer rejection', async () => {
+    const onChanged = vi.fn();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({
+      error: 'Aralık çok kısa.', code: 'ASSIGNMENT_WINDOW_TOO_SHORT',
+    }, 409)));
+    await renderSection(jobCard({ assignmentOffer: { ...offer, state: 'DECLINED' } }), manager, onChanged);
+
+    await act(async () => buttonByText(host, 'Aynı zamanla yeniden teklif et')!.click());
+    await settle();
+
+    // The base behaviour for this rejection is the local warning only; only a
+    // page-owned onRefresh may reconcile it.
+    expect(host.querySelector('[data-assignment-offer] .field-error')?.textContent)
+      .toContain('Planlanan zaman aralığı atama için çok kısa.');
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
   it('keeps the acknowledgement drawer open with inline error when re-offer retry fails', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(json({
@@ -687,6 +765,46 @@ describe('assignment offer command buttons', () => {
     ));
   }
 
+  it.each(['open', 'returned', 'failed', 'missing'] as const)(
+    'waits for the outcome reader before directing a withdrawn delivery (%s)', async state => {
+      const card = jobCard({
+        assignmentOffer: closedOffer({ state: 'WITHDRAWN', closeReason: null, closeText: null }),
+        outcomeReader: true,
+        workflowContext: { ...jobCard().workflowContext, allowedCommands: [] },
+      });
+      let resolve!: (response: Response) => void;
+      const read = new Promise<Response>(done => { resolve = done; });
+      vi.stubGlobal('fetch', vi.fn(() => read));
+      await act(async () => root.render(
+        <JobDetailPanel job={card} items={[]} user={staff} pending={false} message=""
+          assignmentOffer={() => <span data-test-offer />}
+          onCommand={() => {}} outcomeReview={{
+            disabled: false, setBusy: () => {}, onUnknown: () => {}, onCommitted: async () => {},
+          }}
+        />,
+      ));
+      const responsibility = () => host.querySelector('[data-job-detail-section="responsibility"]');
+      expect(responsibility()).toBeNull();
+      expect(host.querySelector('[data-test-offer]')).toBeNull();
+      await act(async () => {
+        resolve(state === 'failed' || state === 'missing' ? Response.json({}, { status: state === 'missing' ? 404 : 500 }) : Response.json({
+          jobVersion: card.version, reviewId: state === 'open' ? 'review-1' : null,
+          reviewVersion: state === 'open' ? 1 : 0, actions: [], reason: null, proof: 'proof',
+          kind: 'DELIVERY', phase: state === 'open' ? 'AWAITING_MANAGER' : null, items: [],
+        }));
+      });
+      expect(buttonByText(host, 'İşi kabul et')).toBeNull();
+      expect(Boolean(host.querySelector('[data-test-offer]'))).toBe(state === 'returned');
+      if (state === 'returned') {
+        expect(responsibility()?.textContent).toContain('Yönetici kararı bekleniyor');
+      } else {
+        expect(responsibility()).toBeNull();
+        if (state === 'open') expect(host.querySelector('[data-outcome-review]')).not.toBeNull();
+        else expect(buttonByText(host, 'Sonuç seçeneklerini yeniden yükle')).not.toBeNull();
+      }
+    },
+  );
+
   it('renders decline from allowedCommands for the assigned Staff member', async () => {
     await renderPanel(jobCard(), staff, ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT']);
     expect(buttonByText(host, 'Görevi reddet')).not.toBeNull();
@@ -709,6 +827,273 @@ describe('assignment offer command buttons', () => {
 
     await renderPanel(jobCard(), { ...staff, id: 'staff-2' }, ['ACCEPT_ASSIGNMENT', 'DECLINE_ASSIGNMENT']);
     expect(buttonByText(host, 'Görevi reddet')).toBeNull();
+  });
+});
+
+describe('withdrawn delivery outcome review gating', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    outcomeRealtime.invalidateOutcomeReviews = () => {};
+    vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('min-width'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+    })));
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const outcomeReviewControls = {
+    disabled: false, setBusy: () => {}, onUnknown: () => {}, onCommitted: async () => {},
+  };
+
+  function managerCard(overrides: Partial<JobCard> = {}) {
+    return jobCard({
+      assignmentOffer: closedOffer({ state: 'WITHDRAWN', closeReason: null, closeText: null }),
+      outcomeReader: true,
+      assignmentWindowApplies: true,
+      ...overrides,
+    });
+  }
+
+  function outcomeReviewBody(card: JobCard, active: boolean, proof = 'outcome-proof') {
+    return {
+      jobVersion: card.version,
+      reviewId: active ? 'review-1' : null,
+      reviewVersion: active ? 1 : 0,
+      actions: [],
+      reason: null,
+      proof,
+      kind: 'DELIVERY',
+      phase: active ? 'AWAITING_MANAGER' : null,
+      items: [],
+    };
+  }
+
+  function reofferEnabled() {
+    const button = host.querySelector<HTMLButtonElement>('[data-assignment-offer-action="reoffer"]');
+    return button !== null && !button.disabled;
+  }
+
+  async function renderPanel(card: JobCard, withOutcomeReview = true) {
+    await act(async () => root.render(
+      <JobDetailPanel
+        job={card}
+        items={[]}
+        user={manager}
+        pending={false}
+        message=""
+        onCommand={() => {}}
+        outcomeReview={withOutcomeReview ? outcomeReviewControls : undefined}
+        assignmentOffer={(submitLocked, retryReview) => (
+          <AssignmentOfferSection job={card} user={manager} disabled={submitLocked} retryReview={retryReview} />
+        )}
+      />,
+    ));
+  }
+
+  async function openDraft() {
+    const card = managerCard();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(outcomeReviewBody(card, false)))
+      .mockResolvedValueOnce(json({
+        error: 'Başlangıç saati geçti.', code: 'PAST_START_ACKNOWLEDGEMENT_REQUIRED',
+      }, 409));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await renderPanel(card);
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const reoffer = host.querySelector<HTMLButtonElement>('[data-assignment-offer-action="reoffer"]');
+    expect(reoffer).not.toBeNull();
+    expect(reoffer!.disabled).toBe(false);
+    await act(async () => reoffer!.click());
+    await settle();
+    expect(host.querySelector('form.past-start-acknowledgement-form')).not.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => selectValue(
+      host.querySelector('#past-start-ack-code') as HTMLSelectElement,
+      'CUSTOMER_WAITING',
+    ));
+    await act(async () => setNativeValue(
+      host.querySelector('#past-start-ack-text') as HTMLTextAreaElement,
+      'Klinik resepsiyonu müşteriyi bekliyor.',
+    ));
+
+    return { card, fetchMock };
+  }
+
+  it('keeps the acknowledgement draft and blocks replay while the withdrawn review refreshes', async () => {
+    const { card, fetchMock } = await openDraft();
+    let release!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; }));
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const lockedForm = host.querySelector('form.past-start-acknowledgement-form') as HTMLFormElement | null;
+    expect(lockedForm).not.toBeNull();
+    expect(host.querySelector<HTMLSelectElement>('#past-start-ack-code')?.value)
+      .toBe('CUSTOMER_WAITING');
+    expect(host.querySelector<HTMLTextAreaElement>('#past-start-ack-text')?.value)
+      .toBe('Klinik resepsiyonu müşteriyi bekliyor.');
+    expect(lockedForm!.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+
+    const text = host.querySelector<HTMLTextAreaElement>('#past-start-ack-text')!;
+    expect(text.disabled).toBe(false);
+    await act(async () => setNativeValue(text, 'Yeni gerekçe'));
+    await act(async () => lockedForm!.requestSubmit());
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      release(json(outcomeReviewBody(card, false, 'outcome-proof-refreshed')));
+    });
+    await settle();
+
+    const settledForm = host.querySelector('form.past-start-acknowledgement-form') as HTMLFormElement | null;
+    expect(settledForm).not.toBeNull();
+    expect(host.querySelector<HTMLSelectElement>('#past-start-ack-code')?.value)
+      .toBe('CUSTOMER_WAITING');
+    expect(host.querySelector<HTMLTextAreaElement>('#past-start-ack-text')?.value)
+      .toBe('Yeni gerekçe');
+    expect(settledForm!.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it.each(['network', 500] as const)('retries only the review inside the draft after %s', async failure => {
+    const { card, fetchMock } = await openDraft();
+    if (failure === 'network') fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    else fetchMock.mockResolvedValueOnce(json({}, failure));
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    const form = host.querySelector<HTMLFormElement>('form.past-start-acknowledgement-form')!;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const text = form.querySelector('textarea')!;
+    expect(submit.disabled).toBe(true);
+    expect(form.querySelector('[role="alert"]')?.textContent).toContain('Sonuç bilgisi doğrulanamadı');
+    const retry = buttonByText(form, 'Tekrar dene')!;
+    expect(retry.type).toBe('button');
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    retry.focus();
+    await act(async () => retry.click());
+    expect(document.activeElement).toBe(text);
+    expect(buttonByText(form, 'Tekrar dene')).toBeNull();
+    expect(submit.disabled).toBe(true);
+    await act(async () => form.requestSubmit());
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const [path, init] = fetchMock.mock.calls[3]!;
+    expect(path).toBe(fetchMock.mock.calls[0]![0]);
+    expect(init?.method ?? 'GET').toBe('GET');
+    await act(async () => finish(json(outcomeReviewBody(card, false))));
+    expect(form.isConnected).toBe(true);
+    expect(text.value).toBe('Klinik resepsiyonu müşteriyi bekliyor.');
+    expect(form.querySelector('select')?.value).toBe('CUSTOMER_WAITING');
+    expect(submit.disabled).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([401, 403, 404])('invalidates the open draft on review status %s', async status => {
+    const { fetchMock } = await openDraft();
+    fetchMock.mockResolvedValueOnce(json({}, status));
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    expect(host.querySelector('form.past-start-acknowledgement-form')).toBeNull();
+    expect(reofferEnabled()).toBe(false);
+  });
+
+  it.each(['state', 'id'] as const)('requires a fresh read when only the offer %s changes', async field => {
+    const open = field === 'state' ? managerCard({ assignmentOffer: offer }) : managerCard();
+    const withdrawn = managerCard({
+      assignmentOffer: closedOffer({
+        id: field === 'state' ? offer.id : 'offer-2',
+        state: 'WITHDRAWN', closeReason: null, closeText: null,
+      }),
+    });
+    let outcomeReads = 0;
+    let releaseRefresh!: (response: Response) => void;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = withoutSaleCapability(String(input));
+      const path = url.split('?')[0] ?? url;
+      if (path !== `/api/job-cards/${open.id}/outcome-review`) {
+        throw new Error(`Unexpected request: ${url}`);
+      }
+      outcomeReads += 1;
+      if (outcomeReads === 1) return json(outcomeReviewBody(open, false, 'empty-before-reoffer'));
+      return new Promise<Response>((resolve) => { releaseRefresh = resolve; });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await renderPanel(open);
+    await settle();
+    expect(outcomeReads).toBe(1);
+    expect(reofferEnabled()).toBe(field === 'id');
+
+    await renderPanel(withdrawn);
+    expect(outcomeReads).toBe(2);
+    expect(reofferEnabled()).toBe(false);
+    await settle();
+    expect(reofferEnabled()).toBe(false);
+
+    await act(async () => {
+      releaseRefresh(json(outcomeReviewBody(withdrawn, false, 'empty-after-reoffer')));
+    });
+    await settle();
+
+    expect(reofferEnabled()).toBe(true);
+  });
+
+  it('gates a manager external reoffer when the drawer owns an open change request outcome action', async () => {
+    const request: JobChangeRequest = {
+      id: 'request-1',
+      reasonCode: 'CUSTOMER_POSTPONED',
+      reasonText: 'Müşteri kliniği bugün kapalı, teslim yapılamadı.',
+      requestedAt: '2026-11-21T11:15:00.000Z',
+      requestedBy: { id: 'staff-1', name: 'Ayşe Personel' },
+    };
+    const card = managerCard({
+      changeRequest: request,
+      workflowContext: {
+        ...jobCard().workflowContext,
+        allowedCommands: [],
+        allowedActions: ['RESOLVE_CHANGE_REQUEST', 'VIEW_NOTES'],
+      },
+    });
+    let outcomeReads = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = withoutSaleCapability(String(input));
+      const path = url.split('?')[0] ?? url;
+      if (path !== `/api/job-cards/${card.id}/outcome-review`) {
+        throw new Error(`Unexpected request: ${url}`);
+      }
+      outcomeReads += 1;
+      const active = outcomeReads === 1;
+      return json(outcomeReviewBody(card, active, active ? 'active-proof' : 'empty-proof'));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await renderPanel(card, false);
+    await settle();
+
+    expect(outcomeReads).toBe(1);
+    expect(reofferEnabled()).toBe(false);
+
+    await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    await settle();
+
+    expect(outcomeReads).toBe(2);
+    expect(reofferEnabled()).toBe(true);
   });
 });
 
@@ -752,6 +1137,18 @@ describe('decline and release dialogs', () => {
       }
       if (url.endsWith('/delivery-items')) return json({ items: [] });
       if (url.startsWith('/api/staff?')) return json([]);
+      if (path === `/api/job-cards/${card.id}/recovery-staff-candidates`) {
+        return json({
+          jobCardId: card.id,
+          jobVersion: card.version,
+          scheduledAt: card.scheduledAt ?? null,
+          scheduledEndsAt: card.scheduledEndsAt ?? null,
+          items: [],
+          limit: 25,
+          offset: 0,
+          hasMore: false,
+        });
+      }
       if (url.includes('/meeting-details')) return json({ ...meetingDetails, jobCardVersion: card.version });
       if (url.includes('/notes?')) return json({ items: [], total: 0, limit: 25, offset: 0, nextCursor: null });
       if (url.includes('/activity?')) return json({ items: [], total: 0, limit: 50, offset: 0 });
@@ -779,6 +1176,120 @@ describe('decline and release dialogs', () => {
   function dialog() {
     return host.querySelector('[role="dialog"]') as HTMLElement | null;
   }
+
+  async function reviewedMeeting() {
+    const card = jobCard({ type: 'SALES_MEETING', engagementKind: 'CUSTOMER_VISIT' });
+    const response = (active = false) => Response.json({
+      jobVersion: card.version, reviewId: active ? 'review' : null, reviewVersion: active ? 1 : 0,
+      actions: [], reason: null, proof: 'proof', kind: 'MEETING', items: [],
+      phase: active ? 'AWAITING_MANAGER' : null,
+    });
+    const read = vi.fn(async () => response());
+    const base = mockDetailFetch(card);
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input).split('?')[0];
+      if (path === '/api/job-cards/job-1/outcome-review') return read();
+      if (path === '/api/job-cards/job-1') {
+        return Response.json(card, { headers: { 'x-job-outcome-review': '1' } });
+      }
+      return base(input, init);
+    });
+    await renderScreen(card, fetch);
+    fetch.mockClear(); // Exclude the initial notification read receipt.
+    let resolve!: (value: Response) => void;
+    const refresh = async () => {
+      const delayed = new Promise<Response>(done => { resolve = done; });
+      read.mockReturnValueOnce(delayed);
+      await act(async () => outcomeRealtime.invalidateOutcomeReviews());
+    };
+    const finish = async (result: Response) => act(async () => resolve(result));
+    const writes = () => fetch.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url));
+    return { refresh, finish, response, writes, fetch };
+  }
+
+  it.each([false, true])('keeps focus on a refreshed decision unless moved away = %s', async move => {
+    const { refresh, finish, response, writes } = await reviewedMeeting();
+    const accept = buttonByText(host, 'İşi kabul et')!;
+    accept.focus();
+    await refresh();
+    expect(document.activeElement).toBe(accept);
+    expect(accept.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => accept.click());
+    expect(writes()).toEqual([]);
+    const target = move ? buttonByText(host, 'Görevi reddet')! : accept;
+    target.focus();
+    await finish(response());
+    expect(document.activeElement).toBe(target);
+    expect(accept.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
+  it('keeps only the original uncertain decline replay available if a review opens', async () => {
+    const { refresh, finish, response, fetch } = await reviewedMeeting();
+    await act(async () => buttonByText(host, 'Görevi reddet')!.click());
+    await act(async () => selectValue(dialog()!.querySelector('select')!, 'OTHER'));
+    await chooseSuggestion(dialog()!, 'MANAGEMENT_DECIDES');
+    await act(async () => setNativeValue(dialog()!.querySelector('textarea')!, 'Görüşmeye yetişemiyorum.'));
+    fetch.mockRejectedValueOnce(new TypeError('offline'));
+    await act(async () => buttonByText(dialog()!, 'Görevi reddet')!.click());
+    await settle();
+    await refresh();
+    await finish(response(true));
+    const retry = buttonByText(dialog()!, 'Özgün isteği tekrar dene')!;
+    expect(retry.disabled).toBe(false);
+    const attempts = () => fetch.mock.calls.filter(([url]) => String(url).includes('/decline'));
+    expect(attempts()).toHaveLength(1);
+    fetch.mockRejectedValueOnce(new TypeError('offline'));
+    await act(async () => retry.click());
+    expect(attempts()).toHaveLength(2);
+    expect(attempts()[1][1]?.body).toEqual(attempts()[0][1]?.body);
+  });
+
+  it('keeps Escape available on the decline confirmation during a review refresh', async () => {
+    const { refresh, writes } = await reviewedMeeting();
+    await act(async () => buttonByText(host, 'Görevi reddet')!.click());
+    const confirm = buttonByText(dialog()!, 'Görevi reddet')!;
+    confirm.focus();
+    await refresh();
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
+    expect(confirm.disabled).toBe(false);
+    expect(document.activeElement).toBe(confirm);
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(dialog()).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it.each([true, false])('retains a decline draft through refresh and read retry, active = %s', async active => {
+    const { refresh, finish, response, writes } = await reviewedMeeting();
+    await act(async () => buttonByText(host, 'Görevi reddet')!.click());
+    await act(async () => selectValue(dialog()!.querySelector('select')!, 'OTHER'));
+    await chooseSuggestion(dialog()!, 'MANAGEMENT_DECIDES');
+    const draft = dialog()!.querySelector('textarea')!;
+    await act(async () => setNativeValue(draft, 'Aynı saatte başka görüşme var.'));
+    const confirm = () => buttonByText(dialog()!, 'Görevi reddet')!;
+    const blocked = () => confirm().disabled || confirm().getAttribute('aria-disabled') === 'true';
+    expect(blocked()).toBe(false);
+    confirm().focus();
+    await refresh();
+    expect(document.activeElement).toBe(confirm());
+    expect(confirm().disabled).toBe(false);
+    expect(blocked()).toBe(true);
+    await act(async () => confirm().click());
+    await finish(Response.json({}, { status: 503 }));
+    expect(blocked()).toBe(true);
+    await act(async () => confirm().click());
+    await act(async () => buttonByText(dialog()!, 'Tekrar dene')!.click());
+    expect(blocked()).toBe(false);
+    await refresh();
+    await finish(response(active));
+    expect(blocked()).toBe(active);
+    expect(dialog()!.querySelector('textarea')).toBe(draft);
+    expect(draft.value).toBe('Aynı saatte başka görüşme var.');
+    expect(dialog()!.querySelector('select')!.value).toBe('OTHER');
+    if (active) await act(async () => confirm().click());
+    expect(writes()).toEqual([]);
+  });
 
   it('declines with a mandatory reason code and text', async () => {
     const fetchMock = mockDetailFetch(jobCard());
@@ -813,6 +1324,7 @@ describe('decline and release dialogs', () => {
       dialog()!.querySelector('#assignment-reason-code') as HTMLSelectElement,
       'OTHER',
     ));
+    await chooseSuggestion(dialog()!, 'MANAGEMENT_DECIDES');
     await act(async () => setNativeValue(
       dialog()!.querySelector('textarea') as HTMLTextAreaElement,
       '  Aynı saatte başka teslim var.  ',
@@ -831,6 +1343,7 @@ describe('decline and release dialogs', () => {
       expectedVersion: 3,
       reasonCode: 'OTHER',
       reasonText: 'Aynı saatte başka teslim var.',
+      suggestedSolution: 'MANAGEMENT_DECIDES',
     });
     expect(dialog()).toBeNull();
     expect(host.textContent).toContain('Görev reddedildi. Yönetici bilgilendirildi.');
@@ -858,17 +1371,13 @@ describe('decline and release dialogs', () => {
     expect(dialog()).not.toBeNull();
     expect(buttonByText(dialog()!, 'Görevi geri bırak')).not.toBeNull();
 
-    // JOB-012: release carries the same proposal field as decline.
-    await act(async () => selectValue(
-      dialog()!.querySelector('#assignment-reason-code') as HTMLSelectElement,
-      'SCHEDULE_CONFLICT',
-    ));
-    expect(dialog()?.querySelector('#assignment-proposed-at')).not.toBeNull();
-
+    // RESCUE-002: release carries the same suggestion as decline; the time is
+    // tied to the suggestion, not the reason.
     await act(async () => selectValue(
       dialog()!.querySelector('#assignment-reason-code') as HTMLSelectElement,
       'MISSING_STOCK_OR_EQUIPMENT',
     ));
+    await chooseSuggestion(dialog()!, 'REASSIGN');
     expect(dialog()?.querySelector('#assignment-proposed-at')).toBeNull();
     await act(async () => setNativeValue(
       dialog()!.querySelector('textarea') as HTMLTextAreaElement,
@@ -887,11 +1396,12 @@ describe('decline and release dialogs', () => {
       expectedVersion: 4,
       reasonCode: 'MISSING_STOCK_OR_EQUIPMENT',
       reasonText: 'Eldiven stoğu kalmadı.',
+      suggestedSolution: 'REASSIGN',
     });
     expect(host.textContent).toContain('Görev geri bırakıldı. Yönetici bilgilendirildi.');
   });
 
-  it('shows the proposed time only for a schedule conflict and clears it on switching away', async () => {
+  it('shows the proposed time only for the reschedule-self suggestion and clears it on switching away', async () => {
     const fetchMock = mockDetailFetch(jobCard());
     await renderScreen(jobCard(), fetchMock);
 
@@ -900,7 +1410,11 @@ describe('decline and release dialogs', () => {
     const proposedInput = () => dialog()?.querySelector('#assignment-proposed-at') as HTMLInputElement | null;
     expect(proposedInput()).toBeNull();
 
+    // RESCUE-002: the reason code no longer reveals the time field.
     await act(async () => selectValue(reasonSelect(), 'SCHEDULE_CONFLICT'));
+    expect(proposedInput()).toBeNull();
+
+    await chooseSuggestion(dialog()!, 'RESCHEDULE_SELF');
     expect(proposedInput()).not.toBeNull();
     expect(proposedInput()?.getAttribute('type')).toBe('datetime-local');
     expect(proposedInput()?.hasAttribute('required')).toBe(true);
@@ -912,14 +1426,14 @@ describe('decline and release dialogs', () => {
     expect(dialog()?.querySelector('.schedule-quick-chips')).not.toBeNull();
 
     await act(async () => setNativeValue(proposedInput()!, futureLocal(2)));
-    await act(async () => selectValue(reasonSelect(), 'ON_LEAVE'));
+    await chooseSuggestion(dialog()!, 'REASSIGN');
     expect(proposedInput()).toBeNull();
 
-    await act(async () => selectValue(reasonSelect(), 'SCHEDULE_CONFLICT'));
+    await chooseSuggestion(dialog()!, 'RESCHEDULE_SELF');
     expect(proposedInput()?.value).toBe('');
   });
 
-  it('requires a future proposed time before a schedule-conflict decline leaves the browser', async () => {
+  it('requires a future proposed time before a reschedule-self decline leaves the browser', async () => {
     const fetchMock = mockDetailFetch(jobCard());
     await renderScreen(jobCard(), fetchMock);
 
@@ -928,6 +1442,7 @@ describe('decline and release dialogs', () => {
       dialog()!.querySelector('#assignment-reason-code') as HTMLSelectElement,
       'SCHEDULE_CONFLICT',
     ));
+    await chooseSuggestion(dialog()!, 'RESCHEDULE_SELF');
     await act(async () => setNativeValue(
       dialog()!.querySelector('textarea') as HTMLTextAreaElement,
       'Aynı saatte başka teslim var.',
@@ -937,7 +1452,7 @@ describe('decline and release dialogs', () => {
 
     await act(async () => buttonByText(dialog()!, 'Görevi reddet')!.click());
     expect(dialog()?.querySelector('#assignment-proposed-at-error')?.textContent)
-      .toBe('Plan çakışması için önerdiğiniz zamanı seçin.');
+      .toBe('Önerilen zaman zorunludur.');
     expect(declineCalls()).toHaveLength(0);
 
     await act(async () => setNativeValue(
@@ -966,6 +1481,7 @@ describe('decline and release dialogs', () => {
       expectedVersion: 3,
       reasonCode: 'SCHEDULE_CONFLICT',
       reasonText: 'Aynı saatte başka teslim var.',
+      suggestedSolution: 'RESCHEDULE_SELF',
       proposedScheduledAt: localDateTimeToIso(proposedLocal),
     });
     expect(dialog()).toBeNull();
@@ -980,6 +1496,7 @@ describe('decline and release dialogs', () => {
       dialog()!.querySelector('#assignment-reason-code') as HTMLSelectElement,
       'SCHEDULE_CONFLICT',
     ));
+    await chooseSuggestion(dialog()!, 'RESCHEDULE_SELF');
     await act(async () => setNativeValue(
       dialog()!.querySelector('#assignment-proposed-at') as HTMLInputElement,
       futureLocal(2),
@@ -1011,6 +1528,7 @@ describe('decline and release dialogs', () => {
       dialog()!.querySelector('#assignment-reason-code') as HTMLSelectElement,
       'SCHEDULE_CONFLICT',
     ));
+    await chooseSuggestion(dialog()!, 'RESCHEDULE_SELF');
     await act(async () => setNativeValue(
       dialog()!.querySelector('#assignment-proposed-at') as HTMLInputElement,
       futureLocal(2),
@@ -1032,7 +1550,7 @@ describe('decline and release dialogs', () => {
       .toBe('Personelin takviminde çakışma var: Klinik ziyareti 09:00.');
   });
 
-  it('opens the existing reassignment form from the declined-offer guidance', async () => {
+  it('opens the unified manager recovery drawer with reassignment pre-selected for ON_LEAVE', async () => {
     const card = jobCard({
       assignmentOffer: closedOffer({ closeReason: 'ON_LEAVE' }),
       workflowContext: {
@@ -1045,18 +1563,23 @@ describe('decline and release dialogs', () => {
     const fetchMock = mockDetailFetch(card);
     await renderScreen(card, fetchMock, manager);
 
-    expect(host.querySelector('[data-assignment-offer-recovery="DECLINED"]')).not.toBeNull();
-    const trigger = host.querySelector<HTMLButtonElement>('[data-assignment-offer-action="reassign"]');
-    expect(trigger).not.toBeNull();
+    expect(host.querySelector('[data-manager-recovery="true"]')).not.toBeNull();
+    const trigger = host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]');
+    expect(trigger?.textContent?.trim()).toBe('Görevi çözüme ulaştır');
     await act(async () => trigger!.click());
     await settle();
 
-    // The shared record-edit reassignment form, not a second copy in the block.
-    expect(host.querySelector('.delivery-assignee-details')).not.toBeNull();
-    expect(host.textContent).toContain('Sorumlu personel düzenleme alanı açıldı.');
+    const form = host.querySelector('[data-manager-recovery-form="true"]');
+    expect(form).not.toBeNull();
+    const reassignRadio = form?.querySelector<HTMLInputElement>(
+      'input[name="manager-recovery-decision"][value="REASSIGN_KEEP_TIME"]',
+    );
+    expect(reassignRadio?.checked).toBe(true);
+    expect(form?.querySelector('select[name="assignedTo"]')).not.toBeNull();
   });
 
-  it('closes the stale dialog and reloads when the acceptance window has closed', async () => {    const fetchMock = mockDetailFetch(jobCard());
+  it('closes the stale dialog and reloads when the acceptance window has closed', async () => {
+    const fetchMock = mockDetailFetch(jobCard());
     await renderScreen(jobCard(), fetchMock);
 
     await act(async () => buttonByText(host, 'Görevi reddet')!.click());
@@ -1064,6 +1587,7 @@ describe('decline and release dialogs', () => {
       dialog()!.querySelector('#assignment-reason-code') as HTMLSelectElement,
       'OTHER',
     ));
+    await chooseSuggestion(dialog()!, 'MANAGEMENT_DECIDES');
     await act(async () => setNativeValue(
       dialog()!.querySelector('textarea') as HTMLTextAreaElement,
       'Yetişemedim.',

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryCommits } from './helpers/query-commits';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -18,7 +19,6 @@ import {
   customerInputFromFormData,
   customerRequestFilters,
   CUSTOMER_PAGE_SIZE,
-  scheduleCustomerSearch,
   type CustomerListState,
 } from '../src/CustomerList';
 import { ApiError, type CurrentUser } from '../src/services/api';
@@ -47,8 +47,11 @@ function list(state: CustomerListState, user = manager, hasFilters = false) {
 
 describe('Customer list and creation', () => {
   it('renders distinct loading, initial-empty, filtered-empty, and retry states', () => {
-    expect(list({ kind: 'loading' })).toContain('aria-busy="true"');
-    expect(list({ kind: 'ready', customers: [] })).toContain('Henüz müşteri kaydı yok');
+    const loading = list({ kind: 'loading' });
+    expect(loading).toContain('data-servora-loading-skeleton');
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).not.toContain('data-servora-empty-state');
+    expect(list({ kind: 'ready', customers: [] })).toContain('Aktif veya aday müşteri yok');
     expect(list({ kind: 'ready', customers: [] }, manager, true)).toContain('Filtrelere uygun müşteri bulunamadı');
     const error = list({ kind: 'error', message: 'Bağlantı kurulamadı.', retryable: true });
     expect(error).toContain('role="alert"');
@@ -68,6 +71,16 @@ describe('Customer list and creation', () => {
     expect(html).toContain('customer-list-card');
     expect(html).toContain('customer-title-link');
     expect(html).not.toContain('Kaydı aç');
+  });
+
+  it('retains the duplicate-candidate route only for authorized management', () => {
+    const state = { kind: 'ready' as const, customers: [customer] };
+    const capabilities = { ...manager.capabilities, duplicateCustomerComparison: true };
+    const enabled = list(state, { ...manager, capabilities });
+    expect(enabled).toContain('Olası yinelenenler');
+    expect(enabled).toContain('/customers/duplicate-candidates');
+    expect(list(state, manager)).not.toContain('Olası yinelenenler');
+    expect(list(state, { ...staffUser, capabilities })).not.toContain('Olası yinelenenler');
   });
 
   it('renders customer headings without a CRM eyebrow label', () => {
@@ -145,10 +158,7 @@ describe('Customer list and creation', () => {
     }
   });
 
-  it('debounces text search and rejects stale similar-name generations', () => {
-    vi.useFakeTimers(); const callback = vi.fn(); scheduleCustomerSearch(callback);
-    vi.advanceTimersByTime(249); expect(callback).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1); expect(callback).toHaveBeenCalledOnce(); vi.useRealTimers();
+  it('rejects stale similar-name generations', () => {
     const gate = createRequestGate(); const older = gate.next(); const latest = gate.next();
     expect(gate.isCurrent(older)).toBe(false); expect(gate.isCurrent(latest)).toBe(true);
   });
@@ -211,7 +221,7 @@ describe('Customer list and creation', () => {
     const activeDesktop = renderToStaticMarkup(<CustomerListView state={{ kind: 'ready', customers: [] }} user={manager}
       hasFilters onRetry={() => {}} onCreate={() => {}} filters={{ q: 'dent' }} staff={[profile]}
       onFilterChange={() => {}} onApplyFilters={() => {}} />);
-    expect(activeDesktop).toContain('Filtreleri temizle');
+    expect(activeDesktop).toContain('Tümünü temizle');
 
     const form = renderToStaticMarkup(<MemoryRouter><CustomerCreateForm staff={[profile]} pending similarCustomers={[customer]}
       fieldErrors={{ name: 'Müşteri adı zorunludur.' }} error="Sunucu alanları kabul etmedi."
@@ -262,19 +272,18 @@ describe('Customer list and creation', () => {
     expect(submitIdx).toBeGreaterThan(cancelIdx);
   });
 
-  it('shows stable customer-row information hierarchy: signals → title → location → facts', () => {
+  it('shows stable customer-row information hierarchy: title → signals → location → facts', () => {
     const html = list({ kind: 'ready', customers: [customer] }, manager);
     const row = html.match(/<article[^>]*customer-row[^>]*>[\s\S]*?<\/article>/);
     expect(row).toBeTruthy();
     const rowContent = row![0];
-    // Order within row: signals container → h2 title → location p → facts dl.
     const signalsIdx = rowContent.indexOf('customer-signals');
     const titleIdx = rowContent.indexOf('customer-title-link');
     const locationIdx = rowContent.indexOf('İstanbul');
     const factsIdx = rowContent.indexOf('customer-facts');
-    expect(signalsIdx).toBeGreaterThan(0);
-    expect(titleIdx).toBeGreaterThan(signalsIdx);
-    expect(locationIdx).toBeGreaterThan(titleIdx);
+    expect(titleIdx).toBeGreaterThan(0);
+    expect(signalsIdx).toBeGreaterThan(titleIdx);
+    expect(locationIdx).toBeGreaterThan(signalsIdx);
     expect(factsIdx).toBeGreaterThan(locationIdx);
     expect(rowContent).not.toContain('customer-row-commands');
   });
@@ -318,6 +327,123 @@ describe('Customer list navigation feedback', () => {
     await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.useRealTimers();
   });
 
+  const activePage = { items: [customer], total: 13, limit: 6, offset: 6 };
+  const partialUrl = '/customers?city=Ankara&assignedStaffUserId=staff-1&offset=6';
+
+  it.each(['?city=Bursa', '?q=Yeni', '?offset=6'])('never commits previous customers under %s', async search => {
+    const load = vi.fn().mockResolvedValueOnce({ ...activePage, offset: 0 }).mockReturnValue(new Promise(() => {}));
+    const stale: boolean[] = [];
+    const router = createMemoryRouter([{ path: '/customers', element:
+      <QueryCommits sample={current => {
+        if (current === search) stale.push(!!container.querySelector('.customer-list-card, .customer-pagination'));
+      }}>
+        <CustomerListScreen user={staffUser} load={load} />
+      </QueryCommits> }], { initialEntries: ['/customers'] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    expect(container.textContent).toContain(customer.name);
+    await act(async () => { await router.navigate('/customers' + search); });
+    expect(stale.length).toBeGreaterThan(0);
+    expect(stale).not.toContain(true);
+  });
+
+  it('isolates staff failure and retries only options while keeping filter, page and customer', async () => {
+    let finish!: (value: StaffProfile[]) => void;
+    const load = vi.fn().mockResolvedValue(activePage);
+    const loadStaff = vi.fn().mockRejectedValueOnce(new ApiError(503, 'OFFLINE', '', true))
+      .mockReturnValueOnce(new Promise<StaffProfile[]>(resolve => { finish = resolve; }));
+    const router = createMemoryRouter([{ path: '/customers',
+      element: <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} /> }], { initialEntries: [partialUrl] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    const field = container.querySelector<HTMLSelectElement>('#customer-staff')!;
+    expect(field.disabled).toBe(true);
+    expect(field.value).toBe('staff-1');
+    expect(field.selectedOptions[0].textContent).toBe('Sorumlu seçili');
+    expect(container.querySelector<HTMLInputElement>('#customer-city')!.disabled).toBe(false);
+    expect(container.textContent).toContain(customer.name);
+    expect(container.querySelector('.customer-pagination')).not.toBeNull();
+    const button = container.querySelector<HTMLButtonElement>('.customer-options-warning button')!;
+    button.focus();
+    await act(async () => button.click());
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => button.click());
+    expect(container.textContent).toContain(customer.name);
+    await act(async () => finish([profile]));
+    expect(router.state.location.pathname + router.state.location.search).toBe(partialUrl);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(loadStaff).toHaveBeenCalledTimes(2);
+    expect(field.disabled).toBe(false);
+    expect(field.selectedOptions[0].textContent).toBe(profile.user.name);
+    expect(container.querySelector('.customer-options-warning')).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('retries the main read without fetching options again, then clears protected content on 403', async () => {
+    const load = vi.fn().mockResolvedValueOnce(activePage)
+      .mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Geçici hata', true))
+      .mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'private', true));
+    const loadStaff = vi.fn().mockResolvedValue([profile]);
+    const router = createMemoryRouter([{ path: '/customers',
+      element: <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} /> }], { initialEntries: [partialUrl] });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    expect(container.textContent).toContain(customer.name);
+    await act(async () => { await router.navigate(partialUrl.replace('Ankara', 'Bursa')); });
+    await act(async () => container.querySelector<HTMLButtonElement>('.servora-result-state button')!.click());
+    expect(loadStaff).toHaveBeenCalledTimes(1);
+    expect(load.mock.calls[1]).toEqual(load.mock.calls[2]);
+    expect(container.textContent).toContain('Bu alana erişim yetkiniz yok');
+    expect(container.textContent).not.toContain('private');
+    expect(container.textContent).not.toContain(customer.name);
+    expect(container.querySelector('.customer-pagination, #customer-staff, .customer-list, .page-create-action')).toBeNull();
+  });
+
+  it('coalesces customer and staff 401s without automatic retries', async () => {
+    const onRevalidate = vi.fn();
+    const expired = new ApiError(401, 'FORBIDDEN', 'private');
+    const load = vi.fn().mockRejectedValue(expired);
+    const loadStaff = vi.fn().mockRejectedValue(expired);
+    await act(async () => root.render(<MemoryRouter>
+      <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} onRevalidate={onRevalidate} />
+    </MemoryRouter>));
+    expect(container.textContent).toContain('Oturum doğrulanamadı');
+    expect(container.querySelector('[data-result-status="403"], #customer-staff')).toBeNull();
+    expect(onRevalidate).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(loadStaff).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([401, 403])('handles option access loss %i without exposing denied names or retrying', async status => {
+    const onRevalidate = vi.fn();
+    const loadStaff = vi.fn().mockRejectedValue(new ApiError(status, 'NO_ACCESS', 'private', true));
+    const load = vi.fn().mockResolvedValue(activePage);
+    await act(async () => root.render(<MemoryRouter initialEntries={[partialUrl]}>
+      <CustomerListScreen user={manager} load={load} loadStaff={loadStaff} onRevalidate={onRevalidate} />
+    </MemoryRouter>));
+    expect(onRevalidate).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    expect(container.textContent).not.toContain('private');
+    expect(container.querySelector('.customer-options-warning button')).toBeNull();
+    expect(!!container.querySelector('.customer-list-card')).toBe(status === 403);
+  });
+
+  it.each([{ organizationId: 'org-2' }, { id: 'manager-2' }, { role: 'STAFF' as const },
+    { capabilities: { overviewDashboard: false, calendar: false, messaging: false } }])(
+    'discards customer and staff data and ignores late options on a viewer change %o', async next => {
+      let late!: (value: StaffProfile[]) => void;
+      const loadStaff = vi.fn().mockReturnValueOnce(new Promise<StaffProfile[]>(resolve => { late = resolve; }))
+        .mockResolvedValue([]);
+      const load = vi.fn().mockResolvedValueOnce(activePage).mockReturnValueOnce(new Promise(() => {}));
+      const render = (user: CurrentUser) => act(async () => root.render(<MemoryRouter>
+        <CustomerListScreen user={user} load={load} loadStaff={loadStaff} />
+      </MemoryRouter>));
+      await render(manager);
+      expect(container.textContent).toContain(customer.name);
+      await render({ ...manager, ...next });
+      expect(container.querySelector('.customer-list-card, .customer-pagination')).toBeNull();
+      await act(async () => late([profile]));
+      expect(container.innerHTML).not.toContain(profile.user.name);
+      expect(container.querySelector('.customer-options-warning')).toBeNull();
+      expect(loadStaff).toHaveBeenCalledTimes('role' in next ? 1 : 2);
+    });
+
   it('navigates from the whole row and keeps the title link as the keyboard target', async () => {
     const onOpen = vi.fn();
     await act(async () => root.render(
@@ -355,7 +481,9 @@ describe('Customer list navigation feedback', () => {
     await act(async () => resolveOld({ items: [{ ...customer, name: 'Eski Klinik' }], total: 1, limit: 6, offset: 0 }));
     expect(container.textContent).not.toContain('Eski Klinik');
     expect(load).toHaveBeenCalledTimes(1);
-    await act(async () => { vi.advanceTimersByTime(250); });
+    await act(async () => { vi.advanceTimersByTime(299); });
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { vi.advanceTimersByTime(1); });
     expect(container.textContent).toContain('Yeni Klinik');
     expect(load).toHaveBeenCalledTimes(2);
     expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Yeni', limit: 6, offset: 0 }));
@@ -470,7 +598,7 @@ describe('Customer list navigation feedback', () => {
     await act(async () => root.render(<RouterProvider router={router} />));
     await act(async () => { await Promise.resolve(); });
     expect(load).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('[role="status"]')?.textContent).toContain('Demo Klinik kalıcı olarak silindi.');
+    expect(container.querySelector('.success-message[role="status"]')?.textContent).toContain('Demo Klinik kalıcı olarak silindi.');
     expect(router.state.location.state).toBe(null);
   });
 });
@@ -543,4 +671,20 @@ describe('Customer list compact filter trigger', () => {
     // No worded label competes with the icon on the compact row.
     expect(trigger.textContent?.trim()).toBe('3');
   });
+  it('excludes visible search and opens extra criteria without applying pending edits', async () => {
+    const change = vi.fn();
+    await render({ q: 'Dent', status: 'active', city: 'İstanbul', customerType: 'clinic' }, change);
+    expect(container.querySelector('.filter-sheet-trigger')?.getAttribute('data-filter-count')).toBe('3');
+    expect(container.querySelectorAll('[data-filter-remove]')).toHaveLength(1);
+    const more = container.querySelector<HTMLButtonElement>('.applied-filters button:last-child')!;
+    expect(more.textContent).toBe('2 diğer filtre');
+    await act(async () => more.click());
+    const city = container.querySelector<HTMLInputElement>('#customer-sheet-city')!;
+    expect(city.value).toBe('İstanbul');
+    await act(async () => container.querySelector<HTMLButtonElement>('.filter-sheet-header button')!.click());
+    expect(change).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('.list-search-field button')!.click());
+    expect(change).toHaveBeenCalledWith('q', '');
+  });
+
 });

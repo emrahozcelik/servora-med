@@ -1,8 +1,33 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { AppError } from '../../errors/index.js';
+import {
+  ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS,
+  ASSIGNMENT_DECISION_FIELDS,
+  ASSIGNMENT_REOFFER_FIELDS,
+  CHANGE_REQUEST_FIELDS,
+  CHANGE_REQUEST_RESOLVE_FIELDS,
+  EARLY_START_AUTHORIZATION_FIELDS,
+  JOB_CARD_APPROVE_FIELDS,
+  JOB_CARD_CANCEL_FIELDS,
+  JOB_CARD_DELIVERY_CREATE_FIELDS,
+  JOB_CARD_DELIVERY_PATCH_FIELDS,
+  JOB_CARD_LIFECYCLE_FIELDS,
+  JOB_CARD_NOTE_CREATE_FIELDS,
+  JOB_CARD_PAIR_VERSION_FIELDS,
+  JOB_CARD_PATCH_FIELDS,
+  JOB_CARD_RECORD_PAST_MEETING_FIELDS,
+  JOB_CARD_REVISION_FIELDS,
+  JOB_CARD_START_FIELDS,
+  JOB_CARD_SUBMIT_FIELDS,
+  SUBMISSION_REMINDER_FIELDS,
+} from './types.js';
 import type { JobCardService } from './service.js';
-import type { JobCardActor } from './types.js';
+import { jobCardActor as actor, saleCapability } from './http-access.js';
+import type { InterventionQueueService } from './intervention-queue.js';
+import type { InterventionHistoryService } from './intervention-history.js';
+import type { InterventionTrackingService } from './intervention-tracking.js';
+import type { InterventionOperationsReportService } from './intervention-operations-report.js';
 import {
   parseAvailableSlotsInput,
   parseFollowUpCreateInput,
@@ -12,11 +37,6 @@ import {
 } from './create-input.js';
 import { parseMeetingDetailsPatch, parseMeetingJobCardId } from './meeting-details-input.js';
 import {
-  parseWeeklyReportBulkRequestInput,
-  parseWeeklyReportCreateInput,
-  parseWeeklyReportDraftPatch,
-} from '../weekly-reports/create-input.js';
-import {
   isoInstant,
   operationalNoteCursorTimestamp,
   uuidString,
@@ -24,14 +44,37 @@ import {
 } from './validation.js';
 import { parseJobCardBoardQuery, parseJobCardListQuery } from './workspace-query.js';
 import { parseJobCardInvalidationInput } from './invalidation-input.js';
-import { parseWeeklyReportRemovalInput } from '../weekly-reports/removal-input.js';
-import type { WeeklyReportDetail } from '../weekly-reports/types.js';
 
 type Params = { id: string; itemId?: string };
 
-function actor(request: FastifyRequest): JobCardActor {
-  const user = request.currentUser!;
-  return { id: user.id, organizationId: user.organizationId, role: user.role };
+export type InterventionQueueEndpoint = Pick<InterventionQueueService, 'list'>;
+
+export function createInterventionQueueHandler(queue: InterventionQueueEndpoint) {
+  return (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('cache-control', 'private, no-store');
+    return queue.list(actor(request), request.query);
+  };
+}
+
+export type InterventionHistoryEndpoint = Pick<InterventionHistoryService, 'list'>;
+
+export function createInterventionHistoryHandler(history: InterventionHistoryEndpoint) {
+  return (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('cache-control', 'private, no-store');
+    return history.list(actor(request), request.query);
+  };
+}
+
+export type InterventionTrackingEndpoint = Pick<InterventionTrackingService, 'list'>;
+
+export function createInterventionTrackingHandler(tracking: InterventionTrackingEndpoint) {
+  return (request: FastifyRequest) => tracking.list(actor(request), request.query);
+}
+
+export type InterventionOperationsReportEndpoint = Pick<InterventionOperationsReportService, 'list'>;
+
+export function createInterventionOperationsReportHandler(report: InterventionOperationsReportEndpoint) {
+  return (request: FastifyRequest) => report.list(actor(request), request.query);
 }
 
 function body(request: FastifyRequest, allowed: readonly string[]) {
@@ -45,7 +88,7 @@ function body(request: FastifyRequest, allowed: readonly string[]) {
   return value;
 }
 
-function page(raw: unknown, defaultLimit: number) {
+export function page(raw: unknown, defaultLimit: number) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation('query');
   const { includeSaleCapability: _sale, ...value } = raw as Record<string, unknown>;
   void _sale;
@@ -86,30 +129,19 @@ function includeMetContactCapability(raw: unknown) {
   return (raw as Record<string, unknown>).includeMetContactCapability === 'true';
 }
 
-function saleCapability(raw: unknown) {
-  return !!raw && typeof raw === 'object' && !Array.isArray(raw)
-    && (raw as Record<string, unknown>).includeSaleCapability === 'true';
-}
-function removalCapability(raw: unknown) {
-  return !!raw && typeof raw === 'object'
-    && (raw as Record<string, unknown>).includeWeeklyReportRemovalCapability === 'true';
+function queryValue(raw: unknown, key: string): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  return (raw as Record<string, unknown>)[key];
 }
 
-function weeklyReportResponse(report: WeeklyReportDetail, query: unknown) {
-  if (removalCapability(query)) return report;
-  const { removal: _removal, canRemove: _canRemove, ...legacy } = report;
-  return legacy;
+// Keep the original three-argument dispatch for unversioned clients.
+function closurePresentation(query: unknown): [] | [{ meetingContractVersion: unknown }] {
+  const meetingContractVersion = queryValue(query, 'meetingContractVersion');
+  return meetingContractVersion === undefined ? [] : [{ meetingContractVersion }];
 }
+
 function requireSaleCapability(request: FastifyRequest) {
   if (!saleCapability(request.query)) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-}
-
-/** Positive-integer route parameter (e.g. an immutable submission seq). */
-function positiveIntegerParam(raw: unknown, field: string) {
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) throw validation(field);
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) throw validation(field);
-  return parsed;
 }
 
 function notePage(raw: unknown, defaultLimit: number) {
@@ -148,52 +180,6 @@ function notePage(raw: unknown, defaultLimit: number) {
   };
 }
 
-const SUBMISSION_REMINDER_FIELDS = ['clientActionId', 'expectedVersion'] as const;
-const EARLY_START_AUTHORIZATION_FIELDS = ['clientActionId', 'expectedVersion'] as const;
-// JOB-010 release 2a: strict body allowlists for the request and its decision.
-const CHANGE_REQUEST_FIELDS = ['clientActionId', 'reasonCode', 'reasonText'] as const;
-const CHANGE_REQUEST_RESOLVE_FIELDS = [
-  'clientActionId', 'resolution', 'note', 'linkedJobCardId',
-] as const;
-const PATCH_FIELDS = [
-  'expectedVersion', 'title', 'description', 'customerId', 'contactId',
-  'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'engagementKind',
-  'scheduledEndsAt', 'overrideReason',
-  // JOB-010 release 2b: validated by the service as request intent for the
-  // offer producer, never a JobCard column.
-  'pastStartAcknowledgement',
-  // OVR-5b: deadline extension reason and atomic change-request resolution.
-  'deadlineExtensionReason', 'changeRequestResolution',
-];
-const DELIVERY_FIELDS = ['clientActionId', 'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity', 'lotNo', 'serialNo', 'expiryDate', 'deliveryNote'];
-const LIFECYCLE_FIELDS = ['clientActionId', 'expectedVersion'] as const;
-// JOB-010 release 2b: Staff decline/release answers and the management re-offer.
-const ASSIGNMENT_DECISION_FIELDS = [
-  'clientActionId', 'expectedVersion', 'reasonCode', 'reasonText',
-  // JOB-012: the alternative time a schedule-conflict answer proposes.
-  'proposedScheduledAt',
-] as const;
-const ASSIGNMENT_REOFFER_FIELDS = [
-  'clientActionId', 'expectedVersion', 'pastStartAcknowledgement',
-] as const;
-// JOB-012: management confirms the proposal the named offer carries.
-const ASSIGNMENT_ACCEPT_PROPOSAL_FIELDS = [
-  'clientActionId', 'expectedVersion', 'offerId',
-] as const;
-const START_FIELDS = [...LIFECYCLE_FIELDS, 'locationCapture'] as const;
-const LIFECYCLE_NOTE_FIELDS = [...LIFECYCLE_FIELDS, 'note'] as const;
-// SALE-002 §4.5 (R18): the five pair-capable commands accept the linked sale's
-// concurrency precondition. LIFECYCLE_FIELDS, START_FIELDS, the cancel list and
-// ASSIGNMENT_DECISION_FIELDS stay untouched and keep rejecting it.
-const PAIR_VERSION_FIELDS = [...LIFECYCLE_FIELDS, 'expectedSaleVersion'] as const;
-const SUBMIT_FIELDS = [...LIFECYCLE_NOTE_FIELDS, 'followUpProposal', 'locationCapture', 'expectedSaleVersion'] as const;
-// SALE-002 §5.1: `delivery` is the optional sale-approval delivery object; the
-// service parses it with its own strict allowlist (parseSaleApprovalDelivery).
-const APPROVE_FIELDS = [...LIFECYCLE_NOTE_FIELDS, 'followUp', 'expectedSaleVersion', 'delivery'] as const;
-const REVISION_FIELDS = [
-  'clientActionId', 'expectedVersion', 'revisionReason', 'correctionDueAt', 'expectedSaleVersion',
-] as const;
-
 export function createJobCardHandlers(service: JobCardService) {
   return {
     create: async (request: FastifyRequest, reply: FastifyReply) =>
@@ -203,49 +189,6 @@ export function createJobCardHandlers(service: JobCardService) {
         actor(request),
         parseProductDeliveryCreateInput(request.body),
       )),
-    createWeeklyReport: async (request: FastifyRequest, reply: FastifyReply) =>
-      reply.code(201).send(await service.createWeeklyReport(
-        actor(request),
-        parseWeeklyReportCreateInput(request.body),
-      )),
-    bulkRequestWeeklyReports: async (request: FastifyRequest, reply: FastifyReply) =>
-      reply.code(201).send(await service.bulkRequestWeeklyReports(
-        actor(request),
-        parseWeeklyReportBulkRequestInput(request.body),
-      )),
-    getWeeklyReport: async (request: FastifyRequest<{ Params: Params }>) =>
-      weeklyReportResponse(await service.getWeeklyReport(actor(request), request.params.id, saleCapability(request.query)),request.query),
-    weeklyReportRemovalPreview: (request: FastifyRequest<{ Params: Params }>) =>
-      service.weeklyReportRemovalPreview(actor(request),uuidString(request.params.id,'id')),
-    removeWeeklyReport: (request: FastifyRequest<{ Params: Params }>) =>
-      service.removeWeeklyReport(actor(request),uuidString(request.params.id,'id'),parseWeeklyReportRemovalInput(request.body)),
-    getWeeklyReportReference: async (request: FastifyRequest) =>
-      service.weeklyReportReference(actor(request)),
-    updateWeeklyReportDraft: async (request: FastifyRequest<{ Params: Params }>) =>
-      weeklyReportResponse(await service.updateWeeklyReportDraft(
-        actor(request),
-        request.params.id,
-        parseWeeklyReportDraftPatch(request.body),
-        saleCapability(request.query),
-      ),request.query),
-    listWeeklyReportSubmissions: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.listWeeklyReportSubmissions(actor(request), request.params.id, saleCapability(request.query)),
-    downloadWeeklyReportSubmissionPdf: async (
-      request: FastifyRequest<{ Params: { id: string; seq: string } }>,
-      reply: FastifyReply,
-    ) => {
-      const pdf = await service.weeklyReportSubmissionPdf(
-        actor(request),
-        request.params.id,
-        positiveIntegerParam(request.params.seq, 'seq'),
-      );
-      return reply
-        .header('content-type', 'application/pdf')
-        .header('content-disposition', `attachment; filename="${pdf.fileName}"`)
-        .header('cache-control', 'private, no-store')
-        .header('x-content-type-options', 'nosniff')
-        .send(pdf.buffer);
-    },
     createFollowUp: async (
       request: FastifyRequest<{ Params: Params }>,
       reply: FastifyReply,
@@ -268,6 +211,19 @@ export function createJobCardHandlers(service: JobCardService) {
       requireSaleCapability(request);
       return service.getSaleDetails(actor(request), request.params.id);
     },
+    // SALE-003.1B §5.2: a dedicated new read surface, so no legacy
+    // `includeSaleCapability` opt-in is required (and must not be demanded:
+    // the legacy guard would 404 every sale).
+    saleDeliveryContinuity: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.getSaleDeliveryContinuity(actor(request), request.params.id),
+    // SALE-003.1C §4: the named delivery-attempt command. Authentication only,
+    // like the continuity read: the legacy sale guard would hide every sale.
+    createSaleDeliveryAttempt: async (
+      request: FastifyRequest<{ Params: Params }>,
+      reply: FastifyReply,
+    ) => reply.code(201).send(await service.createSaleDeliveryAttempt(
+      actor(request), request.params.id, request.body,
+    )),
     createStandaloneSale: async (request: FastifyRequest, reply: FastifyReply) =>
       // SALE-002 §6.1: a dedicated route is already an explicit new-client
       // surface, so it needs no legacy `includeSaleCapability` opt-in.
@@ -311,27 +267,51 @@ export function createJobCardHandlers(service: JobCardService) {
       service.getMeetingDetails(
         actor(request),
         parseMeetingJobCardId(request.params.id),
-        { includeMetContactCapability: includeMetContactCapability(request.query) },
+        {
+          includeMetContactCapability: includeMetContactCapability(request.query),
+          meetingContractVersion: queryValue(request.query, 'meetingContractVersion'),
+        },
+      ),
+    meetingSubmissions: async (request: FastifyRequest<{ Params: Params }>) => {
+      const query = request.query;
+      if (!query || typeof query !== 'object' || Array.isArray(query)) throw validation('query');
+      for (const key of Object.keys(query)) {
+        if (key !== 'limit' && key !== 'beforeVersion') throw validation(key);
+      }
+      return service.listMeetingSubmissions(
+        actor(request),
+        parseMeetingJobCardId(request.params.id),
+        query as { limit?: unknown; beforeVersion?: unknown },
+      );
+    },
+    meetingSubmission: async (request: FastifyRequest<{ Params: Params & { submissionId: string } }>) =>
+      service.getMeetingSubmission(
+        actor(request),
+        parseMeetingJobCardId(request.params.id),
+        request.params.submissionId,
+        { includeSaleCapability: saleCapability(request.query) },
       ),
     patchMeetingDetails: async (request: FastifyRequest<{ Params: Params }>) =>
       service.patchMeetingDetails(
         actor(request),
         parseMeetingJobCardId(request.params.id),
-        parseMeetingDetailsPatch(request.body),
+        parseMeetingDetailsPatch(request.body,
+          queryValue(request.query, 'meetingContractVersion') === '2'
+          && queryValue(request.query, 'meetingWriteCapability') === 'true'),
         { includeMetContactCapability: includeMetContactCapability(request.query) },
       ),
     patch: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.patch(actor(request), request.params.id, body(request, PATCH_FIELDS) as never),
+      service.patch(actor(request), request.params.id, body(request, JOB_CARD_PATCH_FIELDS) as never),
     listDeliveryItems: async (request: FastifyRequest<{ Params: Params }>) =>
       ({ items: await service.listDeliveryItems(actor(request), request.params.id) }),
     addDeliveryItem: async (request: FastifyRequest<{ Params: Params }>, reply: FastifyReply) =>
-      reply.code(201).send(await service.addDeliveryItem(actor(request), request.params.id, body(request, DELIVERY_FIELDS) as never)),
+      reply.code(201).send(await service.addDeliveryItem(actor(request), request.params.id, body(request, JOB_CARD_DELIVERY_CREATE_FIELDS) as never)),
     patchDeliveryItem: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.patchDeliveryItem(actor(request), request.params.id, request.params.itemId!, body(request, DELIVERY_FIELDS.filter((field) => field !== 'clientActionId')) as never),
+      service.patchDeliveryItem(actor(request), request.params.id, request.params.itemId!, body(request, JOB_CARD_DELIVERY_PATCH_FIELDS) as never),
     removeDeliveryItem: async (request: FastifyRequest<{ Params: Params }>) =>
       service.removeDeliveryItem(actor(request), request.params.id, request.params.itemId!, body(request, ['expectedVersion']) as never),
     accept: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.acceptAssignment(actor(request), request.params.id, body(request, LIFECYCLE_FIELDS) as never),
+      service.acceptAssignment(actor(request), request.params.id, body(request, JOB_CARD_LIFECYCLE_FIELDS) as never),
     decline: async (request: FastifyRequest<{ Params: Params }>) =>
       service.declineAssignment(
         actor(request),
@@ -361,6 +341,12 @@ export function createJobCardHandlers(service: JobCardService) {
       ),
     listAssignmentOffersNeedingAction: async (request: FastifyRequest) =>
       service.listAssignmentOffersNeedingAction(actor(request), page(request.query, 25)),
+    // RESCUE-004/B: fixed-appointment candidate preview shares the same
+    // bounded pagination contract (limit/offset, default 25).
+    listRecoveryStaffCandidates: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.listRecoveryStaffCandidates(
+        actor(request), uuidString(request.params.id, 'jobCardId'), page(request.query, 25),
+      ),
     // OVR-6 §6.2: the management unaccepted past-start list shares the
     // needs-action pagination contract (limit/offset, default 25).
     listUnacceptedPastStart: async (request: FastifyRequest) =>
@@ -369,18 +355,27 @@ export function createJobCardHandlers(service: JobCardService) {
       service.start(
         actor(request),
         request.params.id,
-        body(request, START_FIELDS) as never,
+        body(request, JOB_CARD_START_FIELDS) as never,
+        { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
+      ),
+    recordPastMeeting: async (request: FastifyRequest<{ Params: Params }>) =>
+      service.recordPastMeeting(
+        actor(request),
+        request.params.id,
+        body(request, JOB_CARD_RECORD_PAST_MEETING_FIELDS) as never,
         { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
       ),
     submit: async (request: FastifyRequest<{ Params: Params }>) =>
       service.submitForApproval(
         actor(request),
         request.params.id,
-        body(request, SUBMIT_FIELDS) as never,
-        { includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
+        body(request, JOB_CARD_SUBMIT_FIELDS) as never,
+        { meetingContractVersion: queryValue(request.query, 'meetingContractVersion'),
+          includeSubmitLocationCapability: includeSubmitLocationCapability(request.query) },
       ),
     approve: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.approve(actor(request), request.params.id, body(request, APPROVE_FIELDS) as never),
+      service.approve(actor(request), request.params.id, body(request, JOB_CARD_APPROVE_FIELDS) as never,
+        ...closurePresentation(request.query)),
     followUpSuggestion: async (request: FastifyRequest<{ Params: Params }>) => {
       const raw = request.query as Record<string, unknown> | null;
       const at = raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -395,18 +390,22 @@ export function createJobCardHandlers(service: JobCardService) {
     availableSlots: async (request: FastifyRequest) =>
       service.availableSlots(actor(request), parseAvailableSlotsInput(request.body)),
     requestRevision: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.requestRevision(actor(request), request.params.id, body(request, REVISION_FIELDS) as never),
+      service.requestRevision(actor(request), request.params.id, body(request, JOB_CARD_REVISION_FIELDS) as never,
+        ...closurePresentation(request.query)),
     withdrawFromApproval: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.withdrawFromApproval(actor(request), request.params.id, body(request, PAIR_VERSION_FIELDS) as never),
+      service.withdrawFromApproval(actor(request), request.params.id, body(request, [...JOB_CARD_PAIR_VERSION_FIELDS, 'meetingSubmissionId']) as never,
+        ...closurePresentation(request.query)),
     resume: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.resume(actor(request), request.params.id, body(request, PAIR_VERSION_FIELDS) as never),
+      service.resume(actor(request), request.params.id, body(request, JOB_CARD_PAIR_VERSION_FIELDS) as never),
     cancel: async (request: FastifyRequest<{ Params: Params }>) =>
-      service.cancel(actor(request), request.params.id, body(request, ['clientActionId', 'expectedVersion', 'cancelReason', 'followUpContinuity']) as never),
+      service.cancel(actor(request), request.params.id, body(request, JOB_CARD_CANCEL_FIELDS) as never,
+        ...closurePresentation(request.query)),
     invalidate: async (request: FastifyRequest<{ Params: Params }>) =>
       service.invalidate(
         actor(request),
         request.params.id,
         parseJobCardInvalidationInput(request.body),
+        ...closurePresentation(request.query),
       ),
     activity: async (request: FastifyRequest<{ Params: Params }>) => {
       // The paginated `page()` contract rejects unknown query keys, so the
@@ -475,7 +474,7 @@ export function createJobCardHandlers(service: JobCardService) {
       service.listNotes(actor(request), request.params.id, notePage(request.query, 25)),
     addNote: async (request: FastifyRequest<{ Params: Params }>, reply: FastifyReply) =>
       reply.code(201).send(await service.addNote(
-        actor(request), request.params.id, body(request, ['clientActionId', 'note', 'invoiceNumber']) as never,
+        actor(request), request.params.id, body(request, JOB_CARD_NOTE_CREATE_FIELDS) as never,
       )),
   };
 }

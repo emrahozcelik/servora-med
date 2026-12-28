@@ -11,6 +11,8 @@ export function MobileBottomNav({
   menuExpanded,
   menuControlsId,
   menuTriggerRef,
+  textScaled = false,
+  inFlow = false,
   onCreateMeeting,
   onCreateTask,
   onCreateSale,
@@ -22,6 +24,8 @@ export function MobileBottomNav({
   menuExpanded: boolean;
   menuControlsId: string;
   menuTriggerRef: RefObject<HTMLButtonElement | null>;
+  textScaled?: boolean;
+  inFlow?: boolean;
   onCreateMeeting?: () => void;
   onCreateTask?: () => void;
   onCreateSale?: () => void;
@@ -29,7 +33,12 @@ export function MobileBottomNav({
   onCreateWeeklyReport?: () => void;
 }) {
   return (
-    <nav className="mobile-bottom-nav" aria-label="Mobil ana navigasyon">
+    <nav
+      className="mobile-bottom-nav"
+      aria-label="Mobil ana navigasyon"
+      data-text-scaled={textScaled || undefined}
+      data-in-flow={inFlow || undefined}
+    >
       {items.map((item) => {
         if (item.kind === 'menu') {
           return (
@@ -69,6 +78,7 @@ export function MobileBottomNav({
           <NavLink
             key={item.id}
             to={item.to}
+            data-nav-id={item.id}
             className={({ isActive }) =>
               `mobile-bottom-nav-item${isActive ? ' mobile-bottom-nav-item--active' : ''}`
             }

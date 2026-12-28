@@ -25,6 +25,11 @@ export const NOTIFICATION_KINDS = [
   'job.start_reminder',
   'job.approval_wait_alert',
   'job.pending_acceptance_alert',
+  // V3-FIX-01/02: the outcome review conversation. A request is addressed to
+  // the assigned staff member; a negative answer is addressed to management
+  // because a human must decide it.
+  'job.outcome_review_requested',
+  'job.outcome_review_answered',
   'calendar.assigned',
   'calendar.rescheduled',
   'calendar.cancelled',
@@ -50,6 +55,8 @@ export type NotificationRecord = Readonly<{
   kind: NotificationKind;
   entityType: NotificationEntityType;
   entityId: string;
+  outcomeJobType?: string | null;
+  outcomeRetracted?: boolean;
   createdAt: Date;
   readAt: Date | null;
 }>;

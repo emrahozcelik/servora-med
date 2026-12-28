@@ -39,7 +39,7 @@ test('root wrapper integration',{skip:!enabled},async t=>{
   for(const file of ['host-operation-lock.sh','deployment-attempt.mjs',
     'deployment-controller.mjs','deployment-db-guard.mjs',
     'migration-reconciliation.mjs','trusted-time.mjs',
-    'historical-recovery-evidence.mjs']){
+    'historical-recovery-evidence.mjs','bootstrap-fence.mjs']){
     copy(new URL('../scripts/'+file,REPO),path.join(LIBEXEC,file),0o644);
   }
   const lock=path.join(STATE,'host.lock');

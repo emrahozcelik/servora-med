@@ -44,6 +44,9 @@ export function createJobCardNotificationDrafts(
     // JOB-010 release 2b: the automatic pre-deadline nudge is addressed to the
     // assignee only and sent once per offer (durable delivery state).
     JOB_ASSIGNMENT_REMINDER_SENT: 'job.acceptance_reminder',
+    // V3-FIX-01: the manager asked the assignee for the delivery/meeting
+    // result. The card stays open; answering it is the next step.
+    JOB_OUTCOME_REVIEW_REQUESTED: 'job.outcome_review_requested',
   };
   const kind = assignedKinds[input.event];
   if (kind) {
@@ -61,6 +64,9 @@ export function createJobCardNotificationDrafts(
     JOB_ASSIGNMENT_DECLINED: 'job.assignment_declined',
     JOB_ASSIGNMENT_RELEASED: 'job.assignment_declined',
     JOB_ASSIGNMENT_OFFER_EXPIRED: 'job.acceptance_expired',
+    // V3-FIX-02: a negative staff answer is a manager decision. Nobody else can
+    // close the review or return the card to an ordinary decision.
+    JOB_OUTCOME_REVIEW_ANSWERED: 'job.outcome_review_answered',
   };
   const managementKind = managementKinds[input.event];
   if (managementKind) {

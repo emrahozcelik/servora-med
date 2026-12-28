@@ -6,6 +6,7 @@ import {
   buildBreadcrumb,
   resolveHierarchyParent,
   resolveReturnTarget,
+  returnLabel,
 } from '../shell/route-navigation';
 import { useOptionalRouteNavigation } from '../shell/route-navigation-provider';
 
@@ -21,6 +22,8 @@ import { useOptionalRouteNavigation } from '../shell/route-navigation-provider';
  * state, NO tabs, NO filters, NO data fetching.
  */
 export function PageHeader({
+  titlePrefix,
+  titleSuffix,
   eyebrow,
   description,
   actions,
@@ -37,6 +40,8 @@ export function PageHeader({
    * (UI audit F-14). Passing `''` renders no eyebrow.
    */
   eyebrow?: string;
+  titlePrefix?: ReactNode;
+  titleSuffix?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   /** Reserved dormant region; Slice 3B renders the hierarchy breadcrumb here. */
@@ -63,7 +68,7 @@ export function PageHeader({
           <p className="page-header-eyebrow">{eyebrow ?? fallbackEyebrow}</p>
         )}
         <div className="page-header-main">
-          <h1 className="page-header-title">{title}</h1>
+          {titlePrefix}<h1 className="page-header-title">{title}</h1>{titleSuffix}
           {actions && <div className="page-header-actions">{actions}</div>}
         </div>
         {description && <p className="page-header-description">{description}</p>}
@@ -113,12 +118,13 @@ export function PageHeader({
       <Link
         className="route-return-link"
         to={returnTarget.to}
-        aria-label={`${returnTarget.label}'e dön`}
+        state={navigation?.returnState}
+        aria-label={resolvedReturn.desktopContextLabel ?? returnLabel(hierarchy?.id, returnTarget.label)}
       >
         ‹ {returnTarget.label}
       </Link>
       {resolvedReturn.showContextControl && resolvedReturn.desktopContextLabel ? (
-        <Link className="route-context-control" to={returnTarget.to}>
+        <Link className="route-context-control" to={returnTarget.to} state={navigation?.returnState}>
           {resolvedReturn.desktopContextLabel}
         </Link>
       ) : null}
@@ -127,13 +133,15 @@ export function PageHeader({
   const eyebrowText = eyebrow;
   return (
     <header className="page-header" data-page-header={resolved.identity.id}>
-      {breadcrumbNode}
-      {returnNode}
+      {(resolved.identity.id === 'jobDetail' || (resolved.identity.id === 'customerDetail' && navigation?.contextReturn?.identityId === 'customers'))
+        && resolvedReturn.showContextControl
+        ? <div className={resolved.identity.id === 'jobDetail' ? 'job-origin' : 'customer-origin'}>{breadcrumbNode}{returnNode}</div>
+        : <>{breadcrumbNode}{returnNode}</>}
       {eyebrowText && (
         <p className="page-header-eyebrow">{eyebrowText}</p>
       )}
       <div className="page-header-main">
-        <h1 className="page-header-title">{resolved.effectiveTitle}</h1>
+        {titlePrefix}<h1 className="page-header-title">{resolved.effectiveTitle}</h1>{titleSuffix}
         {actions && <div className="page-header-actions">{actions}</div>}
       </div>
       {description && <p className="page-header-description">{description}</p>}

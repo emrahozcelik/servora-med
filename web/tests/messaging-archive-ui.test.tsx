@@ -117,16 +117,16 @@ describe('MessagingPage per-user archive behavior', () => {
 
     const header = container.querySelector('.messaging-sidebar-header');
     const headingRow = header?.querySelector('.messaging-sidebar-heading-row');
-    const viewTabs = header?.querySelector('.conversation-view-tabs');
+    const viewFilters = header?.querySelector('[role="group"][aria-label="Konuşma görünümleri"]');
     const newConversation = headingRow?.querySelector('button[aria-label="Yeni konuşma"]');
 
     // No second visible "Mesajlar": the route identity owns the title.
     expect(container.querySelector('.messaging-sidebar-heading')).toBeNull();
     expect(container.querySelector('.messaging-sidebar')?.getAttribute('aria-label')).toBe('Konuşmalar');
     expect(headingRow).not.toBeNull();
-    expect(viewTabs).not.toBeNull();
+    expect(viewFilters).not.toBeNull();
     expect(newConversation).not.toBeNull();
-    expect(viewTabs?.parentElement).toBe(header);
+    expect(viewFilters?.closest('.horizontal-control-strip')?.parentElement).toBe(header);
     expect(newConversation?.parentElement).toBe(headingRow);
     unmount();
   });
@@ -242,7 +242,7 @@ describe('MessagingPage per-user archive behavior', () => {
     const { container, unmount } = render();
     await tick();
 
-    const viewButtons = Array.from(container.querySelectorAll('.conversation-view-tab')) as HTMLButtonElement[];
+    const viewButtons = Array.from(container.querySelectorAll('[role="group"][aria-label="Konuşma görünümleri"] button')) as HTMLButtonElement[];
     const activeTab = viewButtons.find((button) => button.textContent === 'Aktif');
     expect(activeTab?.getAttribute('aria-pressed')).toBe('true');
     expect(viewButtons).toHaveLength(2);
@@ -257,7 +257,7 @@ describe('MessagingPage per-user archive behavior', () => {
     });
 
     expect(mockListConversations).toHaveBeenCalledWith('archived');
-    expect(container.querySelector('.conversation-view-tab[aria-pressed="true"]')?.textContent).toBe('Arşiv');
+    expect(container.querySelector('[role="group"][aria-label="Konuşma görünümleri"] button[aria-pressed="true"]')?.textContent).toBe('Arşiv');
     expect(container.textContent).toContain('Konu archived');
     expect(container.textContent).not.toContain('Konu active');
     unmount();
@@ -315,7 +315,7 @@ describe('MessagingPage per-user archive behavior', () => {
 
     expect(mockArchive).toHaveBeenCalledWith('read');
     expect(container.querySelectorAll('.conversation-row')).toHaveLength(1);
-    const activeTab = container.querySelector('.conversation-view-tab[aria-pressed="true"]');
+    const activeTab = container.querySelector('[role="group"][aria-label="Konuşma görünümleri"] button[aria-pressed="true"]');
     expect(activeTab?.textContent).toBe('Aktif');
     expect(document.activeElement).toBe(activeTab);
     unmount();
@@ -352,7 +352,7 @@ describe('MessagingPage per-user archive behavior', () => {
 
     const { container, unmount } = render();
     await tick();
-    const archiveTab = Array.from(container.querySelectorAll('.conversation-view-tab'))
+    const archiveTab = Array.from(container.querySelectorAll('[role="group"][aria-label="Konuşma görünümleri"] button'))
       .find((element) => element.textContent === 'Arşiv') as HTMLButtonElement;
     await act(async () => {
       archiveTab.click();
@@ -368,7 +368,7 @@ describe('MessagingPage per-user archive behavior', () => {
 
     expect(mockUnarchive).toHaveBeenCalledWith('archived');
     expect(container.querySelectorAll('.conversation-row')).toHaveLength(0);
-    expect(container.querySelector('.conversation-view-tab[aria-pressed="true"]')?.textContent).toBe('Arşiv');
+    expect(container.querySelector('[role="group"][aria-label="Konuşma görünümleri"] button[aria-pressed="true"]')?.textContent).toBe('Arşiv');
     unmount();
   });
 

@@ -3,17 +3,21 @@ import type { UserRole } from '../auth/types.js';
 import {
   DELIVERY_PURPOSES,
   JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES,
+  JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS,
   JOB_CARD_ENGAGEMENT_KINDS,
   JOB_CARD_PRIORITIES,
   JOB_CARD_STATUSES,
+  JOB_CHANGE_REQUEST_RESOLUTIONS,
   MEETING_DETAIL_FIELDS,
   type DeliveryPurpose,
   type JobAssignmentOfferDeclineReasonCode,
+  type JobAssignmentOfferSuggestedSolution,
   type JobCardActivityDetails,
   type JobCardActivityDto,
   type JobCardActivityStatus,
   type JobCardEngagementKind,
   type JobCardPriority,
+  type JobChangeRequestResolution,
 } from './types.js';
 
 type JsonRecord = Record<string, unknown>;
@@ -45,6 +49,7 @@ type LifecycleEvent =
   | 'JOB_PLANNED'
   | 'JOB_ACCEPTED'
   | 'JOB_STARTED'
+  | 'JOB_PAST_MEETING_RECORDED'
   | 'JOB_SUBMITTED_FOR_APPROVAL'
   | 'JOB_APPROVED'
   | 'JOB_REVISION_REQUESTED'
@@ -62,6 +67,7 @@ const LIFECYCLE_TRANSITIONS: Record<
   JOB_PLANNED: [['NEW', 'PLANNED']],
   JOB_ACCEPTED: [['NEW', 'ACCEPTED']],
   JOB_STARTED: [['ACCEPTED', 'IN_PROGRESS'], ['PLANNED', 'IN_PROGRESS']],
+  JOB_PAST_MEETING_RECORDED: [['ACCEPTED', 'IN_PROGRESS']],
   JOB_SUBMITTED_FOR_APPROVAL: [['IN_PROGRESS', 'WAITING_APPROVAL']],
   JOB_APPROVED: [['WAITING_APPROVAL', 'COMPLETED']],
   JOB_REVISION_REQUESTED: [['WAITING_APPROVAL', 'REVISION_REQUESTED']],
@@ -309,12 +315,14 @@ function assignmentDecisionDetails(
       decision,
       reasonCode: null,
       reasonText: null,
+      suggestedSolution: null,
       proposedScheduledAt: null,
     };
   }
   const record = jsonRecord(metadata);
   const code = record?.reasonCode;
   const text = record?.reasonText;
+  const suggested = record?.suggestedSolution;
   // JOB-012: the proposal is a canonical instant or nothing; an unknown value
   // degrades to null instead of a raw client string.
   const proposed = record?.proposedScheduledAt;
@@ -327,6 +335,10 @@ function assignmentDecisionDetails(
       ? code as JobAssignmentOfferDeclineReasonCode
       : null,
     reasonText: typeof text === 'string' && text.trim() !== '' ? text.trim() : null,
+    suggestedSolution: JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS
+      .includes(suggested as JobAssignmentOfferSuggestedSolution)
+      ? suggested as JobAssignmentOfferSuggestedSolution
+      : null,
     proposedScheduledAt: Number.isNaN(proposedMs) ? null : new Date(proposedMs).toISOString(),
   };
 }
@@ -373,11 +385,17 @@ function details(
     // JOB-010 §1a: the grant is a standalone fact (authorization id, instant,
     // revision, planned interval); the timeline renders it as a plain fact.
     case 'JOB_EARLY_START_AUTHORIZED':
-    // JOB-010 release 2a: the request and its decision carry their semantics
-    // in metadata (request id, reason code / resolution); the timeline
-    // renders them as plain facts.
+    // JOB-010 release 2a: the request stays a plain fact; its resolution
+    // projects only the allowlisted decision enum when valid metadata exists.
     case 'JOB_CHANGE_REQUESTED':
-    case 'JOB_CHANGE_REQUEST_RESOLVED':
+      return { kind: 'NONE' };
+    case 'JOB_CHANGE_REQUEST_RESOLVED': {
+      const resolution = jsonRecord(record.metadata)?.resolution;
+      return typeof resolution === 'string'
+        && (JOB_CHANGE_REQUEST_RESOLUTIONS as readonly string[]).includes(resolution)
+        ? { kind: 'CHANGE_REQUEST_RESOLVED', resolution: resolution as JobChangeRequestResolution }
+        : { kind: 'NONE' };
+    }
     // JOB-010 release 2b: assignment offer facts carry their semantics in
     // metadata (offer id, reason code, deadline); the timeline renders them
     // as plain facts. The Staff answer itself is projected below.
@@ -395,6 +413,11 @@ function details(
     case 'JOB_START_REMINDER_SENT':
     case 'JOB_APPROVAL_WAIT_ALERT_SENT':
     case 'JOB_PENDING_ACCEPTANCE_ALERT_SENT':
+    // V3-FIX-01/02: the review conversation is a plain fact on the timeline.
+    // The request/answer itself stays in the review panel, not in the details.
+    case 'JOB_OUTCOME_REVIEW_REQUESTED':
+    case 'JOB_OUTCOME_REVIEW_ANSWERED':
+    case 'JOB_OUTCOME_REVIEW_CHANGED':
       return { kind: 'NONE' };
     case 'JOB_ASSIGNED':
     case 'JOB_FIELDS_UPDATED':
@@ -402,6 +425,7 @@ function details(
     case 'JOB_PLANNED':
     case 'JOB_ACCEPTED':
     case 'JOB_STARTED':
+    case 'JOB_PAST_MEETING_RECORDED':
     case 'JOB_SUBMITTED_FOR_APPROVAL':
     case 'JOB_APPROVED':
     case 'JOB_REVISION_REQUESTED':

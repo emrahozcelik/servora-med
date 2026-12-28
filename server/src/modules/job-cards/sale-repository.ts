@@ -3,7 +3,6 @@ import type { JobCard } from './types.js';
 
 export type SaleSource = Pick<JobCard, 'id' | 'organizationId' | 'type' | 'status' | 'version'
   | 'title' | 'customerId' | 'contactId' | 'assignedTo' | 'engagementKind'> & {
-  dataClass: 'BUSINESS' | 'DEMO';
   metContactId: string | null;
 };
 export type SaleContactReference = {
@@ -11,7 +10,7 @@ export type SaleContactReference = {
 };
 export type SaleProductReference = {
   id: string; name: string; sku: string | null; brand: string | null;
-  model: string | null; unit: string | null; isActive: boolean; dataClass: 'BUSINESS' | 'DEMO';
+  model: string | null; unit: string | null; isActive: boolean;
 };
 export type SaleDetails = {
   organizationId: string; jobCardId: string; soldAt: string;
@@ -59,7 +58,7 @@ export async function selectSaleSubmission(executor: SqlExecutor, organizationId
 export interface SaleTransaction {
   getSource(organizationId: string, visitId: string, forUpdate?: boolean): Promise<SaleSource | null>;
   getCustomerForUpdate(organizationId: string, customerId: string): Promise<{
-    id: string; name: string; status: string; dataClass: 'BUSINESS' | 'DEMO';
+    id: string; name: string; status: string;
   } | null>;
   getContactsForShare(organizationId: string, contactIds: readonly string[]): Promise<SaleContactReference[]>;
   getProductsForShare(organizationId: string, productIds: readonly string[]): Promise<SaleProductReference[]>;
@@ -124,7 +123,7 @@ export class PostgresSaleTransaction implements SaleTransaction {
     const result = await this.executor.query<SaleSource>(
       `SELECT j.id,j.organization_id AS "organizationId",j.type,j.status,j.version,j.title,
         j.customer_id AS "customerId",j.contact_id AS "contactId",j.assigned_to AS "assignedTo",
-        j.engagement_kind AS "engagementKind",j.data_class AS "dataClass",m.met_contact_id AS "metContactId"
+        j.engagement_kind AS "engagementKind",m.met_contact_id AS "metContactId"
        FROM job_cards j LEFT JOIN job_card_meeting_details m
          ON m.organization_id=j.organization_id AND m.job_card_id=j.id
        WHERE j.organization_id=$1 AND j.id=$2${forUpdate ? ' FOR UPDATE OF j' : ''}`,
@@ -134,8 +133,8 @@ export class PostgresSaleTransaction implements SaleTransaction {
   }
 
   async getCustomerForUpdate(organizationId: string, customerId: string) {
-    const result = await this.executor.query<{ id: string; name: string; status: string; dataClass: 'BUSINESS' | 'DEMO' }>(
-      `SELECT id,name,status,data_class AS "dataClass" FROM customers
+    const result = await this.executor.query<{ id: string; name: string; status: string }>(
+      `SELECT id,name,status FROM customers
        WHERE organization_id=$1 AND id=$2 FOR UPDATE`, [organizationId, customerId],
     );
     return result.rows[0] ?? null;
@@ -151,7 +150,7 @@ export class PostgresSaleTransaction implements SaleTransaction {
 
   async getProductsForShare(organizationId: string, productIds: readonly string[]) {
     return (await this.executor.query<SaleProductReference>(
-      `SELECT id,name,sku,brand,model,unit,is_active AS "isActive",data_class AS "dataClass"
+      `SELECT id,name,sku,brand,model,unit,is_active AS "isActive"
        FROM products WHERE organization_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR SHARE`,
       [organizationId, productIds],
     )).rows;

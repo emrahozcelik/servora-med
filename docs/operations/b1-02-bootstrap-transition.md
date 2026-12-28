@@ -1,5 +1,11 @@
 # B1-02 — CLOSED installation and separately authorized release
 
+> **Scope after OPS-DEPLOY-002.** The attempt requirements below describe
+> the original bootstrap contract. After the [one-time host transition](production-deployment.md#one-time-host-transition-ops-deploy-002)
+> in RELEASED, normal deploy, postdeploy and rollback can run without a
+> UUID. Keep the fence, pending-attempt checks and separate R4 authorization.
+> Legacy deploy and in-place restore remain disabled.
+
 Status: owner-authorized **source implementation and synthetic acceptance**.
 Production **HOLD / NO-GO**. This contract grants no host access, provisioning,
 sudoers change, disposition, staging, profile re-seal, baseline, approval,
@@ -224,9 +230,10 @@ retains private before/after `release-evidence.json`. It exclusively publishes
 release commit point. Existing B1-01 guard states and record schemas are
 unchanged; shared validation/check names avoid a second schema source.
 
-Normal management still requires its existing approval, accepted attempt,
-profile, phase, time and database checks. Attempt-less deployment, rollback and
-legacy in-place restore remain refused. Release restores no sudo grant and
+Under the original B1-02 contract, management required approval, accepted
+attempt, profile, phase, time and database checks. The later OPS-DEPLOY-002
+transition permits normal deploy, postdeploy and rollback without an attempt.
+Legacy in-place restore remains refused. Release restores no sudo grant and
 issues no baseline, approval, adoption or deployment. Perform separately
 authorized new baseline/approval/adoption work only after the relevant release
 gates: creating new attempt/backup source files before this release would

@@ -1,0 +1,232 @@
+[
+  {
+    "role": "manager",
+    "screen": "manager-decision",
+    "condition": {
+      "key": "320x800",
+      "width": 320,
+      "height": 800
+    },
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "interactiveCount": 24,
+    "smallTargetCount": 5,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//manager-manager-decision-320x800.png"
+  },
+  {
+    "role": "staff",
+    "screen": "staff-delivery-form",
+    "condition": {
+      "key": "320x800",
+      "width": 320,
+      "height": 800
+    },
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "interactiveCount": 21,
+    "smallTargetCount": 4,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//staff-staff-delivery-form-320x800.png"
+  },
+  {
+    "role": "manager",
+    "screen": "manager-decision",
+    "condition": {
+      "key": "390x844",
+      "width": 390,
+      "height": 844
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "interactiveCount": 24,
+    "smallTargetCount": 5,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//manager-manager-decision-390x844.png"
+  },
+  {
+    "role": "staff",
+    "screen": "staff-delivery-form",
+    "condition": {
+      "key": "390x844",
+      "width": 390,
+      "height": 844
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "interactiveCount": 21,
+    "smallTargetCount": 4,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//staff-staff-delivery-form-390x844.png"
+  },
+  {
+    "role": "manager",
+    "screen": "manager-decision",
+    "condition": {
+      "key": "768x1024",
+      "width": 768,
+      "height": 1024
+    },
+    "scrollWidth": 768,
+    "clientWidth": 768,
+    "horizontalOverflow": false,
+    "interactiveCount": 24,
+    "smallTargetCount": 5,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//manager-manager-decision-768x1024.png"
+  },
+  {
+    "role": "staff",
+    "screen": "staff-delivery-form",
+    "condition": {
+      "key": "768x1024",
+      "width": 768,
+      "height": 1024
+    },
+    "scrollWidth": 768,
+    "clientWidth": 768,
+    "horizontalOverflow": false,
+    "interactiveCount": 21,
+    "smallTargetCount": 4,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//staff-staff-delivery-form-768x1024.png"
+  },
+  {
+    "role": "manager",
+    "screen": "manager-decision",
+    "condition": {
+      "key": "1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    "scrollWidth": 1440,
+    "clientWidth": 1440,
+    "horizontalOverflow": false,
+    "interactiveCount": 33,
+    "smallTargetCount": 6,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//manager-manager-decision-1440x900.png"
+  },
+  {
+    "role": "staff",
+    "screen": "staff-delivery-form",
+    "condition": {
+      "key": "1440x900",
+      "width": 1440,
+      "height": 900
+    },
+    "scrollWidth": 1440,
+    "clientWidth": 1440,
+    "horizontalOverflow": false,
+    "interactiveCount": 28,
+    "smallTargetCount": 3,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//staff-staff-delivery-form-1440x900.png"
+  },
+  {
+    "role": "manager",
+    "screen": "manager-decision",
+    "condition": {
+      "key": "text-200",
+      "width": 390,
+      "height": 844,
+      "text": 200
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "interactiveCount": 24,
+    "smallTargetCount": 5,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//manager-manager-decision-text-200.png"
+  },
+  {
+    "role": "staff",
+    "screen": "staff-delivery-form",
+    "condition": {
+      "key": "text-200",
+      "width": 390,
+      "height": 844,
+      "text": 200
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "interactiveCount": 21,
+    "smallTargetCount": 4,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//staff-staff-delivery-form-text-200.png"
+  },
+  {
+    "role": "manager",
+    "screen": "manager-decision",
+    "condition": {
+      "key": "reflow-400",
+      "width": 320,
+      "height": 225,
+      "scale": 4
+    },
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "interactiveCount": 24,
+    "smallTargetCount": 5,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//manager-manager-decision-reflow-400.png"
+  },
+  {
+    "role": "staff",
+    "screen": "staff-delivery-form",
+    "condition": {
+      "key": "reflow-400",
+      "width": 320,
+      "height": 225,
+      "scale": 4
+    },
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "interactiveCount": 21,
+    "smallTargetCount": 4,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//staff-staff-delivery-form-reflow-400.png"
+  },
+  {
+    "role": "manager",
+    "screen": "manager-decision",
+    "condition": {
+      "key": "reduced-motion",
+      "width": 390,
+      "height": 844,
+      "reducedMotion": "reduce"
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "interactiveCount": 24,
+    "smallTargetCount": 5,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//manager-manager-decision-reduced-motion.png"
+  },
+  {
+    "role": "staff",
+    "screen": "staff-delivery-form",
+    "condition": {
+      "key": "reduced-motion",
+      "width": 390,
+      "height": 844,
+      "reducedMotion": "reduce"
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "interactiveCount": 21,
+    "smallTargetCount": 4,
+    "alerts": [],
+    "screenshot": "/Users/emrah/WorkBuddy AI/2026-12-13-20-45-42/evidence-v3/ui//staff-staff-delivery-form-reduced-motion.png"
+  }
+]

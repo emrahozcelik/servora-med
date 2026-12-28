@@ -1,16 +1,53 @@
+import type { MeetingSource } from './meeting-submission.js';
+import { unavailable as routineUnavailable, validateStart } from './routine-start.js';
+import { parseRoutineStart, ROUTINE_START_OPERATION, routineStartHash, type RoutineStart } from './routine-start-command.js';
+import { visitOrigin } from './visit-cycle.js';
+import { parseTimePreference, timeContextId, type DraftTimePreference } from './draft-time-preference.js';
+import { assertVisibleFollowUp, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
+import type { MeetingDecision, MeetingTarget } from './types.js';
+import { meetingProposalInput, submitEvidence, type SubmissionProof } from './meeting-submission.js';
+import { prepareDraft, evaluateDraft } from './meeting-draft.js';
+import {
+  assertV1Representable,
+  buildMeetingDetailsV2,
+  isMeetingSubmissionId,
+  meetingSubmissionNotFound,
+  parseMeetingContractVersion,
+  parseMeetingHistoryPage,
+  projectSubmissionDetail, projectApprovedPlan,
+  projectSubmissionListItem,
+  type MeetingDetailsV2Response,
+} from './meeting-history-reader.js';
+import { assertCriticalActionRequestHash, clientActionReused } from '../../db/critical-action.js';
 import { uuidString } from './validation.js';
+import { fieldApprovalIdentity, parseFieldVerification, type FieldVerificationInput } from './field-verification.js';
 import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { presentActivity } from './activity-presenter.js';
-import { JobCardSaleService, mapSaleIntegrityError, saleDeliveryAlreadyExists } from './sale-service.js';
+import { JobCardSaleService, mapSaleDeliveryAttemptIntegrityError, mapSaleIntegrityError, saleDeliveryAlreadyExists } from './sale-service.js';
 import {
   SALE_APPROVAL_DELIVERY_SCHEDULE_FIELD,
   parseSaleApprovalDelivery,
   saleApprovalDeliveryNotAllowed,
   type SaleApprovalDeliveryInput,
 } from './sale-approval-delivery-input.js';
+import {
+  notDeliveredConfirmationNotAllowed,
+  parseSaleDeliveryAttemptInput,
+} from './sale-delivery-attempt-input.js';
+import {
+  assessSaleDeliveryAttempts,
+  deriveDeliveryEvidenceFromHistory,
+  validateDeliveryChains,
+} from './delivery-evidence.js';
 import { parseDeliveryQuantity } from './delivery-input.js';
+import {
+  DELIVERY_CHAIN_READ_LIMIT,
+  buildDeliveryContinuity,
+  deliveryRetryRule,
+  isLiveDeliveryAttempt,
+} from './delivery-continuity.js';
 import {
   assertCanCreateForAssignee,
   assertCanCreateFollowUp,
@@ -26,6 +63,7 @@ import {
   assertCanReofferAssignment,
   assertCanAcceptAssignmentProposal,
   assertCanListAssignmentOffersNeedingAction,
+  assertCanListRecoveryStaffCandidates,
   assertCanListUnacceptedPastStart,
   assertCanEdit, assertCanEditDeliveryActualTime,
   assertCanEditMeetingResult,
@@ -35,6 +73,10 @@ import {
   assertProductDeliveryJob,
   assertFollowUpSourceEligible,
   assertSalesMeetingJob,
+  evaluateMeetingHeldDecisionEligibility,
+  evaluatePastMeetingRecordEligibility,
+  isPastMeetingResultPending,
+  isRetrospectiveMeetingTimeValid,
   isTerminalJobStatus,
   getAllowedJobActions,
   getAllowedLifecycleCommands,
@@ -46,8 +88,8 @@ import type {
   DeliveryItemRecord,
   FollowUpSourceReference,
   JobCardRepository,
+  MeetingSnapshotReader,
   JobCardTransaction,
-  JobDeliveryScope,
   JobLifecycleInstants,
   LifecycleIntentClaim,
   LifecycleIntentReservation,
@@ -56,8 +98,8 @@ import type {
   PageQuery,
   ProductReference,
   PersistedFollowUpListItem,
-  SubmissionReader,
   AssignmentOfferRecord,
+  AssignmentOfferResponseSnapshot,
 } from './repository.js';
 import {
   deliveryItemCreateRequestHash,
@@ -72,6 +114,7 @@ import {
   productDeliveryCreateRequestHash,
   reofferAssignmentRequestHash,
   salePairLifecycleRequestHash,
+  saleDeliveryAttemptRequestHash,
   type LifecycleLocationCapture,
 } from './critical-action-request-hash.js';
 import {
@@ -79,7 +122,6 @@ import {
   expectedSaleVersionRequired,
   isLivePairSource,
   isPairOwnedTogether,
-  isSalePairCommand,
   noCoordinatedPair,
   redirectsSaleCommand,
   salePairAssigneeConflict,
@@ -89,14 +131,22 @@ import {
 } from './sale-pair-policy.js';
 import {
   assignmentOfferRequiredState,
-  assignmentProposalRequiresReason,
+  assignmentProposalRequirement,
   assignmentProposedInterval,
   computeAcceptanceDueAt,
   decideAssignmentOfferOpen,
-  isAcceptanceOnTime,
+  deriveRecoveryTiming,
+  effectiveAssignmentOfferState,
   isAssignmentOfferEligible,
   isAssignmentOfferJobType,
+  isAssignmentProposalExpired,
+  nextAssignmentOfferOpenedAt,
 } from './assignment-offer-policy.js';
+import { deriveRecoveryRisk } from './recovery-risk-policy.js';
+import {
+  buildRecoveryEvidence,
+  type RecoveryEvidenceV1,
+} from './intervention-recovery-evidence.js';
 import {
   ACTIVE_JOB_CARD_STATUSES,
   DELIVERY_PURPOSES,
@@ -162,16 +212,33 @@ import {
   type OpenChangeRequestItem,
   type JobChangeRequestDecision,
   type JobChangeRequestReasonCode,
+  type PatchChangeRequestResolution,
+  JOB_CARD_DELIVERY_CREATE_FIELDS,
+  JOB_CARD_DELIVERY_PATCH_FIELDS,
+  JOB_CARD_PATCH_FIELDS,
+  type AddJobCardDeliveryItemInput,
+  type JobCardApproveInput,
+  type JobCardCancelInput,
+  type JobCardDeliveryItemInput,
+  type JobCardLifecycleBaseInput,
+  type JobCardPairLifecycleInput,
+  type JobCardRecordPastMeetingInput,
+  type JobCardRevisionInput,
+  type JobCardStartInput,
+  type JobCardSubmitInput,
+  type PatchJobCardDeliveryItemInput,
+  type PatchJobCardInput,
+  type SubmissionReminderInput,
   type AssignmentOfferDecisionInput,
   type AcceptAssignmentProposalInput,
   type AcceptAssignmentProposalReceipt,
   type JobAssignmentOfferOpenedReason,
   type JobAssignmentOfferState,
-  type JobAssignmentOfferSummary,
   type JobAssignmentOfferUrgentReason,
   type JobAssignmentOfferWithdrawReasonCode,
   type JobAssignmentOfferView,
   type NeedsActionAssignmentOfferItem,
+  type RecoveryStaffCandidatesResponse,
   type UnacceptedPastStartItem,
   type PastStartAcknowledgementInput,
   type ReofferAssignmentInput,
@@ -179,6 +246,9 @@ import {
   JOB_CHANGE_REQUEST_DECISIONS,
   JOB_CHANGE_REQUEST_REASON_CODES,
   JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES,
+  JOB_ASSIGNMENT_OFFER_LEGACY_DECLINE_REASON_CODES,
+  JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS,
+  type JobAssignmentOfferSuggestedSolution,
 } from './types.js';
 import {
   jobCardInvalidationRequestHash,
@@ -199,48 +269,33 @@ import {
   parsePastStartAcknowledgement,
   priority as normalizePriority,
 } from './create-input.js';
-import { localDateKey } from './local-calendar.js';
-import type { ManagerQuestion } from '../weekly-reports/types.js';
+import {
+  WeeklyReportCreationService,
+  type WeeklyReportBulkRequestResult,
+  type WeeklyReportCreateResult,
+  type WeeklyReportJobCard,
+  type WeeklyReportJobCardInput,
+  type WeeklyReportJobCreatedInput,
+} from '../weekly-reports/create.js';
+import { updateWeeklyReportDraft } from '../weekly-reports/draft.js';
+import { readWeeklyReportReference } from '../weekly-reports/reference.js';
+import { WeeklyReportReadService } from '../weekly-reports/read.js';
+import { appendWeeklyReportSubmission } from '../weekly-reports/submission.js';
 import type {
   WeeklyReportDetail,
   WeeklyReportSubmission,
 } from '../weekly-reports/types.js';
-import {
-  mapReport,
-  mapSubmission,
-} from '../weekly-reports/repository.js';
-import { buildWeeklyReportPdfDocumentModel } from '../weekly-reports/pdf/document-model.js';
-import { weeklyReportPdfFileName } from '../weekly-reports/pdf/file-name.js';
-import { renderWeeklyReportPdf } from '../weekly-reports/pdf/renderer.js';
-import {
-  currentWeeklyReportPeriod,
-  weeklyReportDueDate,
-  type WeeklyReportReference,
-} from '../weekly-reports/reference.js';
-import {
-  mapSourceWorkRow,
-  weekInstants,
-} from '../weekly-reports/source-work.js';
-import {
-  validateDraftAnswers,
-  validateDraftBody,
-  validateSubmissionAnswers,
-  validateSubmissionBody,
-  validateSourceWorkSnapshot,
-} from '../weekly-reports/validation.js';
-import {
-  weeklyReportAlreadyExists,
-  weeklyReportBulkRequestHash,
-  weeklyReportCreateRequestHash,
-  weeklyReportTitle,
-  type WeeklyReportBulkRequestInput,
-  type WeeklyReportCreateInput,
+import type {
+  WeeklyReportBulkRequestInput,
+  WeeklyReportCreateInput,
+  WeeklyReportDraftPatchInput,
 } from '../weekly-reports/create-input.js';
-import { validateManagerQuestions } from '../weekly-reports/validation.js';
 import {
-  parseWeeklyReportRemovalInput, weeklyReportRemovalRequestHash,
-  type WeeklyReportRemovalInput,
-} from '../weekly-reports/removal-input.js';
+  WeeklyReportRemovalService,
+  type WeeklyReportRemovalContext,
+  type WeeklyReportRemovalJobCardChange,
+} from '../weekly-reports/removal.js';
+import type { WeeklyReportRemovalInput } from '../weekly-reports/removal-input.js';
 import { JobCardNotesService, type CreateNoteInput } from './notes-service.js';
 import {
   evaluateSubmission,
@@ -339,6 +394,7 @@ import {
   materializeLateStartIfBreached as produceLateStartBreach,
   materializeLateSubmissionIfBreached as produceLateSubmissionBreach,
   overdueRevisionMissingError,
+  resolveGoverningRevision,
   type OverdueBreachEvaluation,
 } from './overdue-breach-producer.js';
 
@@ -355,68 +411,42 @@ function unwrapBreach(evaluation: OverdueBreachEvaluation): OverdueIncidentIdent
   return evaluation.kind === 'breached' ? evaluation.identity : null;
 }
 
-type PatchInput = {
-  expectedVersion: number; title?: string; description?: string | null;
-  customerId?: string; contactId?: string | null; assignedTo?: string; priority?: JobCardPriority;
-  dueDate?: string | null; scheduledAt?: string | null;
-  scheduledEndsAt?: string | null;
-  engagementKind?: JobCardEngagementKind;
-  overrideReason?: string | null;
-  /** JOB-010 release 2b: required when a direct producer opens a passed-start offer. */
-  pastStartAcknowledgement?: PastStartAcknowledgementInput | null;
-  /** OVR-5b §4.5: the reason of an extension that ends open lateness. */
-  deadlineExtensionReason?: string | null;
-  /** OVR-5b §4.11: resolve the job's OPEN change request in this same patch. */
-  changeRequestResolution?: ChangeRequestResolutionInput | null;
-};
+type PatchInput = PatchJobCardInput;
 
-/** OVR-5b §4.11: the atomic JOB-010 resolution carried by a deadline patch. */
-type ChangeRequestResolutionInput = {
-  changeRequestId: string;
-  resolution: 'RESCHEDULED';
-  note?: string | null;
-};
+/** OVR-5b §4.11 / RESCUE-003/B: the atomic JOB-010 resolution carried by a job patch. */
+type ChangeRequestResolutionInput = PatchChangeRequestResolution;
 
-/** OVR-5b §4.11: the only resolution a deadline patch may record. */
-const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED'] as const;
+/** OVR-5b §4.11 / RESCUE-003/B: the resolutions a job patch may record. */
+const PATCH_CHANGE_REQUEST_RESOLUTIONS = ['RESCHEDULED', 'CORRECTED'] as const;
 
 /** OVR-5b §4.11: the complete nested shape; no other key is accepted. */
 const CHANGE_REQUEST_RESOLUTION_FIELDS: readonly string[] = [
   'changeRequestId', 'resolution', 'note',
 ];
-type DeliveryInput = {
-  expectedVersion: number; productId: string; deliveryPurpose: DeliveryPurpose;
-  deliveredAt: string | null; quantity: number; lotNo?: string | null; serialNo?: string | null;
-  expiryDate?: string | null; deliveryNote?: string | null;
-};
-type AddDeliveryInput = DeliveryInput & { clientActionId: string };
-type PatchDeliveryInput = { expectedVersion: number } & Partial<Omit<DeliveryInput, 'expectedVersion'>>;
-type LifecycleInput = {
-  expectedVersion: number;
-  clientActionId: string;
-  note?: string | null;
-};
-/**
- * SALE-002 §4.5: the five pair-capable commands accept `expectedSaleVersion`.
- * START, accept/decline/release, cancel and invalidate keep their strict
- * allowlists, so the field is only ever read here.
- */
-type PairLifecycleInput = LifecycleInput & { expectedSaleVersion?: unknown };
-type SubmitInput = PairLifecycleInput & {
-  followUpProposal?: FollowUpProposalInput; locationCapture?: unknown;
-};
-type ApproveInput = PairLifecycleInput & {
-  followUp?: ApproveFollowUpInput;
-  /** SALE-002 §5.1: raw body member, parsed by `parseSaleApprovalDelivery`. */
-  delivery?: unknown;
-};
-type StartInput = LifecycleInput & { locationCapture?: unknown };
-type RevisionInput = PairLifecycleInput & {
-  revisionReason: string;
-  /** OVR-5b §3: optional management correction deadline (ISO instant). */
-  correctionDueAt?: string | null;
-};
-type CancelInput = LifecycleInput & { cancelReason: string; followUpContinuity?: unknown };
+type DeliveryInput = JobCardDeliveryItemInput;
+type AddDeliveryInput = AddJobCardDeliveryItemInput;
+type PatchDeliveryInput = PatchJobCardDeliveryItemInput;
+type LifecycleInput = JobCardLifecycleBaseInput & { note?: string | null };
+type PairLifecycleInput = MeetingTarget & JobCardPairLifecycleInput & { note?: string | null };
+type SubmitInput = JobCardSubmitInput;
+type ApproveInput = JobCardApproveInput;
+type StartInput = JobCardStartInput;
+type RevisionInput = JobCardRevisionInput;
+type CancelInput = JobCardCancelInput;
+// Preserve the original identity of all approvals without a hold decision.
+function approvalIdentity(base: string, releaseHeldSlot?: string, evidence?: FieldVerificationInput, definition?: LifecycleDefinition) {
+  if (definition?.meetingSubmissionId || definition?.meetingDecision) {
+    base = createHash('sha256').update(JSON.stringify(['MEETING_RESOLUTION', base,
+      definition.meetingSubmissionId ?? null, definition.meetingDecision ?? null])).digest('hex');
+  }
+  if (definition?.expectedVisitCycle) {
+    const { id, version } = definition.expectedVisitCycle;
+    base = createHash('sha256').update(JSON.stringify(['VISIT_CYCLE', base, id, version])).digest('hex');
+  }
+  return fieldApprovalIdentity(base, evidence, releaseHeldSlot);
+}
+
+type PairLifecycleDefinition = LifecycleDefinition & { command: SalePairCommand };
 
 /** §4.2: the resolved coordination of the command being executed. */
 type PairPlan =
@@ -435,6 +465,7 @@ type PairPlan =
 
 /** SALE-002 §4.6: everything one pair command's work callback reads. */
 type PairLifecycleContext = {
+  callbackBaseHash?: string;
   actor: JobCardActor;
   plan: Extract<PairPlan, { kind: 'pair' }>;
   definition: LifecycleDefinition;
@@ -469,14 +500,40 @@ function assertFollowUpMinimumLead(input: {
   }
 }
 
-const JOB_CARD_PATCH_FIELDS = [
-  'expectedVersion', 'title', 'description', 'customerId', 'contactId',
-  'assignedTo', 'priority', 'dueDate', 'scheduledAt', 'scheduledEndsAt',
-  'engagementKind', 'overrideReason', 'pastStartAcknowledgement',
-  // OVR-5b: deadline extension reason and atomic change-request resolution.
-  'deadlineExtensionReason', 'changeRequestResolution',
-] as const;
-type LifecycleDefinition = {
+function parseCycleRef(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some(key => key !== 'id' && key !== 'version')) throw validation('expectedVisitCycle');
+  const { id, version } = value as Record<string, unknown>;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw validation('expectedVisitCycle');
+  return { id: uuidString(id, 'expectedVisitCycle').toLowerCase(), version };
+}
+
+type LifecyclePresentation = { includeSubmitLocationCapability?: boolean; meetingContractVersion?: unknown };
+
+function meetingTarget(input: MeetingTarget) {
+  return input.meetingSubmissionId === undefined ? undefined
+    : uuidString(input.meetingSubmissionId, 'meetingSubmissionId').toLowerCase();
+}
+
+async function stageDecision(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
+  definition: LifecycleDefinition, storedCorrectionDueAt: Date | null, sale?: JobCard) {
+  const { command, meetingSubmissionId: target, meetingDecision: decision } = definition;
+  if (command !== 'APPROVE' && command !== 'REQUEST_REVISION'
+    && command !== 'WITHDRAW_FROM_APPROVAL' && command !== 'CANCEL') return;
+  if (!tx.stageMeetingResolution && (target || decision)) throw validation('meetingSubmissionId');
+  await tx.stageMeetingResolution?.({
+    actor, job, sale, kind: command, target, decision,
+    expectedVisitCycle: definition.expectedVisitCycle, v2: definition.meetingContractVersion === '2',
+    reason: definition.revisionReason ?? definition.cancelReason ?? definition.note,
+    correctionDueAt: storedCorrectionDueAt?.toISOString() ?? null, scheduledAt: definition.approveFollowUp?.scheduledAt,
+  });
+}
+
+type LifecycleDefinition = MeetingTarget & {
+  expectedVisitCycle?: ApproveInput['expectedVisitCycle'];
+  meetingDecision?: MeetingDecision;
+  meetingContractVersion?: unknown;
+  releaseHeldSlot?: string;
   command: LifecycleCommand;
   operationKey: string;
   target: JobCardStatus;
@@ -487,6 +544,7 @@ type LifecycleDefinition = {
   noteContext: JobCardOperationalNoteContext | null;
   followUpProposal?: FollowUpProposalInput;
   approveFollowUp?: ApproveFollowUpInput;
+  fieldVerification?: FieldVerificationInput;
   /** SALE-002 §5: the delivery the approval opens; only ever set on APPROVE. */
   saleDelivery?: SaleApprovalDeliveryInput;
   cancelContinuity?: FollowUpCancelContinuity | null;
@@ -494,6 +552,8 @@ type LifecycleDefinition = {
   assignmentReason?: {
     code: string;
     text: string;
+    /** RESCUE-002: the typed solution the answer proposes. */
+    suggestedSolution?: JobAssignmentOfferSuggestedSolution | null;
     /** JOB-012: the proposed time a schedule-conflict answer carries. */
     proposedScheduledAt?: string | null;
   } | null;
@@ -502,6 +562,11 @@ type LifecycleDefinition = {
    * when the client did not send it, so the request hash stays identical.
    */
   correctionDueAt?: string;
+  /**
+   * PM past-meeting recovery: normalized `meetingAt` supplied to
+   * `RECORD_PAST_MEETING`. Undefined for every other lifecycle command.
+   */
+  meetingAt?: string;
 };
 
 type OverdueRecoveryTarget = Pick<
@@ -532,20 +597,6 @@ function parseDeliveredAt(value: string | null): Date | null {
 }
 
 type DeliveryProductSnapshot = Pick<ProductReference, 'id' | 'name' | 'sku' | 'model' | 'unit'>;
-
-/**
- * Delivery product eligibility protects demo-purge graph integrity: a BUSINESS
- * JobCard must never reference a DEMO product (the purge would otherwise be
- * blocked by DEMO_PRODUCT_TO_BUSINESS_JOB), while a DEMO JobCard may keep a
- * BUSINESS product or use a DEMO product from its own dataset. Ineligible
- * references share the existing inactive/cross-organization concealment.
- */
-function assertDeliveryProductEligible(job: JobDeliveryScope, product: ProductReference) {
-  const eligible = job.dataClass === 'BUSINESS'
-    ? product.dataClass === 'BUSINESS'
-    : product.dataClass === 'BUSINESS' || product.demoDatasetId === job.demoDatasetId;
-  if (!eligible) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-}
 
 /**
  * Maps a delivery item to its persistence record. Callers validate a supplied
@@ -662,12 +713,48 @@ function offerFieldDetails(field: string | undefined, message: string) {
   return field === undefined ? null : { fieldErrors: { [field]: message } };
 }
 
-type SaleApprovalDeliveryResult = {
+type SaleLinkedDeliveryResult = {
   deliveryJobCardId: string;
+  /** The delivery's version after every initial item was added. */
+  deliveryVersion: number;
   realtimeEvents: RealtimeEventRecord[];
 };
 
+/** SALE-002 §5.1 / SALE-003.1C: the delivery card a sale command created. */
+type SaleApprovalDeliveryResult = SaleLinkedDeliveryResult;
+
+/** SALE-003.1C §4.2: the sale is not a COMPLETED BUSINESS sale. */
+function saleDeliveryNotEligible() {
+  return new AppError(
+    'SALE_NOT_ELIGIBLE',
+    409,
+    'Teslim denemesi yalnız tamamlanmış bir BUSINESS satış için açılabilir.',
+  );
+}
+
+/** SALE-003.1C §4.2: the previous attempt is missing, extra or not the tip. */
+function saleDeliveryChainConflict() {
+  return new AppError(
+    'SALE_DELIVERY_CHAIN_CONFLICT',
+    409,
+    'Teslim denemesi zinciri bu istekle çelişiyor.',
+  );
+}
+
+/** SALE-003.1C §4.2: the chain or the evidence class needs reconciliation. */
+function saleDeliveryReconciliationRequired() {
+  return new AppError(
+    'SALE_DELIVERY_RECONCILIATION_REQUIRED',
+    409,
+    'Teslim denemesi geçmişi mutabakat gerektiriyor.',
+  );
+}
+
 type DecodedLifecycleReceipt = {
+  visitCycle?: JobCardMutationReceipt['visitCycle'];
+  meetingSubmissionId?: string;
+  meetingResolutionId?: string;
+  meetingSaleId?: string;
   jobCardId: string;
   evaluatedAt: Date | null;
   followUpJobCardId: string | null;
@@ -724,7 +811,16 @@ function decodeJobCardMutationReceipt(value: unknown): DecodedLifecycleReceipt {
       };
     }
   }
-  return { jobCardId, evaluatedAt, followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId, submitLocationComparison };
+  let visitCycle;
+  if (record.visitCycle !== undefined) {
+    try { visitCycle = parseCycleRef(record.visitCycle); }
+    catch { invariantViolation(); }
+  }
+  return { jobCardId, evaluatedAt, visitCycle,
+    meetingResolutionId: typeof record.meetingResolutionId === 'string' ? record.meetingResolutionId : undefined,
+    meetingSubmissionId: typeof record.meetingSubmissionId === 'string' ? record.meetingSubmissionId : undefined,
+    meetingSaleId: typeof record.meetingSaleId === 'string' ? record.meetingSaleId : undefined,
+    followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId, submitLocationComparison };
 }
 
 function assertStaffStartActor(actor: JobCardActor) {
@@ -746,8 +842,11 @@ function assertPlannedIntervalForStart(job: Pick<JobCard, 'type' | 'scheduledAt'
 function meetingDetailsResponse(
   jobCardId: string,
   jobCardVersion: number,
-  details: MeetingDetailsView,
+  view: MeetingDetailsView,
 ): MeetingDetails {
+  // ENG-2a: the 087 typed state gates V1 but is never part of the V1 shape.
+  const { typedState: _typedState, ...details } = view;
+  void _typedState;
   return {
     jobCardId,
     ...details,
@@ -778,11 +877,6 @@ function projectMeetingDetailsResponse(
   }
   return { ...response, metContactId: null, metContact: null };
 }
-
-const DELIVERY_FIELDS = [
-  'expectedVersion', 'productId', 'deliveryPurpose', 'deliveredAt', 'quantity',
-  'lotNo', 'serialNo', 'expiryDate', 'deliveryNote',
-] as const;
 
 function lifecycleReason(value: unknown, field: 'revisionReason' | 'cancelReason') {
   if (typeof value !== 'string' || !value.trim()) {
@@ -888,58 +982,34 @@ function patchChangeRequestResolution(
   if (note !== undefined && note !== null && typeof note !== 'string') throw fail();
   const trimmedNote = typeof note === 'string' ? note.trim() : null;
   if (trimmedNote !== null && codePointLength(trimmedNote) > 2_000) throw fail();
+  const resolution = record.resolution as (typeof PATCH_CHANGE_REQUEST_RESOLUTIONS)[number];
+  if (resolution === 'CORRECTED') {
+    // RESCUE-003/B: the note is the management attestation of how the
+    // persisted correction addressed the open request, never optional filler.
+    if (trimmedNote === null || trimmedNote === '') {
+      throw changeRequestResolutionError(
+        'Düzeltme kapanışı için düzeltmenin talebi nasıl karşıladığını açıklayan bir not zorunludur.',
+      );
+    }
+    return {
+      changeRequestId: record.changeRequestId as string,
+      resolution,
+      note: trimmedNote,
+    };
+  }
   return {
     changeRequestId: record.changeRequestId as string,
-    resolution: 'RESCHEDULED',
+    resolution,
     note: trimmedNote === null || trimmedNote === '' ? null : trimmedNote,
   };
 }
 
-export type WeeklyReportCreateResult = {
-  jobCardId: string;
-  reportId: string;
-  staffUserId: string;
-  periodStart: string;
-  periodEnd: string;
-  status: JobCardStatus;
-  dueDate: string | null;
-};
-
-/**
- * Internal result of the shared creation core. `existing` means an already
- * canonical report for that staff/week won the identity; the JobCard and
- * report ids point at that winner and no new row was written.
- */
-export type WeeklyReportCreationOutcome =
-  | {
-      outcome: 'created';
-      jobCardId: string;
-      reportId: string;
-      jobStatus: JobCardStatus;
-      realtimeEvents: readonly RealtimeEventRecord[];
-    }
-  | { outcome: 'existing'; jobCardId: string; reportId: string };
-
-/**
- * Bulk request result. One item per normalized requested staff id, in request
- * order; `existing` items carry the already-canonical report so the client can
- * navigate to it instead of treating the duplicate as an error.
- */
-export type WeeklyReportBulkRequestResult = {
-  periodStart: string;
-  periodEnd: string;
-  dueDate: string;
-  items: Array<{
-    staffUserId: string;
-    jobCardId: string;
-    reportId: string;
-    outcome: 'created' | 'existing';
-  }>;
-};
-
 export class JobCardService {
   private readonly notesService: JobCardNotesService;
   private readonly saleService: JobCardSaleService;
+  private readonly weeklyReportCreation: WeeklyReportCreationService<JobCardTransaction>;
+  private readonly weeklyReportReads: WeeklyReportReadService;
+  private readonly weeklyReportRemoval: WeeklyReportRemovalService<JobCardTransaction>;
 
   constructor(
     private readonly repository: JobCardRepository,
@@ -972,6 +1042,15 @@ export class JobCardService {
     private readonly assignmentWindow: Readonly<{
       enabled: boolean;
     }> = { enabled: false },
+    /**
+     * SALE-003.1C: `SALE_DELIVERY_ATTEMPTS_ENABLED`. Off by default, so a
+     * deployment that never sets the flag keeps slice B exactly: the command
+     * rejects and the continuity read offers no action.
+     */
+    private readonly saleDeliveryAttempts: Readonly<{
+      enabled: boolean;
+    }> = { enabled: false },
+    private readonly outcomePrerequisitesReady = false,
   ) {
     this.notesService = new JobCardNotesService(repository);
     this.saleService = new JobCardSaleService(repository, now,
@@ -979,6 +1058,22 @@ export class JobCardService {
         activity, organizationId: job.organizationId, jobCardId: job.id, actorUserId: actorId,
         event, jobType: job.type, beforeAssigneeId: null, afterAssigneeId: job.assignedTo, customerId: job.customerId,
       }), (events) => this.publishRealtime(events));
+    this.weeklyReportReads = new WeeklyReportReadService(repository);
+    this.weeklyReportRemoval = new WeeklyReportRemovalService(repository, this.weeklyReportReads, {
+      invalidateForRemoval: (tx, removal) => this.invalidateJobCardForWeeklyReportRemoval(tx, removal),
+      recordInvalidation: (tx, removal, change) => this.recordWeeklyReportJobInvalidation(tx, removal, change),
+      finishRemoval: (tx, removal, version, activity) => this.finishWeeklyReportJobRemoval(tx, removal, version, activity),
+    }, () => this.now());
+    this.weeklyReportCreation = new WeeklyReportCreationService(
+      repository,
+      {
+        lockAndAuthorizeTargets: (tx, actor, ids) => this.lockWeeklyReportTargets(tx, actor, ids),
+        create: (tx, actor, input) => this.createWeeklyReportJobCard(tx, actor, input),
+        recordCreated: (tx, actor, job, input) => this.recordWeeklyReportJobCreated(tx, actor, job, input),
+      },
+      () => this.now(),
+      (events) => this.publishRealtime(events),
+    );
   }
 
   private publishRealtime(events: readonly RealtimeEventRecord[]) {
@@ -1028,6 +1123,39 @@ export class JobCardService {
     return lockAssigneesInOrder(transaction, organizationId, userIds);
   }
 
+  /**
+   * Lock scheduling/note users with FOR UPDATE and, when needed for APPROVE,
+   * the acting manager with FOR SHARE — all in one strict ascending UUID order
+   * so concurrent offboarding (which also takes FOR SHARE on its admin actor
+   * and FOR UPDATE on sorted targets/replacements) never deadlocks.
+   */
+  private async lockUsersForLifecycle(
+    transaction: JobCardTransaction,
+    organizationId: string,
+    exclusiveIds: readonly (string | null | undefined)[],
+    sharedActorId?: string,
+  ) {
+    const exclusive = [...new Set(exclusiveIds.filter((id): id is string => Boolean(id)))].sort();
+    if (!sharedActorId || exclusive.includes(sharedActorId)) {
+      return this.lockUsersInOrder(transaction, organizationId, exclusive);
+    }
+    const before = exclusive.filter((id) => id < sharedActorId);
+    const after = exclusive.filter((id) => id > sharedActorId);
+    const merged = new Map<string, JobCardAssignee>();
+    if (before.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, before)) {
+        merged.set(k, v);
+      }
+    }
+    await transaction.lockUserForShare?.(organizationId, sharedActorId);
+    if (after.length > 0) {
+      for (const [k, v] of await this.lockUsersInOrder(transaction, organizationId, after)) {
+        merged.set(k, v);
+      }
+    }
+    return merged;
+  }
+
   private requiredLockedAssignee(
     assignees: ReadonlyMap<string, JobCardAssignee>,
     userId: string,
@@ -1037,7 +1165,7 @@ export class JobCardService {
     return assignee;
   }
 
-  private async appendRealtimeForActivity(
+  async appendRealtimeForActivity(
     transaction: JobCardTransaction,
     input: {
       activity: AppendedActivity;
@@ -1089,6 +1217,9 @@ export class JobCardService {
         || input.event === 'JOB_ASSIGNMENT_DECLINED'
         || input.event === 'JOB_ASSIGNMENT_RELEASED'
         || input.event === 'JOB_ASSIGNMENT_OFFER_EXPIRED'
+        // V3-FIX-02: a negative staff answer must reach every active
+        // MANAGER/ADMIN, exactly like a change request.
+        || input.event === 'JOB_OUTCOME_REVIEW_ANSWERED'
       );
     const managementRecipients = managementNotification
       ? await transaction.listActiveManagementRecipients(input.organizationId)
@@ -1249,6 +1380,7 @@ export class JobCardService {
       resolution: JobChangeRequestDecision;
       note: string | null;
       linkedJobCardId: string | null;
+      reportedMeetingAt?: string | null;
       requestTime: Date;
       clientActionId?: string;
     },
@@ -1270,6 +1402,26 @@ export class JobCardService {
       const linked = await tx.getJob(actor.organizationId, input.linkedJobCardId);
       if (!linked || linked.id === job.id) throw validation('linkedJobCardId');
     }
+    const reportedMeetingAt = input.reportedMeetingAt ?? null;
+    if (input.resolution === 'MEETING_HELD') {
+      const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
+      if (!evaluateMeetingHeldDecisionEligibility({
+        actor,
+        job: {
+          ...job,
+          acceptedAt: instants.acceptedAt,
+        },
+        openChangeRequest: request,
+      })) {
+        throw validation('resolution');
+      }
+      if (!isRetrospectiveMeetingTimeValid(reportedMeetingAt, {
+        acceptedAt: instants.acceptedAt,
+        requestTime: input.requestTime,
+      })) {
+        throw validation('reportedMeetingAt');
+      }
+    }
     const resolved = await tx.resolveOpenChangeRequest({
       organizationId: actor.organizationId,
       jobCardId: job.id,
@@ -1279,6 +1431,7 @@ export class JobCardService {
       resolvedAt: input.requestTime,
       resolutionNote: input.note,
       linkedJobCardId: input.linkedJobCardId,
+      reportedMeetingAt: reportedMeetingAt === null ? null : new Date(reportedMeetingAt),
     });
     if (!resolved) {
       throw new AppError(
@@ -1325,6 +1478,7 @@ export class JobCardService {
       actor: JobCardActor;
       job: JobCard;
       openedReason: JobAssignmentOfferOpenedReason;
+      renewOwnOffer?: boolean;
       requestTime: Date;
       direct: boolean;
       acknowledgement?: PastStartAcknowledgementInput | null;
@@ -1334,16 +1488,34 @@ export class JobCardService {
        * for every other producer, whose error shape is unchanged.
        */
       scheduleField?: string;
+      /**
+       * RESCUE-005/C2: the intervention evidence computed under the JobCard
+       * lock. Only PATCH (reassign/reschedule) and REOFFER pass it; every
+       * other producer leaves it undefined and the activity metadata keeps
+       * exactly the four keys it always had.
+       */
+      recovery?: RecoveryEvidenceV1 | null;
     },
   ): Promise<{ offer: AssignmentOfferRecord; realtimeEvents: RealtimeEventRecord[] } | null> {
     if (!this.assignmentWindowEnabled()) return null;
-    if (!isAssignmentOfferEligible(input.job, input.actor.id)) return null;
+    // A Staff move can renew the same live offer, never create a self-assignment.
+    if (!isAssignmentOfferEligible(input.job, input.actor.id, input.renewOwnOffer)) return null;
     const scheduledAt = input.job.scheduledAt;
     if (scheduledAt === null) return null;
     const scheduledEndsAt = input.job.scheduledEndsAt
       ?? canonicalScheduledEnd(input.job.type, scheduledAt);
+    // RESCUE-004/A ordering: the canonical latest is read under the caller's
+    // JobCard lock, and the new offer records `max(requestTime, latest + 1 ms)`
+    // so a tied or regressed request clock cannot leave the fresh OPEN offer
+    // ranked below the DECLINED/RELEASED answer it re-acquires.
+    const latestOffer = await tx.getLatestAssignmentOffer(
+      input.actor.organizationId, input.job.id,
+    );
+    const openedAt = nextAssignmentOfferOpenedAt(
+      input.requestTime, latestOffer?.openedAt ?? null,
+    );
     const decision = decideAssignmentOfferOpen({
-      openedAt: input.requestTime,
+      openedAt,
       scheduledAt: new Date(scheduledAt),
       scheduledEndsAt: scheduledEndsAt === null ? null : new Date(scheduledEndsAt),
       direct: input.direct,
@@ -1373,7 +1545,7 @@ export class JobCardService {
       organizationId: input.actor.organizationId,
       jobCardId: input.job.id,
       assigneeUserId: input.job.assignedTo,
-      openedAt: input.requestTime,
+      openedAt,
       openedReason: input.openedReason,
       openedBy: input.actor.id,
       assignmentHistoryId: null,
@@ -1383,7 +1555,8 @@ export class JobCardService {
       ackText: acknowledgement?.text ?? null,
       closeImmediately: decision.kind === 'planned-window-passed'
         ? {
-          closedAt: input.requestTime,
+          // The close instant cannot precede the (possibly bumped) open.
+          closedAt: openedAt,
           closedBy: input.actor.id,
           closeReason: 'PLANNED_WINDOW_PASSED',
         }
@@ -1400,6 +1573,9 @@ export class JobCardService {
         openedReason: input.openedReason,
         acceptanceDueAt: decision.acceptanceDueAt.toISOString(),
         urgentReason: decision.urgentReason,
+        // RESCUE-005/C2: present only when a caller computed evidence; the
+        // routine producers never send the key at all.
+        ...(input.recovery != null ? { recovery: input.recovery } : {}),
       },
     });
     realtimeEvents.push(...await this.appendRealtimeForActivity(tx, {
@@ -1500,7 +1676,7 @@ export class JobCardService {
     job: JobCard,
     command: LifecycleCommand,
     requestTime: Date,
-  ): Promise<AssignmentOfferRecord | null> {
+  ): Promise<AssignmentOfferResponseSnapshot | null> {
     if (!this.assignmentWindowEnabled()) return null;
     if (command !== 'ACCEPT_ASSIGNMENT' && command !== 'DECLINE_ASSIGNMENT'
       && command !== 'RELEASE_ASSIGNMENT') return null;
@@ -1508,7 +1684,7 @@ export class JobCardService {
     // the offer check only narrows a request the actor was otherwise allowed
     // to make.
     if (actor.role !== 'STAFF' || actor.id !== job.assignedTo) return null;
-    const offer = await tx.getLatestAssignmentOffer(actor.organizationId, job.id);
+    const offer = await tx.getLatestAssignmentOfferForResponse(actor.organizationId, job.id, requestTime);
     if (offer === null) {
       if (command === 'ACCEPT_ASSIGNMENT') return null;
       throw new AppError(
@@ -1527,8 +1703,7 @@ export class JobCardService {
     }
     // JOB-010 §4: the canonical 049 reservation instant compared with the
     // deadline; a late answer writes nothing whether or not the worker ran.
-    if (command !== 'RELEASE_ASSIGNMENT'
-      && !isAcceptanceOnTime(requestTime, offer.acceptanceDueAt)) {
+    if (command !== 'RELEASE_ASSIGNMENT' && !offer.acceptanceOnTime) {
       throw new AppError(
         'ACCEPTANCE_WINDOW_CLOSED',
         409,
@@ -1538,19 +1713,64 @@ export class JobCardService {
     return offer;
   }
 
+  /**
+   * RESCUE-004/A: with the assignment window off, a legacy ACCEPT/START must
+   * not silently reclaim a planned slot this Staff member already released.
+   * When the newest offer for the current assignee is `DECLINED`/`RELEASED`,
+   * the same user-first lock and occupancy reader every scheduling write uses
+   * must prove the interval is still free (this job excluded); a conflict
+   * writes nothing. Jobs without such an answer keep the release 2a rules.
+   *
+   * The branch mirrors the release predicate exactly: a row without a real
+   * positive persisted interval (legacy START_ONLY: start, no end) never
+   * occupied Staff time, so it has no released capacity to re-check. Such
+   * rows keep the pre-RESCUE-004 lifecycle, including the existing START
+   * interval validation.
+   */
+  private async assertLegacyReleasedReclaimAvailable(
+    tx: JobCardTransaction,
+    organizationId: string,
+    job: JobCard,
+  ) {
+    if (this.assignmentWindowEnabled()) return;
+    if (job.status !== 'NEW' && job.status !== 'ACCEPTED') return;
+    if (!isAssignmentOfferJobType(job.type)
+      || job.scheduledAt === null
+      || job.scheduledEndsAt === null) {
+      return;
+    }
+    if (!hasValidPlannedInterval(job.type, job.scheduledAt, job.scheduledEndsAt)) return;
+    const latest = await tx.getLatestAssignmentOffer(organizationId, job.id);
+    if (latest === null
+      || latest.assigneeUserId !== job.assignedTo
+      || (latest.state !== 'DECLINED' && latest.state !== 'RELEASED')) {
+      return;
+    }
+    await tx.assertCalendarAvailability({
+      organizationId,
+      jobCardId: job.id,
+      assignedUserId: job.assignedTo,
+      startsAt: job.scheduledAt,
+      endsAt: job.scheduledEndsAt,
+      includeCalendarEvents: this.calendar.enabled,
+    });
+  }
+
   /** The offer summary `allowedCommands` reads, or null outside the window. */
   private assignmentOfferSummary(
     offer: {
       state: JobAssignmentOfferState;
       acceptanceDueAt: Date;
       assigneeUserId: string;
+      acceptanceOnTime?: boolean;
     } | null | undefined,
-  ): JobAssignmentOfferSummary | null {
+  ): NonNullable<JobPermissionSubject['assignmentOffer']> | null {
     if (offer === null || offer === undefined) return null;
     return {
       state: offer.state,
       acceptanceDueAt: offer.acceptanceDueAt.toISOString(),
       assigneeUserId: offer.assigneeUserId,
+      acceptanceOnTime: offer.acceptanceOnTime,
     };
   }
 
@@ -1568,22 +1788,34 @@ export class JobCardService {
       urgentReason: JobAssignmentOfferUrgentReason | null;
       assigneeId: string;
       assigneeName: string | null;
+      assigneeUserId: string;
       closedAt: Date | null;
       closeReason: string | null;
       closeText: string | null;
       proposedScheduledAt: Date | null;
+      suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
       proposalAcceptedAt: Date | null;
     } | null | undefined,
     evaluatedAt: Date,
     job: Pick<PersistedJobCardDetail, 'type' | 'scheduledAt' | 'scheduledEndsAt'>,
+    viewer: JobCardActor,
   ): JobAssignmentOfferView | null {
     if (offer === null || offer === undefined) return null;
     const expired = offer.state === 'OPEN'
-      && evaluatedAt.valueOf() >= offer.acceptanceDueAt.valueOf();
+      && effectiveAssignmentOfferState(offer.state, offer.acceptanceDueAt, evaluatedAt) === 'EXPIRED';
+    // JOB-012 item 5 / JOB-013 item 5: the proposal and the typed suggestion
+    // are private to management and the Staff member who answered this offer.
+    // After a reassignment the previous answer's offer can still be the latest
+    // one (for example while the assignment window is disabled); the new
+    // assignee must not read the previous member's answer.
+    const answerVisible = viewer.role !== 'STAFF' || offer.assigneeUserId === viewer.id;
+    const showAnswer = !expired && answerVisible;
     // JOB-012: the proposed end is derived from the persisted planned duration,
     // exactly like the confirmation's interval — never stored, never computed
     // by the client.
-    const proposedScheduledAt = offer.proposedScheduledAt?.toISOString() ?? null;
+    const proposedScheduledAt = showAnswer
+      ? offer.proposedScheduledAt?.toISOString() ?? null
+      : null;
     const proposedInterval = proposedScheduledAt === null
       ? null
       : assignmentProposedInterval(job, proposedScheduledAt);
@@ -1601,6 +1833,7 @@ export class JobCardService {
       closeText: expired ? null : offer.closeText,
       proposedScheduledAt,
       proposedScheduledEndsAt: proposedInterval?.endsAt.toISOString() ?? null,
+      suggestedSolution: showAnswer ? offer.suggestedSolution : null,
       proposalAcceptedAt: offer.proposalAcceptedAt?.toISOString() ?? null,
     };
   }
@@ -1624,7 +1857,9 @@ export class JobCardService {
     actor: JobCardActor,
     jobCardId: string,
     input: JobCardInvalidationInput,
+    presentation?: LifecyclePresentation,
   ) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     assertCanInvalidate(actor);
     const clientActionId = requireActionId(input.clientActionId);
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
@@ -1642,6 +1877,7 @@ export class JobCardService {
       );
     }
     const normalizedInput: JobCardInvalidationInput = {
+      meetingSubmissionId: meetingTarget(input),
       clientActionId,
       expectedVersion: input.expectedVersion,
       reasonCode: input.reasonCode,
@@ -1661,7 +1897,7 @@ export class JobCardService {
         // Staff-user lock contract (assignee-lock.ts): the invalidation note's
         // author snapshot is a users-row lock, so it is acquired BEFORE the
         // JobCard row instead of underneath it.
-        if (note !== null) {
+        if (note !== null || tx.meetingSource) {
           await this.lockUsersInOrder(tx, actor.organizationId, [actor.id]);
         }
         const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
@@ -1672,6 +1908,8 @@ export class JobCardService {
         if (job.version !== normalizedInput.expectedVersion) {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
+        await tx.stageMeetingResolution?.({ actor, job, kind: 'INVALIDATE', target: normalizedInput.meetingSubmissionId,
+          reason: note, invalidationCode: normalizedInput.reasonCode });
         const activeChildren = await tx.listActiveFollowUpChildrenForUpdate(
           actor.organizationId,
           jobCardId,
@@ -1809,6 +2047,7 @@ export class JobCardService {
         }));
         return {
           response: {
+            ...tx.resolutionReceipt,
             jobCardId,
             evaluatedAt: requestTime.toISOString(),
           },
@@ -1821,7 +2060,7 @@ export class JobCardService {
     }
     if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
     const receipt = decodeJobCardMutationReceipt(result.response);
-    return this.detailAt(actor, receipt.jobCardId, receipt.evaluatedAt ?? this.now());
+    return this.presentLifecycleReceipt(actor, receipt, presentation);
   }
 
   async createSaleFromVisit(actor: JobCardActor, visitId: string, input: unknown) {
@@ -1846,6 +2085,176 @@ export class JobCardService {
 
   async patchSaleDetails(actor: JobCardActor, jobCardId: string, input: unknown) {
     return this.saleService.patchSaleDetails(actor, jobCardId, input);
+  }
+
+  // Called only after the ordinary create checks or a locked, explicit E1
+  // decision. A separate visit is a normal managed create with a new offer.
+  async createInTransaction(
+    transaction: JobCardTransaction, actor: JobCardActor, input: NormalizedJobCardCreateInput,
+    canonicalEnd: string | null, requestTime: Date, replacingSlot: string | null,
+    routine?: RoutineStart,
+  ) {
+    const title = input.title.trim();
+    const priority = input.priority;
+    if (routine && !transaction.lockUserForShare) return routineUnavailable();
+    const lockedAssignees = await this.lockUsersForLifecycle(
+      transaction, actor.organizationId, [input.assignedTo], routine ? actor.id : undefined,
+    );
+    if (routine) {
+      const current = await transaction.getAssignee(actor.organizationId, actor.id);
+      if (!current?.isActive || current.role !== actor.role) {
+        throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+      }
+    }
+    const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
+    assertCanCreateForAssignee(actor, assignee);
+    await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
+    if (routine) {
+      if (!transaction.reviewRoutineStart || !input.customerId) return routineUnavailable();
+      validateStart(await transaction.reviewRoutineStart(actor, input.customerId), routine, this.now());
+    }
+    // WORKING-DAY contract reconciliation: the organization-local Sunday is
+    // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
+    // choosing a Sunday time is honoured verbatim and never silently moved,
+    // so no working-day guard runs on this write path.
+    const frequencyAdvisory = await this.assessCustomerSchedule(transaction, actor, {
+      customerId: input.customerId,
+      proposedAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
+      jobType: input.type,
+      assignedTo: input.assignedTo,
+      engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
+    });
+    if ((input.type === 'SALES_MEETING' || input.type === 'PRODUCT_DELIVERY')
+      && input.scheduledAt && canonicalEnd) {
+      await transaction.assertCalendarAvailability({
+        organizationId: actor.organizationId,
+        jobCardId: replacingSlot,
+        assignedUserId: input.assignedTo,
+        startsAt: input.scheduledAt,
+        endsAt: canonicalEnd,
+        includeCalendarEvents: this.calendar.enabled,
+      });
+    }
+    const selfAccepted = actor.role === 'STAFF' && actor.id === input.assignedTo;
+    const engagementKind = input.type === 'SALES_MEETING' ? input.engagementKind : null;
+    const job = await transaction.createJobCard({
+      organizationId: actor.organizationId, type: input.type,
+      status: selfAccepted ? 'ACCEPTED' : 'NEW',
+      title,
+      description: input.description?.trim() || null, customerId: input.customerId,
+      contactId: input.contactId,
+      assignedTo: input.assignedTo, createdBy: actor.id, priority,
+      dueDate: input.dueDate,
+      scheduledAt: input.scheduledAt,
+      scheduledEndsAt: canonicalEnd,
+      engagementKind,
+      acceptedAt: selfAccepted ? requestTime : null,
+      acceptedBy: selfAccepted ? actor.id : null,
+      sourceJobCardId: null,
+      followUpInstructions: null,
+      historySource: 'CREATE',
+      historyRecordedAt: requestTime,
+    });
+    if (this.calendar.enabled) {
+      await transaction.synchronizeCalendarReminder({
+        organizationId: actor.organizationId,
+        jobCardId: job.id,
+        assignedUserId: job.assignedTo,
+        startsAt: job.scheduledAt,
+        endsAt: job.scheduledEndsAt,
+        version: job.version,
+        active: true,
+        now: requestTime,
+        reminderLeadMinutes: this.calendar.reminderLeadMinutes,
+      });
+    }
+    if (input.type === 'SALES_MEETING') {
+      await transaction.createMeetingDetails({
+        organizationId: actor.organizationId,
+        jobCardId: job.id,
+      });
+    }
+    const createdValue: Record<string, unknown> = {
+      status: job.status, assignedTo: job.assignedTo, version: job.version,
+    };
+    if (selfAccepted) {
+      createdValue.acceptedAt = requestTime.toISOString();
+      createdValue.acceptedBy = actor.id;
+    }
+    if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
+    if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
+    const activity = await transaction.appendActivity({
+      organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
+      event: 'JOB_CREATED', clientActionId: input.clientActionId,
+      newValue: createdValue,
+      metadata: routine || frequencyAdvisory ? {
+        ...(frequencyAdvisory && { customerFrequencyAdvisory: frequencyAdvisory }),
+        ...(routine && { ...visitOrigin('ROUTINE_START', input.customerId, engagementKind),
+          independentRoutine: routine }),
+      } : undefined,
+    });
+    const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
+      activity,
+      organizationId: actor.organizationId,
+      jobCardId: job.id,
+      actorUserId: actor.id,
+      event: 'JOB_CREATED',
+      beforeAssigneeId: null,
+      afterAssigneeId: job.assignedTo,
+      calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
+      customerId: job.customerId,
+    });
+    // JOB-010 release 2b: a management create that lands in NEW is a
+    // customer commitment; record its offer in this same transaction.
+    const assignmentOffer = await this.openAssignmentOffer(transaction, {
+      actor,
+      job,
+      openedReason: 'CREATE',
+      requestTime,
+      direct: true,
+      acknowledgement: input.pastStartAcknowledgement ?? null,
+    });
+    if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
+    return {
+      response: { jobCardId: job.id },
+      realtimeEvents,
+    };
+  }
+
+  async reviewRoutineStart(actor: JobCardActor, id: string) {
+    assertCanCreateFollowUp(actor);
+    if (!this.repository.reviewRoutineStart) return routineUnavailable();
+    return this.repository.reviewRoutineStart(actor, uuidString(id, 'customerId').toLowerCase());
+  }
+
+  async startIndependentRoutine(actor: JobCardActor, id: string, body: unknown) {
+    assertCanCreateFollowUp(actor);
+    if (!this.repository.reviewRoutineStart) return routineUnavailable();
+    const customerId = uuidString(id, 'customerId').toLowerCase();
+    const start = parseRoutineStart(body);
+    const operationKey = ROUTINE_START_OPERATION;
+    try {
+      const result = await this.repository.executeCriticalAction({
+        organizationId: actor.organizationId, userId: actor.id, clientActionId: start.clientActionId, operationKey,
+        requestHash: routineStartHash(customerId, start),
+      }, async tx => {
+        const end = canonicalScheduledEnd('SALES_MEETING', start.scheduledAt);
+        if (!end) throw validation('scheduledAt');
+        const created = await this.createInTransaction(tx, actor, {
+          type: 'SALES_MEETING', engagementKind: 'CUSTOMER_VISIT', customerId, assignedTo: start.assignedTo,
+          scheduledAt: start.scheduledAt, clientActionId: start.clientActionId, title: start.purpose,
+          description: null, priority: 'normal', contactId: null, dueDate: null,
+        }, end, this.now(), null, start);
+        return { ...created, response: { ...created.response, customerId, source: 'ROUTINE_ROOT',
+          actorId: actor.id, ...start } };
+      });
+      if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+      if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+      return result.response;
+    } catch (caught) {
+      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
+      throw caught;
+    }
   }
 
   async create(actor: JobCardActor, input: NormalizedJobCardCreateInput) {
@@ -1891,120 +2300,7 @@ export class JobCardService {
           // full normalized create intent binds this key to its content.
           requestHash: jobCardCreateRequestHash(input),
         },
-        async (transaction) => {
-        const lockedAssignees = await this.lockUsersInOrder(
-          transaction,
-          actor.organizationId,
-          [input.assignedTo],
-        );
-        const assignee = this.requiredLockedAssignee(lockedAssignees, input.assignedTo);
-        assertCanCreateForAssignee(actor, assignee);
-        await this.validateJobReferences(transaction, actor.organizationId, input.customerId, input.contactId);
-        // WORKING-DAY contract reconciliation: the organization-local Sunday is
-        // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
-        // choosing a Sunday time is honoured verbatim and never silently moved,
-        // so no working-day guard runs on this write path.
-        const frequencyAdvisory = await this.assessCustomerSchedule(transaction, actor, {
-          customerId: input.customerId,
-          proposedAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
-          jobType: input.type,
-          assignedTo: input.assignedTo,
-          engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
-        });
-        if ((input.type === 'SALES_MEETING' || input.type === 'PRODUCT_DELIVERY')
-          && input.scheduledAt && canonicalEnd) {
-          await transaction.assertCalendarAvailability({
-            organizationId: actor.organizationId,
-            jobCardId: null,
-            assignedUserId: input.assignedTo,
-            startsAt: input.scheduledAt,
-            endsAt: canonicalEnd,
-            includeCalendarEvents: this.calendar.enabled,
-          });
-        }
-        const selfAccepted = actor.role === 'STAFF' && actor.id === input.assignedTo;
-        const engagementKind = input.type === 'SALES_MEETING' ? input.engagementKind : null;
-        const job = await transaction.createJobCard({
-          organizationId: actor.organizationId, type: input.type,
-          status: selfAccepted ? 'ACCEPTED' : 'NEW',
-          title,
-          description: input.description?.trim() || null, customerId: input.customerId,
-          contactId: input.contactId,
-          assignedTo: input.assignedTo, createdBy: actor.id, priority,
-          dueDate: input.dueDate,
-          scheduledAt: input.scheduledAt,
-          scheduledEndsAt: canonicalEnd,
-          engagementKind,
-          acceptedAt: selfAccepted ? requestTime : null,
-          acceptedBy: selfAccepted ? actor.id : null,
-          sourceJobCardId: null,
-          followUpInstructions: null,
-          historySource: 'CREATE',
-          historyRecordedAt: requestTime,
-        });
-        if (this.calendar.enabled) {
-          await transaction.synchronizeCalendarReminder({
-            organizationId: actor.organizationId,
-            jobCardId: job.id,
-            assignedUserId: job.assignedTo,
-            startsAt: job.scheduledAt,
-            endsAt: job.scheduledEndsAt,
-            version: job.version,
-            active: true,
-            now: requestTime,
-            reminderLeadMinutes: this.calendar.reminderLeadMinutes,
-          });
-        }
-        if (input.type === 'SALES_MEETING') {
-          await transaction.createMeetingDetails({
-            organizationId: actor.organizationId,
-            jobCardId: job.id,
-          });
-        }
-        const createdValue: Record<string, unknown> = {
-          status: job.status, assignedTo: job.assignedTo, version: job.version,
-        };
-        if (selfAccepted) {
-          createdValue.acceptedAt = requestTime.toISOString();
-          createdValue.acceptedBy = actor.id;
-        }
-        if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
-        if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
-        const activity = await transaction.appendActivity({
-          organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
-          event: 'JOB_CREATED', clientActionId: input.clientActionId,
-          newValue: createdValue,
-          metadata: frequencyAdvisory !== null
-            ? { customerFrequencyAdvisory: frequencyAdvisory }
-            : undefined,
-        });
-        const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
-          activity,
-          organizationId: actor.organizationId,
-          jobCardId: job.id,
-          actorUserId: actor.id,
-          event: 'JOB_CREATED',
-          beforeAssigneeId: null,
-          afterAssigneeId: job.assignedTo,
-          calendarAffected: this.calendar.enabled && job.scheduledAt !== null,
-          customerId: job.customerId,
-        });
-        // JOB-010 release 2b: a management create that lands in NEW is a
-        // customer commitment; record its offer in this same transaction.
-        const assignmentOffer = await this.openAssignmentOffer(transaction, {
-          actor,
-          job,
-          openedReason: 'CREATE',
-          requestTime,
-          direct: true,
-          acknowledgement: input.pastStartAcknowledgement ?? null,
-        });
-        if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
-        return {
-          response: { jobCardId: job.id },
-          realtimeEvents,
-        };
-        },
+        transaction => this.createInTransaction(transaction, actor, input, canonicalEnd, requestTime, null),
       );
     } catch (caught) {
       if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
@@ -2019,173 +2315,46 @@ export class JobCardService {
     return this.detail(actor, decodeJobCardMutationReceipt(result.response).jobCardId);
   }
 
-  /**
-   * Canonical create-screen reference: the organization-local current
-   * reporting week and its default due date. The date is derived from the
-   * organization timezone, never from the browser's device clock, so a
-   * staff member in a different zone still sees the organization's week.
-   */
-  async weeklyReportReference(actor: JobCardActor): Promise<WeeklyReportReference> {
-    const timezone = await this.repository.getOrganizationTimezone(actor.organizationId);
-    return currentWeeklyReportPeriod(this.now(), timezone);
+  weeklyReportReference(actor: JobCardActor) {
+    return readWeeklyReportReference(this.repository, actor.organizationId, this.now);
   }
 
-  /**
-   * Single-target Weekly Report creation (V1 Slice 2). One transaction
-   * atomically produces the JobCard and its WeeklyReport row — never one
-   * without the other. STAFF self-creates (ACCEPTED with canonical accepted
-   * evidence, mirroring generic self-create); MANAGER/ADMIN requests for
-   * exactly one active STAFF (NEW). Idempotent via processed_actions with a
-   * normalized-intent request hash.
-   */
-  async createWeeklyReport(
+  createWeeklyReport(
     actor: JobCardActor,
     input: WeeklyReportCreateInput,
   ): Promise<WeeklyReportCreateResult> {
-    const selfCreate = actor.role === 'STAFF';
-    let staffUserId: string;
-    let questions: ManagerQuestion[];
-    if (selfCreate) {
-      if (input.assignedTo !== null && input.assignedTo !== actor.id) {
-        throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
-      }
-      if (input.questions !== undefined && input.questions !== null) {
-        throw new AppError(
-          'VALIDATION_ERROR', 400, 'Yönetici soruları personel kaydında yer alamaz.',
-        );
-      }
-      staffUserId = actor.id;
-      questions = [];
-    } else {
-      if (input.assignedTo === null) {
-        throw new AppError(
-          'VALIDATION_ERROR', 400, 'Haftalık rapor için sorumlu personel zorunludur.',
-        );
-      }
-      staffUserId = input.assignedTo;
-      questions = input.questions === undefined || input.questions === null
-        ? []
-        : validateManagerQuestions(input.questions);
-    }
-    // Deadline authority is SERVER-ONLY (field-test product decision, WR-WEEK):
-    // the submission deadline is the Monday after the Monday–Saturday period
-    // (`periodEnd + 2`), or the organization-local creation date if requested
-    // later so a late request is never born overdue. The public request shape
-    // carries no dueDate field at all (the parser rejects one as an unknown
-    // field), so no caller, staff or manager, can move their own or anyone's
-    // accountability deadline.
-    const requestTime = this.now();
-    const timezone = await this.repository.getOrganizationTimezone(actor.organizationId);
-    const dueDate = weeklyReportDueDate(input.periodEnd, localDateKey(requestTime, timezone));
-    const result = await this.repository.executeCriticalAction<WeeklyReportCreateResult>(
-      {
-        organizationId: actor.organizationId, userId: actor.id,
-        clientActionId: input.clientActionId, operationKey: 'WEEKLY_REPORT_CREATE',
-        requestHash: weeklyReportCreateRequestHash({
-          periodStart: input.periodStart,
-          periodEnd: input.periodEnd,
-          assignedTo: staffUserId,
-          questions,
-          instructions: input.instructions,
-        }),
-      },
-      async (transaction) => {
-        const lockedAssignees = await this.lockUsersInOrder(
-          transaction,
-          actor.organizationId,
-          [staffUserId],
-        );
-        const assignee = this.requiredLockedAssignee(lockedAssignees, staffUserId);
-        assertCreateAssignmentRequest(actor, staffUserId);
-        assertCanCreateForAssignee(actor, assignee);
-        const outcome = await this.createOrResolveWeeklyReportForStaffCore(transaction, actor, {
-          staffUserId,
-          periodStart: input.periodStart,
-          periodEnd: input.periodEnd,
-          dueDate,
-          questions,
-          instructions: input.instructions,
-          selfCreate,
-          clientActionId: input.clientActionId,
-          requestTime,
-        });
-        // Single-create semantics are preserved: an existing canonical report
-        // is a deterministic conflict with navigation metadata, never a
-        // silent convergence (bulk owns the `existing` outcome).
-        if (outcome.outcome === 'existing') {
-          throw weeklyReportAlreadyExists(
-            outcome.reportId, outcome.jobCardId, input.periodStart,
-          );
-        }
-        return {
-          response: {
-            jobCardId: outcome.jobCardId,
-            reportId: outcome.reportId,
-            staffUserId,
-            periodStart: input.periodStart,
-            periodEnd: input.periodEnd,
-            status: outcome.jobStatus,
-            dueDate,
-          },
-          realtimeEvents: outcome.realtimeEvents,
-        };
-      },
-    );
-    if (result.kind === 'processing') {
-      throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
-    }
-    if (result.kind === 'completed') {
-      this.publishRealtime(result.realtimeEvents);
-    }
-    return result.response;
+    return this.weeklyReportCreation.createWeeklyReport(actor, input);
   }
 
-  /**
-   * Transaction-level WeeklyReport creation core shared by single create and
-   * bulk request. One call produces the JobCard AND its WeeklyReport row
-   * atomically — never one without the other.
-   *
-   * Preconditions owned by the caller (identical for every command that uses
-   * this primitive): the target user lock is already held via
-   * `lockUsersInOrder` and assignability has been asserted. Under that lock
-   * the staff/week pre-check is authoritative, because every writer of
-   * `weekly_reports` acquires the same user row first. A hit therefore
-   * returns `existing` WITHOUT creating a JobCard, so a losing create can
-   * never leave an orphaned JobCard behind.
-   *
-   * The report insert defers duplicate identity to the database unique
-   * constraint (`DO NOTHING`), so no raw 23505 ever escapes and the caller
-   * decides the meaning of a lost identity race.
-   */
-  private async createOrResolveWeeklyReportForStaffCore(
+  bulkRequestWeeklyReports(
+    actor: JobCardActor,
+    input: WeeklyReportBulkRequestInput,
+  ): Promise<WeeklyReportBulkRequestResult> {
+    return this.weeklyReportCreation.bulkRequestWeeklyReports(actor, input);
+  }
+
+  private async lockWeeklyReportTargets(
     transaction: JobCardTransaction,
     actor: JobCardActor,
-    input: {
-      staffUserId: string;
-      periodStart: string;
-      periodEnd: string;
-      dueDate: string;
-      questions: ManagerQuestion[];
-      instructions: string | null;
-      selfCreate: boolean;
-      clientActionId: string;
-      requestTime: Date;
-    },
-  ): Promise<WeeklyReportCreationOutcome> {
-    const existing = await transaction.getWeeklyReportByStaffWeek(
-      actor.organizationId, input.staffUserId, input.periodStart,
-    );
-    if (existing) {
-      return {
-        outcome: 'existing',
-        jobCardId: existing.job_card_id,
-        reportId: existing.id,
-      };
+    staffUserIds: readonly string[],
+  ) {
+    const lockedAssignees = await this.lockUsersInOrder(transaction, actor.organizationId, staffUserIds);
+    for (const staffUserId of staffUserIds) {
+      const assignee = this.requiredLockedAssignee(lockedAssignees, staffUserId);
+      assertCreateAssignmentRequest(actor, staffUserId);
+      assertCanCreateForAssignee(actor, assignee);
     }
-    const job = await transaction.createJobCard({
+  }
+
+  private createWeeklyReportJobCard(
+    transaction: JobCardTransaction,
+    actor: JobCardActor,
+    input: WeeklyReportJobCardInput,
+  ) {
+    return transaction.createJobCard({
       organizationId: actor.organizationId, type: 'WEEKLY_REPORT',
       status: input.selfCreate ? 'ACCEPTED' : 'NEW',
-      title: weeklyReportTitle(input.periodStart, input.periodEnd),
+      title: input.title,
       description: input.instructions, customerId: null,
       contactId: null,
       assignedTo: input.staffUserId, createdBy: actor.id, priority: 'normal',
@@ -2200,32 +2369,14 @@ export class JobCardService {
       historySource: 'CREATE',
       historyRecordedAt: input.requestTime,
     });
-    const report = await transaction.insertWeeklyReportRow({
-      organizationId: actor.organizationId,
-      jobCardId: job.id,
-      staffUserId: input.staffUserId,
-      periodStart: input.periodStart,
-      periodEnd: input.periodEnd,
-      questions: input.questions,
-    });
-    if (!report) {
-      // The staff/week identity was taken after the locked pre-check. Every
-      // production writer takes the same user lock first, so this is
-      // unreachable; fail closed as a domain conflict so the whole
-      // transaction rolls back (no partial commit, no orphaned JobCard, no
-      // raw constraint name in the response).
-      const winner = await transaction.getWeeklyReportByStaffWeek(
-        actor.organizationId, input.staffUserId, input.periodStart,
-      );
-      if (winner) {
-        throw weeklyReportAlreadyExists(winner.id, winner.job_card_id, input.periodStart);
-      }
-      throw new AppError(
-        'WEEKLY_REPORT_CREATION_CONFLICT',
-        409,
-        'Haftalık rapor oluşturulamadı; eşzamanlı bir işlem aynı raporu oluşturdu.',
-      );
-    }
+  }
+
+  private async recordWeeklyReportJobCreated(
+    transaction: JobCardTransaction,
+    actor: JobCardActor,
+    job: WeeklyReportJobCard,
+    input: WeeklyReportJobCreatedInput,
+  ) {
     const createdValue: Record<string, unknown> = {
       status: job.status, assignedTo: job.assignedTo, version: job.version,
     };
@@ -2239,7 +2390,7 @@ export class JobCardService {
       newValue: createdValue,
       metadata: { periodStart: input.periodStart, periodEnd: input.periodEnd },
     });
-    const realtimeEvents = await this.appendRealtimeForActivity(transaction, {
+    return this.appendRealtimeForActivity(transaction, {
       activity,
       organizationId: actor.organizationId,
       jobCardId: job.id,
@@ -2250,465 +2401,116 @@ export class JobCardService {
       calendarAffected: false,
       customerId: null,
     });
-    return {
-      outcome: 'created',
-      jobCardId: job.id,
-      reportId: report.id,
-      jobStatus: job.status,
-      realtimeEvents,
-    };
   }
 
-  /**
-   * Manager/ADMIN bulk request (V1 Slice 3): the same reporting week requested
-   * for many staff in ONE logical command, producing N INDEPENDENT WeeklyReport
-   * JobCards — never a shared multi-assignee report. Each report therefore has
-   * its own JobCard id, report id, lifecycle, acceptance, due date, overdue
-   * accountability, draft, submissions, revision history and approval.
-   *
-   * Atomicity: one transaction and one receipt. For valid targets the command
-   * is all-or-nothing — a real validation, authorization or infrastructure
-   * failure rolls back every JobCard and report created so far, so no partial
-   * result can commit.
-   *
-   * Duplicate convergence is NOT a command failure: an already canonical
-   * report for (staff, period) is reported as `existing` with its own ids, and
-   * the remaining targets still commit.
-   */
-  async bulkRequestWeeklyReports(
-    actor: JobCardActor,
-    input: WeeklyReportBulkRequestInput,
-  ): Promise<WeeklyReportBulkRequestResult> {
-    // STAFF has no bulk surface at all: there is no self-create path on this
-    // endpoint, so the guard is a role check, not a target filter.
-    if (actor.role === 'STAFF') {
-      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
-    }
-    const staffUserIds = input.staffUserIds;
-    const questions = input.questions === undefined || input.questions === null
-      ? []
-      : validateManagerQuestions(input.questions);
-    // Same server-only deadline authority as the single create: the Monday
-    // after the Monday–Saturday period (`periodEnd + 2`), or the
-    // organization-local creation date if later.
-    const requestTime = this.now();
-    const timezone = await this.repository.getOrganizationTimezone(actor.organizationId);
-    const dueDate = weeklyReportDueDate(input.periodEnd, localDateKey(requestTime, timezone));
-    const result = await this.repository.executeCriticalAction<WeeklyReportBulkRequestResult>(
-      {
-        organizationId: actor.organizationId, userId: actor.id,
-        clientActionId: input.clientActionId, operationKey: 'WEEKLY_REPORT_BULK_REQUEST',
-        requestHash: weeklyReportBulkRequestHash({
-          staffUserIds,
-          periodStart: input.periodStart,
-          periodEnd: input.periodEnd,
-          questions,
-          instructions: input.instructions,
-        }),
-      },
-      async (transaction) => {
-        // 1. Lock EVERY target in one deterministic order (`lockUsersInOrder`
-        //    sorts, and the parser lowercased the ids so text order equals
-        //    uuid byte order). Concurrent bulks, single creates and staff
-        //    self-creates all serialize here, so exactly one canonical report
-        //    per staff/week can ever be created.
-        const lockedAssignees = await this.lockUsersInOrder(
-          transaction,
-          actor.organizationId,
-          staffUserIds,
-        );
-        // 2. Validate ALL targets before creating ANY: an invalid target 40
-        //    must be reported without target 1 having been written.
-        for (const staffUserId of staffUserIds) {
-          const assignee = this.requiredLockedAssignee(lockedAssignees, staffUserId);
-          assertCreateAssignmentRequest(actor, staffUserId);
-          assertCanCreateForAssignee(actor, assignee);
-        }
-        // 3. Resolve-or-create in request order. A target whose report already
-        //    exists converges to `existing` without emitting a fake creation.
-        const items: WeeklyReportBulkRequestResult['items'] = [];
-        const realtimeEvents: RealtimeEventRecord[] = [];
-        for (const staffUserId of staffUserIds) {
-          const outcome = await this.createOrResolveWeeklyReportForStaffCore(transaction, actor, {
-            staffUserId,
-            periodStart: input.periodStart,
-            periodEnd: input.periodEnd,
-            dueDate,
-            questions,
-            instructions: input.instructions,
-            selfCreate: false,
-            clientActionId: input.clientActionId,
-            requestTime,
-          });
-          items.push({
-            staffUserId,
-            jobCardId: outcome.jobCardId,
-            reportId: outcome.reportId,
-            outcome: outcome.outcome,
-          });
-          if (outcome.outcome === 'created') realtimeEvents.push(...outcome.realtimeEvents);
-        }
-        return {
-          response: {
-            periodStart: input.periodStart,
-            periodEnd: input.periodEnd,
-            dueDate,
-            items,
-          },
-          realtimeEvents,
-        };
-      },
-    );
-    if (result.kind === 'processing') {
-      throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
-    }
-    if (result.kind === 'completed') {
-      this.publishRealtime(result.realtimeEvents);
-    }
-    return result.response;
+  getWeeklyReport(actor: JobCardActor, jobCardId: string, includeSaleCapability = true): Promise<WeeklyReportDetail> {
+    return this.weeklyReportReads.getWeeklyReport(actor, jobCardId, includeSaleCapability);
   }
 
-  /**
-   * Weekly report read context: owning JobCard plus its report row. Same
-   * visibility as the generic detail — cross-tenant and non-owner STAFF
-   * reads are concealed as not-found; managers read their organization.
-   */
-  private async loadWeeklyReportContext(actor: JobCardActor, jobCardId: string) {
-    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
-    if (!job || job.type !== 'WEEKLY_REPORT'
-      || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
-      throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-    }
-    const row = await this.repository.getWeeklyReportByJobId(actor.organizationId, jobCardId);
-    if (!row) {
-      throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-    }
-    return { job, report: mapReport(row) };
+  weeklyReportRemovalPreview(actor: JobCardActor, jobCardId: string) {
+    return this.weeklyReportRemoval.weeklyReportRemovalPreview(actor, jobCardId);
   }
 
-  async getWeeklyReport(actor: JobCardActor, jobCardId: string, includeSaleCapability = true): Promise<WeeklyReportDetail> {
-    const { job, report } = await this.loadWeeklyReportContext(actor, jobCardId);
-    const submissionRows = await this.repository.listWeeklyReportSubmissionRows(
-      actor.organizationId, report.id,
-    );
-    let liveSourceWork: WeeklyReportDetail['liveSourceWork'] = [];
-    if (job.status === 'ACCEPTED' || job.status === 'IN_PROGRESS') {
-      const timezone = await this.repository.getOrganizationTimezone(actor.organizationId);
-      const { weekStart, weekEnd } = weekInstants(report.periodStart, report.periodEnd, timezone);
-      const rows = await this.repository.listWeeklySourceWorkSnapshot({
-        organizationId: actor.organizationId,
-        staffUserId: report.staffUserId,
-        weekStart,
-        weekEnd,
-      });
-      liveSourceWork = rows.map(mapSourceWorkRow);
-    }
-    return {
-      ...report,
-      canRemove: actor.role === 'ADMIN' && report.removal === null && report.staffUserId === job.assignedTo,
-      jobStatus: job.status,
-      jobVersion: job.version,
-      dueDate: job.dueDate,
-      assignedTo: job.assignedTo,
-      instructions: job.description,
-      liveSourceWork: includeSaleCapability ? liveSourceWork : liveSourceWork.filter((item) => item.type !== 'SALE'),
-      submissionSummaries: submissionRows.map((row) => ({
-        seqNo: row.seq_no,
-        submittedAt: row.submitted_at.toISOString(),
-        submittedBy: row.submitted_by,
-      })),
-    };
-  }
-
-  async weeklyReportRemovalPreview(actor: JobCardActor, jobCardId: string) {
-    assertCanInvalidate(actor);
-    const report = await this.getWeeklyReport(actor, jobCardId);
-    const job = await this.repository.findJobCardDetail(actor.organizationId, jobCardId);
-    if (!job) throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-    // Advisory read only; POST repeats this guard under transaction/child locks.
-    const activeFollowUps = report.canRemove
-      ? await this.repository.hasActiveFollowUpChildren(actor.organizationId, jobCardId)
-      : false;
-    return {
-      jobCardId, reportId: report.id, staffUserId: report.staffUserId, staffName: job.assignee.name,
-      periodStart: report.periodStart, periodEnd: report.periodEnd,
-      status: report.jobStatus, expectedVersion: report.jobVersion, expectedReportVersion: report.version,
-      submissionCount: report.submissionSummaries.length,
-      canRemove: report.canRemove && !activeFollowUps,
-      removalBlocker: activeFollowUps ? 'ACTIVE_FOLLOW_UPS' as const : null,
-      removal: report.removal,
-    };
-  }
-
-  async removeWeeklyReport(actor: JobCardActor, jobCardId: string, rawInput: WeeklyReportRemovalInput) {
-    assertCanInvalidate(actor);
-    const input = parseWeeklyReportRemovalInput(rawInput);
-    const result = await this.repository.executeCriticalAction<JobCardMutationReceipt>({
-      organizationId: actor.organizationId, userId: actor.id, clientActionId: input.clientActionId,
-      operationKey: `WEEKLY_REPORT_REMOVE:${jobCardId}`,
-      requestHash: weeklyReportRemovalRequestHash(jobCardId, input),
-    }, async (tx) => {
-      // Staff-user lock contract (assignee-lock.ts): the acting admin and the
-      // report owner are locked FIRST, in ONE sorted de-duplicated call, before
-      // the JobCard/WeeklyReport rows. The owner id comes from the unlocked
-      // snapshot, so the authoritative checks are re-taken from the locked rows:
-      // an actor demoted or deactivated meanwhile still gets 403 before anything
-      // is written, and an owner that changed still fails the ownership check.
-      const actorSnapshot = await tx.getAssignee(actor.organizationId, actor.id);
-      if (!actorSnapshot?.isActive || actorSnapshot.role !== 'ADMIN') {
-        throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
-      }
-      const snapshot = await tx.getJob(actor.organizationId, jobCardId);
-      if (!snapshot || snapshot.type !== 'WEEKLY_REPORT') {
-        throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-      }
-      const lockedUsers = await this.lockUsersInOrder(
-        tx, actor.organizationId, [actor.id, snapshot.assignedTo],
-      );
-      const currentActor = lockedUsers.get(actor.id) ?? null;
-      if (!currentActor?.isActive || currentActor.role !== 'ADMIN') {
-        throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
-      }
-      const owner = lockedUsers.get(snapshot.assignedTo) ?? null;
-      const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
-      const row = await tx.getWeeklyReportByJobForUpdate(actor.organizationId, jobCardId);
-      if (!job || !row) throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-      if (!owner || owner.role !== 'STAFF' || job.type !== 'WEEKLY_REPORT'
-        || row.staff_user_id !== job.assignedTo || job.assignedTo !== snapshot.assignedTo) {
-        throw new AppError('WEEKLY_REPORT_OWNERSHIP_CONFLICT', 409, 'Rapor sahibi doğrulanamadığı için rapor kaldırılamaz.');
-      }
-      if (row.removed_at !== null) {
-        throw new AppError('WEEKLY_REPORT_ALREADY_REMOVED', 409, 'Bu haftalık rapor zaten kaldırılmış.');
-      }
-      if (job.version !== input.expectedVersion || row.version !== input.expectedReportVersion) {
-        throw new AppError('VERSION_CONFLICT', 409, 'Rapor değişti. Güncel kaydı inceleyip yeniden deneyin.');
-      }
-      if ((await tx.listActiveFollowUpChildrenForUpdate(actor.organizationId, jobCardId)).length > 0) {
-        throw new AppError('JOB_HAS_ACTIVE_FOLLOW_UPS', 409, 'Aktif takip işleri bulunan rapor kaldırılamaz.');
-      }
-      const at = this.now();
-      const updated = job.status === 'INVALIDATED'
-        ? await tx.bumpVersion(actor.organizationId, jobCardId, job.version)
-        : await tx.invalidateWithVersion({ organizationId: actor.organizationId, jobCardId,
-          expectedVersion: job.version, invalidatedAt: at, invalidatedBy: actor.id, reasonCode: 'CREATED_BY_MISTAKE' });
-      if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'Rapor başka bir işlem tarafından güncellendi.');
-      // OVR-2 invalidation closure: a removal that invalidates the root uses
-      // the same correction semantics as INVALIDATE, so every still-open
-      // overdue obligation of the card ends here too, in this transaction and
-      // with this command's request time/actor. A root that was ALREADY
-      // INVALIDATED is historical data under the no-backfill rule: its open
-      // rows stay untouched.
-      const closedOverdueIncidents = job.status === 'INVALIDATED'
-        ? 0
-        : await tx.invalidateOpenOverdueIncidents({
-          organizationId: actor.organizationId,
-          jobCardId,
-          endedAt: at,
-          endedByUserId: actor.id,
-        });
-      const removed = await tx.removeWeeklyReportRow({ organizationId: actor.organizationId,
-        reportId: row.id, expectedVersion: row.version, removedAt: at, removedBy: actor.id, reason: input.reason });
-      if (!removed) throw new AppError('VERSION_CONFLICT', 409, 'Rapor başka bir işlem tarafından güncellendi.');
-      const realtimeEvents: RealtimeEventRecord[] = [];
-      if (job.status !== 'INVALIDATED') {
-        const activity = await tx.appendActivity({ organizationId: actor.organizationId, jobCardId,
-          actorId: actor.id, event: 'JOB_INVALIDATED', clientActionId: input.clientActionId,
-          oldValue: { status: job.status, version: job.version },
-          newValue: { status: updated.status, version: updated.version },
-          metadata: { reasonCode: 'CREATED_BY_MISTAKE', reportId: row.id, closedOverdueIncidents } });
-        await tx.appendAudit({ organizationId: actor.organizationId, actorUserId: actor.id, subjectId: jobCardId,
-          oldValue: { status: job.status }, newValue: { status: updated.status },
-          metadata: { reasonCode: 'CREATED_BY_MISTAKE', clientActionId: input.clientActionId } });
-        realtimeEvents.push(...await this.appendRealtimeForActivity(tx, {
-          activity, organizationId: actor.organizationId, jobCardId, actorUserId: actor.id,
-          event: 'JOB_INVALIDATED', jobType: job.type, beforeAssigneeId: job.assignedTo,
-          afterAssigneeId: job.assignedTo, calendarAffected: true, customerId: null,
-        }));
-      }
-      const activity = await tx.appendActivity({ organizationId: actor.organizationId, jobCardId,
-        actorId: actor.id, event: 'WEEKLY_REPORT_REMOVED', clientActionId: input.clientActionId,
-        oldValue: { reportVersion: row.version }, newValue: { reportVersion: removed.version },
-        metadata: { reportId: row.id, reason: input.reason, closedOverdueIncidents } });
-      await tx.appendAudit({ organizationId: actor.organizationId, actorUserId: actor.id, subjectId: jobCardId,
-        eventType: 'WEEKLY_REPORT_REMOVED', oldValue: { reportId: row.id, removedAt: null },
-        newValue: { reportId: row.id, removedAt: at.toISOString() },
-        metadata: { staffUserId: row.staff_user_id, periodStart: mapReport(row).periodStart,
-          reason: input.reason, clientActionId: input.clientActionId } });
-      await tx.synchronizeCalendarReminder({ organizationId: actor.organizationId, jobCardId,
-        assignedUserId: job.assignedTo, startsAt: job.scheduledAt, endsAt: job.scheduledEndsAt,
-        version: updated.version, active: false, now: at, reminderLeadMinutes: this.calendar.reminderLeadMinutes });
-      realtimeEvents.push(...await this.appendRealtimeForActivity(tx, {
-        activity, organizationId: actor.organizationId, jobCardId, actorUserId: actor.id,
-        event: 'WEEKLY_REPORT_REMOVED', jobType: job.type, beforeAssigneeId: job.assignedTo,
-        afterAssigneeId: job.assignedTo, calendarAffected: true, customerId: null,
-      }));
-      return { response: { jobCardId }, realtimeEvents };
-    });
+  async removeWeeklyReport(actor: JobCardActor, jobCardId: string, input: WeeklyReportRemovalInput) {
+    const result = await this.weeklyReportRemoval.removeWeeklyReport(actor, jobCardId, input);
     if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
     if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
     return this.getWeeklyReport(actor, decodeJobCardMutationReceipt(result.response).jobCardId);
   }
 
-  /**
-   * Weekly draft write: owner STAFF only (managers read but never author),
-   * editable in ACCEPTED/IN_PROGRESS, locked once awaiting approval or
-   * beyond. Complete replacement semantics — the validated draft body
-   * replaces all sections atomically, never sparse-merged.
-   */
+  private async invalidateJobCardForWeeklyReportRemoval(
+    tx: JobCardTransaction,
+    { actor, jobCardId, job, at }: WeeklyReportRemovalContext,
+  ): Promise<WeeklyReportRemovalJobCardChange> {
+    const updated = job.status === 'INVALIDATED'
+      ? await tx.bumpVersion(actor.organizationId, jobCardId, job.version)
+      : await tx.invalidateWithVersion({ organizationId: actor.organizationId, jobCardId,
+        expectedVersion: job.version, invalidatedAt: at, invalidatedBy: actor.id, reasonCode: 'CREATED_BY_MISTAKE' });
+    if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'Rapor başka bir işlem tarafından güncellendi.');
+    // OVR-2 invalidation closure: a removal that invalidates the root uses
+    // the same correction semantics as INVALIDATE, so every still-open
+    // overdue obligation of the card ends here too, in this transaction and
+    // with this command's request time/actor. A root that was ALREADY
+    // INVALIDATED is historical data under the no-backfill rule: its open
+    // rows stay untouched.
+    const closedOverdueIncidents = job.status === 'INVALIDATED'
+      ? 0
+      : await tx.invalidateOpenOverdueIncidents({
+        organizationId: actor.organizationId,
+        jobCardId,
+        endedAt: at,
+        endedByUserId: actor.id,
+      });
+    return { version: updated.version, status: updated.status, closedOverdueIncidents };
+  }
+
+  private async recordWeeklyReportJobInvalidation(
+    tx: JobCardTransaction,
+    { actor, jobCardId, job, reportId, clientActionId }: WeeklyReportRemovalContext,
+    change: WeeklyReportRemovalJobCardChange,
+  ): Promise<readonly RealtimeEventRecord[]> {
+    if (job.status === 'INVALIDATED') return [];
+    const activity = await tx.appendActivity({
+      organizationId: actor.organizationId, jobCardId, actorId: actor.id,
+      event: 'JOB_INVALIDATED', clientActionId,
+      oldValue: { status: job.status, version: job.version },
+      newValue: { status: change.status, version: change.version },
+      metadata: {
+        reasonCode: 'CREATED_BY_MISTAKE', reportId, closedOverdueIncidents: change.closedOverdueIncidents,
+      },
+    });
+    await tx.appendAudit({
+      organizationId: actor.organizationId, actorUserId: actor.id, subjectId: jobCardId,
+      oldValue: { status: job.status }, newValue: { status: change.status },
+      metadata: { reasonCode: 'CREATED_BY_MISTAKE', clientActionId },
+    });
+    return this.appendRealtimeForActivity(tx, {
+      activity, organizationId: actor.organizationId, jobCardId, actorUserId: actor.id,
+      event: 'JOB_INVALIDATED', jobType: job.type, beforeAssigneeId: job.assignedTo,
+      afterAssigneeId: job.assignedTo, calendarAffected: true, customerId: null,
+    });
+  }
+
+  private async finishWeeklyReportJobRemoval(
+    tx: JobCardTransaction,
+    { actor, jobCardId, job, at }: WeeklyReportRemovalContext,
+    version: number,
+    activity: AppendedActivity,
+  ): Promise<readonly RealtimeEventRecord[]> {
+    await tx.synchronizeCalendarReminder({ organizationId: actor.organizationId, jobCardId,
+      assignedUserId: job.assignedTo, startsAt: job.scheduledAt, endsAt: job.scheduledEndsAt,
+      version, active: false, now: at, reminderLeadMinutes: this.calendar.reminderLeadMinutes });
+    return this.appendRealtimeForActivity(tx, {
+      activity, organizationId: actor.organizationId, jobCardId, actorUserId: actor.id,
+      event: 'WEEKLY_REPORT_REMOVED', jobType: job.type, beforeAssigneeId: job.assignedTo,
+      afterAssigneeId: job.assignedTo, calendarAffected: true, customerId: null,
+    });
+  }
+
   async updateWeeklyReportDraft(
     actor: JobCardActor,
     jobCardId: string,
-    input: { expectedVersion: number; draft: unknown; answers: unknown },
+    input: WeeklyReportDraftPatchInput,
     includeSaleCapability = true,
   ): Promise<WeeklyReportDetail> {
-    if (actor.role !== 'STAFF') {
-      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
-    }
-    await this.repository.executeTransaction(async (tx) => {
-      // User -> JobCard -> WeeklyReport. Reuse the FOR SHARE user snapshot:
-      // it fences role/deactivation changes while remaining compatible with
-      // SUBMIT's note-author SHARE lock under the JobCard lock.
-      const currentActor = await tx.getNoteAuthorSnapshot(actor.organizationId, actor.id);
-      if (!currentActor?.isActive || currentActor.role !== 'STAFF') {
-        throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
-      }
-      const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
-      if (!job || job.type !== 'WEEKLY_REPORT' || job.assignedTo !== actor.id) {
-        throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-      }
-      const row = await tx.getWeeklyReportByJobForUpdate(actor.organizationId, jobCardId);
-      if (!row) throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-      const report = mapReport(row);
-      if (report.staffUserId !== actor.id) {
-        throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
-      }
-      if (job.status !== 'ACCEPTED' && job.status !== 'IN_PROGRESS') {
-        throw new AppError('WEEKLY_REPORT_DRAFT_LOCKED', 409, 'Rapor taslağı bu aşamada düzenlenemez.');
-      }
-      if (report.version !== input.expectedVersion) {
-        throw new AppError('VERSION_CONFLICT', 409, 'Rapor başka bir işlem tarafından güncellendi.');
-      }
-      const draft = validateDraftBody(input.draft);
-      const answers = validateDraftAnswers(report.questions, input.answers);
-      const updated = await tx.updateWeeklyReportDraftRow({
-        organizationId: actor.organizationId,
-        reportId: report.id,
-        expectedVersion: input.expectedVersion,
-        draft,
-        answers,
-      });
-      if (!updated) {
-        throw new AppError('VERSION_CONFLICT', 409, 'Rapor başka bir işlem tarafından güncellendi.');
-      }
-    });
+    await updateWeeklyReportDraft(this.repository, actor, jobCardId, input);
     return this.getWeeklyReport(actor, jobCardId, includeSaleCapability);
   }
 
-  async listWeeklyReportSubmissions(
+  listWeeklyReportSubmissions(
     actor: JobCardActor,
     jobCardId: string,
     includeSaleCapability = true,
   ): Promise<WeeklyReportSubmission[]> {
-    const { report } = await this.loadWeeklyReportContext(actor, jobCardId);
-    const rows = await this.repository.listWeeklyReportSubmissionRows(
-      actor.organizationId, report.id,
-    );
-    return rows.map(mapSubmission).map((submission) => includeSaleCapability ? submission : {
-      ...submission, sourceWork: submission.sourceWork.filter((item) => item.type !== 'SALE'),
-    });
+    return this.weeklyReportReads.listWeeklyReportSubmissions(actor, jobCardId, includeSaleCapability);
   }
 
-  /**
-   * Downloadable PDF for one immutable submission, selected by its explicit
-   * frozen `seqNo`.
-   *
-   * The projection is built from that `weekly_report_submissions` row alone —
-   * never the live draft, the live source-work list, the current JobCard body
-   * or the current answers — so a later edit cannot change an already
-   * downloaded version. The read is strictly read-only: no activity is
-   * appended, the report version does not move, and no download record or
-   * idempotency receipt is written.
-   */
-  async weeklyReportSubmissionPdf(
+  weeklyReportSubmissionPdf(
     actor: JobCardActor,
     jobCardId: string,
     seqNo: number,
   ): Promise<{ fileName: string; buffer: Buffer }> {
-    const { report } = await this.loadWeeklyReportContext(actor, jobCardId);
-    const row = await this.repository.getWeeklyReportSubmissionBySeq(
-      actor.organizationId, report.id, seqNo,
-    );
-    if (!row) {
-      throw new AppError('WEEKLY_REPORT_SUBMISSION_NOT_FOUND', 404, 'Gönderim bulunamadı.');
-    }
-    const submission = mapSubmission(row);
-    // The display name is presentation metadata, resolved live on purpose: it
-    // is not frozen report content and must not force a schema change.
-    const staffName = await this.repository.getUserDisplayName(
-      actor.organizationId, submission.submittedBy,
-    );
-    const model = buildWeeklyReportPdfDocumentModel({
-      submission,
-      staffName: staffName ?? submission.submittedBy,
-    });
-    const buffer = await renderWeeklyReportPdf(model);
-    return { fileName: weeklyReportPdfFileName(model.periodStart, model.seqNo), buffer };
-  }
-
-  /**
-   * Freeze the persisted draft into an immutable submission row inside the
-   * caller's SUBMIT_FOR_APPROVAL transaction. The caller holds the JobCard
-   * lock and just appended the canonical submit activity; this method locks
-   * the report row, re-validates the frozen payload, snapshots live
-   * source-work and links the row to that exact activity id (F2: the id
-   * comes from our own transition result — clients never supply it).
-   * submittedAt is the shared request clock (F4), identical to the
-   * staff_completed_at evidence written by the same transition.
-   */
-  private async appendWeeklyReportSubmission(
-    tx: JobCardTransaction,
-    input: {
-      actor: JobCardActor;
-      job: JobCard;
-      activityId: string;
-      occurredAt: Date;
-      jobVersion: number;
-    },
-  ): Promise<void> {
-    const { actor, job, activityId, occurredAt, jobVersion } = input;
-    const row = await tx.getWeeklyReportByJobForUpdate(actor.organizationId, job.id);
-    if (!row || row.staff_user_id !== actor.id) {
-      throw new AppError('WEEKLY_REPORT_NOT_FOUND', 404, 'Haftalık rapor bulunamadı.');
-    }
-    const report = mapReport(row);
-    const body = validateSubmissionBody(report.draft);
-    const answers = validateSubmissionAnswers(report.questions, report.answers);
-    const timezone = await tx.getOrganizationTimezone(actor.organizationId);
-    const { weekStart, weekEnd } = weekInstants(report.periodStart, report.periodEnd, timezone);
-    const sourceRows = await tx.listWeeklySourceWorkSnapshot({
-      organizationId: actor.organizationId,
-      staffUserId: actor.id,
-      weekStart,
-      weekEnd,
-    });
-    const sourceWork = validateSourceWorkSnapshot(sourceRows.map(mapSourceWorkRow));
-    const seqNo = await tx.getNextWeeklyReportSubmissionSeqNo(actor.organizationId, report.id);
-    await tx.insertWeeklyReportSubmissionRow({
-      organizationId: actor.organizationId,
-      weeklyReportId: report.id,
-      jobCardId: job.id,
-      seqNo,
-      submittedBy: actor.id,
-      submittedAt: occurredAt,
-      periodStart: report.periodStart,
-      periodEnd: report.periodEnd,
-      body,
-      questions: report.questions,
-      answers,
-      sourceWork,
-      jobVersion,
-      sourceActivityId: activityId,
-    });
+    return this.weeklyReportReads.weeklyReportSubmissionPdf(actor, jobCardId, seqNo);
   }
 
   /**
@@ -2800,43 +2602,59 @@ export class JobCardService {
   }
 
   /**
-   * SALE-002 §5: the delivery a manager opens while approving a sale. The one
-   * implementation behind both the independent-sale approval and the pair
-   * approval. It runs inside the approval's finalize transaction, after the
-   * sale's COMPLETED transition, with the sale row, the delivery assignee, the
-   * customer and the products already locked (see `lockApprovalReferences`).
-   * Every failure rolls the approval back with it.
+   * SALE-002 §5 / SALE-003.1C §4.2 step 7: the ONE internal delivery-creation
+   * path behind both the sale-approval delivery and the delivery-attempt
+   * command. It runs inside the caller's transaction, after the sale's
+   * transition (approval) or its sale checks (attempt), with the sale row, the
+   * delivery assignee, the customer and the products already locked.
+   * Every failure rolls the caller's transaction back with it.
    *
    * It mirrors `createProductDelivery` and reuses its pieces: assignee policy,
    * customer validation, calendar availability, product eligibility,
    * `insertInitialDeliveryItems` and the JOB-010 offer producer.
+   *
+   * Returns the delivery's final version (after every initial item bumped it).
    */
-  private async createSaleApprovalDelivery(
+  private async createSaleLinkedDelivery(
     tx: JobCardTransaction,
     input: {
       actor: JobCardActor;
-      /** The sale after its COMPLETED transition (locked by this transaction). */
+      /** The sale after its COMPLETED transition, locked by this transaction. */
       sale: JobCard;
       delivery: SaleApprovalDeliveryInput;
       requestTime: Date;
       clientActionId: string;
       lockedAssignees: ReadonlyMap<string, JobCardAssignee>;
+      /** NULL for the first attempt and for the approval delivery. */
+      predecessorId: string | null;
+      openedReason: JobAssignmentOfferOpenedReason;
+      /**
+       * The `origin` and attempt facts of `SALE_DELIVERY_CREATED`. The approval
+       * path writes only `origin: 'APPROVAL'`; a row without the key reads as
+       * APPROVAL.
+       */
+      deliveryActivity: Record<string, unknown>;
+      /** The approval path keeps "one delivery per sale" as its own guard. */
+      rejectExistingDelivery: boolean;
+      /** Each caller maps its own 23505 constraint names. */
+      mapIntegrityError: (error: unknown) => never;
     },
-  ): Promise<SaleApprovalDeliveryResult> {
+  ): Promise<SaleLinkedDeliveryResult> {
     const { actor, sale, delivery, requestTime, clientActionId } = input;
     if (sale.type !== 'SALE' || sale.customerId === null) {
       throw new AppError('INVARIANT_VIOLATION', 500, 'Satış kaydı tutarsız.');
     }
-    // One delivery per sale: the locked sale row serializes this check; the
-    // unique index below stays the last authority.
-    if (await tx.hasDeliveryForSale(actor.organizationId, sale.id)) {
+    // The approval path's one-delivery-per-sale pre-check: the locked sale row
+    // serializes it; the unique index below stays the last authority.
+    if (input.rejectExistingDelivery
+      && await tx.hasDeliveryForSale(actor.organizationId, sale.id)) {
       throw saleDeliveryAlreadyExists();
     }
     const assigneeId = delivery.assignedTo ?? sale.assignedTo;
     const assignee = this.requiredLockedAssignee(input.lockedAssignees, assigneeId);
     assertCanCreateForAssignee(actor, assignee);
     // Inactive customer: only the delivery is blocked, but it rolls the whole
-    // approval back (one transaction), so nothing is partially approved.
+    // caller back (one transaction), so nothing is partially approved/opened.
     await this.validateJobReferences(tx, actor.organizationId, sale.customerId, null);
     await tx.assertCalendarAvailability({
       organizationId: actor.organizationId,
@@ -2846,14 +2664,12 @@ export class JobCardService {
       endsAt: delivery.scheduledEndsAt,
       includeCalendarEvents: this.calendar.enabled,
     });
-    // A sale is BUSINESS by its schema CHECK, so its delivery is BUSINESS and
-    // eligibility is asserted against the BUSINESS scope (as the plain create).
-    const businessScope: JobDeliveryScope = { dataClass: 'BUSINESS', demoDatasetId: null };
+    // A sale delivery is asserted against the same organization-scoped active
+    // product read as the plain create.
     const references = new Map<string, ProductReference>();
     for (const productId of [...new Set(delivery.items.map((item) => item.productId))].sort()) {
       const product = await tx.getProduct(actor.organizationId, productId);
       if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-      assertDeliveryProductEligible(businessScope, product);
       references.set(productId, product);
     }
     const products = delivery.items.map((item) => ({ ...item, product: references.get(item.productId)! }));
@@ -2869,11 +2685,12 @@ export class JobCardService {
         engagementKind: null, acceptedAt: null, acceptedBy: null,
         sourceJobCardId: null, followUpInstructions: null,
         deliverySourceSaleId: sale.id,
+        deliveryPredecessorId: input.predecessorId,
         historySource: 'CREATE', historyRecordedAt: requestTime,
       });
     } catch (error) {
-      // The unique index is the last authority for "one delivery per sale".
-      return mapSaleIntegrityError(error);
+      // The unique index is the last authority for the caller's slot rule.
+      return input.mapIntegrityError(error);
     }
     if (this.calendar.enabled) {
       await tx.synchronizeCalendarReminder({
@@ -2901,7 +2718,7 @@ export class JobCardService {
       // staff member carries it. Audience only; the sale id is never a key here.
       extraAudienceUserIds: [sale.assignedTo],
     });
-    await this.insertInitialDeliveryItems(tx, actor, {
+    const deliveryVersion = await this.insertInitialDeliveryItems(tx, actor, {
       jobCardId: job.id,
       jobVersion: job.version,
       clientActionId,
@@ -2913,7 +2730,7 @@ export class JobCardService {
     const assignmentOffer = await this.openAssignmentOffer(tx, {
       actor,
       job,
-      openedReason: 'SALE_APPROVAL',
+      openedReason: input.openedReason,
       requestTime,
       direct: true,
       acknowledgement: delivery.pastStartAcknowledgement ?? null,
@@ -2931,9 +2748,39 @@ export class JobCardService {
         items: delivery.items.map((item) => ({
           productId: item.productId, quantity: item.quantity,
         })),
+        ...input.deliveryActivity,
       },
     });
-    return { deliveryJobCardId: job.id, realtimeEvents };
+    return { deliveryJobCardId: job.id, deliveryVersion, realtimeEvents };
+  }
+
+  /**
+   * SALE-002 §5: the delivery a manager opens while approving a sale. The one
+   * implementation behind both the independent-sale approval and the pair
+   * approval, delegating to the shared path with the approval's own guards.
+   */
+  private async createSaleApprovalDelivery(
+    tx: JobCardTransaction,
+    input: {
+      actor: JobCardActor;
+      /** The sale after its COMPLETED transition (locked by this transaction). */
+      sale: JobCard;
+      delivery: SaleApprovalDeliveryInput;
+      requestTime: Date;
+      clientActionId: string;
+      lockedAssignees: ReadonlyMap<string, JobCardAssignee>;
+    },
+  ): Promise<SaleApprovalDeliveryResult> {
+    return this.createSaleLinkedDelivery(tx, {
+      ...input,
+      predecessorId: null,
+      openedReason: 'SALE_APPROVAL',
+      // SALE-003.1C: the approval delivery records its origin from now on; a
+      // row written before this slice has no key and reads as APPROVAL.
+      deliveryActivity: { origin: 'APPROVAL' },
+      rejectExistingDelivery: true,
+      mapIntegrityError: mapSaleIntegrityError,
+    });
   }
 
   async createProductDelivery(actor: JobCardActor, input: ProductDeliveryCreateInput) {    const title = input.title.trim();
@@ -2979,10 +2826,6 @@ export class JobCardService {
             includeCalendarEvents: this.calendar.enabled,
           });
 
-          // A human PRODUCT_DELIVERY create always creates a BUSINESS JobCard
-          // today (no DEMO dataset is ever supplied here), so eligibility is
-          // asserted against the BUSINESS scope without reading the new row.
-          const businessScope: JobDeliveryScope = { dataClass: 'BUSINESS', demoDatasetId: null };
           // Products are resolved in deterministic ID order so concurrent
           // multi-line creates cannot acquire product row locks in opposing
           // orders; the persisted item order stays the request order.
@@ -2990,7 +2833,6 @@ export class JobCardService {
           for (const productId of [...new Set(input.items.map((item) => item.productId))].sort()) {
             const product = await transaction.getProduct(actor.organizationId, productId);
             if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-            assertDeliveryProductEligible(businessScope, product);
             references.set(productId, product);
           }
           const products = input.items.map((item) => ({ ...item, product: references.get(item.productId)! }));
@@ -3132,8 +2974,7 @@ export class JobCardService {
             scheduledAt: new Date(input.scheduledAt),
           });
         }
-        // Server-authoritative DEMO provenance: a follow-up created from a DEMO
-        // source inherits the source dataset directly (never from client input).
+        // Follow-ups are ordinary rows: they inherit no class from the source.
         await this.assertFollowUpDepth(transaction, source);
 
         const lockedAssignee = lockedAssignees.get(input.assignedTo) ?? null;
@@ -3164,26 +3005,16 @@ export class JobCardService {
           );
         }
 
-        const childDataClass: 'BUSINESS' | 'DEMO' =
-          source.dataClass === 'DEMO' && source.demoDatasetId ? 'DEMO' : 'BUSINESS';
-        const childDemoDatasetId: string | null =
-          childDataClass === 'DEMO' ? source.demoDatasetId : null;
         // Same deterministic ID-ordered FOR SHARE resolution as the normal
-        // delivery create: a BUSINESS child must never reference a DEMO product
-        // (and a DEMO child only its own dataset). It runs before the child row
-        // exists so an ineligible line cannot orphan a card; the persisted item
-        // order stays the request order.
-        const deliveryScope: JobDeliveryScope = {
-          dataClass: childDataClass,
-          demoDatasetId: childDemoDatasetId,
-        };
+        // delivery create. It runs before the child row exists so an
+        // ineligible line cannot orphan a card; the persisted item order stays
+        // the request order.
         const deliveryProducts: Array<InitialDeliveryItem & { product: ProductReference }> = [];
         if (delivery !== null) {
           const references = new Map<string, ProductReference>();
           for (const productId of [...new Set(delivery.items.map((item) => item.productId))].sort()) {
             const product = await transaction.getProduct(actor.organizationId, productId);
             if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-            assertDeliveryProductEligible(deliveryScope, product);
             references.set(productId, product);
           }
           for (const item of delivery.items) {
@@ -3206,8 +3037,6 @@ export class JobCardService {
           engagementKind: input.type === 'SALES_MEETING' ? input.engagementKind : null,
           clientActionId: input.clientActionId,
           requestTime,
-          dataClass: childDataClass,
-          demoDatasetId: childDemoDatasetId,
           activityMetadata: {
             sourceJobCardId,
           },
@@ -3240,9 +3069,7 @@ export class JobCardService {
   /**
    * JOB-008: the approval-created follow-up child, shared by the single-card
    * approve path and the SALE-002 pair approve path. The 10-level chain cap
-   * applies to manual createFollowUp only. A DEMO parent's child stays in the
-   * same demo dataset (same rule as createFollowUp and the JOB-009
-   * replacement), so a complete demo purge also removes it.
+   * applies to manual createFollowUp only.
    */
   private async createApprovalFollowUpChild(
     tx: JobCardTransaction,
@@ -3262,13 +3089,11 @@ export class JobCardService {
     },
   ) {
     const { approval } = input;
-    const source = await tx.getFollowUpSource(actor.organizationId, input.sourceJobCardId);
-    if (!source) followUpInvariantViolation();
-    const childIsDemo = source.dataClass === 'DEMO' && source.demoDatasetId !== null;
+    if (!await tx.getFollowUpSource(actor.organizationId, input.sourceJobCardId)) {
+      followUpInvariantViolation();
+    }
     const childTitle = Array.from(`Takip: ${input.sourceTitle.trim()}`).slice(0, 250).join('');
     return this.createFollowUpChild(tx, actor, {
-      dataClass: childIsDemo ? 'DEMO' : 'BUSINESS',
-      demoDatasetId: childIsDemo ? source.demoDatasetId : null,
       sourceJobCardId: input.sourceJobCardId,
       customerId: input.customerId,
       type: approval.proposal.type,
@@ -3318,8 +3143,6 @@ export class JobCardService {
       engagementKind: JobCardEngagementKind | null;
       clientActionId: string;
       requestTime: Date;
-      dataClass?: 'BUSINESS' | 'DEMO';
-      demoDatasetId?: string | null;
       acceptance?: {
         acceptedAt: Date;
         acceptedBy: string;
@@ -3401,7 +3224,6 @@ export class JobCardService {
       followUpInstructions: input.followUpInstructions,
       historySource: 'FOLLOW_UP_CREATE',
       historyRecordedAt: input.requestTime,
-      ...(input.dataClass ? { dataClass: input.dataClass, demoDatasetId: input.demoDatasetId ?? null } : {}),
     });
     if (this.calendar.enabled) {
       await transaction.synchronizeCalendarReminder({
@@ -3554,6 +3376,276 @@ export class JobCardService {
     return detail;
   }
 
+  /**
+   * SALE-003.1B §5.2 / SALE-003.1C §5.2: the read-only delivery continuity view
+   * of one sale. The action is computed here, never by the client; with the
+   * flag off the surface stays exactly as in slice B. The attempt chain read
+   * bound is technical (§3 P3-01), not a product rule.
+   */
+  async getSaleDeliveryContinuity(actor: JobCardActor, saleId: string) {
+    if (!this.repository.readSaleDeliveryContinuity) {
+      throw new Error('Sale delivery continuity reader unavailable');
+    }
+    const snapshot = await this.repository.readSaleDeliveryContinuity(
+      actor, uuidString(saleId, 'jobCardId'),
+    );
+    if (!snapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    if (snapshot.attempts.length > DELIVERY_CHAIN_READ_LIMIT) {
+      throw new AppError(
+        'DELIVERY_CHAIN_LIMIT', 409,
+        'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+      );
+    }
+    return buildDeliveryContinuity({
+      sale: snapshot.sale,
+      attempts: snapshot.attempts,
+      actor,
+      attemptsEnabled: this.saleDeliveryAttempts.enabled,
+    });
+  }
+
+  /**
+   * SALE-003.1C §4.2: open the first delivery of an approved sale that has
+   * none (C-1), or a replacement attempt after a cancelled or invalidated one
+   * (C-2). Behind `SALE_DELIVERY_ATTEMPTS_ENABLED` (default off).
+   *
+   * Authorization runs BEFORE the critical-action receipt lookup (K9): the
+   * infrastructure returns a completed receipt without running the work
+   * function, so a user who lost the role or the sale must be rejected here —
+   * otherwise a replay would hand them a sale id and a delivery id.
+   *
+   * The flag is checked after that current authority and before any write, so
+   * a disabled deployment stores no receipt at all and a demoted user learns
+   * nothing about the feature state.
+   */
+  async createSaleDeliveryAttempt(actor: JobCardActor, saleIdValue: string, value: unknown) {
+    const saleId = uuidString(saleIdValue, 'jobCardId').toLowerCase();
+    const input = parseSaleDeliveryAttemptInput(value);
+
+    const currentActor = await this.repository.getAssignee(actor.organizationId, actor.id);
+    if (!currentActor?.isActive || !isManagementRole(currentActor.role)) {
+      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+    }
+    const readableSale = await this.repository.findJobCard(actor.organizationId, saleId);
+    if (!readableSale || readableSale.type !== 'SALE') {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    if (!this.saleDeliveryAttempts.enabled) {
+      throw new AppError(
+        'SALE_DELIVERY_ATTEMPTS_DISABLED',
+        409,
+        'Teslim denemesi özelliği bu kurulumda kapalı.',
+      );
+    }
+
+    const requestTime = this.now();
+    const result = await this.repository.executeCriticalAction(
+      {
+        organizationId: actor.organizationId, userId: actor.id,
+        clientActionId: input.clientActionId,
+        operationKey: `SALE_DELIVERY_ATTEMPT:${saleId}`,
+        requestHash: saleDeliveryAttemptRequestHash(saleId, input),
+      },
+      async (tx) => {
+        // §4.2 lock order: assignee user -> customer -> products (FOR SHARE,
+        // sorted) -> sale FOR UPDATE -> the sale's attempts FOR UPDATE by id.
+        //
+        // The sale is locked BEFORE its attempts on purpose. Every writer of a
+        // sale-linked delivery (the approval path and this command) locks the
+        // sale row first, so once this transaction holds it the attempt set
+        // cannot grow; locking the attempts first would let a concurrent
+        // creator slip a new attempt between the read and the lock.
+        const snapshot = await tx.getJob(actor.organizationId, saleId);
+        if (!snapshot || snapshot.type !== 'SALE') {
+          throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+        }
+        const assigneeId = input.delivery.assignedTo ?? snapshot.assignedTo;
+        const lockedAssignees = await lockAssigneesInOrder(tx, actor.organizationId,
+          [actor.id, assigneeId]);
+        const lockedActor = lockedAssignees.get(actor.id);
+        if (!lockedActor?.isActive || !isManagementRole(lockedActor.role)) {
+          throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+        }
+        if (snapshot.customerId !== null) {
+          const customer = await tx.getCustomerForUpdate(actor.organizationId, snapshot.customerId);
+          if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
+        }
+        for (const productId of [...new Set(input.delivery.items.map((item) => item.productId))].sort()) {
+          await tx.getProduct(actor.organizationId, productId);
+        }
+
+        const sale = await tx.getJobForUpdate(actor.organizationId, saleId);
+        if (!sale || sale.type !== 'SALE') {
+          throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+        }
+        // The user and customer locks above were chosen from the unlocked
+        // snapshot. If the sale's version, assignee or customer changed in
+        // that window, those locks no longer cover the rows this command will
+        // touch: fail closed with the same 409 as every other stale-view
+        // command instead of locking a customer after the sale or 404-ing on
+        // an assignee row that is no longer current.
+        if (sale.version !== snapshot.version
+          || sale.assignedTo !== snapshot.assignedTo
+          || sale.customerId !== snapshot.customerId) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        // §4.2 step 4: the sale must still be the version the client saw, a
+        // COMPLETED BUSINESS sale. INVALIDATED is not COMPLETED.
+        if (sale.version !== input.expectedVersion) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        if (sale.status !== 'COMPLETED') throw saleDeliveryNotEligible();
+
+        // §4.2 step 3: ids first, then FOR UPDATE by id, then a re-read. A set
+        // that changed between the read and the lock is never continued with a
+        // partial lock; the client retries.
+        const attemptIds = await tx.listSaleDeliveryAttemptIds(actor.organizationId, saleId);
+        const attempts = await tx.lockSaleDeliveryAttempts(
+          actor.organizationId, saleId, attemptIds,
+        );
+        const recheckedIds = await tx.listSaleDeliveryAttemptIds(actor.organizationId, saleId);
+        if (attempts.length !== attemptIds.length
+          || attemptIds.length !== recheckedIds.length
+          || attemptIds.some((id, index) => id !== recheckedIds[index])) {
+          throw new AppError(
+            'SALE_DELIVERY_ATTEMPTS_CHANGED',
+            409,
+            'Teslim denemeleri bu istek sırasında değişti; aynı istekle yeniden deneyin.',
+          );
+        }
+        // §3 P3-01: the bound is technical, not a product rule and not a
+        // reconciliation state. A write that would create a chain the read
+        // side refuses (more than DELIVERY_CHAIN_READ_LIMIT attempts) is
+        // rejected before anything is written.
+        if (attempts.length >= DELIVERY_CHAIN_READ_LIMIT) {
+          throw new AppError(
+            'DELIVERY_CHAIN_LIMIT', 409,
+            'Teslim denemesi zinciri okunabilir sınırı aşıyor.',
+          );
+        }
+
+        // §4.2 step 5: one trustworthy history, no live and no completed slot.
+        if (validateDeliveryChains(attempts).length > 0) throw saleDeliveryReconciliationRequired();
+        if (attempts.some((attempt) => isLiveDeliveryAttempt(attempt.status))
+          || attempts.some((attempt) => attempt.status === 'COMPLETED')) {
+          throw new AppError(
+            'SALE_DELIVERY_OPEN_OR_COMPLETED',
+            409,
+            'Bu satışta açık veya tamamlanmış bir teslim denemesi var.',
+          );
+        }
+
+        // §4.2 step 5: the previous attempt must be the chain tip. With a
+        // valid chain exactly one attempt has no successor.
+        const predecessorIds = new Set(attempts
+          .map((attempt) => attempt.deliveryPredecessorId)
+          .filter((id): id is string => id !== null));
+        const tip = attempts.filter((attempt) => !predecessorIds.has(attempt.id));
+        if (attempts.length === 0) {
+          if (input.previousDeliveryId !== undefined) throw saleDeliveryChainConflict();
+        } else {
+          if (input.previousDeliveryId === undefined || tip.length !== 1
+            || tip[0]!.id !== input.previousDeliveryId) {
+            throw saleDeliveryChainConflict();
+          }
+          if (tip[0]!.version !== input.expectedPreviousVersion) {
+            throw new AppError(
+              'VERSION_CONFLICT', 409,
+              'Önceki teslim denemesi başka bir işlem tarafından güncellendi.',
+            );
+          }
+        }
+
+        // §4.2 step 6: the class comes from the markers AND a fresh re-read of
+        // every attempt's own history, so a rollback window that wrote no
+        // marker cannot turn a declared delivery into permission.
+        const assessed = assessSaleDeliveryAttempts(attempts.map((attempt) => ({
+          deliveryEvidence: attempt.deliveryEvidence,
+          status: attempt.status,
+          startedAt: attempt.startedAt,
+          items: attempt.items,
+          history: deriveDeliveryEvidenceFromHistory({
+            status: attempt.status,
+            staffCompletedAt: attempt.staffCompletedAt,
+            items: attempt.items,
+            activities: attempt.activities,
+          }),
+        })));
+        if (assessed.markerConflict) {
+          // Never log the reason, a customer name or any contact detail: the
+          // warning is only the fact that a stored marker and its own history
+          // disagree.
+          console.warn('SALE_DELIVERY_EVIDENCE_MARKER_CONFLICT', {
+            saleId,
+            deliveryIds: attempts.map((attempt) => attempt.id),
+          });
+          throw saleDeliveryReconciliationRequired();
+        }
+        const retryRule = deliveryRetryRule(assessed.evidenceClass, attempts);
+        if (retryRule === 'BLOCK') {
+          throw saleDeliveryReconciliationRequired();
+        }
+        if (retryRule === 'CONFIRM') {
+          if (!input.notDeliveredConfirmed) {
+            throw new AppError(
+              'SALE_DELIVERY_CONFIRMATION_REQUIRED',
+              409,
+              'Önceki denemede müşteriye hiçbir ürün teslim edilmediğini teyit edin.',
+            );
+          }
+        } else if (input.notDeliveredConfirmed) {
+          // A clean retry must not record an unsolicited confirmation.
+          throw notDeliveredConfirmationNotAllowed();
+        }
+
+        // §4.2 step 7-9: the same creation path as the approval delivery, with
+        // the attempt's origin and facts recorded on the sale's activity.
+        const origin = attempts.length === 0 ? 'LATE' : 'REPLACEMENT';
+        const delivery = await this.createSaleLinkedDelivery(tx, {
+          actor,
+          sale,
+          delivery: input.delivery,
+          requestTime,
+          clientActionId: input.clientActionId,
+          lockedAssignees,
+          predecessorId: input.previousDeliveryId ?? null,
+          openedReason: 'SALE_DELIVERY_ATTEMPT',
+          deliveryActivity: {
+            origin,
+            predecessorId: input.previousDeliveryId ?? null,
+            reason: input.reason,
+            evidenceClass: assessed.evidenceClass,
+            notDeliveredConfirmed: input.notDeliveredConfirmed,
+          },
+          rejectExistingDelivery: false,
+          mapIntegrityError: mapSaleDeliveryAttemptIntegrityError,
+        });
+        // §4.2 step 8: the sale version moves in the same transaction, so a
+        // second request built from the old view gets VERSION_CONFLICT.
+        const bumped = await tx.bumpVersion(actor.organizationId, saleId, sale.version);
+        if (!bumped) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Satış başka bir işlem tarafından güncellendi.');
+        }
+        return {
+          response: {
+            saleId,
+            saleVersion: bumped.version,
+            deliveryId: delivery.deliveryJobCardId,
+            deliveryVersion: delivery.deliveryVersion,
+            attemptNumber: attempts.length + 1,
+          },
+          realtimeEvents: delivery.realtimeEvents,
+        };
+      },
+    ).catch(mapSaleDeliveryAttemptIntegrityError);
+    if (result.kind === 'processing') {
+      throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+    }
+    // §4.2 step 11: publish after commit, like every other command.
+    if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+    return result.response;
+  }
+
   async assertSaleCapability(actor: JobCardActor, jobCardId: string, enabled: boolean) {
     const job = await this.repository.findJobCard(actor.organizationId, uuidString(jobCardId, 'jobCardId'));
     if (!job || (job.type === 'SALE' && (!enabled || (actor.role === 'STAFF' && job.assignedTo !== actor.id)))) {
@@ -3577,35 +3669,160 @@ export class JobCardService {
     return result;
   }
 
+  async fieldVerification(actor: JobCardActor, id: string) {
+    if (!isManagementRole(actor.role)) throw new AppError('FORBIDDEN', 403, 'Bu kayıt için yönetici yetkisi gerekiyor.');
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw validation('id');
+    return { review: await this.repository.executeTransaction(async tx => await tx.readFieldVerification?.(actor, id) ?? null) };
+  }
+
+  assignmentWindowApplies(card: JobCardDetail): boolean {
+    return this.assignmentWindowEnabled() && card.scheduledAt != null
+      && card.assignmentOffer != null && isAssignmentOfferJobType(card.type);
+  }
+
   async detail(actor: JobCardActor, jobCardId: string, options?: { includeSubmitLocationCapability?: boolean }) {
     return this.detailAt(actor, jobCardId, this.now(), options);
   }
 
   private async detailAt(actor: JobCardActor, jobCardId: string, evaluatedAt: Date, options?: { includeSubmitLocationCapability?: boolean; submitLocationComparison?: JobActionLocationComparison | null }) {
-    const job = await this.repository.findJobCardDetail(actor.organizationId, jobCardId);
-    if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
-      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-    }
-    return this.presentDetail(this.repository, actor, job, evaluatedAt, undefined, options);
+    const read = async (reader: JobCardRepository | MeetingSnapshotReader) => {
+      const job = await reader.findJobCardDetail(actor.organizationId, jobCardId);
+      if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
+        throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+      }
+      return this.presentDetail(reader, actor, job, evaluatedAt, undefined, options);
+    };
+    return this.repository.withMeetingSnapshot
+      ? this.repository.withMeetingSnapshot(read)
+      : read(this.repository);
   }
 
   async getMeetingDetails(
     actor: JobCardActor,
     jobCardId: string,
-    options?: { includeMetContactCapability?: boolean },
+    options?: { includeMetContactCapability?: boolean; meetingContractVersion?: unknown },
+  ): Promise<MeetingDetailsReaderResponse | MeetingDetailsV2Response> {
+    if (options?.meetingContractVersion === '2' && this.repository.withMeetingSnapshot) {
+      return this.repository.withMeetingSnapshot(async reader => {
+        const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+        return this.meetingDetailsV2(actor, job, reader);
+      });
+    }
+    const job = await this.findReadableMeetingJob(actor, jobCardId);
+    // ENG-2a §4.1: the version is checked only after access is proven.
+    if (parseMeetingContractVersion(options?.meetingContractVersion) === 2) {
+      return this.meetingDetailsV2(actor, job);
+    }
+    const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
+    if (!details) invariantViolation();
+    assertV1Representable(details.typedState, details, job.engagementKind ?? null);
+    return projectMeetingDetailsResponse(
+      meetingDetailsResponse(jobCardId, job.version, details),
+      options?.includeMetContactCapability === true,
+    );
+  }
+
+  private async meetingDetailsV2(actor: JobCardActor, job: JobCard, snapshot?: MeetingSnapshotReader) {
+    const reader = snapshot ?? this.repository;
+    const jobCardId = job.id;
+    const model = await reader.findMeetingReadModel(actor.organizationId, jobCardId);
+    if (!model) invariantViolation();
+    if (actor.role === 'STAFF' && model.assignedTo !== actor.id) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    const response = buildMeetingDetailsV2(jobCardId, model);
+    if (snapshot) {
+      const cycle = await snapshot.activeVisitCycle(job);
+      if (cycle) response.visitCycle = cycle;
+      // Use the last submit on this card and its immutable APPROVE, never
+      // today's child schedule or a prior revision. No sale or preference fields.
+      if (snapshot.resolvedSubmission && model.typed.detailFormat === 1 && job.status === 'COMPLETED'
+        && model.lastSubmitSubmissionResolved && model.lastSubmitSubmissionId) {
+        const raw = await snapshot.resolvedSubmission(actor.organizationId, job.id, model.lastSubmitSubmissionId);
+        if (raw?.submission.source === 'TYPED' && raw.resolution?.resolution_kind === 'APPROVE') {
+          response.approvedPlan = projectApprovedPlan(raw);
+        }
+      }
+    }
+    if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
+    if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+    if (reader.meetingSource) {
+      const { readiness } = await evaluateSubmission(reader, actor, job, this.now());
+      if (!snapshot) {
+        const current = await this.findReadableMeetingJob(actor, jobCardId);
+        if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+      }
+      if (snapshot?.managerReview && job.status === 'WAITING_APPROVAL' && isManagementRole(actor.role)
+        && model.openSubmissionId) {
+        response.managerReview = await snapshot.managerReview(job, model.openSubmissionId);
+      }
+      return { ...response, draftReadiness: readiness.draftReadiness,
+        effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };
+    }
+    const draftReadiness = evaluateDraft(job, {
+      meetingAt: model.meetingAt, meetingSummary: model.meetingSummary, outcome: null,
+      metContactId: model.metContactId, nextFollowUpAt: model.nextFollowUpAt,
+    }, model.typed, await reader.getOrganizationTimezone(actor.organizationId), this.now(),
+    model.confirmedEffectSignature ? { version: model.confirmedEffectVersion!,
+      policyVersion: model.confirmedEffectPolicyVersion!, signature: model.confirmedEffectSignature } : null);
+    return { ...response, draftReadiness,
+      effectConfirmation: draftReadiness.confirmed ? response.effectConfirmation : null };
+  }
+
+  /** ENG-2a §4.2: submission history, newest submitted version first. */
+  async listMeetingSubmissions(
+    actor: JobCardActor,
+    jobCardId: string,
+    query: { limit?: unknown; beforeVersion?: unknown },
   ) {
-    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    await this.findReadableMeetingJob(actor, jobCardId);
+    const { limit, beforeVersion } = parseMeetingHistoryPage(query);
+    const page = await this.repository.listMeetingSubmissions(
+      actor.organizationId, jobCardId, beforeVersion, limit + 1,
+    );
+    const items = page.rows.slice(0, limit).map(projectSubmissionListItem);
+    return {
+      items,
+      nextBeforeVersion: page.rows.length > limit ? items[items.length - 1]!.submittedVersion : null,
+      writerCoverage: page.hasAny ? 'PARTIAL' as const : 'NONE' as const,
+    };
+  }
+
+  /** ENG-2a §4.2: one frozen submission with its resolution, if any. */
+  async getMeetingSubmission(
+    actor: JobCardActor,
+    jobCardId: string,
+    submissionId: string,
+    options?: { includeSaleCapability?: boolean },
+  ) {
+    await this.findReadableMeetingJob(actor, jobCardId);
+    if (!isMeetingSubmissionId(submissionId)) throw meetingSubmissionNotFound();
+    const raw = await this.repository.findMeetingSubmission(actor.organizationId, jobCardId, submissionId);
+    if (!raw) throw meetingSubmissionNotFound();
+    const readable = new Map<string, boolean>();
+    for (const id of [
+      raw.submission.sale_job_card_id,
+      raw.resolution?.sale_job_card_id,
+      raw.resolution?.sale_delivery_job_card_id,
+    ]) {
+      if (options?.includeSaleCapability !== true || typeof id !== 'string' || readable.has(id)) continue;
+      const card = await this.repository.findJobCard(actor.organizationId, id);
+      readable.set(id, !!card && (actor.role !== 'STAFF' || card.assignedTo === actor.id));
+    }
+    const canRead = (id: string) => readable.get(id) === true;
+    return projectSubmissionDetail(raw, { canReadSale: canRead, canReadDelivery: canRead,
+      canReadPreference: actor.role !== 'STAFF' || raw.submission.assigned_to_at_submit === actor.id });
+  }
+
+  private async findReadableMeetingJob(actor: JobCardActor, jobCardId: string,
+    reader: Pick<JobCardRepository, 'findJobCard'> = this.repository) {
+    const job = await reader.findJobCard(actor.organizationId, jobCardId);
     if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
       throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     }
     assertSalesMeetingJob(job);
     assertCanViewMeetingResult(actor, job);
-    const details = await this.repository.findMeetingDetails(actor.organizationId, jobCardId);
-    if (!details) invariantViolation();
-    return projectMeetingDetailsResponse(
-      meetingDetailsResponse(jobCardId, job.version, details),
-      options?.includeMetContactCapability === true,
-    );
+    return job;
   }
 
   async patchMeetingDetails(
@@ -3618,18 +3835,32 @@ export class JobCardService {
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
       throw validation('expectedVersion');
     }
-    if (!MEETING_DETAIL_FIELDS.some((field) => Object.hasOwn(input, field))) {
+    if (!input.draft && !MEETING_DETAIL_FIELDS.some((field) => Object.hasOwn(input, field))) {
       throw validation('body');
     }
+    const claim = {
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      clientActionId,
+      operationKey: `MEETING_DETAILS_UPDATE:${jobCardId}`,
+      requestHash: meetingDetailsUpdateRequestHash(jobCardId, input),
+    };
+    if (input.draft && !this.repository.draftWritesEnabled) {
+      // A pause can follow a committed PATCH whose response was lost. Look
+      // up only the original receipt without claiming a new action.
+      const receipt = await this.repository.findCompletedCriticalAction<MeetingDetails>(claim);
+      if (receipt === null) throw validation('draft');
+      await this.findReadableMeetingJob(actor, jobCardId);
+      return projectMeetingDetailsResponse(receipt, options?.includeMetContactCapability === true);
+    }
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
-      {
-        organizationId: actor.organizationId,
-        userId: actor.id,
-        clientActionId,
-        operationKey: `MEETING_DETAILS_UPDATE:${jobCardId}`,
-        requestHash: meetingDetailsUpdateRequestHash(jobCardId, input),
-      },
+      claim,
       async (transaction) => {
+        const refs = await transaction.lockMeetingReferences({
+          organizationId: actor.organizationId, jobCardId, expectedVersion: input.expectedVersion,
+          staffId: actor.role === 'STAFF' ? actor.id : undefined, metContactId: input.metContactId,
+        });
         const job = await transaction.getJobForUpdate(actor.organizationId, jobCardId);
         if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
           throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -3643,11 +3874,27 @@ export class JobCardService {
           );
         }
         assertCanEditMeetingResult(actor, job);
+        const meetingSource = await transaction.meetingSource?.(job);
+        if (meetingSource === 'HISTORICAL_MEMBER') {
+          throw new AppError('VERSION_CONFLICT', 409, 'Geçmiş döngü üyesi değiştirilemez.');
+        }
         const current = await transaction.getSubmissionMeetingDetails(
           actor.organizationId,
           jobCardId,
         );
         if (!current) invariantViolation();
+        if (!refs || refs.customerId !== job.customerId || refs.plannedContactId !== job.contactId
+          || refs.previousMetContactId !== (current.metContactId ?? null)) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Görüşme bilgileri değişti. Kartı yenileyin.');
+        }
+        if (current.draft && !input.draft) {
+          assertV1Representable({
+            ...current.draft, detailFormat: 1,
+            declarationEngagementKind: current.declarationEngagementKind ?? null,
+          }, current, job.engagementKind);
+          if (!input.meetingSummary || MEETING_DETAIL_FIELDS.some(field =>
+            field !== 'meetingSummary' && Object.hasOwn(input, field))) throw validation('draft');
+        }
         const outcome = input.outcome === undefined ? current.outcome : input.outcome;
         const metContactId = input.metContactId === undefined
           ? current.metContactId ?? null
@@ -3668,6 +3915,13 @@ export class JobCardService {
             : input.nextFollowUpAt,
           metContactId,
         };
+        const typed = input.draft ? prepareDraft({ ...job, meetingSource,
+          routineReview: await transaction.meetingSource?.routineReview?.() }, current, candidate, input,
+          current.timezone ?? await transaction.getOrganizationTimezone(actor.organizationId), requestTime) : null;
+        if (typed) {
+          candidate.outcome = typed.outcome;
+          candidate.unsuccessfulReason = typed.unsuccessfulReason;
+        }
         // Görüşülen kişi must belong to this job's customer, live in the same
         // organization and be active; the row lock keeps the check race-free.
         // A resubmitted unchanged reference is never re-validated: a contact
@@ -3676,7 +3930,7 @@ export class JobCardService {
         const metContactChanged = metContactId !== (current.metContactId ?? null);
         let metContact: MeetingDetailsContact | null = null;
         if (metContactId !== null) {
-          const contact = await transaction.getContactForUpdate(actor.organizationId, metContactId);
+          const contact = refs.metContact;
           if (!contact) {
             throw new AppError('CONTACT_NOT_FOUND', 404, 'İlgili kişi bulunamadı.');
           }
@@ -3698,13 +3952,28 @@ export class JobCardService {
           }
           metContact = { id: contact.id, name: contact.name, title: contact.title };
         }
+        if ((job.retrospectiveRecordedAt ?? null) !== null
+          && input.meetingAt !== undefined) {
+          if (input.meetingAt === null) {
+            throw validation('meetingAt');
+          }
+          const instants = await transaction.getJobLifecycleInstants(actor.organizationId, jobCardId);
+          if (!isRetrospectiveMeetingTimeValid(input.meetingAt, {
+            acceptedAt: instants.acceptedAt,
+            requestTime,
+          })) {
+            throw validation('meetingAt');
+          }
+        }
         // Validate the merged post-patch state so a partial update cannot
         // persist FOLLOW_UP_REQUIRED without its structured unsuccessful reason.
         validateMeetingDetailsCandidate(candidate, { requireUnsuccessfulReason: true });
-        const changedFields = MEETING_DETAIL_FIELDS.filter((field) => (
+        const changedFields: string[] = MEETING_DETAIL_FIELDS.filter((field) => (
+          typed !== null ||
           Object.hasOwn(input, field)
           || (field === 'unsuccessfulReason' && Object.hasOwn(input, 'outcome'))
         ) && candidate[field] !== current[field]);
+        if (typed) changedFields.push(...typed.fields);
         if (changedFields.length === 0) {
           throw new AppError(
             'MEETING_DETAILS_UNCHANGED',
@@ -3716,6 +3985,10 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           ...candidate,
+          ...(typed ? { declaration: {
+            draft: typed.draft, confirmation: typed.confirmation, actorId: actor.id,
+            customerId: job.customerId!, contactId: job.contactId, engagementKind: job.engagementKind!,
+          } } : {}),
         });
         const updated = await transaction.bumpVersion(
           actor.organizationId,
@@ -3734,6 +4007,8 @@ export class JobCardService {
           jobCardId,
           actorId: actor.id,
           event: 'MEETING_DETAILS_UPDATED',
+          ...(current.meetingAt && current.meetingAt!==candidate.meetingAt
+            ? {correctedTime:{prior:current.meetingAt,actual:candidate.meetingAt}} : {}),
           clientActionId,
           metadata: { changedFields },
         });
@@ -3746,11 +4021,14 @@ export class JobCardService {
           beforeAssigneeId: job.assignedTo,
           afterAssigneeId: job.assignedTo,
         });
+        const evaluated = typed && transaction.meetingSource
+          ? await evaluateSubmission(transaction, actor, { ...job, version: updated.version }, this.now())
+          : null;
         return {
-          response: meetingDetailsResponse(jobCardId, updated.version, {
-            ...candidate,
-            metContact,
-          }),
+          response: {
+            ...meetingDetailsResponse(jobCardId, updated.version, { ...candidate, metContact }),
+            ...(typed ? { draft: typed.draft, draftReadiness: evaluated?.readiness.draftReadiness ?? typed.readiness } : {}),
+          },
           realtimeEvents,
         };
       },
@@ -3760,6 +4038,10 @@ export class JobCardService {
     }
     if (result.kind === 'completed') {
       this.publishRealtime(result.realtimeEvents);
+    } else {
+      // A completed receipt does not confer access to the meeting. Reuse
+      // today's read policy without rechecking the original write conditions.
+      await this.findReadableMeetingJob(actor, jobCardId);
     }
     // The receipt always stores the canonical shape; the reader gate maps it
     // to the caller's bundle (legacy readers never see the met fields, and an
@@ -3771,6 +4053,50 @@ export class JobCardService {
   }
 
   async patch(actor: JobCardActor, jobCardId: string, input: PatchInput) {
+    try {
+      const committed = await this.repository.executeTransaction(this.preparePatch(actor, jobCardId, input));
+      this.publishRealtime(committed.realtimeEvents);
+      return committed.response;
+    } catch (caught) {
+      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
+      throw caught;
+    }
+  }
+
+  async bringForward(actor: JobCardActor, id: string, body: unknown) {
+    const jobCardId = uuidString(id, 'jobCardId').toLowerCase();
+    const move = parseBringForward(body);
+    // Check current access even on a lost-response retry. Only the original
+    // receipt is returned, never a newly projected card or a second mutation.
+    assertVisibleFollowUp(actor, await this.repository.findJobCard(actor.organizationId, jobCardId));
+    const work = this.preparePatch(actor, jobCardId,
+      { scheduledAt: move.scheduledAt, expectedVersion: move.expectedVersion }, move);
+    try {
+      const result = await this.repository.executeCriticalAction({
+        organizationId: actor.organizationId, userId: actor.id, clientActionId: move.clientActionId,
+        operationKey: 'FOLLOW_UP_BRING_FORWARD',
+        requestHash: createHash('sha256').update(JSON.stringify([jobCardId, move])).digest('hex'),
+      }, async tx => {
+        const { original, updated, realtimeEvents } = await work(tx);
+        return { realtimeEvents, response: {
+          jobCardId, jobCardVersion: updated.version, visitCycle: move.expectedVisitCycle,
+          previousScheduledAt: original.scheduledAt, previousScheduledEndsAt: original.scheduledEndsAt,
+          scheduledAt: updated.scheduledAt, scheduledEndsAt: updated.scheduledEndsAt,
+        } };
+      });
+      if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+      if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+      if (result.kind === 'replay') {
+        assertVisibleFollowUp(actor, await this.repository.findJobCard(actor.organizationId, jobCardId));
+      }
+      return result.response;
+    } catch (caught) {
+      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
+      throw caught;
+    }
+  }
+
+  private preparePatch(actor: JobCardActor, jobCardId: string, input: PatchInput, move?: BringForward) {
     assertKnownFields(input, JOB_CARD_PATCH_FIELDS);
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 1) {
       throw new AppError('VALIDATION_ERROR', 400, 'expectedVersion pozitif bir tam sayı olmalıdır.');
@@ -3792,7 +4118,19 @@ export class JobCardService {
     const changeRequestResolution = patchChangeRequestResolution(input);
     delete fields.deadlineExtensionReason;
     delete fields.changeRequestResolution;
-    if (Object.keys(fields).length === 0 || (fields.title !== undefined && !fields.title.trim()) ||
+    delete fields.meetingNotHeld;
+    if (input.meetingNotHeld !== undefined && input.meetingNotHeld !== true) throw validation('meetingNotHeld');
+    if (Object.keys(fields).length === 0) {
+      if (changeRequestResolution !== null) {
+        throw changeRequestResolutionError(
+          changeRequestResolution.resolution === 'RESCHEDULED'
+            ? 'Değişiklik talebi yalnızca zaman planı değişen bir güncellemeyle sonuçlandırılabilir.'
+            : 'Değişiklik talebi yalnızca iş bilgilerinde gerçek bir değişiklik yapan güncellemeyle sonuçlandırılabilir.',
+        );
+      }
+      throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
+    }
+    if ((fields.title !== undefined && !fields.title.trim()) ||
       (fields.priority !== undefined && !JOB_CARD_PRIORITIES.includes(fields.priority))) {
       throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
     }
@@ -3809,8 +4147,9 @@ export class JobCardService {
       throw new AppError('VALIDATION_ERROR', 400, 'JobCard güncelleme bilgileri geçersiz.');
     }
 
-    return this.repository.executeTransaction(async (transaction) => {
+    return async (transaction: JobCardTransaction) => {
       const snapshot = await transaction.getJob(actor.organizationId, jobCardId);
+      if (move) assertVisibleFollowUp(actor, snapshot);
       if (!snapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       if (snapshot.version !== input.expectedVersion) {
         throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
@@ -3853,14 +4192,27 @@ export class JobCardService {
         || snapshotNeedsIntervalRepair;
       const snapshotNeedsAssigneeLock = snapshotAssigneeChanged
         || (snapshotIsCalendarIntervalJob && snapshotEffectiveScheduleMutation);
-      const lockedAssignees = snapshotNeedsAssigneeLock
+      const lockedAssignees = move || snapshotNeedsAssigneeLock
         ? await this.lockUsersInOrder(
           transaction,
           actor.organizationId,
-          [snapshot.assignedTo, fields.assignedTo],
+          [snapshot.assignedTo, fields.assignedTo, move && actor.id],
         )
         : new Map<string, JobCardAssignee>();
+      // Either participant can also be edited via the general PATCH endpoint.
+      // Acquire the target references before the card, preserving error precedence
+      // by validating them only after locked access/version and pair checks.
+      const patchReferences = (card: JobCard) => ({
+        customerId: fields.customerId !== undefined ? fields.customerId : card.customerId,
+        contactId: fields.contactId !== undefined ? fields.contactId
+          : fields.customerId !== undefined && fields.customerId !== card.customerId ? null : card.contactId,
+      });
+      const planned = patchReferences(snapshot);
+      const early = snapshot.type === 'SALES_MEETING' || snapshot.type === 'SALE'
+        ? await this.lockJobReferences(transaction, actor.organizationId, planned.customerId, planned.contactId)
+        : undefined;
       const job = await transaction.getJobForUpdate(actor.organizationId, jobCardId);
+      if (move) assertVisibleFollowUp(actor, job);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       if (job.version !== input.expectedVersion) {
         throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
@@ -3872,6 +4224,16 @@ export class JobCardService {
       // applies, so a deadline that has already passed by then is never
       // treated as future.
       const requestTime = this.now();
+      if (move) {
+        const currentActor = lockedAssignees.get(actor.id);
+        const staff = lockedAssignees.get(job.assignedTo);
+        if (!currentActor?.isActive || currentActor.role !== actor.role || !staff?.isActive || staff.role !== 'STAFF') {
+          throw new AppError('FORBIDDEN', 403, 'Takip planı için yetkiniz yok.');
+        }
+      }
+      const moving = move
+        ? await checkBringForward(transaction, job, move, requestTime, this.assignmentWindowEnabled())
+        : null;
 
       if (job.type === 'PRODUCT_DELIVERY'
         && fields.contactId !== undefined
@@ -3995,14 +4357,30 @@ export class JobCardService {
           throw new AppError('ASSIGNEE_NOT_FOUND', 404, 'Atanacak personel bulunamadı.');
         }
       }
-      const nextCustomerId = fields.customerId !== undefined ? fields.customerId : job.customerId;
-      const nextContactId = fields.contactId !== undefined ? fields.contactId
-        : fields.customerId !== undefined && fields.customerId !== job.customerId ? null : job.contactId;
-      if (nextCustomerId) await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId);
-      else if (nextContactId) throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
-      if (job.type === 'SALES_MEETING' && nextCustomerId !== job.customerId) {
+      const { customerId: nextCustomerId, contactId: nextContactId } = patchReferences(job);
+      if (early && (planned.customerId !== nextCustomerId || planned.contactId !== nextContactId)) {
+        throw new AppError('VERSION_CONFLICT', 409, 'İş kartının müşteri veya kişi bilgileri değişti.');
+      }
+      await this.validateJobReferences(transaction, actor.organizationId, nextCustomerId, nextContactId, early);
+      if (job.type === 'SALES_MEETING' && (nextCustomerId !== job.customerId || assigneeChanged
+        || (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind))) {
+        const source = await transaction.meetingSource?.(job);
+        if (source && source !== 'UNKNOWN_LEGACY') {
+          if (nextCustomerId !== job.customerId) throw validation('customerId');
+          if (fields.engagementKind !== undefined && fields.engagementKind !== job.engagementKind) {
+            throw validation('engagementKind');
+          }
+        }
         const meeting = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
-        if (meeting?.metContactId != null) {
+        if (meeting?.draft) {
+          if (nextCustomerId !== job.customerId) throw validation('customerId');
+          const next = { ...job, ...fields };
+          const state = evaluateDraft({ ...next, meetingSource: source, routineReview: await transaction.meetingSource?.routineReview?.() }, meeting, meeting.draft, meeting.timezone!, this.now());
+          if (meeting.confirmation || (!state.projection && meeting.outcome)) {
+            await transaction.invalidateMeetingEffect(actor.organizationId, jobCardId);
+          }
+        }
+        if (nextCustomerId !== job.customerId && meeting?.metContactId != null) {
           throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
         }
       }
@@ -4074,18 +4452,58 @@ export class JobCardService {
         || nextScheduledEndsAt !== (job.scheduledEndsAt ?? null);
       scheduleRevisionChanged = scheduleChanged || dueDateChanged;
       const management = isManagementRole(actor.role);
-      // OVR-5b §4.11: only management may resolve the Staff request, and only
-      // a patch that really appends a schedule revision. Nothing is written.
+      // RESCUE-003/B: a PATCH `CORRECTED` closure must be bound to the locked
+      // request's reason code and actual persisted evidence. Only reason
+      // `OTHER` has a supported correction in the recovery form: a real
+      // description change, or a permitted SALES_MEETING customer or
+      // engagement-kind change. Title, priority, schedule, assignee and
+      // contact edits are never sufficient evidence; every other reason stays
+      // open (neutral acknowledgement has its own command).
+      const correctedEvidence =
+        (fields.description !== undefined && fields.description !== (job.description ?? null))
+        || (job.type === 'SALES_MEETING'
+          && ((fields.customerId !== undefined && fields.customerId !== (job.customerId ?? null))
+            || (fields.engagementKind !== undefined
+              && fields.engagementKind !== (job.engagementKind ?? null))));
+      // OVR-5b §4.11 / RESCUE-003/B: only management may resolve the Staff request.
+      // RESCHEDULED requires a schedule revision; CORRECTED requires the OPEN
+      // request's reason plus supporting persisted evidence and a management
+      // attestation note. Nothing is written on failure.
       if (changeRequestResolution !== null) {
         if (!management) {
           throw changeRequestResolutionError(
             'Değişiklik talebini yalnızca yönetim sonuçlandırabilir.',
           );
         }
-        if (!scheduleRevisionChanged) {
+        if (changeRequestResolution.resolution === 'RESCHEDULED' && !scheduleRevisionChanged) {
           throw changeRequestResolutionError(
             'Değişiklik talebi yalnızca zaman planı değişen bir güncellemeyle sonuçlandırılabilir.',
           );
+        }
+        if (changeRequestResolution.resolution === 'CORRECTED') {
+          const request = await transaction.getChangeRequestForUpdate(
+            actor.organizationId, jobCardId, changeRequestResolution.changeRequestId,
+          );
+          if (!request) {
+            throw new AppError('CHANGE_REQUEST_NOT_FOUND', 404, 'Öneri bulunamadı.');
+          }
+          if (request.state !== 'OPEN') {
+            throw new AppError(
+              'CHANGE_REQUEST_NOT_OPEN',
+              409,
+              'Bu öneri zaten sonuçlandırılmış.',
+            );
+          }
+          if (request.reasonCode !== 'OTHER') {
+            throw changeRequestResolutionError(
+              'Bu talep nedeni için iş bilgileri düzeltmesiyle kapatma desteklenmiyor; talebi açık bırakın veya kayda alarak kapatın.',
+            );
+          }
+          if (!correctedEvidence) {
+            throw changeRequestResolutionError(
+              'Düzeltme yalnızca açıklama veya uygun satış görüşmesi müşteri/tür değişikliğiyle kapatılabilir.',
+            );
+          }
         }
       }
       // JOB-010 §4 (Q9, P1-B): for a job in the window in NEW or ACCEPTED,
@@ -4093,7 +4511,7 @@ export class JobCardService {
       // never move a deadline or open, withdraw or reopen an offer. This runs
       // before the interval-shape invariants so a Staff request for a
       // protected field is always the contract's 403, never a generic 400.
-      if (this.assignmentWindowEnabled()
+      if (this.assignmentWindowEnabled() && !moving
         && !management
         && ['NEW', 'ACCEPTED'].includes(job.status)
         && (await transaction.getLatestAssignmentOffer(actor.organizationId, jobCardId)) !== null
@@ -4148,6 +4566,23 @@ export class JobCardService {
         throw new AppError('JOB_NOT_EDITABLE', 409, 'JobCard bu durumda düzenlenemez.');
       }
       if (management && job.status === 'ACCEPTED' && (scheduleChanged || assigneeChanged)) {
+        if (job.type === 'SALES_MEETING' && this.outcomePrerequisitesReady) {
+          const open = await transaction.getOpenChangeRequest(actor.organizationId, jobCardId);
+          const details = await transaction.getSubmissionMeetingDetails(actor.organizationId, jobCardId);
+          if (details?.meetingAt || details?.outcome) {
+            throw new AppError('VERSION_CONFLICT', 409,
+              'Bu kartta kayıtlı görüşme bilgisi bulunduğu için kabul sıfırlanamaz. Plan veya sorumlu değiştirilemez.',
+              { reason: 'MEETING_EVIDENCE_EXISTS' });
+          }
+          const past = job.scheduledAt !== null && Date.parse(job.scheduledAt) <= requestTime.getTime();
+          const missingResolution = open && (!scheduleChanged || changeRequestResolution?.resolution !== 'RESCHEDULED'
+            || changeRequestResolution.changeRequestId !== open.id);
+          if (((open || past) && !input.meetingNotHeld) || missingResolution) {
+            throw new AppError('VERSION_CONFLICT', 409,
+              'Önce görüşmenin gerçekleşip gerçekleşmediğini doğrulayın. Yapılmadıysa yeni zamanla birlikte açık talebi sonuçlandırın.',
+              { reason: 'MEETING_RESET_CONFIRMATION_REQUIRED' });
+          }
+        }
         fields.status = 'NEW';
         fields.clearAcceptance = true;
       }
@@ -4175,6 +4610,22 @@ export class JobCardService {
           includeCalendarEvents: this.calendar.enabled,
         });
       }
+
+      // RESCUE-005/C2 §4: the recovery snapshot is read after every
+      // validation and BEFORE the first mutation, at the command's own clock.
+      // Only a management reassign/reschedule of an offer-type job can open a
+      // new offer, so a rejected or routine patch never pays for the read.
+      // The request is still OPEN here; it is closed later in this same
+      // transaction with `resolved_at = requestTime`, which is exactly the
+      // `observedAt` the evidence records.
+      const recoverySnapshot = this.assignmentWindowEnabled() && management
+        && isAssignmentOfferJobType(job.type) && (assigneeChanged || scheduleChanged)
+        ? await transaction.getRecoverySnapshot({
+          organizationId: actor.organizationId,
+          jobCardId,
+          requestTime,
+        })
+        : null;
 
       // OVR-2: read eligibility BEFORE the row update below: the update
       // itself may void the acceptance (management edit returns NEW), while
@@ -4256,15 +4707,16 @@ export class JobCardService {
           'Gecikmesi açık işin tarihini yalnızca yönetim değiştirebilir. Değişiklik talebi gönderin.',
         );
       }
-      if (this.calendar.enabled && (scheduleChanged || assigneeChanged)) {
+      if ((this.calendar.enabled || moving) && (scheduleChanged || assigneeChanged)) {
         await transaction.synchronizeCalendarReminder({
+          pushCancellationReason: scheduleChanged ? 'SCHEDULE_CHANGED' : undefined,
           organizationId: actor.organizationId,
           jobCardId,
           assignedUserId: updated.assignedTo,
           startsAt: updated.scheduledAt,
           endsAt: updated.scheduledEndsAt,
           version: updated.version,
-          active: (ACTIVE_JOB_CARD_STATUSES as readonly string[]).includes(updated.status),
+          active: this.calendar.enabled && (ACTIVE_JOB_CARD_STATUSES as readonly string[]).includes(updated.status),
           now: requestTime,
           reminderLeadMinutes: this.calendar.reminderLeadMinutes,
         });
@@ -4297,10 +4749,14 @@ export class JobCardService {
         const activity = await transaction.appendActivity({
           organizationId: actor.organizationId, jobCardId, actorId: actor.id,
           event: 'JOB_FIELDS_UPDATED',
+          ...(move && { clientActionId: move.clientActionId }),
           oldValue: Object.fromEntries(nonAssignmentFields.map((key) => [key, job[key as keyof typeof job]])),
           newValue: Object.fromEntries(nonAssignmentFields.map((key) => [key, updated[key as keyof typeof updated]])),
-          metadata: frequencyAdvisory !== null
-            ? { customerFrequencyAdvisory: frequencyAdvisory }
+          metadata: moving || frequencyAdvisory !== null
+            ? {
+                ...(moving && { bringForward: { source: moving.source, visitCycle: move!.expectedVisitCycle } }),
+                ...(frequencyAdvisory !== null && { customerFrequencyAdvisory: frequencyAdvisory }),
+              }
             : undefined,
         });
         realtimeEvents.push(...await this.appendRealtimeForActivity(transaction, {
@@ -4464,28 +4920,39 @@ export class JobCardService {
           actor,
           job: updated,
           openedReason: assigneeChanged ? 'REASSIGN' : 'RESCHEDULE',
+          renewOwnOffer: !management && moving?.renewOffer,
           requestTime,
           direct: true,
           acknowledgement: pastStartAcknowledgement,
+          // RESCUE-005/C2: the pre-mutation snapshot plus the request this
+          // same transaction is closing. When the resolution targets a
+          // different request the open one stays CONTEXT, exactly as the
+          // snapshot observed it.
+          recovery: recoverySnapshot === null
+            ? null
+            : buildRecoveryEvidence(
+              recoverySnapshot,
+              changeRequestResolution === null
+                ? null
+                : {
+                  id: changeRequestResolution.changeRequestId,
+                  resolution: changeRequestResolution.resolution,
+                },
+            ),
         });
         if (assignmentOffer) realtimeEvents.push(...assignmentOffer.realtimeEvents);
       }
       const detail = await transaction.getJobDetail(actor.organizationId, jobCardId);
       if (!detail) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       return {
+        original: job, updated,
         response: {
           ...(await this.presentDetail(transaction, actor, detail, requestTime)),
           assignmentTransitionId,
         },
         realtimeEvents,
       };
-    }).then((committed) => {
-      this.publishRealtime(committed.realtimeEvents);
-      return committed.response;
-    }).catch((caught) => {
-      if (caught instanceof AppError) throw projectCalendarConflict(actor, caught);
-      throw caught;
-    });
+    };
   }
 
   private async assertFollowUpDepth(
@@ -4512,26 +4979,36 @@ export class JobCardService {
     }
   }
 
-  private async validateJobReferences(tx: JobCardTransaction, organizationId: string, customerId: string | null, contactId: string | null) {
+  private async lockJobReferences(tx: JobCardTransaction, organizationId: string,
+    customerId: string | null, contactId: string | null) {
+    const customer = customerId ? await tx.getCustomerForUpdate(organizationId, customerId) : null;
+    const contact = customer && customer.status !== 'inactive' && contactId
+      ? await tx.getContactForUpdate(organizationId, contactId) : null;
+    return { customer, contact };
+  }
+
+  private async validateJobReferences(tx: JobCardTransaction, organizationId: string,
+    customerId: string | null, contactId: string | null,
+    locked?: Awaited<ReturnType<JobCardService['lockJobReferences']>>) {
     if (!customerId) {
       if (contactId) {
         throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
       }
       return;
     }
-    const customer = await tx.getCustomerForUpdate(organizationId, customerId);
+    const { customer, contact } = locked ?? await this.lockJobReferences(tx, organizationId, customerId, contactId);
     if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     if (customer.status === 'inactive') throw new AppError('CUSTOMER_INACTIVE', 409, 'Pasif müşteri için iş oluşturulamaz.');
     if (!contactId) return;
-    const contact = await tx.getContactForUpdate(organizationId, contactId);
     if (!contact) throw new AppError('CONTACT_NOT_FOUND', 404, 'İlgili kişi bulunamadı.');
     if (contact.customerId !== customerId) throw new AppError('CONTACT_NOT_IN_CUSTOMER', 409, 'İlgili kişi seçilen müşteriye bağlı değil.');
     if (!contact.isActive) throw new AppError('CONTACT_INACTIVE', 409, 'Pasif ilgili kişi iş kartında kullanılamaz.');
   }
 
   async addDeliveryItem(actor: JobCardActor, jobCardId: string, input: AddDeliveryInput) {
-    assertKnownFields(input, ['clientActionId', ...DELIVERY_FIELDS]);
+    assertKnownFields(input, JOB_CARD_DELIVERY_CREATE_FIELDS);
     if (!input.clientActionId.trim()) throw new AppError('VALIDATION_ERROR', 400, 'clientActionId zorunludur.');
+    const requestTime = this.now();
     const result = await this.repository.executeCriticalAction(
       { organizationId: actor.organizationId, userId: actor.id, clientActionId: input.clientActionId, operationKey: 'DELIVERY_ITEM_CREATE',
         requestHash: deliveryItemCreateRequestHash(jobCardId, input) },
@@ -4551,9 +5028,6 @@ export class JobCardService {
         }
         const product = await tx.getProduct(actor.organizationId, input.productId);
         if (!product?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-        const scope = await tx.getJobDeliveryScope(actor.organizationId, jobCardId);
-        if (!scope) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        assertDeliveryProductEligible(scope, product);
         const item = await tx.createDeliveryItem(deliveryRecord(actor.organizationId, jobCardId, input, product));
         const updated = await tx.bumpVersion(actor.organizationId, jobCardId, input.expectedVersion);
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
@@ -4564,6 +5038,15 @@ export class JobCardService {
             quantity: item.quantity,
             deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
           } });
+        // SALE-003.1A §3: a written delivery time is physical delivery evidence.
+        // Same transaction as the item and its activity; write-once.
+        if (item.deliveredAt !== null) {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+            occurredAt: requestTime, recordedAt: requestTime,
+          });
+        }
         return { response: { item, jobCardVersion: updated.version }, realtimeEvents: [] };
       });
     if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
@@ -4572,7 +5055,8 @@ export class JobCardService {
   }
 
   async patchDeliveryItem(actor: JobCardActor, jobCardId: string, itemId: string, input: PatchDeliveryInput) {
-    assertKnownFields(input, DELIVERY_FIELDS);
+    assertKnownFields(input, JOB_CARD_DELIVERY_PATCH_FIELDS);
+    const requestTime = this.now();
     return this.repository.executeTransaction(async (tx) => {
       const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
       if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
@@ -4601,9 +5085,6 @@ export class JobCardService {
       if (input.productId && input.productId !== current.productId) {
         const found = await tx.getProduct(actor.organizationId, input.productId);
         if (!found?.isActive) throw new AppError('PRODUCT_NOT_FOUND', 404, 'Aktif ürün bulunamadı.');
-        const scope = await tx.getJobDeliveryScope(actor.organizationId, jobCardId);
-        if (!scope) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        assertDeliveryProductEligible(scope, found);
         product = found;
       } else {
         product = {
@@ -4624,6 +5105,7 @@ export class JobCardService {
       if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
       await tx.appendActivity({ organizationId: actor.organizationId, jobCardId, actorId: actor.id,
         event: 'DELIVERY_ITEM_UPDATED',
+        ...(current.deliveredAt ? {correctedTime:{itemId,prior:current.deliveredAt.toISOString(),actual:item.deliveredAt?.toISOString()??null}} : {}),
         oldValue: {
           itemId, quantity: current.quantity, deliveryPurpose: current.deliveryPurpose,
           deliveredAt: current.deliveredAt === null ? null : current.deliveredAt.toISOString(),
@@ -4632,6 +5114,15 @@ export class JobCardService {
           itemId, quantity: item.quantity, deliveryPurpose: item.deliveryPurpose,
           deliveredAt: item.deliveredAt === null ? null : item.deliveredAt.toISOString(),
         } });
+      // SALE-003.1A §3: the resulting item carries a delivery time. Clearing it
+      // never reverses an already written marker (the marker is one-way).
+      if (item.deliveredAt !== null) {
+        await tx.markDeliveryEvidence({
+          organizationId: actor.organizationId, jobCardId,
+          evidence: 'DECLARED', source: 'ITEM_DELIVERED',
+          occurredAt: requestTime, recordedAt: requestTime,
+        });
+      }
       return { item, jobCardVersion: updated.version };
     });
   }
@@ -4941,7 +5432,7 @@ export class JobCardService {
   async sendSubmissionReminder(
     actor: JobCardActor,
     jobCardId: string,
-    input: { clientActionId: string; expectedVersion: number },
+    input: SubmissionReminderInput,
   ): Promise<{ jobCardId: string; reminderId: string; sentAt: string }> {
     assertCanSendSubmissionReminder(actor);
     const clientActionId = requireActionId(input.clientActionId);
@@ -5393,7 +5884,9 @@ export class JobCardService {
     const note = input.note === undefined || input.note === null
       ? null
       : optionalBoundedString(input.note, 'note', 2_000);
-    if (resolution === 'REJECTED' && note === null) throw validation('note');
+    if ((resolution === 'REJECTED' || resolution === 'ACKNOWLEDGED_ONLY') && note === null) {
+      throw validation('note');
+    }
     const linkedJobCardId = input.linkedJobCardId === undefined
       || input.linkedJobCardId === null
       ? null
@@ -5404,6 +5897,18 @@ export class JobCardService {
     if (resolution !== 'LINKED_JOB_CREATED' && linkedJobCardId !== null) {
       throw validation('linkedJobCardId');
     }
+    const rawReportedMeetingAt = input.reportedMeetingAt;
+    if (resolution === 'MEETING_HELD'
+      && (rawReportedMeetingAt === undefined || rawReportedMeetingAt === null)) {
+      throw validation('reportedMeetingAt');
+    }
+    if (resolution !== 'MEETING_HELD'
+      && rawReportedMeetingAt !== undefined && rawReportedMeetingAt !== null) {
+      throw validation('reportedMeetingAt');
+    }
+    const reportedMeetingAt = rawReportedMeetingAt === undefined || rawReportedMeetingAt === null
+      ? null
+      : isoInstant(rawReportedMeetingAt, 'reportedMeetingAt');
     const requestTime = this.now();
     const operationKey = `JOB_CHANGE_REQUEST_RESOLVE:${changeRequestId}`;
     const result = await this.repository.executeCriticalAction<ResolveChangeRequestReceipt>(
@@ -5416,6 +5921,7 @@ export class JobCardService {
           resolution,
           note,
           linkedJobCardId,
+          reportedMeetingAt,
         }),
       },
       async (tx) => {
@@ -5429,6 +5935,7 @@ export class JobCardService {
           resolution,
           note,
           linkedJobCardId,
+          reportedMeetingAt,
           requestTime,
           clientActionId,
         });
@@ -5438,6 +5945,9 @@ export class JobCardService {
             changeRequestId,
             resolution,
             resolvedAt: requestTime.toISOString(),
+            ...(resolution === 'MEETING_HELD' && reportedMeetingAt !== null
+              ? { reportedMeetingAt }
+              : {}),
           } satisfies ResolveChangeRequestReceipt,
           realtimeEvents: resolved.realtimeEvents,
         };
@@ -5539,7 +6049,14 @@ export class JobCardService {
         await this.lockUsersInOrder(tx, actor.organizationId, [snapshot.assignedTo]);
         const job = await tx.getJobForUpdate(actor.organizationId, jobCardId);
         if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
-        if (job.version !== input.expectedVersion) {
+        // The User row locked above is the snapshot assignee. A reassignment
+        // that committed while this request waited on that lock (or on the
+        // JobCard row) moves the offer target to a Staff member whose User lock
+        // this transaction does not hold, so every occupancy/offer write below
+        // would run outside the SCH-001 users-first contract. Fail closed like
+        // grantEarlyStartAuthorization: only the observed assignee may be
+        // re-offered to.
+        if (job.version !== input.expectedVersion || job.assignedTo !== snapshot.assignedTo) {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
         if (job.status !== 'NEW'
@@ -5553,14 +6070,56 @@ export class JobCardService {
         }
         const realtimeEvents: RealtimeEventRecord[] = [];
         const latest = await tx.getLatestAssignmentOffer(actor.organizationId, jobCardId);
+        // RESCUE-005/C2 §4: the snapshot is read before the on-time guard, with
+        // the command's existing clock. It is a pure read: a rejected request
+        // writes nothing.
+        const recoverySnapshot = await tx.getRecoverySnapshot({
+          organizationId: actor.organizationId,
+          jobCardId,
+          requestTime,
+        });
+        // 11 §2: the "live, on-time OPEN offer" rejection uses the snapshot's
+        // SQL microsecond comparison (`answerable`), so a sub-millisecond
+        // deadline cannot let this command expire an offer the queue still
+        // shows as answerable. Established JOB-010 precedence is unchanged: the
+        // rejection happens before any occupancy check, even when stale or
+        // historical rows overlap the interval. Nothing below (including the
+        // calendar read) runs.
+        const snapshotLatest = recoverySnapshot.latestOffer;
+        const snapshotMatchesLatest = latest !== null
+          && snapshotLatest !== null
+          && snapshotLatest.id === latest.id;
+        if (latest !== null && latest.state === 'OPEN'
+          && (!snapshotMatchesLatest || snapshotLatest.answerable)) {
+          throw new AppError(
+            'ASSIGNMENT_OFFER_ALREADY_OPEN',
+            409,
+            'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
+          );
+        }
+        // A re-offer never resolves a request, so an open request can only
+        // ever be CONTEXT, and the on-time OPEN guard above means the latest
+        // offer is never a chain predecessor here.
+        // RESCUE-004/A: a re-offer makes the reservation active again (the
+        // newest offer stops being DECLINED/RELEASED). Under the same
+        // user-first lock every scheduling writer takes, prove the original
+        // interval is still free without counting this job; a conflict writes
+        // nothing, including the overdue-offer close below. Only a row with a
+        // real positive persisted interval released capacity; a legacy
+        // START_ONLY row (start, no end) has no stored interval to acquire and
+        // keeps its existing canonical-end offer policy.
+        if (job.scheduledEndsAt !== null
+          && hasValidPlannedInterval(job.type, job.scheduledAt, job.scheduledEndsAt)) {
+          await tx.assertCalendarAvailability({
+            organizationId: actor.organizationId,
+            jobCardId,
+            assignedUserId: job.assignedTo,
+            startsAt: job.scheduledAt,
+            endsAt: job.scheduledEndsAt,
+            includeCalendarEvents: this.calendar.enabled,
+          });
+        }
         if (latest !== null && latest.state === 'OPEN') {
-          if (isAcceptanceOnTime(requestTime, latest.acceptanceDueAt)) {
-            throw new AppError(
-              'ASSIGNMENT_OFFER_ALREADY_OPEN',
-              409,
-              'Bu iş için hâlâ yanıtlanmayı bekleyen bir atama teklifi var.',
-            );
-          }
           const expired = await tx.closeAssignmentOffer({
             organizationId: actor.organizationId,
             jobCardId,
@@ -5612,6 +6171,7 @@ export class JobCardService {
           requestTime,
           direct: true,
           acknowledgement,
+          recovery: buildRecoveryEvidence(recoverySnapshot, null),
         });
         if (opened === null) {
           throw new AppError(
@@ -5722,8 +6282,25 @@ export class JobCardService {
         if (!proposer || proposer.role !== 'STAFF' || !proposer.isActive) {
           throw notAvailable();
         }
+        // RESCUE-005/C PRE-1 + 11 §3: one offer-ordering instant for the
+        // confirmation, read under the JobCard lock like every other offer
+        // opener. It equals `requestTime` unless the clock tied or regressed
+        // against the answered offer, so the new ACCEPTED offer is always the
+        // canonical latest. 11 §3 adds the staff answer as a floor: the
+        // ordering instant may never precede `answeredOffer.closed_at`, or C1
+        // history would show the proposal accepted before it was answered. The
+        // answered offer's `proposal_accepted_at` and the new offer's
+        // `opened_at` share it, which keeps the C1 verified successor link
+        // (`s.opened_at = p.proposal_accepted_at`). The job's own business
+        // instants below (accepted_at, schedule revision, early-start void,
+        // proposal expiry) stay on `requestTime`.
+        const answeredNotBefore = latest.closedAt !== null
+          && latest.closedAt.valueOf() > requestTime.valueOf()
+          ? latest.closedAt
+          : requestTime;
+        const acceptedAt = nextAssignmentOfferOpenedAt(answeredNotBefore, latest.openedAt);
         const proposedScheduledAt = latest.proposedScheduledAt.toISOString();
-        if (Date.parse(proposedScheduledAt) <= requestTime.valueOf()) {
+        if (isAssignmentProposalExpired(proposedScheduledAt, requestTime)) {
           throw new AppError(
             'ASSIGNMENT_PROPOSAL_EXPIRED',
             409,
@@ -5770,7 +6347,10 @@ export class JobCardService {
           voidReason: 'RESCHEDULED',
         });
         if (this.calendar.enabled) {
+          const scheduleChanged = updated.scheduledAt !== job.scheduledAt
+            || updated.scheduledEndsAt !== job.scheduledEndsAt;
           await tx.synchronizeCalendarReminder({
+            pushCancellationReason: scheduleChanged ? 'SCHEDULE_CHANGED' : undefined,
             organizationId: actor.organizationId,
             jobCardId,
             assignedUserId: updated.assignedTo,
@@ -5812,7 +6392,7 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           offerId: latest.id,
-          proposalAcceptedAt: requestTime,
+          proposalAcceptedAt: acceptedAt,
           proposalAcceptedBy: actor.id,
         });
         if (!confirmed) throw notAvailable();
@@ -5823,17 +6403,17 @@ export class JobCardService {
           organizationId: actor.organizationId,
           jobCardId,
           assigneeUserId: job.assignedTo,
-          openedAt: requestTime,
+          openedAt: acceptedAt,
           openedReason: 'PROPOSAL_ACCEPTED',
           openedBy: actor.id,
           assignmentHistoryId: null,
-          acceptanceDueAt: computeAcceptanceDueAt(requestTime, interval.startsAt),
+          acceptanceDueAt: computeAcceptanceDueAt(acceptedAt, interval.startsAt),
           urgentReason: null,
           ackCode: null,
           ackText: null,
           closeImmediately: {
             state: 'ACCEPTED',
-            closedAt: requestTime,
+            closedAt: acceptedAt,
             closedBy: job.assignedTo,
             closeReason: null,
           },
@@ -5926,6 +6506,59 @@ export class JobCardService {
       total: result.total,
       limit: page.limit,
       offset: page.offset,
+    };
+  }
+
+  /**
+   * RESCUE-004/B: management preview of Staff who could take the job's stored
+   * customer appointment. Read-only and preview-only — the version-checked
+   * PATCH (or a later recovery command) remains authoritative. Only a
+   * pre-start (`NEW` / `ACCEPTED`) planned on-site card with a positive stored
+   * interval can be reassigned at that same appointment; anything else is
+   * `409 JOB_NOT_EDITABLE`. Availability comes from the canonical occupancy
+   * reader with the optional Calendar contribution and the RESCUE-004/A
+   * released reservation. The current assignee is never a candidate.
+   */
+  async listRecoveryStaffCandidates(
+    actor: JobCardActor,
+    jobCardId: string,
+    page: PageQuery,
+  ): Promise<RecoveryStaffCandidatesResponse> {
+    assertCanListRecoveryStaffCandidates(actor);
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    const scheduledAt = job.scheduledAt;
+    const scheduledEndsAt = job.scheduledEndsAt;
+    if (!isOnSiteJobType(job.type)
+      || (job.status !== 'NEW' && job.status !== 'ACCEPTED')
+      || scheduledAt === null
+      || scheduledEndsAt === null
+      || !hasValidPlannedInterval(job.type, scheduledAt, scheduledEndsAt)) {
+      throw new AppError(
+        'JOB_NOT_EDITABLE',
+        409,
+        'Bu iş için sabit randevulu personel adayları listelenemez.',
+      );
+    }
+    const candidates = await this.repository.listRecoveryStaffCandidates({
+      organizationId: actor.organizationId,
+      excludeUserId: job.assignedTo,
+      startsAt: scheduledAt,
+      endsAt: scheduledEndsAt,
+      excludeJobCardId: job.id,
+      includeCalendarEvents: this.calendar.enabled,
+      limit: page.limit,
+      offset: page.offset,
+    });
+    return {
+      jobCardId: job.id,
+      jobVersion: job.version,
+      scheduledAt,
+      scheduledEndsAt,
+      items: candidates.items,
+      limit: page.limit,
+      offset: page.offset,
+      hasMore: candidates.hasMore,
     };
   }
 
@@ -6035,47 +6668,95 @@ export class JobCardService {
   }
 
   /**
-   * JOB-010 §5 + JOB-012: the answer's structured reason and its optional
-   * proposal, validated before the reservation so nothing is written. The
-   * proposal is required with `SCHEDULE_CONFLICT` and forbidden with every
-   * other reason. Its "in the future" bound is time-dependent, so it is checked
-   * against the 049 reservation instant (`assertProposalInFuture`), after the
-   * replay lookup: a completed answer still replays once its proposal passed.
+   * JOB-010 §5 + JOB-012 + RESCUE-002: the answer's structured reason, its
+   * typed suggestion and its optional proposal, validated before the
+   * reservation so nothing is written. A new-client answer may suggest any of
+   * the five solutions; a time is required only with `RESCHEDULE_SELF` and
+   * forbidden with every other suggestion. A legacy answer (no suggestion)
+   * keeps the JOB-012 rule: only the original five reasons, with a time
+   * required for `SCHEDULE_CONFLICT` and forbidden otherwise.
    */
   private assignmentDecisionReason(
     input: AssignmentOfferDecisionInput,
-  ): { code: string; text: string; proposedScheduledAt: string | null } {
+  ): {
+    code: string;
+    text: string;
+    suggestedSolution: JobAssignmentOfferSuggestedSolution | null;
+    proposedScheduledAt: string | null;
+  } {
     if (!(JOB_ASSIGNMENT_OFFER_DECLINE_REASON_CODES as readonly string[])
       .includes(input.reasonCode)) {
       throw validation('reasonCode');
     }
-    const proposed = input.proposedScheduledAt === undefined || input.proposedScheduledAt === null
+    const suggestedSolution = input.suggestedSolution === undefined
+      || input.suggestedSolution === null
       ? null
-      : isoInstant(input.proposedScheduledAt, 'proposedScheduledAt');
-    if (assignmentProposalRequiresReason(input.reasonCode)) {
-      if (proposed === null) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          400,
-          'Önerilen zaman zorunludur.',
-          { fieldErrors: { proposedScheduledAt: 'Önerilen zaman zorunludur.' } },
-        );
-      }
-    } else if (proposed !== null) {
+      : input.suggestedSolution;
+    if (suggestedSolution !== null
+      && !(JOB_ASSIGNMENT_OFFER_SUGGESTED_SOLUTIONS as readonly string[])
+        .includes(suggestedSolution)) {
+      throw validation('suggestedSolution');
+    }
+    // The three RESCUE-002 reason codes exist only with a typed suggestion; a
+    // legacy client cannot select them and have the server fabricate one.
+    if (suggestedSolution === null
+      && !(JOB_ASSIGNMENT_OFFER_LEGACY_DECLINE_REASON_CODES as readonly string[])
+        .includes(input.reasonCode)) {
       throw new AppError(
         'VALIDATION_ERROR',
         400,
-        'Önerilen zaman yalnızca plan çakışması nedeniyle verilebilir.',
-        {
-          fieldErrors: {
-            proposedScheduledAt: 'Önerilen zaman yalnızca plan çakışması nedeniyle verilebilir.',
-          },
-        },
+        'Çözüm önerisi zorunludur.',
+        { fieldErrors: { suggestedSolution: 'Çözüm önerisi zorunludur.' } },
+      );
+    }
+    const hasProposedTime = input.proposedScheduledAt !== undefined
+      && input.proposedScheduledAt !== null;
+    // RESCUE-002: the "time only with RESCHEDULE_SELF" rule is decided before
+    // instant parsing, so a malformed time sent with another suggestion still
+    // gets the contract copy instead of a generic parse error. The legacy path
+    // deliberately keeps its existing parse-first order below.
+    if (suggestedSolution !== null
+      && suggestedSolution !== 'RESCHEDULE_SELF'
+      && hasProposedTime) {
+      const message = 'Önerilen zaman yalnızca "Başka bir zamanda kendim yapabilirim" seçildiğinde verilebilir.';
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        message,
+        { fieldErrors: { proposedScheduledAt: message } },
+      );
+    }
+    const proposed = input.proposedScheduledAt === undefined
+      || input.proposedScheduledAt === null
+      ? null
+      : isoInstant(input.proposedScheduledAt, 'proposedScheduledAt');
+    const requirement = assignmentProposalRequirement({
+      reasonCode: input.reasonCode,
+      suggestedSolution,
+    });
+    if (requirement === 'REQUIRED' && proposed === null) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Önerilen zaman zorunludur.',
+        { fieldErrors: { proposedScheduledAt: 'Önerilen zaman zorunludur.' } },
+      );
+    }
+    if (requirement === 'FORBIDDEN' && proposed !== null) {
+      // Only the legacy path can reach this now; the new-client path is
+      // rejected above before parsing.
+      const message = 'Önerilen zaman yalnızca plan çakışması nedeniyle verilebilir.';
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        message,
+        { fieldErrors: { proposedScheduledAt: message } },
       );
     }
     return {
       code: input.reasonCode,
       text: requireLifecycleReason(input.reasonText, 'reasonText'),
+      suggestedSolution,
       proposedScheduledAt: proposed,
     };
   }
@@ -6140,188 +6821,199 @@ export class JobCardService {
     }, presentation);
   }
 
+  /**
+   * PM contract §5: retrospective recording for an overdue, unstarted
+   * `SALES_MEETING` backed by a current-cycle change request. Transitions the
+   * card to `IN_PROGRESS`, sets `retrospective_recorded_at = reserved_at`,
+   * keeps `started_at = NULL`, writes no `STARTED` fact or location, and
+   * materializes + recovers `LATE_START` episode 1 at `reserved_at`.
+   */
+  async recordPastMeeting(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: JobCardRecordPastMeetingInput,
+    presentation?: { includeSubmitLocationCapability?: boolean },
+  ) {
+    const lifecycleInput = this.lifecycleInput(input);
+    const meetingAt = isoInstant(input.meetingAt, 'meetingAt');
+    assertStaffStartActor(actor);
+    const definition: LifecycleDefinition = {
+      command: 'RECORD_PAST_MEETING',
+      operationKey: 'JOB_RECORD_PAST_MEETING',
+      target: 'IN_PROGRESS',
+      event: 'JOB_PAST_MEETING_RECORDED',
+      note: null,
+      revisionReason: null,
+      cancelReason: null,
+      noteContext: null,
+      meetingAt,
+    };
+    // Like START (#347/P2): the receipt replaces the screen state before a
+    // same-screen SUBMIT, so it carries the reader-gated SUBMIT capability.
+    return this.runLifecycle(
+      actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation,
+    );
+  }
+
+  private async assertPastMeetingRecordCommand(
+    tx: JobCardTransaction,
+    actor: JobCardActor,
+    job: JobCard,
+    meetingAt: string,
+    requestTime: Date,
+  ): Promise<void> {
+    if (actor.organizationId !== job.organizationId
+      || actor.role !== 'STAFF'
+      || actor.id !== job.assignedTo) {
+      throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
+    }
+    const instants = await tx.getJobLifecycleInstants(actor.organizationId, job.id);
+    const revision = await resolveGoverningRevision(tx, actor.organizationId, job.id);
+    const offer = this.assignmentWindowEnabled()
+      ? await tx.getLatestAssignmentOffer(actor.organizationId, job.id)
+      : null;
+    const changeRequests = await tx.listPastMeetingEligibilityChangeRequests(
+      actor.organizationId, job.id,
+    );
+    const eligible = evaluatePastMeetingRecordEligibility(
+      {
+        assignmentWindowEnabled: this.assignmentWindowEnabled(),
+        actor,
+        job: {
+          ...job,
+          startedAt: instants.startedAt,
+          retrospectiveRecordedAt: job.retrospectiveRecordedAt ?? null,
+          acceptedAt: instants.acceptedAt,
+          revisionEffectiveAt: revision?.createdAt ?? null,
+          assignmentOffer: this.assignmentOfferSummary(offer),
+        },
+        changeRequests,
+      },
+      requestTime,
+    );
+    if (!eligible) {
+      throw new AppError(
+        'PAST_MEETING_RECORD_NOT_ELIGIBLE',
+        409,
+        'Geçmiş görüşme kaydı bu iş kartı için uygun değil.',
+      );
+    }
+    if (!isRetrospectiveMeetingTimeValid(meetingAt, {
+      acceptedAt: instants.acceptedAt,
+      requestTime,
+    })) {
+      throw validation('meetingAt');
+    }
+  }
+
   async submitForApproval(
     actor: JobCardActor,
     jobCardId: string,
     input: SubmitInput,
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
   ) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
       target: 'WAITING_APPROVAL', event: 'JOB_SUBMITTED_FOR_APPROVAL',
+      meetingContractVersion: presentation?.meetingContractVersion,
       note: requireSubmissionNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'SUBMIT_FOR_APPROVAL',
       followUpProposal: input.followUpProposal,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
+    const capture = this.geolocation.enabled && actor.role === 'STAFF'
+      && input.locationCapture !== undefined
+      ? parseActionLocationCapture(input.locationCapture)
+      : undefined;
+    return this.runPairCapableLifecycle(
+      actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation, capture,
     );
-    if (plan.kind === 'pair') {
-      // SALE-002 §4.3: the pair submission is one transaction. The advisory
-      // SUBMIT location is resolved before the reservation (never under the
-      // JobCard lock); it is recorded on the visit only, and the request hash
-      // covers its normalized core, so the resolution itself is not identity.
-      const capture = this.geolocation.enabled && actor.role === 'STAFF'
-        && input.locationCapture !== undefined
-        ? parseActionLocationCapture(input.locationCapture)
-        : null;
-      const actionLocation = capture === null ? undefined : {
-        action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
-        capture: await this.resolveActionLocation({
-          organizationId: actor.organizationId,
-          actorUserId: actor.id,
-          capture,
-          correlationId: lifecycleInput.clientActionId,
-          softInfrastructureFailure: true,
-        }),
-      };
-      return this.runPairLifecycle(
-        actor, plan, lifecycleInput, definition, presentation, actionLocation,
-      );
-    }
-    // Slice 1: the SUBMIT location is advisory/soft. Unlike START, an omitted
-    // or unavailable capture never blocks the transition; only a malformed
-    // supplied envelope is a validation error. When action-scoped
-    // geolocation is disabled (or the actor is not Staff) any supplied
-    // capture is discarded before parsing, exactly like the START path.
-    if (!this.geolocation.enabled || actor.role !== 'STAFF') {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    if (input.locationCapture === undefined) {
-      return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, undefined, undefined, presentation);
-    }
-    const capture: ActionLocationCapture = parseActionLocationCapture(input.locationCapture);
-    const claim = this.intentClaim(actor, jobCardId, lifecycleInput.clientActionId, definition, lifecycleInput, capture);
-    const completed = await this.repository.findCompletedLifecycleIntent<unknown>(claim);
-    if (completed) {
-      const receipt = decodeJobCardMutationReceipt(completed);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    // Reserve BEFORE the provider call so geocoder latency never holds the
-    // JobCard lock; the claim hash covers only the pre-provider capture
-    // core, which the normalizer keeps stable across provider resolution.
-    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
-      claim,
-      { jobCardId, ttlMs: this.intentTtlMs(),
-        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
-          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
-        ),
-      },
-    );
-    if (reserved.kind === 'replay') {
-      const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
-    const resolvedCapture = await this.resolveActionLocation({
-      organizationId: actor.organizationId,
-      actorUserId: actor.id,
-      capture,
-      correlationId: lifecycleInput.clientActionId,
-      softInfrastructureFailure: true,
-    });
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture }, {
-      claim,
-      reservation: reserved.reservation,
-    }, presentation);
   }
 
-  async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput) {
+  async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    if (input.meetingDecision !== undefined && !['NON_ROUTINE_NO_FOLLOW_UP', 'ROUTINE_CONTINUE',
+      'ROUTINE_CONTINUE_RESCHEDULED', 'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED'].includes(input.meetingDecision)) throw validation('meetingDecision');
+    if (input.meetingDecision === 'ROUTINE_END_ACCEPTED' && input.followUp !== undefined) throw validation('followUp');
+    if (input.expectedVisitCycle !== undefined && (presentation?.meetingContractVersion !== '2'
+      || !input.meetingSubmissionId || !input.meetingDecision?.startsWith('ROUTINE_'))) {
+      throw validation('expectedVisitCycle');
+    }
+    if (input.releaseHeldSlot !== undefined && input.releaseHeldSlot !== true) throw validation('releaseHeldSlot');
+    const definition: PairLifecycleDefinition = {
+      ...(input.releaseHeldSlot ? { releaseHeldSlot: boundedTrimmedString(input.note, 'note', 1, 2000) } : {}),
+      meetingSubmissionId: meetingTarget(input),
+      meetingDecision: input.meetingDecision,
+      meetingContractVersion: presentation?.meetingContractVersion,
+      expectedVisitCycle: input.expectedVisitCycle === undefined ? undefined : parseCycleRef(input.expectedVisitCycle),
       command: 'APPROVE', operationKey: 'JOB_APPROVE', target: 'COMPLETED', event: 'JOB_APPROVED',
       note: optionalLifecycleNote(input.note), revisionReason: null, cancelReason: null,
       noteContext: 'APPROVE',
       approveFollowUp: input.followUp,
+      fieldVerification: parseFieldVerification(input.fieldVerification),
       // SALE-002 §5.1: syntax first (strict allowlist, reused parsers), before
       // the intent claim and the hash. Absent = no delivery; null is invalid.
       ...(input.delivery === undefined
         ? {}
         : { saleDelivery: parseSaleApprovalDelivery(input.delivery) }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    // §5.1: `delivery` completes a SALE. Anything but a sale or a coordinated
-    // pair is a 400 and the approval is not executed. A card's type never
-    // changes, so this early rejection can never hide a replay; the pair's
-    // sale status is proven under the locks (assertPairPolicy).
-    if (definition.saleDelivery !== undefined && plan.kind === 'single'
-      && plan.cardType !== 'SALE') {
-      throw saleApprovalDeliveryNotAllowed();
-    }
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation);
   }
 
-  async requestRevision(actor: JobCardActor, jobCardId: string, input: RevisionInput) {
+  async requestRevision(actor: JobCardActor, jobCardId: string, input: RevisionInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     // OVR-5b §3.1: syntax first, before the intent claim and the hash.
     const correctionDueAt = revisionCorrectionDueAt(input);
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
+      meetingSubmissionId: meetingTarget(input),
+      meetingContractVersion: presentation?.meetingContractVersion,
       command: 'REQUEST_REVISION', operationKey: 'JOB_REQUEST_REVISION', target: 'REVISION_REQUESTED',
       event: 'JOB_REVISION_REQUESTED', note: null,
       revisionReason: lifecycleReason(input.revisionReason, 'revisionReason'), cancelReason: null,
       noteContext: 'REQUEST_REVISION',
       ...(correctionDueAt === undefined ? {} : { correctionDueAt }),
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation);
   }
 
-  async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
+  async withdrawFromApproval(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
+      meetingSubmissionId: meetingTarget(input),
+      meetingContractVersion: presentation?.meetingContractVersion,
       command: 'WITHDRAW_FROM_APPROVAL', operationKey: 'JOB_WITHDRAW_FROM_APPROVAL',
       target: 'IN_PROGRESS', event: 'JOB_APPROVAL_WITHDRAWN',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion, presentation);
   }
 
   async resume(actor: JobCardActor, jobCardId: string, input: PairLifecycleInput) {
     const lifecycleInput = this.lifecycleInput(input);
-    const definition: LifecycleDefinition = {
+    const definition: PairLifecycleDefinition = {
       command: 'RESUME', operationKey: 'JOB_RESUME', target: 'IN_PROGRESS', event: 'JOB_RESUMED',
       note: null, revisionReason: null, cancelReason: null,
       noteContext: null,
     };
-    const plan = await this.resolvePairPlan(
-      actor, jobCardId, definition.command, input.expectedSaleVersion,
-      lifecycleInput.clientActionId,
-    );
-    if (plan.kind === 'pair') {
-      return this.runPairLifecycle(actor, plan, lifecycleInput, definition);
-    }
-    return this.runLifecycle(actor, jobCardId, lifecycleInput, definition);
+    return this.runPairCapableLifecycle(actor, jobCardId, lifecycleInput, definition, input.expectedSaleVersion);
   }
 
-  async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput) {
+  async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput, presentation?: LifecyclePresentation) {
+    parseMeetingContractVersion(presentation?.meetingContractVersion);
     return this.runLifecycle(actor, jobCardId, this.lifecycleInput(input), {
+      meetingSubmissionId: meetingTarget(input),
+      meetingContractVersion: presentation?.meetingContractVersion,
       command: 'CANCEL', operationKey: 'JOB_CANCEL', target: 'CANCELLED', event: 'JOB_CANCELLED',
       note: null, revisionReason: null,
       cancelReason: lifecycleReason(input.cancelReason, 'cancelReason'),
       noteContext: 'CANCEL',
       cancelContinuity: parseFollowUpCancelContinuity(input.followUpContinuity),
-    });
+    }, undefined, undefined, presentation);
   }
 
   private lifecycleInput(input: LifecycleInput) {
@@ -6332,6 +7024,124 @@ export class JobCardService {
     return { clientActionId, expectedVersion: input.expectedVersion };
   }
 
+  private async readSubmissionPreference(tx: JobCardTransaction, job: JobCard,
+    submission: Awaited<ReturnType<typeof validateSubmission>>) {
+    const signature = submission.meetingDetails?.confirmation?.signature;
+    return signature && submission.meetingProof?.canonicalInput && !submission.meetingProof.fixedAt
+      ? await tx.submissionPreference?.(job, signature) ?? null : null;
+  }
+
+  private async submissionProposal(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
+    requestTime: Date, lockedAssignees: ReadonlyMap<string, JobCardAssignee>,
+    submission: Awaited<ReturnType<typeof validateSubmission>>, definition: LifecycleDefinition) {
+    this.assertMeetingContract(submission, definition);
+    const supplied = definition.followUpProposal;
+    const submissionMeetingDetails = submission.meetingDetails;
+    let proposalInput = meetingProposalInput(job, submissionMeetingDetails, supplied, submission.meetingProof);
+    const timePreference = await this.readSubmissionPreference(tx, job, submission);
+    if (timePreference) {
+      proposalInput = {
+        scheduledAt: timePreference.selectedAt, type: 'SALES_MEETING', assignedTo: job.assignedTo,
+        followUpInstructions: supplied?.followUpInstructions ?? defaultFollowUpInstructions(job.title),
+      };
+    }
+    const followUpRequired = submission.readiness.draftReadiness?.cell !== 'GY' && requiresMandatoryFollowUpProposal({
+      ...job,
+      ...submissionMeetingDetails,
+    });
+    if (!followUpRequired && proposalInput !== undefined) {
+      throw new AppError(
+        'FOLLOW_UP_PROPOSAL_INVALID',
+        400,
+        'Bu iş türü için takip işi planı desteklenmiyor.',
+      );
+    }
+    let persistedProposal: {
+      scheduledAt: Date;
+      type: JobCardType;
+      assignedTo: string;
+      instructions: string;
+      origin: FollowUpProposalOrigin;
+      proposedBy: string | null;
+    } | null = null;
+    if (followUpRequired) {
+      const autoScheduled = proposalInput?.scheduledAt === undefined;
+      const proposal = autoScheduled
+        ? await this.autoScheduleFollowUpProposal(
+          tx,
+          actor,
+          job,
+          requestTime,
+          submissionMeetingDetails?.meetingAt ?? null,
+          false,
+          proposalInput,
+          undefined,
+          lockedAssignees,
+          {
+            outcome: submissionMeetingDetails?.outcome ?? null,
+            nextFollowUpAt: submissionMeetingDetails?.nextFollowUpAt ?? null,
+          },
+        )
+        : await this.validateFollowUpProposal(
+          actor,
+          job,
+          proposalInput,
+          requestTime,
+          lockedAssignees,
+          {
+            followUpRequired,
+            meetingAt: submissionMeetingDetails?.meetingAt ?? null,
+          },
+        );
+      if (timePreference) {
+        await this.assertPreferenceAvailable(tx, actor, proposal.assignedTo, timePreference.selectedAt);
+      } else if (submission.meetingProof?.fixedAt) {
+        const startsAt = proposal.scheduledAt.toISOString();
+        await tx.assertCalendarAvailability({
+          organizationId: actor.organizationId, jobCardId: job.id, assignedUserId: proposal.assignedTo,
+          startsAt, endsAt: canonicalScheduledEnd('SALES_MEETING', startsAt)!,
+          includeCalendarEvents: this.calendar.enabled,
+        });
+      }
+      persistedProposal = {
+        scheduledAt: new Date(proposal.scheduledAt),
+        type: proposal.type,
+        assignedTo: proposal.assignedTo,
+        instructions: proposal.followUpInstructions,
+        origin: autoScheduled || timePreference?.reason === null ? 'SYSTEM' : 'STAFF_ADJUSTED',
+        proposedBy: actor.id,
+      };
+    }
+    return { persistedProposal, timePreference };
+  }
+
+  private assertMeetingContract(result: Awaited<ReturnType<typeof validateSubmission>>,
+    definition: LifecycleDefinition) {
+    const details = result.meetingDetails;
+    // A classified legacy meeting can also create a snapshot. Pause all
+    // new ENG history without affecting the unclassified legacy pipeline.
+    if (result.meetingProof && !this.repository.draftWritesEnabled) {
+      throw new AppError('MEETING_NOT_READY', 409, 'Yeni görüşme gönderimleri durduruldu.');
+    }
+    if (!details?.draft) return;
+    const version = parseMeetingContractVersion(definition.meetingContractVersion);
+    if (version === 1) {
+      assertV1Representable({ ...details.draft, detailFormat: 1,
+        declarationEngagementKind: details.declarationEngagementKind ?? null },
+      details, details.declarationEngagementKind ?? null);
+    }
+  }
+
+  private async preflightMeeting(tx: JobCardTransaction, actor: JobCardActor, job: JobCard,
+    definition: LifecycleDefinition, instant: Date) {
+    if (tx.meetingSource && job.type === 'SALES_MEETING' && definition.command === 'SUBMIT_FOR_APPROVAL') {
+      const result = await validateSubmission(tx, actor, job, instant);
+      this.assertMeetingContract(result, definition);
+      meetingProposalInput(job, result.meetingDetails, definition.followUpProposal, result.meetingProof);
+      await this.readSubmissionPreference(tx, job, result);
+    }
+  }
+
   private async assertLifecycleReservation(
     tx: JobCardTransaction,
     actor: JobCardActor,
@@ -6340,6 +7150,10 @@ export class JobCardService {
     reservedAt: Date,
   ): Promise<void> {
     if (definition.command === 'START') assertStaffStartActor(actor);
+    if (definition.command === 'RECORD_PAST_MEETING') {
+      await this.assertPastMeetingRecordCommand(tx, actor, job, definition.meetingAt!, reservedAt);
+      return;
+    }
     // JOB-010 release 2b: the offer state is read under the same JobCard lock
     // and passed to the policy so the answer commands exist only in the
     // window, then checked against the deadline (preflight).
@@ -6354,6 +7168,7 @@ export class JobCardService {
       reservedAt,
       { assignmentWindowEnabled: this.assignmentWindowEnabled() },
     );
+    await this.preflightMeeting(tx, actor, job, definition, reservedAt);
     if (definition.command === 'START') assertPlannedIntervalForStart(job);
     if (definition.command === 'CANCEL') {
       assertFollowUpCancelContinuity(job, definition.cancelContinuity ?? null, reservedAt);
@@ -6367,6 +7182,142 @@ export class JobCardService {
     assertProposalInFuture(definition.assignmentReason?.proposedScheduledAt ?? null, reservedAt);
   }
 
+  private async runPairCapableLifecycle(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    expectedSaleVersionInput: unknown,
+    presentation?: LifecyclePresentation,
+    capture?: ActionLocationCapture,
+  ) {
+    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
+    const singleClaim = this.intentClaim(actor, jobCardId, input.clientActionId, definition, input, capture);
+    const pairKey = `${PAIR_OPERATION_KEYS[definition.command]}:${jobCardId}`;
+    const findReplay = () => this.findPairCapableReplay(
+      actor, jobCardId, input, definition, singleClaim, pairKey, expectedSaleVersion, capture,
+    );
+    const replay = await findReplay();
+    if (replay) return this.presentLifecycleReceipt(actor, replay, presentation);
+
+    try {
+      const plan = await this.resolvePairPlan(actor, jobCardId, definition.command, expectedSaleVersion);
+      if (plan.kind === 'pair') {
+        return await this.runPairLifecycle(actor, plan, input, definition, presentation, capture);
+      }
+      if (definition.saleDelivery !== undefined && plan.cardType !== 'SALE') {
+        throw saleApprovalDeliveryNotAllowed();
+      }
+    } catch (error) {
+      // A concurrent completion can change the route or its participant
+      // between the initial lookup and reservation.
+      if (!(error instanceof AppError) || !this.isPairRoutingConflict(error)) throw error;
+      const completed = await findReplay();
+      if (completed) return this.presentLifecycleReceipt(actor, completed, presentation);
+      throw error;
+    }
+    if (capture === undefined) {
+      return this.runLifecycle(actor, jobCardId, input, definition, undefined, undefined, presentation);
+    }
+
+    // Geolocation for a single submit runs after reservation so an exact
+    // retry can recover the receipt without making another provider call.
+    const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
+      singleClaim,
+      { jobCardId, ttlMs: this.intentTtlMs(),
+        preflight: async (tx, jobs, reservedAt) => this.assertLifecycleReservation(
+          tx, actor, jobs.get(jobCardId)!, definition, reservedAt,
+        ),
+      },
+    );
+    if (reserved.kind === 'replay') {
+      return this.presentLifecycleReceipt(actor, decodeJobCardMutationReceipt(reserved.response), presentation);
+    }
+    const resolvedCapture = await this.resolveSubmitLocation(actor, input.clientActionId, capture);
+    return this.runLifecycle(
+      actor, jobCardId, input, definition, { action: 'JOB_SUBMITTED_FOR_APPROVAL', capture: resolvedCapture },
+      { claim: singleClaim, reservation: reserved.reservation }, presentation,
+    );
+  }
+
+  private isPairRoutingConflict(error: AppError): boolean {
+    return error.code === 'CLIENT_ACTION_REUSED'
+      || error.code === 'SALE_PAIR_STATE_CONFLICT'
+      || error.code === 'VALIDATION_ERROR'
+      || error.code.endsWith('_VIA_VISIT_REQUIRED');
+  }
+
+  private resolveSubmitLocation(actor: JobCardActor, clientActionId: string, capture: ActionLocationCapture) {
+    return this.resolveActionLocation({
+      organizationId: actor.organizationId,
+      actorUserId: actor.id,
+      capture,
+      correlationId: clientActionId,
+      softInfrastructureFailure: true,
+    });
+  }
+
+  private async findPairCapableReplay(
+    actor: JobCardActor,
+    jobCardId: string,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    singleClaim: LifecycleIntentClaim,
+    pairKey: string,
+    expectedSaleVersion: number | undefined,
+    capture?: ActionLocationCapture,
+  ) {
+    const identities = await this.repository.findLifecycleActionIdentities(
+      singleClaim, singleClaim.operationKey, pairKey,
+    );
+    const [identity] = identities;
+    if (identity === undefined) return null;
+
+    const job = await this.repository.findJobCard(actor.organizationId, jobCardId);
+    if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    const paired = identity.operationKey === pairKey;
+    if (identities.length > 1 || paired !== (expectedSaleVersion !== undefined)) {
+      throw clientActionReused();
+    }
+
+    let claim = singleClaim;
+    if (expectedSaleVersion !== undefined) {
+      if (identity.participantId === null) invariantViolation();
+      claim = this.pairIntentClaim(actor, jobCardId, identity.participantId, expectedSaleVersion, input, definition, capture);
+    }
+    assertCriticalActionRequestHash(claim.requestHash, identity.requestHash);
+    if (identity.receipt === null && identity.schemaRetry && definition.command === 'SUBMIT_FOR_APPROVAL') {
+      // Re-enter normal routing and preflight with the verified identity.
+      return null;
+    }
+    let response = identity.receipt;
+    if (response === null) {
+      // 049 arbitrates a known pending/failed identity under its original
+      // locks. It may have finished since the read, so use its receipt check.
+      const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(claim, {
+        jobCardId,
+        ttlMs: this.intentTtlMs(),
+        ...(identity.participantId !== null && expectedSaleVersion !== undefined ? {
+          additionalJobCardIds: [identity.participantId],
+          expectedVersions: { [identity.participantId]: expectedSaleVersion },
+        } : {}),
+        replayOnly: true,
+        preflight: async () => invariantViolation(), // A recorded attempt cannot become a new one.
+      });
+      if (reserved.kind !== 'replay') invariantViolation();
+      response = reserved.response;
+    }
+    const receipt = decodeJobCardMutationReceipt(response);
+    if (receipt.jobCardId !== jobCardId
+      || (paired && receipt.linkedSaleJobCardId !== null
+        && receipt.linkedSaleJobCardId !== identity.participantId)) {
+      invariantViolation();
+    }
+    return receipt;
+  }
+
   /**
    * SALE-002 §4.2: decide whether this command is a coordinated pair command,
    * a redirected single-card sale command, or an independent single-card
@@ -6376,12 +7327,9 @@ export class JobCardService {
   private async resolvePairPlan(
     actor: JobCardActor,
     jobCardId: string,
-    command: LifecycleCommand,
-    expectedSaleVersionInput: unknown,
-    clientActionId: string,
+    command: SalePairCommand,
+    expectedSaleVersion: number | undefined,
   ): Promise<PairPlan> {
-    const expectedSaleVersion = this.expectedSaleVersionValue(expectedSaleVersionInput);
-    if (!isSalePairCommand(command)) return { kind: 'single' };
     const pair = await this.repository.getLifecyclePair(actor.organizationId, jobCardId);
     if (!pair) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
     const card: LifecyclePairSide = {
@@ -6413,25 +7361,7 @@ export class JobCardService {
       && isPairOwnedTogether(card, sale)
       && this.pairVisitCommandStatus(command) === card.status;
     if (!coordinated) {
-      if (expectedSaleVersion !== undefined) {
-        // §4.5: a completed pair command must still replay after both cards
-        // left the command's state (a joint approve leaves a terminal source,
-        // a submit leaves a WAITING_APPROVAL visit). The participant intent of
-        // this exact identity names the sale, so the pair request hash stays
-        // verifiable and a changed body stays CLIENT_ACTION_REUSED.
-        const replayed = await this.repository.findCompletedPairParticipant({
-          organizationId: actor.organizationId,
-          userId: actor.id,
-          clientActionId,
-          participantKey: `${PAIR_OPERATION_KEYS[command]}:${jobCardId}:participant`,
-        });
-        if (replayed !== null) {
-          return {
-            kind: 'pair', command, visit: card, sale: replayed, expectedSaleVersion,
-          };
-        }
-        throw noCoordinatedPair();
-      }
+      if (expectedSaleVersion !== undefined) throw noCoordinatedPair();
       return { kind: 'single', cardType: pair.cardType };
     }
     if (expectedSaleVersion === undefined) throw expectedSaleVersionRequired();
@@ -6508,6 +7438,7 @@ export class JobCardService {
       throw saleApprovalDeliveryNotAllowed();
     }
     if (definition.command === 'SUBMIT_FOR_APPROVAL') {
+      await this.preflightMeeting(tx, actor, visit, definition, instant);
       // §4.3 step 3: the sale must be submittable by itself. A sale that still
       // needs a single-card command gets that exact next action, never a
       // silent split submission.
@@ -6547,6 +7478,42 @@ export class JobCardService {
     }
   }
 
+  private pairIntentClaim(
+    actor: JobCardActor,
+    visitId: string,
+    saleId: string,
+    saleExpectedVersion: number,
+    input: { clientActionId: string; expectedVersion: number },
+    definition: PairLifecycleDefinition,
+    capture?: LifecycleLocationCapture,
+  ): LifecycleIntentClaim {
+    const pairOperation = PAIR_OPERATION_KEYS[definition.command];
+    return {
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      clientActionId: input.clientActionId,
+      // §4.5: the visit is the receipt anchor; the sale owns a participant
+      // reservation derived from this key.
+      operationKey: `${pairOperation}:${visitId}`,
+      command: definition.command,
+      expectedVersion: input.expectedVersion,
+      ...approvalIdentity(salePairLifecycleRequestHash({
+        pairOperation,
+        visitId,
+        visitExpectedVersion: input.expectedVersion,
+        saleId,
+        saleExpectedVersion,
+        note: definition.note,
+        revisionReason: definition.revisionReason,
+        followUpProposal: definition.followUpProposal ?? null,
+        approveFollowUp: definition.approveFollowUp ?? null,
+        locationCapture: capture ?? null,
+        correctionDueAt: definition.correctionDueAt ?? null,
+        delivery: definition.saleDelivery ?? null,
+      }), definition.releaseHeldSlot, definition.fieldVerification, definition),
+    };
+  }
+
   /**
    * SALE-002 §4.3/§4.6: one pair command = one transaction, two intents and
    * two JobCard row locks. The visit is the receipt anchor; the sale is the
@@ -6557,48 +7524,16 @@ export class JobCardService {
     actor: JobCardActor,
     plan: Extract<PairPlan, { kind: 'pair' }>,
     input: { clientActionId: string; expectedVersion: number },
-    definition: LifecycleDefinition,
-    presentation?: { includeSubmitLocationCapability?: boolean },
-    actionLocation?: { action: JobActionLocationAction; capture: JobActionLocationCapture },
+    definition: PairLifecycleDefinition,
+    presentation?: LifecyclePresentation,
+    capture?: ActionLocationCapture,
   ) {
     const visitId = plan.visit.id;
     const saleId = plan.sale.id;
-    const pairOperation = PAIR_OPERATION_KEYS[plan.command];
-    const claim: LifecycleIntentClaim = {
-      organizationId: actor.organizationId,
-      userId: actor.id,
-      clientActionId: input.clientActionId,
-      // §4.5: the visit is the receipt anchor; the sale owns a participant
-      // reservation derived from this key.
-      operationKey: `${pairOperation}:${visitId}`,
-      command: definition.command,
-      expectedVersion: input.expectedVersion,
-      requestHash: salePairLifecycleRequestHash({
-        pairOperation,
-        visitId,
-        visitExpectedVersion: input.expectedVersion,
-        saleId,
-        saleExpectedVersion: plan.expectedSaleVersion,
-        note: definition.note,
-        revisionReason: definition.revisionReason,
-        followUpProposal: definition.followUpProposal ?? null,
-        approveFollowUp: definition.approveFollowUp ?? null,
-        locationCapture: actionLocation?.capture ?? null,
-        correctionDueAt: definition.correctionDueAt ?? null,
-        delivery: definition.saleDelivery ?? null,
-      }),
-    };
-    const legacyCompleted = await this.repository.findCompletedCriticalAction<unknown>({
-      organizationId: claim.organizationId,
-      userId: claim.userId,
-      clientActionId: claim.clientActionId,
-      operationKey: claim.operationKey,
-      requestHash: claim.requestHash,
-    });
-    if (legacyCompleted) {
-      const receipt = decodeJobCardMutationReceipt(legacyCompleted);
-      return this.presentLifecycleReceipt(actor, receipt, presentation);
-    }
+    const claim = this.pairIntentClaim(
+      actor, visitId, saleId, plan.expectedSaleVersion, input,
+      definition, capture,
+    );
     const reserved = await this.repository.reserveLifecycleIntent<JobCardMutationReceipt>(
       claim,
       {
@@ -6615,12 +7550,19 @@ export class JobCardService {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
       return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
+    // Advisory SUBMIT geolocation runs only for the reservation winner and
+    // never holds the JobCard locks while calling the provider.
+    const actionLocation = capture === undefined ? undefined : {
+      action: 'JOB_SUBMITTED_FOR_APPROVAL' as const,
+      capture: await this.resolveSubmitLocation(actor, input.clientActionId, capture),
+    };
     const requestTime = reserved.reservation.reservedAt;
     let lockedAssignees = new Map<string, JobCardAssignee>();
     // The visit's unlocked pre-lock snapshot decides the users-first locks; the
     // finalize transaction re-proves it under the sorted JobCard locks.
     let lockedVisitSnapshot: JobCard | null = null;
     const context: PairLifecycleContext = {
+      callbackBaseHash: claim.callbackBaseHash,
       actor, plan, definition, requestTime,
       clientActionId: input.clientActionId,
       expectedVersion: input.expectedVersion,
@@ -6646,7 +7588,7 @@ export class JobCardService {
           const mayWriteTransitionNote = definition.noteContext !== null
             && (definition.note ?? definition.revisionReason ?? definition.cancelReason) !== null;
           const userIds: Array<string | null | undefined> = [
-            ...(mayWriteTransitionNote ? [actor.id] : []),
+            ...(mayWriteTransitionNote || tx.meetingSource ? [actor.id] : []),
           ];
           if (mayScheduleFollowUp) {
             const needsSchedulingUserLocks = jobSnapshot.type === 'SALES_MEETING'
@@ -6667,7 +7609,10 @@ export class JobCardService {
             // (the pair's sale assignee when the body names none).
             userIds.push(definition.saleDelivery.assignedTo ?? plan.sale.assignedTo);
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // §4.6: the pair's customer lock is taken BEFORE both JobCard rows, so
         // a pair approval and a single visit approval of the same customer can
@@ -6750,6 +7695,7 @@ export class JobCardService {
       case 'SUBMIT_FOR_APPROVAL':
         return this.applyPairSubmit(tx, pairOptions);
       case 'APPROVE':
+        await stageDecision(tx, context.actor, visit, definition, null, sale);
         return this.applyPairApprove(tx, pairOptions);
       case 'REQUEST_REVISION':
       case 'WITHDRAW_FROM_APPROVAL':
@@ -6938,6 +7884,7 @@ export class JobCardService {
     const calendarTerminal = transition.target === 'COMPLETED';
     if (this.calendar.enabled && calendarTerminal) {
       await tx.synchronizeCalendarReminder({
+        pushCancellationReason: 'JOB_COMPLETED',
         organizationId: actor.organizationId,
         jobCardId,
         assignedUserId: updated.assignedTo,
@@ -6974,7 +7921,6 @@ export class JobCardService {
     // Step 1: the visit's own validation runs first, so the familiar
     // MEETING_NOT_READY field errors keep their order.
     const submission = await validateSubmission(tx, actor, input.visit, requestTime);
-    const submissionMeetingDetails = submission.meetingDetails ?? null;
     // Step 2: the linked sale is validated with its own readiness contract. A
     // failure returns the sale's own error and writes nothing (D3: no split
     // submission, no "skip the sale" option).
@@ -6997,69 +7943,15 @@ export class JobCardService {
     if (!saleMoves && input.sale.status !== 'WAITING_APPROVAL') {
       throw new AppError('INVALID_TRANSITION', 409, 'JobCard bu geçiş için uygun durumda değil.');
     }
-    // Step 4: the visit's JOB-008 follow-up proposal persists exactly as today.
-    const followUpRequired = requiresMandatoryFollowUpProposal({
-      ...input.visit,
-      ...submissionMeetingDetails,
-    });
-    if (!followUpRequired && definition.followUpProposal !== undefined) {
-      throw new AppError(
-        'FOLLOW_UP_PROPOSAL_INVALID',
-        400,
-        'Bu iş türü için takip işi planı desteklenmiyor.',
-      );
-    }
-    let persistedProposal: {
-      scheduledAt: Date;
-      type: JobCardType;
-      assignedTo: string;
-      instructions: string;
-      origin: FollowUpProposalOrigin;
-      proposedBy: string | null;
-    } | null = null;
-    if (followUpRequired) {
-      const autoScheduled = definition.followUpProposal?.scheduledAt === undefined;
-      const proposal = autoScheduled
-        ? await this.autoScheduleFollowUpProposal(
-          tx,
-          actor,
-          input.visit,
-          requestTime,
-          submissionMeetingDetails?.meetingAt ?? null,
-          false,
-          definition.followUpProposal,
-          undefined,
-          input.lockedAssignees,
-          {
-            outcome: submissionMeetingDetails?.outcome ?? null,
-            nextFollowUpAt: submissionMeetingDetails?.nextFollowUpAt ?? null,
-          },
-        )
-        : await this.validateFollowUpProposal(
-          actor,
-          input.visit,
-          definition.followUpProposal,
-          requestTime,
-          input.lockedAssignees,
-          {
-            followUpRequired,
-            meetingAt: submissionMeetingDetails?.meetingAt ?? null,
-          },
-        );
-      persistedProposal = {
-        scheduledAt: new Date(proposal.scheduledAt),
-        type: proposal.type,
-        assignedTo: proposal.assignedTo,
-        instructions: proposal.followUpInstructions,
-        origin: autoScheduled ? 'SYSTEM' : 'STAFF_ADJUSTED',
-        proposedBy: actor.id,
-      };
-    }
+    const { persistedProposal, timePreference } = await this.submissionProposal(tx, actor, input.visit, requestTime,
+      input.lockedAssignees, submission, definition);
+    const evidence = submission.meetingProof && submitEvidence(input.visit, submission.meetingProof);
     // Step 5: both transitions use the same reservation instant.
     const visitEffects = await this.applyPairCardTransition(tx, input, {
       card: input.visit,
       otherJobCardId: input.sale.id,
       target: 'WAITING_APPROVAL',
+      metadataExtra: evidence ? { engHistory: evidence } : undefined,
       followUpProposal: persistedProposal,
     });
     const saleEffects = saleMoves
@@ -7069,6 +7961,13 @@ export class JobCardService {
         target: 'WAITING_APPROVAL',
       })
       : null;
+    if (evidence) {
+      tx.pendingMeetingSubmission = {
+        actor, evidence, timePreference, activityId: visitEffects.activityId, canonicalInput: submission.meetingProof!.canonicalInput,
+        sale: { id: input.sale.id, previousVersion: input.sale.version,
+          submittedVersion: saleEffects?.updated.version ?? input.sale.version },
+      };
+    }
     let submitLocationComparison: JobActionLocationComparison | null = null;
     if (context.actionLocation) {
       submitLocationComparison = await this.resolveSubmitLocationComparison(
@@ -7086,6 +7985,7 @@ export class JobCardService {
     }
     return {
       response: {
+        ...(evidence ? { meetingSubmissionId: evidence.submissionId, meetingSaleId: input.sale.id } : {}),
         jobCardId: input.visit.id,
         evaluatedAt: requestTime.toISOString(),
         ...(saleEffects ? { linkedSaleJobCardId: input.sale.id } : {}),
@@ -7102,6 +8002,7 @@ export class JobCardService {
   ): Promise<CriticalActionWorkResult<JobCardMutationReceipt>> {
     const { context } = input;
     const { actor, definition, requestTime } = context;
+    await tx.recordFieldVerification?.(actor, input.visit.id, definition.fieldVerification, context.clientActionId, context.callbackBaseHash);
     const approval = await this.resolveApproveFollowUp(
       tx, actor, input.visit, definition.approveFollowUp, requestTime, input.lockedAssignees,
     );
@@ -7160,6 +8061,7 @@ export class JobCardService {
     }
     return {
       response: {
+        ...tx.resolutionReceipt,
         jobCardId: input.visit.id,
         evaluatedAt: requestTime.toISOString(),
         ...(followUpJobCardId ? { followUpJobCardId } : {}),
@@ -7197,6 +8099,7 @@ export class JobCardService {
         tx, input.visit, context.definition.correctionDueAt, requestTime,
       )
       : null;
+    await stageDecision(tx, context.actor, input.visit, context.definition, storedCorrectionDueAt, input.sale);
     const visitEffects = await this.applyPairCardTransition(tx, input, {
       card: input.visit,
       otherJobCardId: input.sale.id,
@@ -7214,6 +8117,7 @@ export class JobCardService {
       : null;
     return {
       response: {
+        ...tx.resolutionReceipt,
         jobCardId: input.visit.id,
         evaluatedAt: requestTime.toISOString(),
         ...(saleEffects ? { linkedSaleJobCardId: input.sale.id } : {}),
@@ -7229,7 +8133,7 @@ export class JobCardService {
     definition: LifecycleDefinition,
     actionLocation?: { action: JobActionLocationAction; capture: JobActionLocationCapture },
     preReserved?: { claim: LifecycleIntentClaim; reservation: LifecycleIntentReservation },
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
   ) {
     const claim = preReserved?.claim
       ?? this.intentClaim(actor, jobCardId, input.clientActionId, definition, input, actionLocation?.capture);
@@ -7259,7 +8163,7 @@ export class JobCardService {
       );
     if (reserved.kind === 'replay') {
       const receipt = decodeJobCardMutationReceipt(reserved.response);
-      return this.presentLifecycleReceipt(actor, receipt);
+      return this.presentLifecycleReceipt(actor, receipt, presentation);
     }
     // 049: business time is the reservation instant sampled under the
     // JobCard lock — never service-entry time.
@@ -7292,21 +8196,37 @@ export class JobCardService {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
         if (definition.command === 'START' && actionLocation) assertStaffStartActor(actor);
-        // JOB-010 release 2b: re-check the offer state and the deadline in the
-        // finalize transaction. A stale view is a 409 and writes nothing.
-        const lifecycleAssignmentOffer = await this.assertAssignmentOfferCommand(
-          tx, actor, job, definition.command, requestTime,
-        );
-        assertCanTransition(
-          actor,
-          { ...job, assignmentOffer: this.assignmentOfferSummary(lifecycleAssignmentOffer) },
-          definition.command,
-          definition.revisionReason ?? definition.cancelReason ?? undefined,
-          requestTime,
-          { assignmentWindowEnabled: this.assignmentWindowEnabled() },
-        );
+        let lifecycleAssignmentOffer: AssignmentOfferResponseSnapshot | null = null;
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          await this.assertPastMeetingRecordCommand(
+            tx, actor, job, definition.meetingAt!, requestTime,
+          );
+        } else {
+          // JOB-010 release 2b: re-check the offer state and the deadline in the
+          // finalize transaction. A stale view is a 409 and writes nothing.
+          lifecycleAssignmentOffer = await this.assertAssignmentOfferCommand(
+            tx, actor, job, definition.command, requestTime,
+          );
+          assertCanTransition(
+            actor,
+            { ...job, assignmentOffer: this.assignmentOfferSummary(lifecycleAssignmentOffer) },
+            definition.command,
+            definition.revisionReason ?? definition.cancelReason ?? undefined,
+            requestTime,
+            { assignmentWindowEnabled: this.assignmentWindowEnabled() },
+          );
+        }
         if (definition.command === 'START') {
           assertPlannedIntervalForStart(job);
+        }
+        // RESCUE-004/A: an assignment-window flag toggle must never make a
+        // released reservation silently occupied again.
+        if (!this.assignmentWindowEnabled()
+          && (definition.command === 'ACCEPT_ASSIGNMENT'
+            || definition.command === 'START')) {
+          await this.assertLegacyReleasedReclaimAvailable(
+            tx, actor.organizationId, job,
+          );
         }
         if (definition.command === 'CANCEL') {
           assertFollowUpCancelContinuity(job, definition.cancelContinuity ?? null, requestTime);
@@ -7355,6 +8275,7 @@ export class JobCardService {
             requestTime,
           });
         }
+        await stageDecision(tx, actor, job, definition, storedCorrectionDueAt);
         // OVR-2: derive the semantic obligation resolved by this command
         // independently from breach discovery. A current revision may be on
         // time while an older revision-bound incident is still open.
@@ -7376,7 +8297,8 @@ export class JobCardService {
           origin: FollowUpProposalOrigin;
           proposedBy: string | null;
         } | null = null;
-        let submissionMeetingDetails: MeetingDetailsCandidate | null = null;
+        let meetingProof: SubmissionProof | undefined;
+        let timePreference: DraftTimePreference | null = null;
         let approval: {
           proposal: ValidatedFollowUpProposal;
           priority: JobCardPriority;
@@ -7384,61 +8306,12 @@ export class JobCardService {
         } | null = null;
         if (definition.command === 'SUBMIT_FOR_APPROVAL') {
           const submission = await validateSubmission(tx, actor, job, requestTime);
-          submissionMeetingDetails = submission.meetingDetails ?? null;
-          const followUpRequired = requiresMandatoryFollowUpProposal({
-            ...job,
-            ...submissionMeetingDetails,
-          });
-          if (!followUpRequired
-            && definition.followUpProposal !== undefined) {
-            throw new AppError(
-              'FOLLOW_UP_PROPOSAL_INVALID',
-              400,
-              'Bu iş türü için takip işi planı desteklenmiyor.',
-            );
-          }
-          if (followUpRequired) {
-            const autoScheduled = definition.followUpProposal?.scheduledAt === undefined;
-            const proposal = autoScheduled
-              ? await this.autoScheduleFollowUpProposal(
-                tx,
-                actor,
-                job,
-                requestTime,
-                submissionMeetingDetails?.meetingAt ?? null,
-                false,
-                definition.followUpProposal,
-                undefined,
-                lockedAssignees,
-                {
-                  outcome: submissionMeetingDetails?.outcome ?? null,
-                  nextFollowUpAt: submissionMeetingDetails?.nextFollowUpAt ?? null,
-                },
-              )
-              : await this.validateFollowUpProposal(
-                actor,
-                job,
-                definition.followUpProposal,
-                requestTime,
-                lockedAssignees,
-                {
-                  followUpRequired,
-                  meetingAt: submissionMeetingDetails?.meetingAt ?? null,
-                },
-              );
-            if (!autoScheduled) {
-            }
-            persistedProposal = {
-              scheduledAt: new Date(proposal.scheduledAt),
-              type: proposal.type,
-              assignedTo: proposal.assignedTo,
-              instructions: proposal.followUpInstructions,
-              origin: autoScheduled ? 'SYSTEM' : 'STAFF_ADJUSTED',
-              proposedBy: actor.id,
-            };
-          }
+          meetingProof = submission.meetingProof;
+          ({ persistedProposal, timePreference } = await this.submissionProposal(tx, actor, job, requestTime,
+            lockedAssignees, submission, definition));
         }
         if (definition.command === 'APPROVE') {
+          await tx.recordFieldVerification?.(actor, job.id, definition.fieldVerification, input.clientActionId, claim.callbackBaseHash);
           approval = await this.resolveApproveFollowUp(
             tx, actor, job, definition.approveFollowUp, requestTime, lockedAssignees,
           );
@@ -7455,6 +8328,34 @@ export class JobCardService {
           followUpProposal: persistedProposal,
         });
         if (!updated) throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          const existingDetails = await tx.getSubmissionMeetingDetails(
+            actor.organizationId, jobCardId,
+          );
+          if (!existingDetails) invariantViolation();
+          if (existingDetails.draft) throw validation('draft');
+          await tx.updateMeetingDetails({
+            organizationId: actor.organizationId,
+            jobCardId,
+            meetingAt: definition.meetingAt!,
+            outcome: existingDetails.outcome,
+            unsuccessfulReason: existingDetails.unsuccessfulReason ?? null,
+            meetingSummary: existingDetails.meetingSummary,
+            nextFollowUpAt: existingDetails.nextFollowUpAt,
+            metContactId: existingDetails.metContactId ?? null,
+          });
+        }
+        // SALE-003.1A §3: a successful PRODUCT_DELIVERY submission is physical
+        // delivery evidence, written in the same finalize transaction as the
+        // transition (anything failing later rolls both back). Write-once: an
+        // item-level ITEM_DELIVERED marker keeps the value it was written with.
+        if (definition.command === 'SUBMIT_FOR_APPROVAL' && job.type === 'PRODUCT_DELIVERY') {
+          await tx.markDeliveryEvidence({
+            organizationId: actor.organizationId, jobCardId,
+            evidence: 'DECLARED', source: 'SUBMITTED',
+            occurredAt: occurredAt, recordedAt: occurredAt,
+          });
+        }
         // JOB-010 release 2b: the answer commands close their offer in this
         // same transaction. CANCEL takes a live OPEN offer back. The offer id
         // rides the command's own activity so every close has an activity row
@@ -7467,6 +8368,7 @@ export class JobCardService {
             || definition.command === 'RELEASE_ASSIGNMENT')) {
           const reasonCode = definition.assignmentReason?.code ?? null;
           const reasonText = definition.assignmentReason?.text ?? null;
+          const suggestedSolution = definition.assignmentReason?.suggestedSolution ?? null;
           const closeState = definition.command === 'ACCEPT_ASSIGNMENT'
             ? 'ACCEPTED' as const
             : definition.command === 'DECLINE_ASSIGNMENT'
@@ -7482,6 +8384,9 @@ export class JobCardService {
             closedBy: actor.id,
             closeReason: closeState === 'ACCEPTED' ? null : reasonCode,
             closeText: closeState === 'ACCEPTED' ? null : reasonText,
+            // RESCUE-002: the typed suggestion lives on the answer that closed
+            // the offer; it never fabricates one for a legacy client.
+            suggestedSolution: closeState === 'ACCEPTED' ? null : suggestedSolution,
             // JOB-012: the proposal lives on the answer that closed the offer.
             proposedScheduledAt: closeState === 'ACCEPTED'
               ? null
@@ -7500,6 +8405,9 @@ export class JobCardService {
                 offerId: lifecycleAssignmentOffer.id,
                 reasonCode,
                 reasonText,
+                ...(suggestedSolution === null
+                  ? {}
+                  : { suggestedSolution }),
                 ...(assignmentProposal === null
                   ? {}
                   : { proposedScheduledAt: assignmentProposal.startsAt.toISOString() }),
@@ -7544,6 +8452,7 @@ export class JobCardService {
           || definition.target === 'COMPLETED';
         if (this.calendar.enabled && calendarTerminal) {
           await tx.synchronizeCalendarReminder({
+            pushCancellationReason: definition.target === 'COMPLETED' ? 'JOB_COMPLETED' : undefined,
             organizationId: actor.organizationId,
             jobCardId,
             assignedUserId: updated.assignedTo,
@@ -7612,7 +8521,15 @@ export class JobCardService {
               : storedCorrectionDueAt.toISOString(),
           };
         }
+        if (definition.command === 'RECORD_PAST_MEETING') {
+          metadata = {
+            ...(metadata ?? {}),
+            meetingAt: definition.meetingAt!,
+          };
+        }
 
+        const evidence = meetingProof && submitEvidence(job, meetingProof);
+        if (evidence) metadata = { ...metadata, engHistory: evidence };
         const activity = await tx.appendActivity({
           organizationId: actor.organizationId,
           jobCardId,
@@ -7624,15 +8541,22 @@ export class JobCardService {
           metadata,
         });
 
+        if (evidence) {
+          tx.pendingMeetingSubmission = {
+            actor, evidence, timePreference, activityId: activity.id, canonicalInput: meetingProof!.canonicalInput,
+          };
+        }
+
         // Weekly Report atomic submit (V1 Slice 2): the immutable submission
         // snapshot is appended in this SAME transaction, linked to the exact
         // JOB_SUBMITTED_FOR_APPROVAL activity created above. Any failure
         // rolls back the transition, the activity and the submission
         // together — no partial state is committable.
         if (definition.command === 'SUBMIT_FOR_APPROVAL' && job.type === 'WEEKLY_REPORT') {
-          await this.appendWeeklyReportSubmission(tx, {
-            actor,
-            job,
+          await appendWeeklyReportSubmission(tx, {
+            organizationId: actor.organizationId,
+            staffUserId: actor.id,
+            jobCardId,
             activityId: activity.id,
             occurredAt,
             jobVersion: updated.version,
@@ -7760,14 +8684,8 @@ export class JobCardService {
           // The replacement follows up the same completed visit as the
           // cancelled one (a follow-up source is always an approved JobCard);
           // which visit it replaces is recorded on its JOB_CREATED activity.
-          // A replacement of a DEMO visit stays in the same demo dataset, so a
-          // complete demo purge also removes it (same rule as createFollowUp).
-          const cancelledVisit = await tx.getFollowUpSource(actor.organizationId, jobCardId);
-          if (!cancelledVisit) followUpInvariantViolation();
-          const replacementIsDemo = cancelledVisit.dataClass === 'DEMO' && cancelledVisit.demoDatasetId !== null;
+          if (!await tx.getFollowUpSource(actor.organizationId, jobCardId)) followUpInvariantViolation();
           const replacement = await this.createFollowUpChild(tx, actor, {
-            dataClass: replacementIsDemo ? 'DEMO' : 'BUSINESS',
-            demoDatasetId: replacementIsDemo ? cancelledVisit.demoDatasetId : null,
             sourceJobCardId: updated.sourceJobCardId,
             customerId: updated.customerId,
             type: 'SALES_MEETING',
@@ -7812,6 +8730,8 @@ export class JobCardService {
         return {
           response: {
             jobCardId,
+            ...tx.resolutionReceipt,
+            ...(evidence ? { meetingSubmissionId: evidence.submissionId } : {}),
             evaluatedAt: requestTime.toISOString(),
             ...(followUpJobCardId ? { followUpJobCardId } : {}),
             ...(saleDeliveryJobCardId ? { deliveryJobCardId: saleDeliveryJobCardId } : {}),
@@ -7829,21 +8749,27 @@ export class JobCardService {
           const mayScheduleFollowUp = definition.command === 'SUBMIT_FOR_APPROVAL'
             || definition.command === 'APPROVE';
           const mayReschedule = definition.cancelContinuity?.decision === 'RESCHEDULE';
+          // RESCUE-004/A: a legacy (window-off) ACCEPT/START can make a
+          // released job occupy its original interval again, so the assignee
+          // joins the users-first lock set exactly like a reschedule.
+          const mayReclaimReleasedSlot = !this.assignmentWindowEnabled()
+            && (definition.command === 'ACCEPT_ASSIGNMENT'
+              || definition.command === 'START');
           // The transition note's author snapshot is a users-row lock taken
           // further down, under the JobCard lock. Its id is known here, so it
           // joins the same sorted users-first lock set as the scheduling ids.
           const mayWriteTransitionNote = definition.noteContext !== null
             && (definition.note ?? definition.revisionReason ?? definition.cancelReason) !== null;
           const userIds: Array<string | null | undefined> = [
-            ...(mayWriteTransitionNote ? [actor.id] : []),
+            ...(mayWriteTransitionNote || tx.meetingSource ? [actor.id] : []),
           ];
-          if (mayReschedule || mayScheduleFollowUp) {
+          if (mayReschedule || mayScheduleFollowUp || mayReclaimReleasedSlot) {
             // One unlocked snapshot decides which users to lock; the finalize
             // transaction re-checks it under the JobCard lock.
             const jobSnapshot = await tx.getJob(actor.organizationId, jobCardId);
             if (!jobSnapshot) throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
             lockedJobSnapshot = jobSnapshot;
-            if (mayReschedule) {
+            if (mayReschedule || mayReclaimReleasedSlot) {
               userIds.push(jobSnapshot.assignedTo);
             }
             if (mayScheduleFollowUp) {
@@ -7866,7 +8792,10 @@ export class JobCardService {
               }
             }
           }
-          lockedAssignees = await this.lockUsersInOrder(tx, actor.organizationId, userIds);
+          lockedAssignees = await this.lockUsersForLifecycle(
+            tx, actor.organizationId, userIds,
+            definition.command === 'APPROVE' ? actor.id : undefined,
+          );
         },
         // SALE-002 §4.6 (R20): the approve path's customer lock moves out of
         // resolveApproveFollowUp / autoScheduleFollowUpProposal — where it ran
@@ -7888,20 +8817,42 @@ export class JobCardService {
   private async presentLifecycleReceipt(
     actor: JobCardActor,
     receipt: ReturnType<typeof decodeJobCardMutationReceipt>,
-    presentation?: { includeSubmitLocationCapability?: boolean },
+    presentation?: LifecyclePresentation,
   ) {
     const detail = await this.detailAt(actor, receipt.jobCardId, receipt.evaluatedAt ?? this.now(), {
       ...presentation,
       submitLocationComparison: receipt.submitLocationComparison,
     });
-    // SALE-002 §5.1: the presented detail of the anchor (visit) carries every
-    // card this command created or moved, so a replay returns exactly the
-    // stored result.
+    // Re-project the durable links against current access, including when a
+    // replay was recovered by the reservation rather than the early lookup.
+    const visibleLink = async (id: string | null) => {
+      if (id && actor.role === 'STAFF') {
+        const linkedJob = await this.repository.findJobCard(actor.organizationId, id);
+        return linkedJob?.assignedTo === actor.id ? id : undefined;
+      }
+      return id;
+    };
+    const [followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId] = await Promise.all([
+      visibleLink(receipt.followUpJobCardId),
+      visibleLink(receipt.linkedSaleJobCardId),
+      visibleLink(receipt.deliveryJobCardId),
+    ]);
+    const v2 = presentation?.meetingContractVersion === '2' && receipt.meetingSubmissionId;
+    if (v2) {
+      const current = await this.repository.getAssignee(actor.organizationId, actor.id);
+      if (!current?.isActive || current.role !== actor.role) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+      await this.findReadableMeetingJob(actor, receipt.jobCardId);
+    }
+    const meetingSaleId = v2 && await visibleLink(receipt.meetingSaleId ?? null);
     return {
       ...detail,
-      ...(receipt.followUpJobCardId ? { followUpJobCardId: receipt.followUpJobCardId } : {}),
-      ...(receipt.linkedSaleJobCardId ? { linkedSaleJobCardId: receipt.linkedSaleJobCardId } : {}),
-      ...(receipt.deliveryJobCardId ? { deliveryJobCardId: receipt.deliveryJobCardId } : {}),
+      ...(v2 ? { meetingSubmissionId: v2 } : {}),
+      ...(v2 && receipt.visitCycle ? { visitCycle: receipt.visitCycle } : {}),
+      ...(v2 && receipt.meetingResolutionId ? { meetingResolutionId: receipt.meetingResolutionId } : {}),
+      ...(meetingSaleId ? { meetingSaleId } : {}),
+      ...(followUpJobCardId ? { followUpJobCardId } : {}),
+      ...(linkedSaleJobCardId ? { linkedSaleJobCardId } : {}),
+      ...(deliveryJobCardId ? { deliveryJobCardId } : {}),
     };
   }
 
@@ -7968,7 +8919,7 @@ export class JobCardService {
    * by itself; INVALIDATE must never create one (§17) and is handled on
    * its own path without incident calls.
    */
-  private async materializeLateStartIfBreached(
+  async materializeLateStartIfBreached(
     tx: JobCardTransaction,
     input: {
       organizationId: string;
@@ -8195,6 +9146,7 @@ export class JobCardService {
 
     switch (command) {
       case 'START':
+      case 'RECORD_PAST_MEETING':
         return job.status === 'ACCEPTED'
           ? { ...scope, delayType: 'LATE_START', episodeNo: 1 }
           : null;
@@ -8412,7 +9364,8 @@ export class JobCardService {
           requestTime,
         });
       }
-      case 'START': {
+      case 'START':
+      case 'RECORD_PAST_MEETING': {
         if (job.status !== 'ACCEPTED') return null;
         return this.materializeLateStartIfBreached(tx, {
           ...scope,
@@ -8522,7 +9475,7 @@ export class JobCardService {
       // JobCard critical-action request identity (AUDIT-0 remediation, F5):
       // expectedVersion is a concurrency precondition and part of the
       // semantic request.
-      requestHash: lifecycleRequestHash({
+      ...approvalIdentity(lifecycleRequestHash({
         command: definition.command,
         jobCardId,
         expectedVersion: input.expectedVersion,
@@ -8540,7 +9493,9 @@ export class JobCardService {
           : { correctionDueAt: definition.correctionDueAt }),
         // SALE-002 §5.4: present only when sent, so pre-S3 hashes are stable.
         ...(definition.saleDelivery ? { delivery: definition.saleDelivery } : {}),
-      }),
+        // PM past-meeting recovery: present only for RECORD_PAST_MEETING.
+        ...(definition.meetingAt !== undefined ? { meetingAt: definition.meetingAt } : {}),
+      }), definition.releaseHeldSlot, definition.fieldVerification, definition),
     };
   }
 
@@ -8688,10 +9643,21 @@ export class JobCardService {
     priority: JobCardPriority;
     dueDate: string | null;
   } | null> {
+    // GY has no staff proposal. Only the locked submission can authorize a manager plan.
+    const review = tx.routineDecision;
+    if (review?.end) return null;
+    if (review && input?.scheduledAt === undefined) {
+      if (input !== undefined) throw validation('followUp');
+      const proposal = await this.autoScheduleFollowUpProposal(tx, actor, job, requestTime,
+        review.meetingAt, true, undefined, undefined, lockedAssignees,
+        { outcome: review.days === 14 ? 'POSITIVE' : null, nextFollowUpAt: null });
+      return { proposal, priority: normalizePriority(undefined), dueDate: null };
+    }
+    if (review && input?.type !== 'SALES_MEETING') throw validation('followUp.type');
     const meetingDetails = job.type === 'SALES_MEETING'
       ? await tx.getSubmissionMeetingDetails(actor.organizationId, job.id)
       : null;
-    const followUpRequired = requiresMandatoryFollowUpProposal({
+    const followUpRequired = !!review || requiresMandatoryFollowUpProposal({
       ...job,
       ...meetingDetails,
     });
@@ -8831,11 +9797,28 @@ export class JobCardService {
       if (!customer) throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     }
 
+    const slot = await this.automaticFollowUpSlot(tx, actor, job, assignedTo, requestTime, meetingAt,
+      { ...targetContext, excludeJobId: job.id }, preferredAt);
+    return {
+      scheduledAt: slot.startsAt, type, assignedTo, assignee,
+      followUpInstructions: input === undefined
+        ? defaultFollowUpInstructions(job.title)
+        : boundedTrimmedString(input.followUpInstructions, 'followUpProposal.followUpInstructions', 1, 4_000),
+    };
+  }
+
+  private async automaticFollowUpSlot(
+    tx: Pick<JobCardTransaction, 'getOrganizationTimezone' | 'listAssigneeCalendarIntervals'>,
+    actor: JobCardActor, job: JobCard, assignedTo: string, requestTime: Date, meetingAt: string | null,
+    targetContext: { outcome: MeetingOutcome | null; nextFollowUpAt: string | null; timezone?: string; excludeJobId: string | null },
+    preferredAt?: Date,
+  ): Promise<AvailableSlotCandidate> {
+    const type = 'SALES_MEETING';
     const policyEarliestAt = earliestFollowUpAllowedAt({
       meetingAt: meetingAt === null ? null : new Date(meetingAt),
       requestAt: requestTime,
     });
-    const timezone = await tx.getOrganizationTimezone(actor.organizationId);
+    const timezone = targetContext.timezone ?? await tx.getOrganizationTimezone(actor.organizationId);
     // Target-first automatic scheduling (TARGET_TOLERANCE=NONE): the desired
     // start is the persisted SYSTEM target when re-running at Manager
     // approval, otherwise the JOB-008 target (Staff nextFollowUpAt, else +7 /
@@ -8894,7 +9877,7 @@ export class JobCardService {
       assignedTo,
       firstCandidate.startsAt,
       new Date(horizonAt.valueOf() + durationMs),
-      job.id,
+      targetContext.excludeJobId,
       this.calendar.enabled,
     );
     const blockers = assigneeIntervals.map((interval) => ({
@@ -8905,20 +9888,7 @@ export class JobCardService {
     while (!current.done) {
       const candidate = current.value;
       if (!isFollowUpSlotBlocked(candidate, blockers)) {
-        return {
-          scheduledAt: candidate.startsAt,
-          type,
-          assignedTo,
-          followUpInstructions: input === undefined
-            ? defaultFollowUpInstructions(job.title)
-            : boundedTrimmedString(
-              input.followUpInstructions,
-              'followUpProposal.followUpInstructions',
-              1,
-              4_000,
-            ),
-          assignee,
-        };
+        return candidate;
       }
       current = slotCandidates.next();
     }
@@ -8953,6 +9923,133 @@ export class JobCardService {
     };
   }
 
+  // D03-6: a saved flexible declaration can be evaluated before effect
+  // confirmation. This read neither confirms the effect nor reserves a slot.
+  async previewDraftFollowUpTime(actor: JobCardActor, id: string, expectedVersion: number, includePreference = false) {
+    const jobCardId = uuidString(id, 'jobCardId');
+    if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel öneri alabilir.');
+    if (!this.repository.draftWritesEnabled || !this.repository.withMeetingSnapshot) {
+      throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    }
+    return this.repository.withMeetingSnapshot(async reader => {
+      const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+      const staff = await reader.getAssignee(actor.organizationId, actor.id);
+      if (!staff) throw new AppError('FORBIDDEN', 403, 'Personel doğrulanamadı.');
+      assertCanCreateForAssignee(actor, staff);
+      const { suggestion } = await this.evaluateDraftTime(reader, actor, job, expectedVersion, this.now(),
+        await reader.meetingSource?.(job), await reader.activeVisitCycle(job) ?? null);
+      if (!includePreference) return suggestion;
+      const lastPreference = await reader.lastPreference?.(actor.organizationId, job.id, actor.id) ?? null;
+      return { ...suggestion, lastPreference };
+    });
+  }
+
+  private async evaluateDraftTime(reader: MeetingSnapshotReader | JobCardTransaction, actor: JobCardActor,
+    job: JobCard, expectedVersion: number, now: Date, source: ReturnType<MeetingSource> | undefined,
+    visitCycle: NonNullable<JobCardMutationReceipt['visitCycle']> | null) {
+    if (job.version !== expectedVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
+    const unavailable = () => new AppError('FOLLOW_UP_PROPOSAL_INVALID', 409,
+      'Bu taslak için otomatik takip zamanı önerilemiyor.');
+    if (job.status !== 'IN_PROGRESS' || !job.customerId) throw unavailable();
+    if (source !== 'ROUTINE_ROOT' && source !== 'ACTIVE_MEMBER') throw unavailable();
+    const customer = await reader.getSubmissionCustomer(actor.organizationId, job.customerId);
+    if (!customer || customer.status === 'inactive') throw unavailable();
+    const details = await reader.getSubmissionMeetingDetails(actor.organizationId, job.id);
+    if (!details?.draft || !details.timezone || details.declarationEngagementKind !== job.engagementKind) {
+      throw unavailable();
+    }
+    const { preview, projection, policyVersion } = evaluateDraft(
+      { ...job, meetingSource: source, routineReview: await reader.meetingSource?.routineReview?.() }, details, details.draft, details.timezone, now);
+    if (!preview || !projection || preview.plan.fixedAt !== null) throw unavailable();
+    // The persisted legacy outcome is provisional until Staff confirms.
+    // Use the same typed projection that confirmation will persist.
+    // An authorized early START can leave the source occupying the G7/G14 target.
+    // Retain it here just as in the preference write's availability check.
+    const slot = await this.automaticFollowUpSlot(reader, actor, job, actor.id, now, details.meetingAt,
+      { outcome: projection.outcome, nextFollowUpAt: null, timezone: details.timezone, excludeJobId: null });
+    const context = {
+      jobCardId: job.id, jobCardVersion: job.version, visitCycle, policyVersion,
+      assignedTo: actor.id, type: preview.plan.type, timezone: preview.plan.timezone,
+      targetDays: preview.plan.flexibleDays, scheduledAt: slot.startsAt.toISOString(),
+      scheduledEndsAt: slot.endsAt.toISOString(),
+    };
+    // Equality marker only. Never accept this as a confirmation or write capability.
+    const contextId = timeContextId(actor.organizationId, source, preview.confirmation.signature,
+      this.calendar.enabled, context);
+    return { suggestion: { ...context, contextId, evaluatedAt: now.toISOString() }, meetingAt: details.meetingAt };
+  }
+
+  private async assertPreferenceAvailable(tx: JobCardTransaction, actor: JobCardActor,
+    assignedUserId: string, selectedAt: string) {
+    const endsAt = canonicalScheduledEnd('SALES_MEETING', selectedAt);
+    if (!endsAt) throw validation('selectedAt');
+    try {
+      // A new follow-up does not move or release the source meeting.
+      await tx.assertCalendarAvailability({ organizationId: actor.organizationId, jobCardId: null, assignedUserId,
+        startsAt: selectedAt, endsAt, includeCalendarEvents: this.calendar.enabled });
+    } catch (error) {
+      if (error instanceof AppError) throw projectCalendarConflict(actor, error);
+      throw error;
+    }
+  }
+
+  async saveDraftTimePreference(actor: JobCardActor, id: string, body: unknown) {
+    const jobCardId = uuidString(id, 'jobCardId').toLowerCase();
+    if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel seçim yapabilir.');
+    const missing = () => new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+    if (!this.repository.draftWritesEnabled || !this.repository.withMeetingSnapshot) throw missing();
+    const input = parseTimePreference(body);
+    const { clientActionId, expectedVersion, selectedAt, reason, explanation } = input;
+    const { organizationId } = actor;
+    const result = await this.repository.executeCriticalAction({
+      organizationId, userId: actor.id, clientActionId, operationKey: 'DRAFT_TIME_PREFERENCE',
+      requestHash: createHash('sha256').update(JSON.stringify([jobCardId, input])).digest('hex'),
+    }, async tx => {
+      if (!tx.preference) throw missing();
+      const staff = (await this.lockUsersInOrder(tx, organizationId, [actor.id])).get(actor.id);
+      if (!staff) throw missing();
+      assertCanCreateForAssignee(actor, staff);
+      const refs = await tx.lockMeetingReferences({ organizationId, jobCardId, expectedVersion, staffId: actor.id });
+      const job = await tx.getJobForUpdate(organizationId, jobCardId);
+      if (!job || job.assignedTo !== actor.id) throw missing();
+      assertSalesMeetingJob(job);
+      assertCanEditMeetingResult(actor, job);
+      const stale = () => new AppError('VERSION_CONFLICT', 409, 'Zaman önerisini yenileyin.');
+      if (!refs || job.version !== expectedVersion) throw stale();
+      const visit = await tx.preference.lockVisit(job);
+      const now = this.now();
+      const { suggestion, meetingAt } = await this.evaluateDraftTime(tx, actor, job, expectedVersion,
+        now, visit.source, visit.target ?? null);
+      if (input.contextId !== suggestion.contextId) throw stale();
+      if ((selectedAt !== suggestion.scheduledAt) !== (reason !== null)) throw validation('reason');
+      const scheduledAt = new Date(selectedAt);
+      assertFollowUpMinimumLead({ meetingAt, requestTime: now, scheduledAt });
+      await this.assertPreferenceAvailable(tx, actor, actor.id, selectedAt);
+      const updated = await tx.bumpVersion(organizationId, jobCardId, expectedVersion);
+      if (!updated) throw stale();
+      const activity = await tx.appendActivity({ organizationId, jobCardId, actorId: actor.id,
+        event: 'MEETING_DETAILS_UPDATED', clientActionId, metadata: { changedFields: ['timePreference'] } });
+      const { evaluatedAt: verifiedAt, ...plan } = suggestion;
+      const preference = { savedVersion: updated.version, suggestion: { ...plan, verifiedAt },
+        selectedAt, reason, explanation };
+      await tx.preference.append(organizationId, activity.id, preference);
+      const realtimeEvents = await this.appendRealtimeForActivity(tx, {
+        activity, organizationId, jobCardId, actorUserId: actor.id, event: 'MEETING_DETAILS_UPDATED',
+        beforeAssigneeId: job.assignedTo, afterAssigneeId: job.assignedTo,
+      });
+      return { response: { jobCardId, jobCardVersion: updated.version, preference }, realtimeEvents };
+    });
+    if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'İşlem sürüyor.');
+    if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
+    else {
+      await this.findReadableMeetingJob(actor, jobCardId);
+      const staff = await this.repository.getAssignee(organizationId, actor.id);
+      if (!staff) throw missing();
+      assertCanCreateForAssignee(actor, staff);
+    }
+    return result.response;
+  }
+
   async getFollowUpSuggestion(
     actor: JobCardActor,
     jobCardId: string,
@@ -8972,6 +10069,9 @@ export class JobCardService {
     const meetingDetails = detail.type === 'SALES_MEETING'
       ? await this.repository.findMeetingDetails(actor.organizationId, detail.id)
       : null;
+    if (!completedPostHoc && meetingDetails) {
+      assertV1Representable(meetingDetails.typedState, meetingDetails, detail.engagementKind ?? null);
+    }
     if (at === undefined && !completedPostHoc && !requiresMandatoryFollowUpProposal({
       ...detail,
       ...meetingDetails,
@@ -9057,6 +10157,12 @@ export class JobCardService {
     input: AvailableSlotsInput,
   ): Promise<AvailableSlotsResponse> {
     assertCreateAssignmentRequest(actor, input.assignedTo);
+    // The additive version precondition is only meaningful against a concrete
+    // JobCard anchor; the HTTP parser enforces the same rule.
+    if (input.expectedJobVersion !== undefined
+      && (input.jobCardId === null || input.jobCardId === undefined)) {
+      throw validation('expectedJobVersion');
+    }
     const startsAt = new Date(isoInstant(input.scheduledAt, 'scheduledAt'));
     const canonicalEnd = canonicalScheduledEnd(input.type, input.scheduledAt);
     if (canonicalEnd === null) throw validation('scheduledAt');
@@ -9086,6 +10192,9 @@ export class JobCardService {
   ): Promise<AvailableSlotsResponse> {
     let excludeJobId: string | undefined;
     let effectiveEndsAt = endsAt;
+    // Set only when the request supplied an additive version precondition, so
+    // the legacy no-precondition receipt keeps exactly `{ slots }`.
+    let versionedJobVersion: number | undefined;
     if (input.jobCardId !== null && input.jobCardId !== undefined) {
       const job = await tx.getJob(actor.organizationId, input.jobCardId);
       if (!job
@@ -9101,6 +10210,9 @@ export class JobCardService {
         throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
       }
       excludeJobId = job.id;
+      // The version precondition and the persisted duration both come from
+      // this one JobCard read in this transaction; no second snapshot is used.
+      if (input.expectedJobVersion !== undefined) versionedJobVersion = job.version;
       const persistedDurationMs = persistedScheduledDurationMs(
         job.scheduledAt,
         job.scheduledEndsAt,
@@ -9116,6 +10228,16 @@ export class JobCardService {
     if (!(await tx.customerExists(actor.organizationId, input.customerId))) {
       throw new AppError('CUSTOMER_NOT_FOUND', 404, 'Müşteri bulunamadı.');
     }
+    // Eligibility and concealment keep their existing precedence: only a
+    // reachable, editable job with an eligible assignee can reach this check.
+    if (input.expectedJobVersion !== undefined
+      && versionedJobVersion !== input.expectedJobVersion) {
+      throw new AppError(
+        'VERSION_CONFLICT',
+        409,
+        'JobCard başka bir işlem tarafından güncellendi.',
+      );
+    }
 
     const timezone = await tx.getOrganizationTimezone(actor.organizationId);
     const candidates = generateAvailableSlotCandidates({
@@ -9125,7 +10247,11 @@ export class JobCardService {
       horizonDays: FOLLOW_UP_SEARCH_HORIZON_DAYS,
       notBefore: this.now(),
     });
-    if (candidates.length === 0) return { slots: [] };
+    if (candidates.length === 0) {
+      return versionedJobVersion === undefined
+        ? { slots: [] }
+        : { slots: [], jobVersion: versionedJobVersion };
+    }
 
     const lastCandidate = candidates[candidates.length - 1]!;
     const assigneeIntervals = await tx.listAssigneeCalendarIntervals(
@@ -9142,12 +10268,13 @@ export class JobCardService {
         endsAt: new Date(interval.endsAt),
       })),
     );
-    return {
-      slots: available.map((slot) => ({
-        startsAt: slot.startsAt.toISOString(),
-        endsAt: slot.endsAt.toISOString(),
-      })),
-    };
+    const slots = available.map((slot) => ({
+      startsAt: slot.startsAt.toISOString(),
+      endsAt: slot.endsAt.toISOString(),
+    }));
+    return versionedJobVersion === undefined
+      ? { slots }
+      : { slots, jobVersion: versionedJobVersion };
   }
 
   private async previewInTransaction(
@@ -9309,7 +10436,7 @@ export class JobCardService {
   }
 
   private async presentDetail(
-    reader: SubmissionReader & Pick<JobCardRepository, 'getFollowUpSource'>,
+    reader: JobCardRepository | JobCardTransaction | MeetingSnapshotReader,
     actor: JobCardActor,
     persisted: PersistedJobCardDetail,
     evaluatedAt: Date,
@@ -9323,6 +10450,8 @@ export class JobCardService {
       // SALE-002 §5.5: internal, viewer-scoped below; never spread into the DTO.
       deliverySourceSale = null,
       linkedDelivery = null,
+      pastMeetingEligibility = null,
+      meetingHeldDeclaration = null,
       ...job
     } = persistedJob;
     const readinessStatuses: JobCardStatus[] = [
@@ -9386,8 +10515,57 @@ export class JobCardService {
         proposedBy: persisted.proposer,
       };
     }
+    // JOB-010 release 2b: latest offer, EXPIRED at read time once its
+    // deadline passed. RESCUE-004/D1 derives the top-level timing facts from
+    // this same role-filtered view, so a hidden answer cannot leak through
+    // them.
+    const assignmentOffer = this.presentAssignmentOffer(
+      persisted.assignmentOffer, evaluatedAt, persisted, actor,
+    );
+    const retrospectiveRecordedAt = job.retrospectiveRecordedAt ?? null;
+    const pastMeetingRecordAvailable = evaluatePastMeetingRecordEligibility(
+      {
+        assignmentWindowEnabled: this.assignmentWindowEnabled(),
+        actor,
+        job: {
+          ...persistedJob,
+          startedAt: lifecycle?.startedAt ?? null,
+          retrospectiveRecordedAt,
+          acceptedAt: lifecycle?.acceptedAt ?? null,
+          revisionEffectiveAt: pastMeetingEligibility?.revisionEffectiveAt ?? null,
+          earlyStartAuthorized: (persistedJob.earlyStartAuthorization ?? null) !== null,
+          assignmentOffer: this.assignmentOfferSummary(persisted.assignmentOffer),
+        },
+        changeRequests: pastMeetingEligibility?.changeRequests ?? [],
+      },
+      evaluatedAt,
+    );
+    const pastMeetingResultPending = isPastMeetingResultPending({
+      retrospectiveRecordedAt,
+      status: job.status,
+    });
+    const openChangeRequest = pastMeetingEligibility?.changeRequests.find(
+      (cr) => cr.state === 'OPEN',
+    ) ?? null;
+    const meetingHeldDecisionAvailable = evaluateMeetingHeldDecisionEligibility({
+      actor,
+      job: {
+        ...persistedJob,
+        acceptedAt: lifecycle?.acceptedAt ?? null,
+      },
+      openChangeRequest,
+    });
+    // Before the first declaration there is no V2 row to signal a paused
+    // writer. Do not advertise an editor whose only valid PATCH is disabled.
+    const typedMeeting = evaluation?.readiness.draftReadiness
+      || evaluation?.readiness.items.some(item => item.code === 'TYPED_SUBMISSION_DISABLED');
     return {
       ...job,
+      retrospectiveRecordedAt,
+      pastMeetingRecordAvailable,
+      pastMeetingResultPending,
+      meetingHeldDecisionAvailable,
+      meetingHeldDeclaration,
       workflowContext: {
         allowedCommands,
         // JOB-010 release 2a: REQUEST_CHANGE / RESOLVE_CHANGE_REQUEST are
@@ -9398,7 +10576,7 @@ export class JobCardService {
           // The offer fact only widens lifecycle commands.
           assignmentOffer: null,
           hasOpenChangeRequest: (persistedJob.changeRequest ?? null) !== null,
-        }),
+        }).filter(action => action !== 'EDIT_MEETING_RESULT' || !typedMeeting || this.repository.draftWritesEnabled),
         startLocationCaptureEnabled: this.geolocation.enabled
           && actor.role === 'STAFF'
           && allowedCommands.includes('START'),
@@ -9442,9 +10620,14 @@ export class JobCardService {
         },
       // JOB-010 release 2b: latest offer, EXPIRED at read time once its
       // deadline passed.
-      assignmentOffer: this.presentAssignmentOffer(
-        persisted.assignmentOffer, evaluatedAt, persisted,
-      ),
+      assignmentOffer,
+      recoveryTiming: deriveRecoveryTiming(job, assignmentOffer, evaluatedAt),
+      ...(isManagementRole(actor.role) ? {
+        recoveryRisk: deriveRecoveryRisk({ ...persisted,
+          assignmentOffer: persisted.assignmentOffer ?? null,
+          changeRequest: persisted.changeRequest ?? null,
+        }, evaluatedAt),
+      } : {}),
     };
   }
 
@@ -9479,6 +10662,7 @@ export class JobCardService {
     };
     return {
       ...item,
+      pastMeetingResultPending: item.pastMeetingResultPending === true,
       allowedCommands: getAllowedLifecycleCommands(
         actor, subject, evaluatedAt,
         { assignmentWindowEnabled: this.assignmentWindowEnabled() },

@@ -320,6 +320,11 @@ describe('JobDetail follow-up proposal integration', () => {
       origin: 'SYSTEM',
       proposedBy: { id: 's1', name: 'Ayşe Personel' },
     },
+      retrospectiveRecordedAt: null,
+      pastMeetingRecordAvailable: false,
+      pastMeetingResultPending: false,
+      meetingHeldDecisionAvailable: false,
+      meetingHeldDeclaration: null,
   };
 
   const manager = {
@@ -421,6 +426,7 @@ describe('JobDetail follow-up proposal integration', () => {
         root.render(<JobDetailScreen jobId="job-1" user={manager} onBack={() => {}} onChanged={() => {}} />);
         await flush();
       });
+      await act(async () => vi.dynamicImportSettled());
       const approve = Array.from(host.querySelectorAll('button'))
         .find((button) => button.textContent === 'Kontrolü tamamla ve işi kapat')!;
       await act(async () => { approve.click(); await flush(); });

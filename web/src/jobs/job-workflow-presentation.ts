@@ -114,6 +114,7 @@ export const requirementLabels: Record<SubmissionRequirement['code'], string> = 
   MEETING_OUTCOME_VALID: 'Görüşme sonucu',
   MEETING_SUMMARY_PRESENT: 'Görüşme özeti',
   UNSUCCESSFUL_REASON_PRESENT: 'Başarısız görüşme nedeni',
+  TYPED_SUBMISSION_DISABLED: 'Görüşme sonucu ve takip kararı',
   FOLLOW_UP_TIME_VALID: 'Takip zamanı (varsa görüşmeden sonra)',
   WEEKLY_REPORT_FOUND: 'Haftalık rapor kaydı',
   WEEKLY_DRAFT_VALID: 'Rapor bölümleri tamam',
@@ -212,7 +213,7 @@ export const followUpCycleEndReasonLabels: Record<FollowUpCycleEndReason, string
   OTHER: 'Diğer',
 };
 
-function isRevisionActive(lifecycle: JobLifecycleFacts): boolean {
+export function isRevisionActive(lifecycle: JobLifecycleFacts): boolean {
   return lifecycle.revisionRequestedAt !== null
     && (lifecycle.submittedAt === null || lifecycle.revisionRequestedAt > lifecycle.submittedAt);
 }
@@ -472,6 +473,15 @@ function closedOfferRecoveryDescription(offer: AssignmentOffer): string | null {
   }
 }
 
+// The detail DTO hides internal close reasons. Describe the current offer,
+// without inferring who withdrew it or whether a review is still active.
+export function hasWithdrawnDeliveryOffer(job: JobCard): boolean {
+  const offer = job.assignmentOffer;
+  return job.status === 'NEW' && job.type === 'PRODUCT_DELIVERY'
+    && offer?.state === 'WITHDRAWN' && offer.closeReason === null
+    && offer.assignee.id === job.assignedTo;
+}
+
 function responsibilityFor(
   status: JobCardStatus,
   role: ExpectedRole,
@@ -500,6 +510,36 @@ function responsibilityFor(
 
   switch (status) {
     case 'NEW': {
+      const withdrawnDelivery = hasWithdrawnDeliveryOffer(job);
+      if (withdrawnDelivery && viewerIsManagement && job.assignmentWindowApplies === undefined) {
+        return {
+          role: null,
+          title: 'Teklif geri çekildi',
+          description: 'Güncel kabul durumu doğrulanamadı.',
+          consequence: null,
+          submission: null,
+        };
+      }
+      if (withdrawnDelivery && viewerIsManagement && job.assignmentWindowApplies) {
+        return {
+          role: 'MANAGEMENT',
+          title: 'Karar sizde',
+          description: 'Teklif geri çekildi. Teslimat planını gözden geçirin.',
+          consequence: null,
+          submission: null,
+        };
+      }
+      if (withdrawnDelivery && viewerIsAssignee
+        && job.assignmentOffer?.assignee.id === user.id
+        && !allowedCommands.includes('ACCEPT_ASSIGNMENT')) {
+        return {
+          role: 'STAFF',
+          title: 'Yönetici kararı bekleniyor',
+          description: 'Teklif geri çekildi. Yeni teklif gelene kadar bu işi kabul edemezsiniz.',
+          consequence: null,
+          submission: null,
+        };
+      }
       // A closed offer leaves the next move with management: the plain
       // "waiting for Staff acceptance" line would be wrong.
       if (viewerIsManagement && job.assignmentOffer != null) {
@@ -513,6 +553,17 @@ function responsibilityFor(
             submission: null,
           };
         }
+      }
+      if (viewerIsAssignee && (job.assignmentOffer?.state === 'DECLINED'
+        || job.assignmentOffer?.state === 'RELEASED'
+        || (job.assignmentOffer?.state === 'WITHDRAWN' && job.assignmentOffer.closeReason === 'PLANNED_WINDOW_PASSED'))) {
+        return {
+          role: 'STAFF',
+          title: 'Yönetici kararı bekleniyor',
+          description: 'Atama teklifi kapandı. Yöneticinizin yeni kararını bekleyin.',
+          consequence: null,
+          submission: null,
+        };
       }
       if (job.assignmentOffer?.state === 'EXPIRED') {
         return viewerIsAssignee
@@ -850,7 +901,10 @@ export function deriveJobWorkflowPresentation(
   const isTerminal = job.status === 'COMPLETED'
     || job.status === 'CANCELLED'
     || job.status === 'INVALIDATED';
-  const requirements = isTerminal
+  // A waiting declaration cannot be submitted again. Its disabled submit
+  // requirement does not describe the already accepted submission.
+  const submittedDeclaration = job.status === 'WAITING_APPROVAL' && workflowContext.submissionReadiness?.draftReadiness;
+  const requirements = isTerminal || submittedDeclaration
     ? []
     : (workflowContext.submissionReadiness?.items ?? []).map((item) => ({
       ...item,

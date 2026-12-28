@@ -1,5 +1,5 @@
-import type { JobCardPriority, JobCardStatusFilter, JobCardType } from './jobs-api';
-import { JOB_CARD_TYPES } from './jobs-api';
+import { JOB_CARD_STATUS_FILTERS, type JobCardPriority, type JobCardStatusFilter, type JobCardType } from './jobs-api';
+import { JOB_CARD_TYPES } from './job-card-types';
 import { activeWorkflowStatuses, type ActiveWorkflowStatus } from './job-status-presentation';
 
 export type JobViewMode = 'list' | 'board';
@@ -43,10 +43,6 @@ const ALLOWED_KEYS = [
   'q', 'status', 'type', 'assignedTo', 'customerId', 'priority',
   'dueBefore', 'dueAfter', 'overdue', 'followUp', 'view', 'offset',
 ] as const;
-const STATUSES = [
-  'active', 'closed', 'all', 'NEW', 'ACCEPTED', 'IN_PROGRESS',
-  'WAITING_APPROVAL', 'REVISION_REQUESTED', 'COMPLETED', 'CANCELLED', 'INVALIDATED',
-] as const;
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 const TYPES = JOB_CARD_TYPES;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -61,7 +57,7 @@ export function jobMembership(state: JobSearchState): JobMembership {
   const status = state.status ?? 'active';
   if (status === 'WAITING_APPROVAL') return { kind: 'approval' };
   if (status === 'REVISION_REQUESTED') return { kind: 'revision' };
-  if (status === 'closed' || status === 'COMPLETED' || status === 'CANCELLED') return { kind: 'closed' };
+  if (status === 'completedThisMonth' || status === 'closed' || status === 'COMPLETED' || status === 'CANCELLED') return { kind: 'closed' };
   if (status === 'INVALIDATED') return { kind: 'unscoped' };
   if (status === 'all') return { kind: 'unscoped' };
   return { kind: 'active' };
@@ -154,7 +150,7 @@ export function parseJobSearch(params: URLSearchParams): JobSearchState {
     // The membership status is preserved for every view: a deep link that
     // combines `view=board` with a status narrowing must not silently slide
     // into the unfiltered active membership.
-    state.status = STATUSES.includes(statusParam as JobCardStatusFilter)
+    state.status = JOB_CARD_STATUS_FILTERS.includes(statusParam as JobCardStatusFilter)
       ? statusParam as JobCardStatusFilter : 'active';
   }
   state.view = scalar(params, 'view') === 'board' && supportsBoard(state)

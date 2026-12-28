@@ -1,0 +1,16 @@
+command: node scripts/connected-workflows-recovery-acceptance.mjs (exit 0)
+source: 94d52b830ccf193217cdff8b4ea922614ac535c9
+completed: True
+issues: []
+samples: 7
+keepTimeMatrix: 7
+slotComparisonMatrix: 7
+recoveryTimingD1: {"contradictoryFutureClockValid": true, "contradictoryPastClockExpiredAndEndReached": true, "startReachedVerifiedWithoutClaimingStarted": true, "unknownLegacyMatrixChecked": true, "proposal409ReloadVerified": true}
+legacyKeepTime_generalTask: {"candidateRequests": 0, "staffRequests": 1, "drawerAvailableSlotRequests": 0, "patch": {"expectedVersion": 4, "assignedTo": "66666666-6666-4666-8666-666666666666"}}
+small-mobile: viewport=320x800 documentWidth=320 drawerWidth=320 minTarget=44 pageOverflow=False drawerOverflow=False
+phone: viewport=390x844 documentWidth=390 drawerWidth=390 minTarget=44 pageOverflow=False drawerOverflow=False
+tablet: viewport=768x1024 documentWidth=768 drawerWidth=480 minTarget=44 pageOverflow=False drawerOverflow=False
+desktop: viewport=1440x900 documentWidth=1440 drawerWidth=896 minTarget=44 pageOverflow=False drawerOverflow=False
+text-200: viewport=390x844 documentWidth=390 drawerWidth=390 minTarget=88 pageOverflow=False drawerOverflow=False
+reflow-400-equivalent: viewport=320x225 documentWidth=320 drawerWidth=320 minTarget=44 pageOverflow=False drawerOverflow=False
+reduced-motion: viewport=390x844 documentWidth=390 drawerWidth=390 minTarget=44 pageOverflow=False drawerOverflow=False

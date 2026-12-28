@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { unloadBlocked } from './unsaved-guard-router';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -72,7 +73,7 @@ describe('CustomerCompletenessAction', () => {
     return act(async () => root.render(<CustomerCompletenessAction job={job} user={user} />));
   }
 
-  async function postThenFailedRefresh(action: 'enrichment' | 'contact', canEnrich = true) {
+  async function postThenFailedRefresh(action: 'enrichment' | 'contact', canEnrich = true, editCity = false) {
     let completenessCalls = 0;
     const posts: Record<string, unknown>[] = [];
     const fetchMock = fetchRouter([
@@ -101,6 +102,7 @@ describe('CustomerCompletenessAction', () => {
       change(container.querySelector('#job-completeness-contact-name')!, 'Kaydedilmemiş kişi taslağı');
       await act(async () => { (container.querySelector('.record-form') as HTMLFormElement).requestSubmit(); });
     } else {
+      if (editCity) change(container.querySelector('#enrichment-city')!, 'Ankara');
       change(container.querySelector('#job-completeness-contact-name')!, 'Dr. Deniz');
       await act(async () => buttonByText(container, 'İlgili kişiyi ekle').click());
     }
@@ -125,6 +127,7 @@ describe('CustomerCompletenessAction', () => {
     const { fetchMock, posts } = await postThenFailedRefresh('enrichment');
     const draft = container.querySelector<HTMLInputElement>('#job-completeness-contact-name');
     expect(draft?.value).toBe('Kaydedilmemiş kişi taslağı');
+    expect(unloadBlocked()).toBe(true);
     expect(buttonByText(container, 'İletişim bilgilerini kaydet').disabled).toBe(true);
     expect(buttonByText(container, 'İlgili kişiyi ekle').disabled).toBe(true);
     // Programmatic submission and Enter must also fail closed on unknown scope.
@@ -152,9 +155,17 @@ describe('CustomerCompletenessAction', () => {
     expect(posts[1]).toMatchObject({ expectedVersion: 8, city: 'Ankara' });
   });
 
+  it('keeps unsaved customer fields when only the new contact is committed', async () => {
+    await postThenFailedRefresh('contact', true, true);
+    expect(container.querySelector<HTMLInputElement>('#enrichment-city')?.value).toBe('Ankara');
+    expect(container.querySelector<HTMLInputElement>('#job-completeness-contact-name')?.value).toBe('');
+    expect(unloadBlocked()).toBe(true);
+  });
+
   it('recovers from a refresh failure after contact creation without creating a second contact', async () => {
     const { posts } = await postThenFailedRefresh('contact');
     expect(container.textContent).toContain('İlgili kişi eklendi.');
+    expect(unloadBlocked()).toBe(false);
     expect(container.textContent).toContain('Müşteri bilgileri durumu alınamadı.');
     await act(async () => buttonByText(container, 'Tekrar dene').click());
     await settleTwice();

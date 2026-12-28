@@ -142,6 +142,57 @@ function itSlow(name: string, fn: () => Promise<void>): void {
 }
 
 describe.runIf(Boolean(databaseUrl))('B1 session-issuance race on real PostgreSQL', () => {
+  itSlow('keeps absolute expiry for each application role, including the exact boundary', async () => {
+    await withMigratedDatabase(async (pool) => {
+      const { userId, email } = await createFixture(pool);
+      const start = Date.now();
+      let time = start;
+      const service = new AuthService(new PostgresAuthRepository(pool), 3600, () => new Date(time));
+      for (const role of ['ADMIN', 'STAFF', 'MANAGER']) {
+        await pool.query('UPDATE users SET role = $1 WHERE id = $2', [role, userId]);
+        for (const remember of [false, true]) {
+          time = start;
+          const { rawToken } = await service.login(email, 'correct-password', remember);
+          time += (remember ? 604800 : 3600) * 1000 - 1;
+          expect((await service.authenticateSession(rawToken)).user.role).toBe(role);
+          time += 1;
+          await expect(service.authenticateSession(rawToken)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+        }
+      }
+    });
+  });
+
+  itSlow('serializes competing revocations and excludes expired, revoked and unrelated sessions', async () => {
+    await withMigratedDatabase(async (pool) => {
+      const { organizationId, userId, email } = await createFixture(pool);
+      const other = await createActiveUser(pool, organizationId, true);
+      const service = new AuthService(new PostgresAuthRepository(pool), 28800);
+      const issue = async (address: string) => {
+        const { rawToken } = await service.login(address, 'correct-password', true);
+        return (await service.authenticateSession(rawToken)).sessionId;
+      };
+      const first = await issue(email);
+      const second = await issue(email);
+      const unrelated = await issue(other.email);
+      await pool.query(
+        `INSERT INTO sessions (user_id, token_hash, created_at, expires_at, revoked_at) VALUES
+          ($1, repeat('a', 64), now() - interval '2 days', now() - interval '1 day', NULL),
+          ($1, repeat('b', 64), now(), now() + interval '1 day', now())`, [userId],
+      );
+      expect(await service.sessions(userId, first, 'count')).toEqual({ activeCount: 2 });
+      const outcomes = await Promise.allSettled([first, second].map(id =>
+        service.sessions(userId, id, 'revokeOthers')));
+      expect(outcomes.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+      expect(outcomes.filter(result => result.status === 'rejected')).toMatchObject([{ reason: { code: 'UNAUTHENTICATED' } }]);
+      const kept = outcomes[0]!.status === 'fulfilled' ? first : second;
+      expect(await service.sessions(userId, kept, 'count')).toEqual({ activeCount: 1 });
+      expect(await service.sessions(userId, kept, 'revokeOthers')).toEqual({ activeCount: 1 });
+      expect(await service.sessions(other.userId, unrelated, 'count')).toEqual({ activeCount: 1 });
+      const expired = await pool.query("SELECT revoked_at FROM sessions WHERE token_hash = repeat('a', 64)");
+      expect(expired.rows[0].revoked_at).toBeNull();
+    });
+  });
+
   itSlow(
     'password change committing before issuance blocks the stale-credential login from creating a session',
     async () => {

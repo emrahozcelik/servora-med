@@ -41,7 +41,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Standalone sale creation (SALE-
         customer_id: f.customerId, assigned_to: f.staff.id, created_by: f.staff.id,
         contact_id: null, engagement_kind: null, scheduled_at: null, scheduled_ends_at: null,
         due_date: null, source_job_card_id: null, sale_source_visit_id: null,
-        delivery_source_sale_id: null, data_class: 'BUSINESS',
+        delivery_source_sale_id: null,
       });
       expect(root.accepted_at).toEqual(saleTime);
       expect(root.accepted_by).toBe(f.staff.id);
@@ -115,10 +115,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Standalone sale creation (SALE-
         `INSERT INTO contacts (organization_id,customer_id,name) VALUES ($1,$2,'Other doctor') RETURNING id`,
         [f.organizationId, otherCustomer],
       )).rows[0]!.id;
-      const demoDataset = (await f.pool.query<{ id: string }>(
-        `INSERT INTO demo_datasets (organization_id,dataset_key,seed_version,created_by)
-         VALUES ($1,'standalone-policy','v1',$2) RETURNING id`, [f.organizationId, f.admin.id],
-      )).rows[0]!.id;
       const cases: Array<[string, Record<string, unknown>, string, number]> = [
         ['unknown key', { type: 'SALE' }, 'VALIDATION_ERROR', 400],
         ['missing customer', { customerId: '00000000-0000-4000-8000-0000000000ff' }, 'CUSTOMER_NOT_FOUND', 404],
@@ -131,17 +127,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Standalone sale creation (SALE-
           ...overrides, clientActionId: 'standalone-error-' + label,
         })), label).rejects.toMatchObject({ code, statusCode });
       }
-      // DEMO product is switched on only for its own case.
-      await f.pool.query(
-        `UPDATE products SET data_class='DEMO',demo_dataset_id=$2 WHERE id=$1`, [f.products[1], demoDataset],
-      );
-      await expect(f.service.createStandaloneSale(f.staff, standaloneInput(f, {
-        clientActionId: 'standalone-error-demo-product',
-        items: [{ productId: f.products[1], quantity: 1 }],
-      }))).rejects.toMatchObject({ code: 'SALE_REFERENCE_NOT_ELIGIBLE', statusCode: 409 });
-      await f.pool.query(
-        `UPDATE products SET data_class='BUSINESS',demo_dataset_id=NULL WHERE id=$1`, [f.products[1]],
-      );
+      // An inactive product keeps its own case.
       await f.pool.query(`UPDATE products SET is_active=false WHERE id=$1`, [f.products[1]]);
       await expect(f.service.createStandaloneSale(f.staff, standaloneInput(f, {
         clientActionId: 'standalone-error-inactive-product',
@@ -158,15 +144,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Standalone sale creation (SALE-
         clientActionId: 'standalone-error-inactive-customer',
       }))).rejects.toMatchObject({ code: 'CUSTOMER_INACTIVE', statusCode: 409 });
       await f.pool.query(`UPDATE customers SET status='active' WHERE id=$1`, [f.customerId]);
-      await f.pool.query(
-        `UPDATE customers SET data_class='DEMO',demo_dataset_id=$2 WHERE id=$1`, [f.customerId, demoDataset],
-      );
-      await expect(f.service.createStandaloneSale(f.staff, standaloneInput(f, {
-        clientActionId: 'standalone-error-demo-customer',
-      }))).rejects.toMatchObject({ code: 'SALE_REFERENCE_NOT_ELIGIBLE', statusCode: 409 });
-      await f.pool.query(
-        `UPDATE customers SET data_class='BUSINESS',demo_dataset_id=NULL WHERE id=$1`, [f.customerId],
-      );
       expect((await f.pool.query(`SELECT COUNT(*)::int AS n FROM job_cards WHERE type='SALE'`)).rows[0].n).toBe(0);
     });
   });

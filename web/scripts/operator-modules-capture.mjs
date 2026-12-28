@@ -7,6 +7,8 @@
  * via Playwright route interception.
  *
  * Outputs into `$FLEET_EVIDENCE_DIR` (or `.ui-evidence/operator-modules` fallback):
+ * - With OUTCOME_OPERATOR_CAPTURE=1 after a server build, include the V3 and PM list
+ *   and both keyboard confirmations at 320, 390 and 1440 CSS pixels.
  * - operator-modules-390.png
  * - operator-modules-1440.png
  * - operator-modules-confirm-disable-390.png
@@ -479,6 +481,31 @@ try {
       captures.push(confirmPath);
     } finally {
       await context.close();
+    }
+  }
+
+  if (process.env.OUTCOME_OPERATOR_CAPTURE === '1') {
+    const { INSTALLATION_MODULES } = await import('../../server/dist/modules/installation-modules/registry.js');
+    // Exercise an old server listing all four keys against the bridge UI.
+    const modules = INSTALLATION_MODULES.map(entry => ({
+      ...entry, enabled: true, version: 1, source: 'ENV_TAKEOVER', updatedAt: FIXED_UPDATED_AT,
+    }));
+    const visible = modules.filter(entry => ['OVERVIEW', 'MESSAGING'].includes(entry.key));
+    assert.equal(visible.length, 2);
+    for (const [width, height] of [[320, 720], [390, 844], [1440, 900]]) {
+      const { context, page, diagnostics } = await openMockedOperatorPage(browser, url, { width, height, modules });
+      try {
+        const label = `bridge-${width}`;
+        geometryReport[label] = await assertPageHealth(page, diagnostics, visible, label);
+        for (const item of visible) {
+          assert.equal(await page.getByRole('switch', { name: item.label }).count(), 1);
+        }
+        const image = resolve(outDir, label + '.png');
+        await page.screenshot({ path: image, fullPage: true });
+        captures.push(image);
+      } finally {
+        await context.close();
+      }
     }
   }
 } finally {

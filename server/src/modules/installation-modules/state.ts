@@ -113,7 +113,7 @@ export async function readModuleEnabledOrFalse(
 }
 
 /**
- * Reads runtime enabled state for every registry module, keyed by each
+ * Reads runtime enabled state for each login capability, keyed by each
  * module's `capability` field. Missing rows and read failures fail closed.
  */
 export async function readModuleCapabilities(
@@ -122,6 +122,7 @@ export async function readModuleCapabilities(
 ): Promise<Partial<Record<ModuleCapabilityField, boolean>>> {
   const result: Partial<Record<ModuleCapabilityField, boolean>> = {};
   for (const module of INSTALLATION_MODULES) {
+    if (module.capability === null) continue;
     result[module.capability] = await readModuleEnabledOrFalse(reader, module.key, logger);
   }
   return result;

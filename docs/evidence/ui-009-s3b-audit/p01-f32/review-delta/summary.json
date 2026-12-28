@@ -1,0 +1,860 @@
+{
+  "sources": {
+    "pre-f32-reference": "777147cd14e2176a6c6cda589d448e37825f53b3",
+    "reviewed-head": "a91009a77bbedcee1484021b4b5aa629cfbdb3fb",
+    "fixed": "5c6c67cb948cb81727aeef5719b2a491ff5a52eb"
+  },
+  "targeted": {
+    "pre-f32-reference": [
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 390,
+          "height": 541,
+          "textScale": 100
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 390,
+          "height": 700,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": false
+        },
+        "pass": false
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 720,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 800,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "chromium",
+        "fontMode": "css-root-200%",
+        "pass": false,
+        "steps": [
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": true,
+            "position": "static",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 1440,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 390,
+            "height": 540,
+            "desktopShell": false,
+            "position": "static",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          }
+        ],
+        "routePass": false
+      },
+      {
+        "engine": "chromium",
+        "fontMode": "chromium-default-font-32px",
+        "pass": false,
+        "steps": [
+          {
+            "width": 800,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 2048,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          }
+        ],
+        "routePass": false
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 390,
+          "height": 541,
+          "textScale": 100
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 8,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 390,
+          "height": 700,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 6,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 14,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 720,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 7,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 14,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 800,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 7,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 14,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "fontMode": "css-root-200%",
+        "pass": false,
+        "steps": [
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": true,
+            "position": "static",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 1440,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          },
+          {
+            "width": 390,
+            "height": 540,
+            "desktopShell": false,
+            "position": "static",
+            "mode": null,
+            "publishedHeight": "",
+            "pass": false
+          }
+        ],
+        "routePass": false
+      }
+    ],
+    "reviewed-head": [
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 390,
+          "height": 541,
+          "textScale": 100
+        },
+        "counts": {
+          "forwardCenterMiss": 1,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 4,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 390,
+          "height": 700,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 1,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 2,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 720,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 3,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 6,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 800,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 2,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 6,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "chromium",
+        "fontMode": "css-root-200%",
+        "pass": false,
+        "steps": [
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "sticky",
+            "publishedHeight": "129px",
+            "pass": false
+          },
+          {
+            "width": 1440,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "sticky",
+            "publishedHeight": "129px",
+            "pass": false
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 390,
+            "height": 540,
+            "desktopShell": false,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          }
+        ],
+        "routePass": true
+      },
+      {
+        "engine": "chromium",
+        "fontMode": "chromium-default-font-32px",
+        "pass": true,
+        "steps": [
+          {
+            "width": 800,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 2048,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          }
+        ],
+        "routePass": true
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 390,
+          "height": 541,
+          "textScale": 100
+        },
+        "counts": {
+          "forwardCenterMiss": 6,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 14,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 390,
+          "height": 700,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 6,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 12,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 720,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 6,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 14,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 800,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 6,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 14,
+          "actionsPassed": true
+        },
+        "pass": false
+      },
+      {
+        "engine": "webkit",
+        "fontMode": "css-root-200%",
+        "pass": false,
+        "steps": [
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "sticky",
+            "publishedHeight": "129px",
+            "pass": false
+          },
+          {
+            "width": 1440,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "sticky",
+            "publishedHeight": "129px",
+            "pass": false
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 390,
+            "height": 540,
+            "desktopShell": false,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          }
+        ],
+        "routePass": true
+      }
+    ],
+    "fixed": [
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 390,
+          "height": 541,
+          "textScale": 100
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 390,
+          "height": 700,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 720,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "chromium",
+        "spec": {
+          "width": 800,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "chromium",
+        "fontMode": "css-root-200%",
+        "pass": true,
+        "steps": [
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          },
+          {
+            "width": 1440,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 390,
+            "height": 540,
+            "desktopShell": false,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          }
+        ],
+        "routePass": true
+      },
+      {
+        "engine": "chromium",
+        "fontMode": "chromium-default-font-32px",
+        "pass": true,
+        "steps": [
+          {
+            "width": 800,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 2048,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          }
+        ],
+        "routePass": true
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 390,
+          "height": 541,
+          "textScale": 100
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 390,
+          "height": 700,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 720,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "webkit",
+        "spec": {
+          "width": 800,
+          "height": 844,
+          "textScale": 200
+        },
+        "counts": {
+          "forwardCenterMiss": 0,
+          "reverseCenterMiss": 0,
+          "fieldVisibilityFailures": 0,
+          "actionsPassed": true
+        },
+        "pass": true
+      },
+      {
+        "engine": "webkit",
+        "fontMode": "css-root-200%",
+        "pass": true,
+        "steps": [
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 1024,
+            "height": 900,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          },
+          {
+            "width": 1440,
+            "height": 960,
+            "desktopShell": true,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          },
+          {
+            "width": 720,
+            "height": 844,
+            "desktopShell": false,
+            "position": "sticky",
+            "mode": "sticky",
+            "publishedHeight": "137px",
+            "pass": true
+          },
+          {
+            "width": 390,
+            "height": 540,
+            "desktopShell": false,
+            "position": "static",
+            "mode": "static",
+            "publishedHeight": "",
+            "pass": true
+          }
+        ],
+        "routePass": true
+      }
+    ]
+  },
+  "core": {
+    "phase": "after",
+    "sourceSha": "5c6c67cb948cb81727aeef5719b2a491ff5a52eb",
+    "coreTotal": 18,
+    "corePassed": 18,
+    "coreFailures": [],
+    "cdpFontTotal": 2,
+    "cdpFontPassed": 2,
+    "cdpFontFailures": [],
+    "dynamicPassed": true,
+    "dynamicSummary": {
+      "chromium": {
+        "boundaries": [
+          "bound-height-541:sticky(ok)",
+          "bound-height-540:static(ok)",
+          "bound-width-360:sticky(ok)",
+          "bound-width-359:static(ok)"
+        ],
+        "dirtyErrorAndQuestions": true,
+        "liveTransitions": true,
+        "safeAreaAndDrawer": true
+      },
+      "webkit": {
+        "boundaries": [
+          "bound-height-541:sticky(ok)",
+          "bound-height-540:static(ok)",
+          "bound-width-360:sticky(ok)",
+          "bound-width-359:static(ok)"
+        ],
+        "dirtyErrorAndQuestions": true,
+        "liveTransitions": true,
+        "safeAreaAndDrawer": true
+      }
+    }
+  }
+}

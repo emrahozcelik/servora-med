@@ -115,3 +115,18 @@ The verified-performer attribution and lateness explanations in
   checks and all 25 `ops/tests/ci-resource-cleanup.test.mjs` tests passed.
   The unchanged server suite was not rerun locally in this correction; its prior
   result and the PR-head hosted gate remain distinct.
+
+## RPT-01 — Approval queue navigation
+
+The queue is current and does not inherit the summary date range. A job opened
+from the queue carries its canonical offset through the shell's role-checked
+return context. Direct job links retain their existing fallback. When a refresh
+leaves an empty page beyond a positive total, replace its history entry with
+the last available page and fetch it again. Only a zero total means an empty queue.
+
+Regression check from web: `npx vitest run tests/approval-report-navigation.test.tsx`.
+The synthetic Chromium pilot passed at 320, 390 and 1440 CSS pixels. With 51
+pending jobs, both in-app return and browser Back restored offset 50. A separate
+focus refresh from 51 to 50 restored offset 0 with all 50 expected job IDs.
+Notification read requests were intercepted. This covers client navigation
+with simulated responses and does not establish live server isolation.

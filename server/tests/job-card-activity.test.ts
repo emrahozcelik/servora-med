@@ -38,9 +38,9 @@ const lifecycleCases = [
 ] as const;
 
 describe('safe JobCard activity presenter', () => {
-  it('keeps the canonical activity vocabulary at exactly 41 unique events', () => {
-    expect(JOB_CARD_ACTIVITY_EVENTS).toHaveLength(41);
-    expect(new Set(JOB_CARD_ACTIVITY_EVENTS).size).toBe(41);
+  it('keeps the canonical activity vocabulary at exactly 45 unique events', () => {
+    expect(JOB_CARD_ACTIVITY_EVENTS).toHaveLength(45);
+    expect(new Set(JOB_CARD_ACTIVITY_EVENTS).size).toBe(45);
     expect(new Set(JOB_CARD_ACTIVITY_EVENTS)).toEqual(new Set([
       'WEEKLY_REPORT_REMOVED',
       'JOB_CREATED', 'JOB_ASSIGNED', 'JOB_PLANNED', 'JOB_ACCEPTED', 'JOB_STARTED',
@@ -62,6 +62,8 @@ describe('safe JobCard activity presenter', () => {
       'JOB_OVERDUE_ENDED_BY_EXTENSION',
       'JOB_START_REMINDER_SENT', 'JOB_APPROVAL_WAIT_ALERT_SENT', 'JOB_PENDING_ACCEPTANCE_ALERT_SENT',
       'SALE_DELIVERY_CREATED',
+      'JOB_PAST_MEETING_RECORDED',
+      'JOB_OUTCOME_REVIEW_REQUESTED', 'JOB_OUTCOME_REVIEW_ANSWERED', 'JOB_OUTCOME_REVIEW_CHANGED',
     ]));
   });
 
@@ -425,6 +427,46 @@ describe('safe JobCard activity presenter', () => {
     });
   });
 
+  it('projects JOB_CHANGE_REQUEST_RESOLVED only for allowlisted resolution values', () => {
+    for (const resolution of [
+      'CANCELLED',
+      'CORRECTED',
+      'RESCHEDULED',
+      'LINKED_JOB_CREATED',
+      'REJECTED',
+      'SUPERSEDED',
+      'ACKNOWLEDGED_ONLY',
+    ] as const) {
+      const result = presentActivity(baseRecord('JOB_CHANGE_REQUEST_RESOLVED', {
+        actorId: 'manager-1',
+        actorName: 'Müdür',
+        metadata: {
+          requestId: 'req-1',
+          resolution,
+          linkedJobCardId: null,
+          secret: 'never-leak',
+        },
+      }));
+      expect(result.details).toEqual({
+        kind: 'CHANGE_REQUEST_RESOLVED',
+        resolution,
+      });
+      expect(JSON.stringify(result)).not.toMatch(/req-1|never-leak|metadata/);
+    }
+
+    for (const metadata of [
+      null,
+      {},
+      { requestId: 'req-1' },
+      { requestId: 'req-1', resolution: null },
+      { requestId: 'req-1', resolution: 42 },
+      { requestId: 'req-1', resolution: 'UNKNOWN_RESOLUTION' },
+    ]) {
+      expect(presentActivity(baseRecord('JOB_CHANGE_REQUEST_RESOLVED', { metadata })).details)
+        .toEqual({ kind: 'NONE' });
+    }
+  });
+
   it('keeps the other assignment offer facts as plain facts', () => {
     expect(presentActivity(baseRecord('JOB_ASSIGNMENT_OFFER_OPENED', {
       metadata: { offerId: 'offer-1', reasonCode: 'SCHEDULE_CONFLICT', reasonText: 'x' },
@@ -452,6 +494,7 @@ describe('safe JobCard activity presenter', () => {
       decision,
       reasonCode: 'SCHEDULE_CONFLICT',
       reasonText: 'Onumuzdeki haftaya ziyaret saglanacak',
+      suggestedSolution: null,
       proposedScheduledAt: null,
     });
     // The offer id and any other metadata stay server-side.
@@ -473,6 +516,7 @@ describe('safe JobCard activity presenter', () => {
       decision: 'DECLINED',
       reasonCode: 'SCHEDULE_CONFLICT',
       reasonText: 'Aynı saatte başka bir teslimim var.',
+      suggestedSolution: null,
       proposedScheduledAt: '2026-11-25T09:00:00.000Z',
     });
     expect(presentActivity(record, { viewer: { id: 'staff-1', role: 'STAFF' } }).details)
@@ -481,6 +525,44 @@ describe('safe JobCard activity presenter', () => {
     expect(presentActivity(baseRecord('JOB_ASSIGNMENT_DECLINED', {
       metadata: { offerId: 'offer-1', reasonCode: 'SCHEDULE_CONFLICT', proposedScheduledAt: 'later' },
     }), MANAGER_VIEW).details).toMatchObject({ proposedScheduledAt: null });
+  });
+
+  it('projects the RESCUE-002 suggestion with the same answer scope', () => {
+    const record = baseRecord('JOB_ASSIGNMENT_RELEASED', {
+      actorId: 'staff-1',
+      metadata: {
+        offerId: 'offer-1',
+        reasonCode: 'OUT_OF_TOWN',
+        reasonText: 'Şehir dışındayım.',
+        suggestedSolution: 'RESCHEDULE_SELF',
+        proposedScheduledAt: '2026-11-25T09:00:00.000Z',
+      },
+    });
+    expect(presentActivity(record, MANAGER_VIEW).details).toEqual({
+      kind: 'ASSIGNMENT_DECISION',
+      decision: 'RELEASED',
+      reasonCode: 'OUT_OF_TOWN',
+      reasonText: 'Şehir dışındayım.',
+      suggestedSolution: 'RESCHEDULE_SELF',
+      proposedScheduledAt: '2026-11-25T09:00:00.000Z',
+    });
+    expect(presentActivity(record, { viewer: { id: 'staff-1', role: 'STAFF' } }).details)
+      .toMatchObject({ suggestedSolution: 'RESCHEDULE_SELF' });
+    expect(presentActivity(record, { viewer: { id: 'staff-2', role: 'STAFF' } }).details)
+      .toMatchObject({
+        reasonCode: null,
+        reasonText: null,
+        suggestedSolution: null,
+        proposedScheduledAt: null,
+      });
+    // An unknown stored value degrades to null instead of a raw client string.
+    expect(presentActivity(baseRecord('JOB_ASSIGNMENT_RELEASED', {
+      metadata: {
+        offerId: 'offer-1',
+        reasonCode: 'OUT_OF_TOWN',
+        suggestedSolution: 'NOT_A_SOLUTION',
+      },
+    }), MANAGER_VIEW).details).toMatchObject({ suggestedSolution: null });
   });
 
   it.each([
@@ -495,6 +577,7 @@ describe('safe JobCard activity presenter', () => {
       decision: 'DECLINED',
       reasonCode: null,
       reasonText,
+      suggestedSolution: null,
       proposedScheduledAt: null,
     });
   });
@@ -507,6 +590,7 @@ describe('safe JobCard activity presenter', () => {
       decision: 'RELEASED',
       reasonCode: 'ON_LEAVE',
       reasonText: null,
+      suggestedSolution: null,
       proposedScheduledAt: null,
     });
     expect(presentActivity(baseRecord('JOB_ASSIGNMENT_RELEASED', {
@@ -516,6 +600,7 @@ describe('safe JobCard activity presenter', () => {
       decision: 'RELEASED',
       reasonCode: 'ON_LEAVE',
       reasonText: null,
+      suggestedSolution: null,
       proposedScheduledAt: null,
     });
   });
@@ -527,11 +612,11 @@ describe('safe JobCard activity presenter', () => {
     });
     const withReason = {
       kind: 'ASSIGNMENT_DECISION', decision: 'DECLINED', reasonCode: 'ON_LEAVE', reasonText: 'Yarın izinliyim',
-      proposedScheduledAt: null,
+      suggestedSolution: null, proposedScheduledAt: null,
     };
     const withoutReason = {
       kind: 'ASSIGNMENT_DECISION', decision: 'DECLINED', reasonCode: null, reasonText: null,
-      proposedScheduledAt: null,
+      suggestedSolution: null, proposedScheduledAt: null,
     };
     expect(presentActivity(record, MANAGER_VIEW).details).toEqual(withReason);
     expect(presentActivity(record, { viewer: { id: 'admin-1', role: 'ADMIN' } }).details).toEqual(withReason);

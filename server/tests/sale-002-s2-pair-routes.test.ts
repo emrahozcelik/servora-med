@@ -178,3 +178,28 @@ describe('SALE-002 §4.5 expectedSaleVersion handler allowlists', () => {
     },
   );
 });
+
+describe('ENG-A2.2-D closure receipt negotiation', () => {
+  it.each([
+    ['approve', 'approve', { meetingDecision: 'ROUTINE_CONTINUE' }],
+    ['request-revision', 'requestRevision', { revisionReason: 'Check notes' }],
+    ['withdraw-from-approval', 'withdrawFromApproval', {}],
+    ['cancel', 'cancel', { cancelReason: 'Cancelled by customer' }],
+    ['invalidate', 'invalidate', { reasonCode: 'DUPLICATE' }],
+  ] as const)('forwards the V2 query separately from the %s identity', async (path, method, extra) => {
+    const { service } = stubService();
+    const app = await appWith(service);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/job-cards/${jobCardId}/${path}?meetingContractVersion=2`,
+        payload: { clientActionId: 'closure-receipt', expectedVersion: 4, meetingSubmissionId: jobCardId, ...extra },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(service[method]).toHaveBeenCalledWith(expect.anything(), jobCardId,
+        expect.objectContaining({ meetingSubmissionId: jobCardId, ...extra }), { meetingContractVersion: '2' });
+    } finally {
+      await app.close();
+    }
+  });
+});

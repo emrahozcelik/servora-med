@@ -93,15 +93,22 @@ try {
         await page.locator('#customer-search').click();
         await page.locator('.servora-ant-select-dropdown').waitFor();
       };
-      const scrollList = async (index) => {
-        await page.locator('.servora-ant-select-dropdown .servora-ant-select-dropdown-list-holder').evaluate((element, targetIndex) => {
-          const row = element.querySelector('.servora-ant-select-item-option');
-          const itemHeight = row?.getBoundingClientRect().height ?? 44;
-          element.scrollTop = targetIndex === 'bottom'
-            ? element.scrollHeight
-            : Math.max(0, targetIndex * itemHeight - 60);
-          element.dispatchEvent(new Event('scroll', { bubbles: true }));
-        }, index);
+      // Virtual rows change height as they mount. Walk by part of the visible
+      // viewport so a taller measured first row cannot skip the requested option.
+      const revealOption = async (name) => {
+        const holder = page.locator('.servora-ant-select-dropdown .servora-ant-select-dropdown-list-holder');
+        const option = holder.locator('.servora-ant-select-item-option', { hasText: name });
+        for (let step = 0; step < 45; step += 1) {
+          if (await option.count()) {
+            await option.scrollIntoViewIfNeeded();
+            return option;
+          }
+          await holder.evaluate(async element => {
+            element.scrollTop += element.clientHeight * 0.7;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          });
+        }
+        throw new Error('Customer option not reachable by scrolling: ' + name);
       };
       const loadMore = page.getByRole('button', { name: /Daha fazla yükle/ });
 
@@ -112,9 +119,8 @@ try {
       await loadMore.click();
       await firstPageTwo;
       assert.deepEqual(requests.map(item => item.offset), [0, 20]);
-      await scrollList(20);
-      const pageTwoOption = page.locator('.servora-ant-select-item-option', { hasText: 'Sentetik Klinik 21' });
-      await pageTwoOption.waitFor();
+      await loadMore.waitFor();
+      const pageTwoOption = await revealOption('Sentetik Klinik 21');
       const bodyText = await page.locator('.servora-ant-select-dropdown').innerText();
       assert.ok(!bodyText.includes('KOPYA'), `${engine}/${width}: duplicate ids must keep first occurrence`);
       await pageTwoOption.click();
@@ -200,8 +206,8 @@ try {
         && new URL(response.url()).searchParams.get('offset') === '38');
       await loadMore.click();
       await pagingPageThree;
-      await scrollList('bottom');
-      await page.locator('.servora-ant-select-item-option', { hasText: 'Sentetik Klinik 45' }).waitFor();
+      await loadMore.waitFor({ state: 'hidden' });
+      await revealOption('Sentetik Klinik 45');
       assert.deepEqual(requests.map(item => item.offset), [0, 20, 38]);
       assert.equal(await page.getByRole('button', { name: /Daha fazla yükle/ }).count(), 0);
       const pagingCapture = `customer-search-page3-${engine}-${width}`;

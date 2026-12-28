@@ -31,6 +31,16 @@ cd web && npm run build
 
 Relevant lint and focused accessibility commands are added when the project tooling exists.
 
+### MOD-012 planning order
+
+[MOD-012](DECISIONS.md#mod-012--installation-profiles-and-module-dependencies) adds a parallel design track.
+Map dependencies and resolve off, external and recovery behavior before
+implementing Warehouse, Maintenance or Preliminary Accounting. Then check ENG
+eligibility, design operator profiles and verify combinations. Follow the
+[five steps and acceptance scenarios](docs/features/mod-012-installation-profiles.md).
+Existing ENG sequencing and independent UI or corrective work continue.
+No MVP slice is reopened or marked delivered by this plan.
+
 ## 2. Slice Map
 
 | # | Slice | Depends on | Independently useful result |

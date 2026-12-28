@@ -24,10 +24,6 @@ export type SetupReferenceData = {
 export type SetupRequest = {
   organizationName: string;
   users: SetupUser[];
-  demoDataset?: {
-    datasetKey: string;
-    seedVersion: string;
-  };
   staffProfile?: {
     title: string | null;
     phone: string | null;
@@ -81,9 +77,9 @@ export async function seedDevelopment(repository: SetupRepository, input: SeedIn
   const organizationName = required(input.organizationName);
   if (!organizationName) throw new AppError('INVALID_SETUP_INPUT', 400, 'Organizasyon adı zorunludur.');
   const roles: Array<{ role: UserRole; name: string; email: string }> = [
-    { role: 'ADMIN', name: 'Demo Admin', email: 'admin@servora.local' },
-    { role: 'MANAGER', name: 'Demo Manager', email: 'manager@servora.local' },
-    { role: 'STAFF', name: 'Demo Staff', email: 'staff@servora.local' },
+    { role: 'ADMIN', name: 'Örnek Yönetici', email: 'admin@servora.local' },
+    { role: 'MANAGER', name: 'Örnek Müdür', email: 'manager@servora.local' },
+    { role: 'STAFF', name: 'Örnek Saha Personeli', email: 'staff@servora.local' },
   ];
   try {
     validateNewPassword(input.password);
@@ -97,18 +93,14 @@ export async function seedDevelopment(repository: SetupRepository, input: SeedIn
   await repository.createOrganizationWithUsers({
     organizationName,
     users,
-    demoDataset: {
-      datasetKey: 'servora-development-seed',
-      seedVersion: 'r1',
-    },
     staffProfile: {
       title: 'Saha Personeli', phone: null, region: null, managerRole: 'MANAGER',
     },
     referenceData: {
-      customer: { name: 'Demo Dental Klinik', customerType: 'clinic', status: 'active' },
+      customer: { name: 'Örnek Dental Klinik', customerType: 'clinic', status: 'active' },
       contact: { name: 'Dr. Ayşe Yılmaz', title: 'Doktor', isPrimary: true },
-      product: { sku: 'DEMO-001', name: 'Demo İmplant Seti', unit: 'adet' },
-      jobCard: { type: 'PRODUCT_DELIVERY', title: 'Demo ürün teslimi', status: 'NEW', priority: 'normal' },
+      product: { sku: 'SEED-001', name: 'Örnek İmplant Seti', unit: 'adet' },
+      jobCard: { type: 'PRODUCT_DELIVERY', title: 'Örnek ürün teslimi', status: 'NEW', priority: 'normal' },
     },
   });
 }
@@ -145,25 +137,6 @@ export class PostgresSetupRepository implements SetupRepository {
         );
         userIds.set(user.role, inserted.rows[0]!.id);
       }
-      let demoDatasetId: string | null = null;
-      const dataClass = request.demoDataset ? 'DEMO' : 'BUSINESS';
-      if (request.demoDataset) {
-        const adminUserId = userIds.get('ADMIN');
-        if (!adminUserId) throw new AppError('INVALID_SETUP_INPUT', 400, 'Demo veri kümesi için Admin kullanıcı eksik.');
-        const insertedDataset = await client.query<{ id: string }>(
-          `INSERT INTO demo_datasets (organization_id, dataset_key, seed_version, created_by)
-           VALUES ($1, $2, $3, $4)
-           RETURNING id`,
-          [organizationId, request.demoDataset.datasetKey, request.demoDataset.seedVersion, adminUserId],
-        );
-        demoDatasetId = insertedDataset.rows[0]!.id;
-        await client.query(
-          `UPDATE users
-           SET data_class = 'DEMO', demo_dataset_id = $2
-           WHERE organization_id = $1`,
-          [organizationId, demoDatasetId],
-        );
-      }
       if (request.staffProfile) {
         const staffUserId = userIds.get('STAFF');
         const managerUserId = userIds.get(request.staffProfile.managerRole);
@@ -192,10 +165,9 @@ export class PostgresSetupRepository implements SetupRepository {
           : null;
         const insertedCustomer = await client.query<{ id: string }>(
           `INSERT INTO customers
-             (organization_id, name, customer_type, assigned_staff_user_id, status, data_class, demo_dataset_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [organizationId, customer.name, customer.customerType, userIds.get('STAFF'), customer.status,
-            dataClass, demoDatasetId],
+             (organization_id, name, customer_type, assigned_staff_user_id, status)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          [organizationId, customer.name, customer.customerType, userIds.get('STAFF'), customer.status],
         );
         const insertedContact = await client.query<{ id: string }>(
           `INSERT INTO contacts (organization_id, customer_id, name, title, is_primary)
@@ -204,19 +176,18 @@ export class PostgresSetupRepository implements SetupRepository {
             contact.name, contact.title, contact.isPrimary],
         );
         await client.query(
-          `INSERT INTO products (organization_id, sku, name, unit, data_class, demo_dataset_id)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [organizationId, product.sku, product.name, product.unit, dataClass, demoDatasetId],
+          `INSERT INTO products (organization_id, sku, name, unit)
+           VALUES ($1, $2, $3, $4)`,
+          [organizationId, product.sku, product.name, product.unit],
         );
         const insertedJob = await client.query<{ id: string }>(
           `INSERT INTO job_cards
              (organization_id, type, status, title, customer_id, contact_id,
-              assigned_to, created_by, priority, scheduled_at, scheduled_ends_at,
-              data_class, demo_dataset_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$11,$12,$9,$10) RETURNING id`,
+              assigned_to, created_by, priority, scheduled_at, scheduled_ends_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10) RETURNING id`,
           [organizationId, jobCard.type, jobCard.status, jobCard.title,
             insertedCustomer.rows[0]!.id, insertedContact.rows[0]!.id,
-            userIds.get('STAFF'), jobCard.priority, dataClass, demoDatasetId,
+            userIds.get('STAFF'), jobCard.priority,
             bootstrapScheduledAt, bootstrapScheduledEndsAt],
         );
         await client.query(

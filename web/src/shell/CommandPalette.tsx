@@ -19,9 +19,11 @@ import {
   type CustomerSummary,
 } from '../services/crm-api';
 import { DrawerCloseButton } from '../ui/DrawerCloseButton';
-import { NavigationIcon } from './navigation-icons';
+import { ListSearch } from '../ui/ListFilters';
+import { SEARCH_DEBOUNCE_MS } from '../ui/live-search';
 import type { NavLinkItem } from './navigation-model';
 import { canAccessRoute } from './route-access';
+import { focusMovedToUpperModal } from '../ui/antd/overlay-focus';
 
 export type CommandPaletteProps = {
   user: CurrentUser;
@@ -45,7 +47,6 @@ const GROUP_LABELS: Record<PaletteEntry['group'], string> = {
 };
 
 const REMOTE_QUERY_MIN_LENGTH = 2;
-const REMOTE_SEARCH_DEBOUNCE_MS = 220;
 
 function normalizeTr(value: string): string {
   return value.toLocaleLowerCase('tr-TR').trim();
@@ -71,13 +72,17 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
   const requestIdRef = useRef(0);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [searching, setSearching] = useState(false);
-  const [partialError, setPartialError] = useState(false);
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
-  const [jobs, setJobs] = useState<JobCardListItem[]>([]);
+  const [remote, setRemote] = useState<{
+    query: string;
+    customers: CustomerSummary[];
+    jobs: JobCardListItem[];
+    partialError: boolean;
+  } | null>(null);
 
   const trimmedQuery = query.trim();
   const normalizedQuery = normalizeTr(query);
+  const current = remote?.query === trimmedQuery ? remote : null;
+  const searching = trimmedQuery.length >= REMOTE_QUERY_MIN_LENGTH && !current;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -89,6 +94,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
     document.body.style.overflow = 'hidden';
 
     function containFocus(event: FocusEvent) {
+      if (focusMovedToUpperModal(dialog, event.target)) return;
       if (dialog && event.target instanceof Node && !dialog.contains(event.target)) {
         inputRef.current?.focus();
       }
@@ -102,19 +108,10 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
   }, []);
 
   useEffect(() => {
-    if (trimmedQuery.length < REMOTE_QUERY_MIN_LENGTH) {
-      requestIdRef.current += 1;
-      setSearching(false);
-      setPartialError(false);
-      setCustomers([]);
-      setJobs([]);
-      return;
-    }
+    setRemote(null);
+    if (trimmedQuery.length < REMOTE_QUERY_MIN_LENGTH) return;
 
     const requestId = ++requestIdRef.current;
-    setSearching(true);
-    setPartialError(false);
-
     const timer = window.setTimeout(async () => {
       const [customerResult, jobResult] = await Promise.allSettled([
         listCustomers({ q: trimmedQuery, limit: 5 }),
@@ -123,27 +120,17 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
 
       if (requestId !== requestIdRef.current) return;
 
-      let hadFailure = false;
-      if (customerResult.status === 'fulfilled') {
-        setCustomers(customerResult.value.items);
-      } else {
-        setCustomers([]);
-        hadFailure = true;
-      }
-
-      if (jobResult.status === 'fulfilled') {
-        setJobs(jobResult.value.items);
-      } else {
-        setJobs([]);
-        hadFailure = true;
-      }
-
-      setPartialError(hadFailure);
-      setSearching(false);
-    }, REMOTE_SEARCH_DEBOUNCE_MS);
+      setRemote({
+        query: trimmedQuery,
+        customers: customerResult.status === 'fulfilled' ? customerResult.value.items : [],
+        jobs: jobResult.status === 'fulfilled' ? jobResult.value.items : [],
+        partialError: customerResult.status === 'rejected' || jobResult.status === 'rejected',
+      });
+    }, SEARCH_DEBOUNCE_MS);
 
     return () => {
       window.clearTimeout(timer);
+      requestIdRef.current += 1;
     };
   }, [trimmedQuery]);
 
@@ -193,7 +180,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
   );
 
   const customerEntries = useMemo<PaletteEntry[]>(
-    () => customers.map((customer) => {
+    () => (current?.customers ?? []).map((customer) => {
       const locationParts = [customer.district, customer.city].filter(Boolean).join(', ');
       const typeLabel = customerTypeLabels[customer.customerType];
       return {
@@ -204,11 +191,11 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
         to: paths.customer(customer.id),
       };
     }),
-    [customers],
+    [current],
   );
 
   const jobEntries = useMemo<PaletteEntry[]>(
-    () => jobs.map((job) => {
+    () => (current?.jobs ?? []).map((job) => {
       const parts = [
         job.customer?.name,
         jobTypeLabel(job.type),
@@ -222,7 +209,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
         to: paths.job(job.id),
       };
     }),
-    [jobs],
+    [current],
   );
 
   const groupedEntries = useMemo(() => {
@@ -252,7 +239,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [normalizedQuery, customers.length, jobs.length]);
+  }, [normalizedQuery, customerEntries.length, jobEntries.length]);
 
   const activateEntry = useCallback((entry: PaletteEntry) => {
     onClose(false);
@@ -260,6 +247,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
   }, [navigate, onClose]);
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       onClose(true);
@@ -275,11 +263,6 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
       if (flatEntries.length === 0) return;
       event.preventDefault();
       setActiveIndex((current) => (current - 1 + flatEntries.length) % flatEntries.length);
-      return;
-    }
-    if (event.key === 'Enter' && document.activeElement === inputRef.current && activeEntry) {
-      event.preventDefault();
-      activateEntry(activeEntry);
       return;
     }
     if (event.key === 'Tab') {
@@ -317,13 +300,12 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
         <h2 id="command-palette-title" className="sr-only">Hızlı arama</h2>
 
         <div className="command-palette-input-row">
-          <NavigationIcon id="search" className="command-palette-search-icon" />
-          <input
-            ref={inputRef}
-            type="search"
+          <ListSearch id="command-palette-search" inputRef={inputRef} showClearText
+            busy={searching} onClear={() => setQuery('')}
             className="command-palette-input"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
+            onEnter={() => { if (activeEntry) activateEntry(activeEntry); }}
             placeholder="Sayfa, müşteri veya iş kartı ara…"
             aria-label="Hızlı arama"
             role="combobox"
@@ -344,7 +326,7 @@ export function CommandPalette({ user, destinations, onClose }: CommandPalettePr
           {searching && (
             <p className="command-palette-status" role="status">Aranıyor…</p>
           )}
-          {partialError && !searching && (
+          {current?.partialError && (
             <p className="command-palette-status" role="status">Bazı arama sonuçları yüklenemedi.</p>
           )}
 

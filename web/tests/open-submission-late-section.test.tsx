@@ -77,7 +77,7 @@ describe('OpenSubmissionLateSection (UI polish slice A)', () => {
   it('shows an error state instead of hiding a failed load', async () => {
     const { section, html } = await renderHtml(vi.fn().mockRejectedValue(new Error('Sunucuya ulaşılamadı.')));
     expect(section?.getAttribute('data-open-submission-late')).toBe('error');
-    expect(html).toContain('Gecikme listesi yüklenemedi');
+    expect(html).toContain('Onaya gönderimi geciken işler yüklenemedi');
     expect(html).toContain('Sunucuya ulaşılamadı.');
     expect(html).toContain('Tekrar dene');
   });

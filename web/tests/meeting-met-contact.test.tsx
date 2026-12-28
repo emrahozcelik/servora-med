@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
+import { openMeetingDrawer } from './helpers/meeting-drawer';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -112,6 +113,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
     ]));
     const onSave = vi.fn(async (input: PatchMeetingDetailsInput) => ({ ...details, ...input, jobCardVersion: 4 }));
     await renderSection(root, { onSave });
+    await openMeetingDrawer(container);
     await settleTwice();
     expect(optionLabels(container)).toEqual([
       { label: 'Kişi seçilmedi', value: '', disabled: false },
@@ -137,6 +139,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
       metContact: { id: 'ct-9', name: 'Eski kişi', title: 'Uzm.' },
     };
     await renderSection(root, { details: persisted });
+    await openMeetingDrawer(container);
     await settleTwice();
     const options = optionLabels(container);
     expect(options).toContainEqual({ label: 'Eski kişi — Uzm. (pasif)', value: 'ct-9', disabled: true });
@@ -156,6 +159,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
       throw new Error(`unexpected fetch: ${url}`);
     }));
     await renderSection(root);
+    await openMeetingDrawer(container);
     await settleTwice();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('İlgili kişiler yüklenemedi.');
     await act(async () => {
@@ -176,6 +180,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
       getScopeHandler(false),
     ]));
     await renderSection(root);
+    await openMeetingDrawer(container);
     await settleTwice();
     expect(optionLabels(container)).toContainEqual(
       { label: 'Dr. Deniz — Başhekim', value: 'ct-1', disabled: false },
@@ -188,6 +193,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
       getCustomerHandler(customerPayload([contactPayload({ id: 'ct-1', name: 'Dr. Deniz' })])),
     ]));
     await renderSection(root);
+    await openMeetingDrawer(container);
     await settleTwice();
     expect(optionLabels(container).length).toBeGreaterThan(1);
     expect(findButton(container, 'Yeni ilgili kişi ekle')).toBeUndefined();
@@ -209,6 +215,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
       },
     ]));
     await renderSection(root);
+    await openMeetingDrawer(container);
     await settleTwice();
     change(container.querySelector('#meeting-summary')!, 'Taslak özet korunmalı');
     await act(async () => {
@@ -229,6 +236,54 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
     expect(container.querySelector('#meeting-new-contact-name')).toBeNull();
   });
 
+  it('keeps the contact form draft across dismiss and locks the drawer during an Enter submission', async () => {
+    let resolveCreate!: (response: Response) => void;
+    const create = vi.fn(() => new Promise<Response>((resolve) => { resolveCreate = resolve; }));
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/enrichment/contacts') && init?.method === 'POST') return create();
+      if (String(input).endsWith('/enrichment')) return json({ canEnrich: true, canCreateContact: true });
+      return json(customerPayload([]));
+    });
+    vi.stubGlobal('fetch', fetch);
+    await renderSection(root);
+    await openMeetingDrawer(container);
+    await settleTwice();
+    const add = findButton(container, 'Yeni ilgili kişi ekle')!;
+    await act(async () => add.click());
+    expect(document.activeElement?.id).toBe('meeting-new-contact-name');
+    await act(async () => findButton(container, 'Kişi eklemeyi iptal et')!.click());
+    expect(document.activeElement).toBe(add);
+    await act(async () => add.click());
+    const inputs = [
+      ['name', 'Yeni Doktor'], ['title', 'Ortodontist'], ['phone', '5551234567'], ['email', 'New@Example.Test'],
+    ];
+    await act(async () => {
+      for (const [field, value] of inputs) change(container.querySelector('#meeting-new-contact-' + field)!, value!);
+    });
+    const readInputs = () => inputs.map(([field]) =>
+      container.querySelector<HTMLInputElement>('#meeting-new-contact-' + field)?.value);
+    const values = readInputs();
+    const close = container.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Formu kapat"]')!;
+    await act(async () => close.click());
+    expect(container.querySelector('#meeting-new-contact-name')).toBeNull();
+    await openMeetingDrawer(container);
+    expect(readInputs()).toEqual(values);
+    const name = container.querySelector<HTMLInputElement>('#meeting-new-contact-name')!;
+    await act(async () => name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(create).toHaveBeenCalledTimes(1);
+    const locked = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(locked.querySelector('button[aria-label="Formu kapat"]')).toHaveProperty('disabled', true);
+    expect(container.querySelector('.form-drawer-backdrop')).toHaveProperty('disabled', true);
+    expect(container.querySelector('.meeting-result-actions button')).toHaveProperty('disabled', true);
+    await act(async () => locked.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(container.querySelector('[role="dialog"]')).toBe(locked);
+    const contact = contactPayload({ id: 'ct-9', name: 'Yeni Doktor' });
+    await act(async () => resolveCreate(json({ customer: customerPayload([contact], { version: 8 }), contact })));
+    expect(container.querySelector('#meeting-new-contact-name')).toBeNull();
+    expect(document.activeElement?.id).toBe('meeting-met-contact');
+    expect(container.querySelector('#meeting-met-contact')).toHaveProperty('value', 'ct-9');
+  });
+
   it('fails closed on a forbidden inline creation and keeps the draft', async () => {
     vi.stubGlobal('fetch', fetchRouter([
       getCustomerHandler(customerPayload([contactPayload({ id: 'ct-1', name: 'Dr. Deniz' })])),
@@ -239,6 +294,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
       },
     ]));
     await renderSection(root);
+    await openMeetingDrawer(container);
     await settleTwice();
     change(container.querySelector('#meeting-summary')!, 'Taslak');
     await act(async () => {
@@ -251,7 +307,7 @@ describe('MeetingDetailsSection görüşülen kişi', () => {
         .find((button) => button.textContent === 'İlgili kişiyi ekle') as HTMLButtonElement).click();
     });
     await settleTwice();
-    expect(container.querySelector('.meeting-contact-create [role="alert"]')?.textContent)
+    expect(container.querySelector('.meeting-result-form [role="alert"]')?.textContent)
       .toBe('Bu işlem için yetkiniz bulunmuyor.');
     expect((container.querySelector('#meeting-met-contact') as HTMLSelectElement).value).toBe('');
     expect((container.querySelector('#meeting-summary') as HTMLTextAreaElement).value).toBe('Taslak');

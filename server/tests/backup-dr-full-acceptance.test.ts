@@ -1,3 +1,4 @@
+import { peopleCheckpointFixture } from './helpers/people-checkpoint.js';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,7 @@ import { BackupService } from '../src/modules/backup/service.js';
 import { BackupWorker } from '../src/modules/backup/worker.js';
 import { buildRemoteObjectKey } from '../src/modules/backup/object-keys.js';
 import { RestoreService } from '../src/modules/backup/restore/service.js';
+import { restoreLogin } from './support/outcome-restore.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -337,6 +339,8 @@ describe.skipIf(
       expect(knownProductionDatabaseUrls).not.toContain(databaseUrl!.trim());
     }
     const admin = new Pool({ connectionString: databaseUrl! });
+    const loader = restoreLogin(databaseUrl!);
+    let createdLoader = false;
     const sourceDb = `br7_e2e_src_${randomUUID().replaceAll('-', '').slice(0, 10)}`;
     const targetDb = `br7_e2e_dst_${randomUUID().replaceAll('-', '').slice(0, 10)}`;
     const keepTarget = process.env.SERVORA_ACCEPTANCE_KEEP_TARGET === '1';
@@ -361,6 +365,15 @@ describe.skipIf(
     let storage: CloudflareR2Storage | null = null;
     let restoreStorage: CloudflareR2Storage | null = null;
     try {
+      // Limit temporary role creation to the disposable, deterministic DR fixture.
+      // Retained targets and real storage use the supplied restore identity.
+      if (!realR2 && !keepTarget && (await admin.query(
+        'SELECT rolsuper FROM pg_roles WHERE rolname=current_user',
+      )).rows[0].rolsuper) {
+        await loader.create(admin);
+        createdLoader = true;
+      }
+      const targetConnection = createdLoader ? loader.url : databaseUrl!;
       await admin.query(`CREATE DATABASE ${sourceDb}`);
       await mkdir(sourceFilesRoot, { recursive: true });
       await writeFile(path.join(sourceFilesRoot, 'payload.txt'), 'BR7 FULL_DATA synthetic payload\n');
@@ -450,6 +463,7 @@ describe.skipIf(
         evidence.timingsMs.backup = Date.now() - backupStartedAt;
       }
       if (evidence) evidence.failureGate = 'SOURCE_METADATA_LOSS';
+      const people = await peopleCheckpointFixture(sourcePool, root);
       await sourcePool.end();
       sourcePool = null;
       await admin.query(`DROP DATABASE ${sourceDb}`);
@@ -476,6 +490,8 @@ describe.skipIf(
           BACKUP_R2_BUCKET: r2Config.bucket,
           BACKUP_INSTANCE_ID: instanceId,
           RESTORE_TARGET_DATABASE_URL: databaseUrl!,
+          RESTORE_PEOPLE_LEDGER_PATH: people.peopleLedgerPath,
+          RESTORE_PEOPLE_CHECKPOINT_SHA256: people.peopleCheckpoint,
           PRODUCTION_DATABASE_URL: sourceUrl.toString(),
           RESTORE_WORKSPACE_ROOT: path.join(root, 'restore-workspaces'),
           RESTORE_EVIDENCE_DIR: path.join(root, 'restore-evidence'),
@@ -543,7 +559,7 @@ describe.skipIf(
           storage: restoreStorage,
           instanceId,
           identityPath,
-          targetAdminDatabaseUrl: databaseUrl!,
+          ...people, targetAdminDatabaseUrl: targetConnection,
           productionDatabaseUrl: sourceUrl.toString(),
           workspaceRoot: path.join(root, 'restore-workspaces'),
           filesRoot: sourceFilesRoot,
@@ -577,7 +593,7 @@ describe.skipIf(
         evidence.timingsMs.restore = Date.now() - restoreStartedAt;
       }
 
-      const targetUrl = new URL(databaseUrl!);
+      const targetUrl = new URL(targetConnection);
       targetUrl.pathname = `/${targetDb}`;
       targetPool = new Pool({ connectionString: targetUrl.toString() });
       if (evidence) evidence.failureGate = 'DOMAIN_VALIDATION';
@@ -711,7 +727,11 @@ describe.skipIf(
       if (evidencePath) console.info(`real R2 acceptance evidence: ${path.basename(evidencePath)}`);
       if (!keepTarget) await admin.query(`DROP DATABASE IF EXISTS ${targetDb}`).catch(() => undefined);
       await admin.query(`DROP DATABASE IF EXISTS ${sourceDb}`).catch(() => undefined);
-      await admin.end();
+      try {
+        if (createdLoader) await loader.end(admin);
+      } finally {
+        await admin.end();
+      }
       storage?.destroy();
       restoreStorage?.destroy();
       await rm(root, { recursive: true, force: true });

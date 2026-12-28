@@ -58,9 +58,9 @@ SALE-002 keeps the visit-origin route and adds one collection create:
 The body is a strict allowlist; `type`, `status`, source fields, snapshots and
 `expectedSourceVersion` are rejected. STAFF may name only themselves;
 MANAGER/ADMIN may name any active same-organization STAFF user. A STAFF create is
-`ACCEPTED`; a management create is `NEW`. The customer is required, active and
-`BUSINESS`; the optional Sale contact must be active and belong to that customer;
-1–25 distinct active `BUSINESS` products carry whole-unit quantities. Response is
+`ACCEPTED`; a management create is `NEW`. The customer is required and active;
+the optional Sale contact must be active and belong to that customer;
+1–25 distinct active products carry whole-unit quantities. Response is
 the existing `{jobCardId,version}` receipt with `SALE_STANDALONE_CREATE` idempotency
 (`SALE_STANDALONE_CREATE:v1`); replay returns the original receipt and a changed
 payload is `409 CLIENT_ACTION_REUSED`. Domain failures keep the existing vocabulary
@@ -153,10 +153,10 @@ The approval dialog's **"Teslim işi aç"** section, the `delivery` field and
 
 ## Selection and correction
 
-Canonical `GET /api/products` accepts an optional `dataClass=BUSINESS` filter.
-Its SQL predicate applies to both count and page before LIMIT/OFFSET. Omission
-retains the previous catalog/Delivery behavior. Other dataClass values are
-rejected. Sale loads active BUSINESS products; mutations recheck current validity.
+Canonical `GET /api/products` has no data-class filter. The former
+`dataClass=BUSINESS` query key is retired (`DECISIONS.md` DATA-001 B-D2) and is
+rejected with `400 VALIDATION_ERROR`; the catalog covers every product in the
+organization. Sale loads active products; mutations recheck current validity.
 
 ProductSelect multi-selection accepts only the shared identity fields needed for
 presentation (id/name/SKU/brand/model/unit). Search results and onAdd still use real
@@ -220,7 +220,7 @@ Delivery detail product CRUD on an existing card remains a separate functional
 backlog. Follow-up initial delivery items are no longer part of that backlog: a
 `PRODUCT_DELIVERY` follow-up now carries the same initial `deliveryPurpose`,
 `deliveryNote` and `items` batch as the normal delivery create and creates those
-lines in the same transaction, with the same active BUSINESS-product eligibility
-(checking the child's data class), deterministic product resolution order, and
-25-line cap, so `FollowUpCreatePage` uses the shared `ProductSelect` and its
-BUSINESS-scoped loader. Production deployment and migration remain unauthorized.
+lines in the same transaction, with the same active product eligibility,
+deterministic product resolution order, and 25-line cap, so `FollowUpCreatePage`
+uses the shared `ProductSelect` and its catalog loader. Production deployment and
+migration remain unauthorized.

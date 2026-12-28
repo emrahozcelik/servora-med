@@ -20,7 +20,7 @@ import { DUPLICATE_CONTACTS_SQL, PostgresDuplicateReadRepository, duplicateUnava
 import { DUPLICATE_LIMITS, DUPLICATE_RULE_VERSION, type DuplicateContact, type DuplicateCustomerFacts } from './duplicate-types.js';
 import type { ContactRow, CrmActor, CustomerRow } from './types.js';
 
-type LockedCustomerRow = CustomerRow & { data_class: string; address_overflow: boolean };
+type LockedCustomerRow = CustomerRow & { address_overflow: boolean };
 type LockedContactRow = ContactRow & { customer_id: string };
 type CurrentEventRow = { id: string; seq: number; event_kind: string; resulting_status: string; reason_code: string };
 type HeadRow = { id: string; version: number };
@@ -35,7 +35,7 @@ const USER_LOCK_SQL = `SELECT id,role,is_active FROM users
 const CUSTOMER_LOCK_SQL = `SELECT id,name,customer_type,tax_number,phone,email,city,district,
   CASE WHEN octet_length(COALESCE(address,'')) <= $3 THEN address ELSE NULL END AS address,
   octet_length(COALESCE(address,'')) > $3 AS address_overflow,
-  assigned_staff_user_id,status,version,data_class
+  assigned_staff_user_id,status,version
   FROM customers WHERE organization_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE NOWAIT`;
 const CONTACT_LOCK_SQL = `SELECT id,customer_id,name,title,phone,email,is_primary,is_active,version
   FROM contacts WHERE organization_id=$1 AND customer_id=ANY($2::uuid[]) AND id=ANY($3::uuid[])
@@ -163,8 +163,7 @@ export class PostgresDuplicateReviewRepository {
       CUSTOMER_LOCK_SQL, [actor.organizationId, [pair.customerAId, pair.customerBId], DUPLICATE_LIMITS.addressBytes],
     );
     if (customerRows.rows.length !== 2
-      || customerRows.rows.some((row) => row.data_class !== 'BUSINESS'
-        || !['prospect', 'active', 'inactive'].includes(row.status))) return notFound();
+      || customerRows.rows.some((row) => !['prospect', 'active', 'inactive'].includes(row.status))) return notFound();
     const facts = new Map(customerRows.rows.map((row) => {
       const customer = customerFacts(row);
       return [row.id, { ...customer, contacts: [] as DuplicateContact[] }];

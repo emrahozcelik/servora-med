@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { guardDialog, renderInGuardedRouter } from './unsaved-guard-router';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +15,7 @@ import {
   pickCustomerByName,
   searchCustomer,
   settleCustomerSearch,
+  stubMissingFollowUpReader,
 } from './customer-search-select-harness';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -100,6 +102,7 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
   let onCreated: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    stubMissingFollowUpReader();
     vi.clearAllMocks();
     resizeTo(1024);
     scheduling.isoInstantToLocalDateTime.mockImplementation(() => '2026-08-10T09:30');
@@ -172,7 +175,10 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     jobs.createJobCard
       .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'))
       .mockResolvedValueOnce({ id: 'job-1', version: 1 });
-    await render(manager);
+    const router = await renderInGuardedRouter(root, '/jobs/new-meeting',
+      <SalesMeetingCreateScreen user={manager} onCancel={() => {}} onCreated={onCreated} />);
+    onCreated.mockImplementation((id: string) => { void router.navigate('/jobs/' + id); });
+    await flush();
     change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
     await fillAndSubmit();
     await flush();
@@ -201,6 +207,8 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     });
     expect(retried.clientActionId).toEqual(expect.any(String));
     expect(host.querySelector('form.past-start-acknowledgement-form')).toBeNull();
+    expect(guardDialog()).toBeNull();
+    expect(router.state.location.pathname).toBe('/jobs/job-1');
     expect(onCreated).toHaveBeenCalledWith('job-1');
   });
 

@@ -11,6 +11,7 @@ export type ScheduleQuickControlsProps = {
   durationMinutes?: number | null;
   disabled?: boolean;
   onSelect: (localValue: string) => void;
+  durationPreview?: React.ReactNode;
   showPastHint?: boolean;
   showSundayHint?: boolean;
 };
@@ -25,6 +26,7 @@ export function ScheduleQuickControls({
   durationMinutes,
   disabled = false,
   onSelect,
+  durationPreview,
   showPastHint = true,
   showSundayHint = true,
 }: ScheduleQuickControlsProps) {
@@ -67,9 +69,9 @@ export function ScheduleQuickControls({
           </div>
         </div>
       )}
-      {preview && (
+      {preview && (durationPreview ?? (
         <p className="schedule-duration-preview">Planlanan aralık: {preview}</p>
-      )}
+      ))}
       {sundayHint && (
         <p className="schedule-advisory-hint" role="status">
           Pazar günü çalışma günü dışıdır; yine de planlayabilirsiniz.

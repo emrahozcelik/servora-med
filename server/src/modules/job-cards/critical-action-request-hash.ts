@@ -10,6 +10,7 @@ import type { FollowUpCancelContinuity } from './follow-up-policy.js';
 import type { JobActionLocationCapture } from './location-types.js';
 import { normalizeExpiryDate } from './delivery-input.js';
 import type { SaleApprovalDeliveryInput } from './sale-approval-delivery-input.js';
+import type { SaleDeliveryAttemptInput } from './sale-delivery-attempt-input.js';
 
 /** Resolved captures carry provider metadata; request identity reads core fields only. */
 export type LifecycleLocationCapture = StartLocationCapture | JobActionLocationCapture;
@@ -48,6 +49,7 @@ export const JOB_CHANGE_REQUEST_RESOLVE_REQUEST_VERSION = 'JOB_CHANGE_REQUEST_RE
 export const JOB_ASSIGNMENT_REOFFER_REQUEST_VERSION = 'JOB_ASSIGNMENT_REOFFER:v1';
 export const JOB_ASSIGNMENT_ACCEPT_PROPOSAL_REQUEST_VERSION =
   'JOB_ASSIGNMENT_ACCEPT_PROPOSAL:v1';
+export const SALE_DELIVERY_ATTEMPT_REQUEST_VERSION = 'SALE_DELIVERY_ATTEMPT:v1';
 
 /** Deterministic one-way digest of an explicitly ordered identity object. */
 export function hashRequestIdentity(identity: Readonly<Record<string, unknown>>): string {
@@ -149,6 +151,8 @@ export type LifecycleRequestIdentity = {
   assignmentReason?: {
     code: string;
     text: string;
+    /** RESCUE-002: present only when the answer carries a typed suggestion. */
+    suggestedSolution?: string | null;
     proposedScheduledAt?: string | null;
   } | null;
   /**
@@ -162,6 +166,11 @@ export type LifecycleRequestIdentity = {
    * client sent one, so every hash recorded before S3 stays byte-identical.
    */
   delivery?: SaleApprovalDeliveryInput | null;
+  /**
+   * PM past-meeting recovery: actual meetingAt supplied to RECORD_PAST_MEETING.
+   * Present-only so all existing lifecycle hashes stay byte-identical.
+   */
+  meetingAt?: string | null;
 };
 
 /**
@@ -219,6 +228,11 @@ export function lifecycleRequestHash(identity: LifecycleRequestIdentity): string
         assignmentReason: {
           code: identity.assignmentReason.code,
           text: identity.assignmentReason.text.trim(),
+          // RESCUE-002: present only when the typed suggestion is non-null, so
+          // every legacy decline/release hash stays byte-identical.
+          ...(identity.assignmentReason.suggestedSolution
+            ? { suggestedSolution: identity.assignmentReason.suggestedSolution }
+            : {}),
           // JOB-012: present only when the answer proposed a time, so every
           // pre-JOB-012 decline/release hash stays byte-identical.
           ...(identity.assignmentReason.proposedScheduledAt
@@ -237,6 +251,9 @@ export function lifecycleRequestHash(identity: LifecycleRequestIdentity): string
       ? { correctionDueAt: canonicalInstantValue(identity.correctionDueAt) }
       : {}),
     ...saleApprovalDeliveryIntent(identity.delivery),
+    ...(identity.meetingAt !== undefined && identity.meetingAt !== null
+      ? { meetingAt: canonicalInstantValue(identity.meetingAt) }
+      : {}),
   });
 }
 
@@ -319,7 +336,8 @@ export function meetingDetailsUpdateRequestHash(
     if (Object.hasOwn(input, field)) patch[field] = input[field];
   }
   return hashRequestIdentity({
-    operation: MEETING_DETAILS_UPDATE_REQUEST_VERSION,
+    operation: input.draft ? 'MEETING_DETAILS_UPDATE_TYPED_V1' : MEETING_DETAILS_UPDATE_REQUEST_VERSION,
+    ...(input.draft ? { draft: Object.fromEntries(Object.entries(input.draft).sort(([a], [b]) => a.localeCompare(b))) } : {}),
     jobCardId,
     expectedVersion: input.expectedVersion,
     patch,
@@ -492,6 +510,7 @@ export function changeRequestResolveRequestHash(
     resolution: string;
     note: string | null;
     linkedJobCardId: string | null;
+    reportedMeetingAt?: string | null;
   },
 ): string {
   return hashRequestIdentity({
@@ -501,6 +520,9 @@ export function changeRequestResolveRequestHash(
     resolution: normalized.resolution,
     note: normalized.note,
     linkedJobCardId: normalized.linkedJobCardId,
+    ...(normalized.reportedMeetingAt === null || normalized.reportedMeetingAt === undefined
+      ? {}
+      : { reportedMeetingAt: normalized.reportedMeetingAt }),
   });
 }
 
@@ -537,5 +559,27 @@ export function acceptAssignmentProposalRequestHash(
     jobCardId,
     expectedVersion,
     offerId,
+  });
+}
+
+/**
+ * SALE-003.1C §4.1: the normalized delivery-attempt intent. The delivery is
+ * the SAME normalized shape the approval hashes, the previous-attempt
+ * precondition is hashed as explicit nulls when absent, and the reason is
+ * already trimmed by its parser. No server-derived field participates.
+ */
+export function saleDeliveryAttemptRequestHash(
+  saleId: string,
+  input: SaleDeliveryAttemptInput,
+): string {
+  return hashRequestIdentity({
+    operation: SALE_DELIVERY_ATTEMPT_REQUEST_VERSION,
+    saleId,
+    expectedVersion: input.expectedVersion,
+    previousDeliveryId: input.previousDeliveryId ?? null,
+    expectedPreviousVersion: input.expectedPreviousVersion ?? null,
+    reason: input.reason,
+    notDeliveredConfirmed: input.notDeliveredConfirmed,
+    delivery: normalizedSaleApprovalDelivery(input.delivery),
   });
 }

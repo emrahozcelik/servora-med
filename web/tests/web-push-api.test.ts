@@ -39,6 +39,20 @@ describe('Web Push API adapter', () => {
     })).toThrowError(expect.objectContaining({ code: 'INVALID_RESPONSE' }));
   });
 
+  it('sends the previous server identity and fingerprint only for conditional refresh', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(publicSubscription), {
+      status: 201, headers: { 'content-type': 'application/json' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const input = {
+      endpoint: 'https://fcm.googleapis.com/push/b', expirationTime: null,
+      keys: { p256dh: 'AQID', auth: 'AQID' },
+    };
+    const expectedSubscription = { id: publicSubscription.id, fingerprint: 'b'.repeat(64) };
+    await createWebPushSubscription(input, expectedSubscription);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ ...input, expectedSubscription });
+  });
+
   it('loads status, creates exact subscription JSON, and disables by ID', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
@@ -111,11 +125,14 @@ describe('Web Push API adapter', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(reconcileMissingWebPushSubscription(publicSubscription.id))
+    await expect(reconcileMissingWebPushSubscription(publicSubscription))
       .resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith(
-      `/api/web-push/subscriptions/${publicSubscription.id}/reconcile-missing`,
-      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+      '/api/web-push/subscriptions/reconcile-missing',
+      expect.objectContaining({
+        method: 'POST', credentials: 'include',
+        body: JSON.stringify({ id: publicSubscription.id, fingerprint: publicSubscription.fingerprint }),
+      }),
     );
   });
 });

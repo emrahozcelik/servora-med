@@ -254,39 +254,66 @@ describe('SettingsTabs', () => {
     { key: 'security', label: 'Güvenlik', to: '/settings/security' },
   ];
 
-  it('renders tab links with correct hrefs', () => {
+  it('renders route navigation as a named nav with real links and aria-current="page"', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <ServoraAntProvider>
-          <SettingsTabs items={items} activeKey="general" />
+          <SettingsTabs items={items} activeKey="general" ariaLabel="Ayar bölümleri" />
         </ServoraAntProvider>
       </MemoryRouter>,
     );
-    expect(html).toContain('href="/settings/general"');
-    expect(html).toContain('href="/settings/security"');
-    expect(html).toContain('Genel');
-    expect(html).toContain('Güvenlik');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const nav = doc.querySelector('nav[aria-label="Ayar bölümleri"]');
+    expect(nav).not.toBeNull();
+    const links = Array.from(nav!.querySelectorAll('a'));
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/settings/general',
+      '/settings/security',
+    ]);
+    expect(links.map((link) => link.textContent)).toEqual(['Genel', 'Güvenlik']);
+    expect(links[0]?.getAttribute('aria-current')).toBe('page');
+    expect(links[1]?.getAttribute('aria-current')).toBeNull();
+    expect(nav!.querySelector('[role="tab"]')).toBeNull();
+    expect(nav!.querySelector('[role="tablist"]')).toBeNull();
+    expect(html).not.toContain('servora-ant-tabs');
   });
 
-  it('renders with servora CSS class', () => {
+  it('renders route navigation inside HorizontalControlStrip with servora classes', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <ServoraAntProvider>
-          <SettingsTabs items={items} activeKey="general" />
+          <SettingsTabs items={items} activeKey="general" ariaLabel="Ayar bölümleri" />
         </ServoraAntProvider>
       </MemoryRouter>,
     );
+    expect(html).toContain('servora-route-nav');
+    expect(html).toContain('horizontal-control-strip');
     expect(html).toContain('servora-settings-tabs');
   });
 
-  it('sets activeKey on tabs', () => {
+  it('renders true tablist semantics when panelId is provided', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <ServoraAntProvider>
-          <SettingsTabs items={items} activeKey="general" />
+          <SettingsTabs
+            items={items}
+            activeKey="security"
+            ariaLabel="Panel görünümleri"
+            panelId="panel-view"
+            scrollable
+          />
         </ServoraAntProvider>
       </MemoryRouter>,
     );
-    expect(html).toContain('servora-settings-tabs');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const tablist = doc.querySelector('[role="tablist"][aria-label="Panel görünümleri"]');
+    expect(tablist).not.toBeNull();
+    const tabs = Array.from(tablist!.querySelectorAll('[role="tab"]'));
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0]?.getAttribute('aria-selected')).toBe('false');
+    expect(tabs[0]?.getAttribute('tabindex')).toBe('-1');
+    expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1]?.getAttribute('tabindex')).toBe('0');
+    expect(tabs[1]?.getAttribute('aria-controls')).toBe('panel-view-security');
   });
 });

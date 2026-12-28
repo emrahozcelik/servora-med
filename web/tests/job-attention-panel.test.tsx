@@ -231,14 +231,16 @@ describe('JobAttentionPanel', () => {
     expect(loadUnacceptedPastStart).not.toHaveBeenCalled();
   });
 
-  it('renders nothing while loading and when every list is empty', async () => {
+  it('keeps the intervention center reachable when every preview list is empty', async () => {
     const element = await renderPanel(admin, {
       loadChangeRequests: loaded([]),
       loadAssignmentOffers: loaded([]),
       loadUnacceptedPastStart: loaded([]),
     });
 
-    expect(element.innerHTML).toBe('');
+    expect(element.querySelectorAll('[data-job-attention-row="true"]')).toHaveLength(0);
+    const centerLink = element.querySelector<HTMLAnchorElement>('a[href="/jobs/interventions"]');
+    expect(centerLink?.textContent).toBe('Müdahale Merkezi');
   });
 
   it('keeps loaded groups visible, reports a partial failure and retries', async () => {
@@ -272,7 +274,7 @@ describe('JobAttentionPanel', () => {
     expect(element.querySelector('.job-attention-count')?.textContent).toBe('2 kayıt');
   });
 
-  it('points to the overview when a group holds more rows than the compact limit', async () => {
+  it('points to the intervention center when a group exceeds the compact limit', async () => {
     const offers = [assignmentOffer, { ...assignmentOffer, jobCardId: 'job-4', offerId: 'offer-2' }, { ...assignmentOffer, jobCardId: 'job-5', offerId: 'offer-3' }];
     const element = await renderPanel(manager, {
       loadChangeRequests: loaded([]),
@@ -282,9 +284,9 @@ describe('JobAttentionPanel', () => {
 
     expect(element.querySelectorAll('[data-job-attention-row="true"]')).toHaveLength(3);
     expect(element.querySelector('.job-attention-count')?.textContent).toBe('5 kayıt');
-    const overviewLink = element.querySelector<HTMLAnchorElement>('.job-attention-overview-link a');
-    expect(overviewLink?.getAttribute('href')).toBe('/overview');
-    expect(overviewLink?.textContent).toBe('Tümünü Genel bakışta gör');
+    const centerLink = element.querySelector<HTMLAnchorElement>('.job-attention-overview-link a');
+    expect(centerLink?.getAttribute('href')).toBe('/jobs/interventions');
+    expect(centerLink?.textContent).toBe('Müdahale Merkezi · Tüm kayıtları gör');
   });
 
   it('starts closed below the 64rem shell gate and toggles from its summary', async () => {

@@ -1,0 +1,696 @@
+{
+  "scope": "P-01 / F37 & F43",
+  "runs": {
+    "before": {
+      "createdAt": "2026-12-07T11:50:37.837Z",
+      "gitHead": "e5548145c75a42e56e0da4c07317e871ce2669ec",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960"
+      ]
+    },
+    "after": {
+      "createdAt": "2026-12-07T11:56:51.425Z",
+      "gitHead": "3d902af66e88e647fba43f994148bd3b6c629bc6",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960"
+      ]
+    },
+    "fullAfter": {
+      "createdAt": "2026-12-07T11:58:37.047Z",
+      "gitHead": "3d902af66e88e647fba43f994148bd3b6c629bc6",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    }
+  },
+  "fullAfterRunSummary": {
+    "rows": [
+      "F37",
+      "F43"
+    ],
+    "totalCases": 58,
+    "captured": 56,
+    "notApplicableForHarness": 2,
+    "blocked": 0,
+    "pageErrors": 0,
+    "unexpectedRequests": 0,
+    "node": "v24.14.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "drawerFooterChecks": [
+    {
+      "caseId": "F37-S-open-390x844",
+      "row": "F37-S",
+      "viewport": "390x844",
+      "before": {
+        "caseId": "F37-S-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 779.25,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 827,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Öneriyi gönder",
+            "className": "primary-button compact-button",
+            "x": 17,
+            "y": 724.859375,
+            "width": 356,
+            "height": 44,
+            "right": 373,
+            "bottom": 768.859375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 779.25,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 827,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Öneriyi gönder"
+          ],
+          "visualOrder": [
+            "Öneriyi gönder",
+            "Vazgeç"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F37-S-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 724.859375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 772.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Öneriyi gönder",
+            "className": "primary-button compact-button",
+            "x": 17,
+            "y": 783,
+            "width": 356,
+            "height": 44,
+            "right": 373,
+            "bottom": 827,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 724.859375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 772.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Öneriyi gönder"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Öneriyi gönder"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F37-S-open-1440x960",
+      "row": "F37-S",
+      "viewport": "1440x960",
+      "before": {
+        "caseId": "F37-S-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1311,
+            "y": 482.53125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 530.28125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Öneriyi gönder",
+            "className": "primary-button compact-button",
+            "x": 1166.15625,
+            "y": 482.53125,
+            "width": 134.453125,
+            "height": 47.75,
+            "right": 1300.609375,
+            "bottom": 530.28125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1311,
+            "y": 482.53125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 530.28125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Öneriyi gönder"
+          ],
+          "visualOrder": [
+            "Öneriyi gönder",
+            "Vazgeç"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F37-S-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1166.15625,
+            "y": 482.53125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1278.15625,
+            "bottom": 530.28125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Öneriyi gönder",
+            "className": "primary-button compact-button",
+            "x": 1288.546875,
+            "y": 482.53125,
+            "width": 134.453125,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 530.28125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1166.15625,
+            "y": 482.53125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1278.15625,
+            "bottom": 530.28125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Öneriyi gönder"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Öneriyi gönder"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F43-S-open-390x844",
+      "row": "F43-S",
+      "viewport": "390x844",
+      "before": {
+        "caseId": "F43-S-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 721.109375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 768.859375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 779.25,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 827,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Onayla ve devam et",
+            "className": "primary-button compact-button",
+            "x": 17,
+            "y": 666.71875,
+            "width": 356,
+            "height": 44,
+            "right": 373,
+            "bottom": 710.71875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 779.25,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 827,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 721.109375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 768.859375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç",
+            "Onayla ve devam et"
+          ],
+          "visualOrder": [
+            "Onayla ve devam et",
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F43-S-open-390x844",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 666.71875,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 714.46875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 724.859375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 772.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Onayla ve devam et",
+            "className": "primary-button compact-button",
+            "x": 17,
+            "y": 783,
+            "width": 356,
+            "height": 44,
+            "right": 373,
+            "bottom": 827,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 724.859375,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 772.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 17,
+            "y": 666.71875,
+            "width": 356,
+            "height": 47.75,
+            "right": 373,
+            "bottom": 714.46875,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç",
+            "Onayla ve devam et"
+          ],
+          "visualOrder": [
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç",
+            "Onayla ve devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F43-S-open-1440x960",
+      "row": "F43-S",
+      "viewport": "1440x960",
+      "before": {
+        "caseId": "F43-S-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 1204.890625,
+            "y": 474.8125,
+            "width": 218.109375,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 522.5625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1311,
+            "y": 532.953125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 580.703125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Onayla ve devam et",
+            "className": "primary-button compact-button",
+            "x": 1027.515625,
+            "y": 474.8125,
+            "width": 166.984375,
+            "height": 47.75,
+            "right": 1194.5,
+            "bottom": 522.5625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1311,
+            "y": 532.953125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 580.703125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 1204.890625,
+            "y": 474.8125,
+            "width": 218.109375,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 522.5625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç",
+            "Onayla ve devam et"
+          ],
+          "visualOrder": [
+            "Onayla ve devam et",
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F43-S-open-1440x960",
+        "initialFocusedText": "Formu kapat",
+        "forwardTab": [
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 1082.5,
+            "y": 474.8125,
+            "width": 218.109375,
+            "height": 47.75,
+            "right": 1300.609375,
+            "bottom": 522.5625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1311,
+            "y": 474.8125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 522.5625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Onayla ve devam et",
+            "className": "primary-button compact-button",
+            "x": 1256.015625,
+            "y": 532.953125,
+            "width": 166.984375,
+            "height": 44,
+            "right": 1423,
+            "bottom": 576.953125,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1311,
+            "y": 474.8125,
+            "width": 112,
+            "height": 47.75,
+            "right": 1423,
+            "bottom": 522.5625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          },
+          {
+            "label": "Saati şimdiye / geleceğe al",
+            "className": "secondary-button",
+            "x": 1082.5,
+            "y": 474.8125,
+            "width": 218.109375,
+            "height": 47.75,
+            "right": 1300.609375,
+            "bottom": 522.5625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid"
+          }
+        ],
+        "layout": {
+          "domOrder": [
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç",
+            "Onayla ve devam et"
+          ],
+          "visualOrder": [
+            "Saati şimdiye / geleceğe al",
+            "Vazgeç",
+            "Onayla ve devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,861 @@
+{
+  "main_sha": "64cc3c344fd2e6cacc805f1ea28c453b1991c7c5",
+  "plan_sha": "56b27c9b918daca97c438a6622296bb9290169f3",
+  "postgresql": "17.12",
+  "node": "22.23.5",
+  "gecen": 189,
+  "basarisiz": 0,
+  "atlanan": 0,
+  "gruplar": {
+    "main": [
+      {
+        "dosya": "tests/flow-001a-baseline-findings-postgres.test.ts",
+        "gecen": 13,
+        "senaryolar": [
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F01 meeting outcome vs follow-up intent auto-creates the follow-up proposal for a held POSITIVE meeting without a failure reason",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F01 meeting outcome vs follow-up intent rejects FOLLOW_UP_REQUIRED without an unsuccessful reason at write time and at submit time",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F01 meeting outcome vs follow-up intent does not let a held undecided meeting request a follow-up unless it is declared an unsuccessful visit",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F02 aggregate outcome totals group every SALES_MEETING counts CUSTOMER_VISIT, manual FOLLOW_UP and PRODUCT_DEMO meetings as the same outcome/visit row",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F07 follow-up provenance differs from engagement kind counts a linked PRODUCT_DEMO child as a follow-up and omits a source-less manual FOLLOW_UP meeting",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F08 direct relationship projections only, without a delivery dimension reports the direct links, misses the visit→follow-up→sale chain, and is unchanged by a completed delivery",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F03 one-delivery-per-sale slot survives cancellation and invalidation rejects a second linked delivery after the first is cancelled or invalidated",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F04 due-date-only overdue metric excludes scheduled follow-up children rejects a dueDate on a SALES_MEETING follow-up and does not count a past-start automatic child",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F05 follow-up source and type restrictions rejects a completed SALE as a follow-up source",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F05 follow-up source and type restrictions rejects a non-SALES_MEETING follow-up type on the mandatory loop for Staff and Manager",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F05 follow-up source and type restrictions requires the loop only for CUSTOMER_VISIT/FOLLOW_UP and lets a PRODUCT_DEMO submit without a proposal",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F05 follow-up source and type restrictions lets a manager change a stored legacy non-loop proposal to GENERAL_TASK",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) F06 TRAINING and OTHER are not eligible sale origins rejects a sale from TRAINING/OTHER visits while CUSTOMER_VISIT still works",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/job-card-follow-up-closure-postgres.test.ts",
+        "gecen": 2,
+        "senaryolar": [
+          {
+            "ad": "follow-up closure contract (D3) source stays COMPLETED and version-stable across child lifecycle transitions",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "follow-up closure contract (D3) cancelled child is terminal and cannot source follow-ups; completed child can",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/meeting-met-contact-postgres.test.ts",
+        "gecen": 22,
+        "senaryolar": [
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract rejects changing an IN_PROGRESS customer with a recorded met contact without writes",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract rejects a customer change during REVISION_REQUESTED without writes",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract preserves customer changes with no met contact and clears only the planned contact",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract allows the same customer and unrelated edits with a historical inactive met contact",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract preserves stale-version and existing authorization failures on customer changes",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract serializes concurrent customer and met-contact writers on the same PostgreSQL job lock",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract assigns an existing active contact with audit, version bump and identity",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract rejects a contact of another customer without mutating the row",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract conceals a cross-organization contact as not found",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract rejects an inactive contact without mutating the row",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract conceals unassigned and reassigned staff without mutating the row",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract keeps closed and invalidated job cards uneditable",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract rejects a stale expectedVersion and lets exactly one concurrent writer win",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract replays identical requests once and rejects action reuse with different content",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract clears the met contact explicitly and audits the change",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract submits for approval without a met contact or active contacts (no new gate)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract lets a manager patch the met contact on an eligible meeting",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract blocks permanent delete of a referenced met contact and allows deactivation with history",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract reader gate: legacy shapes exclude met fields and the opt-in always includes them",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract keeps editing other fields when the unchanged met contact was deactivated later",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract projects canonical and pre-056 receipts to the requesting reader shape",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Slice 3 görüşülen kişi — PostgreSQL contract projects met-contact history into the contact hasOperationHistory reads",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/meeting-not-held-postgres.test.ts",
+        "gecen": 4,
+        "senaryolar": [
+          {
+            "ad": "JOB-010 release 2a — not-held Sales Meeting A16: an empty meetingAt with FOLLOW_UP_REQUIRED is submittable and approvable",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "JOB-010 release 2a — not-held Sales Meeting keeps nextFollowUpAt empty when meetingAt is empty",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "JOB-010 release 2a — not-held Sales Meeting still rejects an empty meetingAt for every other outcome",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "JOB-010 release 2a — not-held Sales Meeting keeps the completed not-held visit in the staff meeting-outcome report period",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/reports-business-trend-postgres.test.ts",
+        "gecen": 3,
+        "senaryolar": [
+          {
+            "ad": "Business trend PostgreSQL contract counts approved event dates, explicit distinct links and company sales without delivery or organization leakage",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Business trend PostgreSQL contract truncates future days and compares the same elapsed calendar days and local cutoff",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "Business trend PostgreSQL contract uses organization calendar days across DST and returns bounded zero-filled dates",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/reports-staff-assignee-attribution-postgres.test.ts",
+        "gecen": 1,
+        "senaryolar": [
+          {
+            "ad": "Staff report attribution follows assignee at completion (PostgreSQL) attributes management-submitted work to the assigned Staff in every metric",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/sale-002-s2-pair-approve-postgres.test.ts",
+        "gecen": 7,
+        "senaryolar": [
+          {
+            "ad": "SALE-002 S2 pair approve completes the visit and its coordinated sale with one approval decision",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair approve completes the visit alone when the legacy sale is NEW",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair approve completes the visit alone when the legacy sale is ACCEPTED",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair approve completes the visit alone when the legacy sale is IN_PROGRESS",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair approve completes the visit alone when the legacy sale is REVISION_REQUESTED",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair approve completes both cards when staff submitted the legacy sale on its own card first",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair approve cancels the visit without cascading, then approves the sale on its own card",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/sale-002-s3-approval-delivery-postgres.test.ts",
+        "gecen": 24,
+        "senaryolar": [
+          {
+            "ad": "SALE-002 S3 sale approval delivery approves an independent sale and opens the delivery in the same transaction",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery reads a multi-line delivery back in request order, repeatedly",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery defaults the delivery assignee to the sale assignee and applies the default purpose",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery approves a coordinated pair and creates the delivery next to the follow-up child",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery rejects delivery on an approval that completes no sale and writes nothing",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery rejects delivery when the legacy sale of the visit is ACCEPTED (the sale completes nothing)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery rejects delivery when the legacy sale of the visit is IN_PROGRESS (the sale completes nothing)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery rolls the whole standalone approval back on an inactive customer; a corrected attempt needs a new key",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery rolls the whole pair approval back on an inactive customer; a corrected attempt needs a new key",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery replays a standalone approval identically and refuses a changed delivery under the same key",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery replays a pair approval identically and refuses a changed delivery under the same key",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery maps the JOB-010 window and past-start rejections onto delivery.scheduledAt without approving",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery validates the product batch like the plain delivery create and approves nothing on failure",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery keeps one delivery per sale: the unique index surfaces as SALE_DELIVERY_ALREADY_EXISTS",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery maps the one-delivery-per-sale unique index to SALE_DELIVERY_ALREADY_EXISTS",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery exposes the provenance on the delivery and the link on the sale detail, scoped to who can read them",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery projects the SALE_DELIVERY_CREATED fact for sale-capable readers only",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery takes users before any JobCard row on a standalone approval with a delivery (ARC-003 lock order)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery takes users before any JobCard row on a pair approval with a delivery (ARC-003 lock order)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery takes customers before any JobCard row on a standalone approval with a delivery (ARC-003 lock order)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery takes customers before any JobCard row on a pair approval with a delivery (ARC-003 lock order)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery takes products before any JobCard row on a standalone approval with a delivery (ARC-003 lock order)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery takes products before any JobCard row on a pair approval with a delivery (ARC-003 lock order)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S3 sale approval delivery accepts the delivery object over HTTP only through the approve allowlist",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/follow-up-proposal-postgres.test.ts",
+        "gecen": 46,
+        "senaryolar": [
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract AUTO-1: creates the target-date proposal when Staff omits the schedule",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract AUTO-1B: fails safely with manual-planning guidance when the bounded horizon has no slot",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract AUTO-1D: auto target scheduling still succeeds on a recent-visit WARNING",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract AUTO-1E: explicit Staff schedule before the target stays valid under floor-only manual policy",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract AUTO-1C: accepts an additive proposal payload with scheduledAt omitted",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D1-2: Product Delivery submits and approves without a follow-up proposal",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-POSTHOC: authorized managers get the Product Delivery target without making +7 a floor",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-POSTHOC: cancelled and invalidated sources remain ineligible for suggestions",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D1-3/D1-8: non-visit Sales Meeting kinds submit without recursive proposal requirements",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract JOB-008: a POSITIVE Customer Visit proposes a +14-day SYSTEM follow-up",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract JOB-008: a FOLLOW_UP visit continues the cycle and approval ignores chain length",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-M2/M3: preserves explicit Staff scheduling as a manually adjusted proposal",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-M4/M5: marks edited proposals STAFF_ADJUSTED and rejects past dates",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract §14/§15: accepts a Staff proposal whose explicit schedule lands on a Sunday",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D1-16: rejects a new non-visit workflow proposal write before assignee validation",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D1-16: rejects a non-visit Sales Meeting workflow proposal write",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D1-16: rejects a Product Delivery workflow proposal write",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract rejects a Product Delivery follow-up created during approval",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract R1-6: Staff receives no frequency escalation",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-M17: cross-organization access fails closed",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-M9/M11/M13 + CSI-17: unified approval creates exactly one linked child and Calendar shows it",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-M14/M10: replays return the original child and never create a second one",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D4-FUP-AVAILABILITY: approval rejects an assignee overlap and rolls back the child",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D4-C1: approval serializes against a normal interval create for the same assignee",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D4-C2: approval serializes against a MANUAL interval create for the same assignee",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D2-9/10: auto-accepted future children cannot start early but start at exact scheduledAt",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-M15: revision preserves the proposal and resubmission updates it",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract FUP-M8: Manager may change the assignee at approval",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract CSI-1/2/3/4 + CSI-8/9: suggestions retain days with other Staff Customer contacts",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract CSI-10: approval revalidates authoritatively when a conflict appears after submission",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract AUTO-2: approval reselects forward from the persisted target when it becomes stale",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract AUTO-3: concurrent approvals for one Staff serialize into non-overlapping slots",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract CSI-12/13/14: frequent contact requires no override and records system insight",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D1-4/CSI-16: customerless General Tasks submit and approve without a proposal",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract D1-15: legacy non-visit approval rows remain resolvable with and without persisted proposals",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract keeps a legacy near-term persisted proposal valid under the new lead policy",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract R2-AP-1: approval without priority/dueDate defaults the child to normal/null (backward compat)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract R2-AP-2: approval priority override lands on the child and same-assignee stays ACCEPTED",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract R2-AP-3: approval priority/dueDate override lands on a GENERAL_TASK child (legacy persisted proposal)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract R2-AP-4: approval rejects a non-null dueDate for a SALES_MEETING child",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract R2-AP-5: approval rejects an invalid priority value",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract R2-AP-6: different-assignee approval stays NEW with priority override applied",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract JOB-009: cancelling a follow-up visit requires exactly one continuity decision",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract JOB-009: END_CYCLE records the structured end reason with the cancel",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract JOB-009: RESCHEDULE cancels and creates the replacement atomically and idempotently",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "mandatory follow-up proposal PostgreSQL contract JOB-009: a rescheduled replacement may reuse the cancelled visit's own slot",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/installation-module-registry-r0-postgres.test.ts",
+        "gecen": 40,
+        "senaryolar": [
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints applies as the new head and keeps the contract constraint and index names",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key overview in installation_module_state with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key X in installation_module_state with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key 1ABC in installation_module_state with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA in installation_module_state with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key overview in operator_audit_events with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key X in operator_audit_events with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key 1ABC in operator_audit_events with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints rejects the malformed module key AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA in operator_audit_events with 23514",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints accepts a well-formed non-registry key at the database layer",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints accepts source 'FRESH_INSTALL' and still rejects an unknown source",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints accepts MODULE_STATE_INITIALIZED only with module_key, no target operator, boolean enabled and NULL old_value",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-1 migration 075 widens the registry constraints upgrades a 074 database to 075 without rewriting existing module state",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-2 takeover still takes over the OVERVIEW env value creates one row and one TAKEN_OVER event and is idempotent across restarts",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-2 takeover still takes over the OVERVIEW env value fresh install with the env value unset takes over disabled (OP11)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-2 takeover still takes over the OVERVIEW env value rejects an incomplete legacy map for a legacy registry module and writes nothing",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-2 takeover still takes over the OVERVIEW env value concurrent startups create exactly one row and one event (OP10)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-3 takeover rejects installation state outside the registry a well-formed non-registry row stops startup and writes nothing",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-3 takeover rejects installation state outside the registry names every offending key and never inserts the registry rows",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-4 takeover fails closed when a module event exists without its row a prior TAKEN_OVER event for a missing registry row fails startup and writes nothing (OP12)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-4 takeover fails closed when a module event exists without its row a prior MODULE_STATE_INITIALIZED event for a missing registry row also fails closed",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-5 legacyModuleValues maps every legacy registry module from its capability value",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-5 legacyModuleValues defaults a missing capabilities object to false for every legacy module",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-5 legacyModuleValues reads an explicit false instead of treating the module as absent",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-6 staticModuleStateReader boolean form reports the fixed value for every registry key (existing callers unchanged)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-6 staticModuleStateReader map form reports listed keys and null for an unlisted registry key",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-7 operator module views expose registry copy GET returns description, whenDisabled and preserved matching the registry",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-7 operator module views expose registry copy PUT response carries the same copy",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-7 operator module views expose registry copy GET reports the widened 'FRESH_INSTALL' source",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-7 operator module views expose registry copy PUT /api/operator/modules/CALENDAR stays 404 NOT_FOUND and writes nothing (OP9)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-7 operator module views expose registry copy PUT /api/operator/modules/NOPE stays 404 NOT_FOUND and writes nothing (OP9)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-7 operator module views expose registry copy PUT /api/operator/modules/OVERVIEW2 stays 404 NOT_FOUND and writes nothing (OP9)",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0-8 /api/auth/me reads module capabilities from the database per request toggles overviewDashboard without restart and leaves the other capabilities at their config values",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0 registry widening interfaces keeps OVERVIEW and MESSAGING registry entries with the contract descriptors",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0 registry widening interfaces exports MODULE_KEY_PATTERN matching the database regex",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0 registry widening interfaces MODULE_STATE_SOURCES includes FRESH_INSTALL",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0 registry widening interfaces readModuleCapabilities reads every registry module once and keys by capability",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0 registry widening interfaces readModuleCapabilities reports a missing row as false and logs it",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0 registry widening interfaces readModuleCapabilities reports a read failure as false and logs it",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "R0 registry widening interfaces withModuleCapabilities spreads module values over capabilities and defaults",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/sale-002-s2-pair-idempotency-postgres.test.ts",
+        "gecen": 9,
+        "senaryolar": [
+          {
+            "ad": "SALE-002 S2 pair idempotency replays an exact pair submit with the stored receipt and publishes nothing new",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency rejects the same client action key with a changed expectedSaleVersion",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency rejects the same client action key applied to a different linked sale",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency marks both intents FAILED after a definitive approval failure and refuses the same key",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency rejects the same approve key with a changed approval follow-up override and replays an identical one",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency rejects the same request-revision key with a changed correctionDueAt and replays an identical one",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency rejects expectedSaleVersion on commands that are not pair-capable",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency returns NO_COORDINATED_PAIR when a pair-only command carries the field without a pair",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair idempotency serializes two concurrent pair submissions into one commit and one conflict",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/sale-002-s2-pair-revision-withdraw-resume-postgres.test.ts",
+        "gecen": 7,
+        "senaryolar": [
+          {
+            "ad": "SALE-002 S2 pair revision, withdraw and resume moves both cards through revision, resume and a second joint submission",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair revision, withdraw and resume returns both cards to IN_PROGRESS on withdraw while keeping submission evidence",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair revision, withdraw and resume does not force a legacy NEW sale into revision",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair revision, withdraw and resume does not force a legacy ACCEPTED sale into revision",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair revision, withdraw and resume does not force a legacy IN_PROGRESS sale into revision",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair revision, withdraw and resume does not jump a legacy NEW sale back to IN_PROGRESS on withdraw",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "SALE-002 S2 pair revision, withdraw and resume does not jump a legacy IN_PROGRESS sale back to IN_PROGRESS on withdraw",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/submitted-job-calendar-occupancy-lifecycle-postgres.test.ts",
+        "gecen": 4,
+        "senaryolar": [
+          {
+            "ad": "JOB-007 real Staff lifecycle lets Staff start a different customer while the submitted job waits for approval",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "JOB-007 real Staff lifecycle still rejects a second visit while the first job is IN_PROGRESS",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "JOB-007 real Staff lifecycle still rejects overlap with the part of the visit that actually happened",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "JOB-007 real Staff lifecycle still refuses START before the new visit is planned to begin",
+            "sonuc": "passed"
+          }
+        ]
+      },
+      {
+        "dosya": "tests/weekly-report-source-work-postgres.test.ts",
+        "gecen": 4,
+        "senaryolar": [
+          {
+            "ad": "weekly source-work query (PostgreSQL) derives org-local Monday->Sunday boundaries for working weeks and keeps Monday->Monday for legacy 7-day periods",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "weekly source-work query (PostgreSQL) includes exactly the qualifying working-week slice (including Saturday) and excludes Sunday completions",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "weekly source-work query (PostgreSQL) honours DST when converting the org-local week window",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "weekly source-work query (PostgreSQL) breaks staff_completed_at ties by stable job id",
+            "sonuc": "passed"
+          }
+        ]
+      }
+    ],
+    "ek": [
+      {
+        "dosya": "tests/extended.test.ts",
+        "gecen": 3,
+        "senaryolar": [
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) ENG-A: the legacy not-held signature can retain an actual contact",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) FLOW-C: CANCELLED with delivered line retains the unique slot",
+            "sonuc": "passed"
+          },
+          {
+            "ad": "FLOW-001/A baseline findings (PostgreSQL) FLOW-C: INVALIDATED with delivered line retains the unique slot",
+            "sonuc": "passed"
+          }
+        ]
+      }
+    ]
+  }
+}

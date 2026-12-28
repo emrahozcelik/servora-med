@@ -1,5 +1,11 @@
 # Installation operator and runtime module state — Overview pilot
 
+> **2026-12-21 · Product direction changed.** [MOD-012](../../DECISIONS.md#permanent-overview-amendment)
+> makes Overview the permanent signed-in home. The switch behavior below
+> documents the pilot and remains current code until a separately verified
+> [transition](mod-012-installation-profiles.md#permanent-overview-transition).
+> Keep the operator infrastructure for genuinely optional modules.
+
 Status: **accepted contract**, implemented in PR #511 (owner direction 2026-11-25:
 separate operator account and session; first module = Overview; later the operator may
 receive powerful capabilities such as customer delete or staff permanent delete).

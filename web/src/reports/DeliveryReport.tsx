@@ -1,3 +1,4 @@
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -142,41 +143,57 @@ export function DeliveryReportView({
   );
 }
 
-type StaffOptions = { status: 'loading' | 'ready' | 'error'; items: StaffProfile[] };
+function StaffFilter({ applied, items, loading }: {
+  applied: string | null;
+  items: StaffProfile[];
+  loading: boolean;
+}) {
+  // The parent form is keyed by applied URL criteria, not option responses.
+  const [draftStaffUserId, setDraftStaffUserId] = useState(applied ?? '');
+  const unavailable = draftStaffUserId && !items.some(item => item.user.id === draftStaffUserId);
+  return <label>
+    Personel
+    <select name="staffUserId" value={draftStaffUserId} disabled={loading}
+      onChange={event => setDraftStaffUserId(event.target.value)}>
+      <option value="">Tüm personel</option>
+      {unavailable && <option value={draftStaffUserId}>
+        {loading ? 'Seçili personel yükleniyor…' : 'Seçili personel (listede yok)'}
+      </option>}
+      {items.map(item => <option key={item.user.id} value={item.user.id}>
+        {item.user.name}{item.user.isActive ? '' : ' (Pasif)'}
+      </option>)}
+    </select>
+    {loading && <input type="hidden" name="staffUserId" value={draftStaffUserId} />}
+  </label>;
+}
 
-export function DeliveryReport({ user }: { user: CurrentUser }) {
+export function DeliveryReport({ user, onRevalidate }: ReportIdentity & { user: CurrentUser }) {
   const [search, setSearch] = useSearchParams();
   const state = readDeliverySearch(search);
-  const [report, setReport] = useState<DeliveryReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [options, setOptions] = useState<StaffOptions>({ status: 'loading', items: [] });
+  const options = useReportRead<StaffProfile[]>(user.role);
+  const readOptions = options.begin;
   const [reload, setReload] = useState(0);
   const [formError, setFormError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<DeliveryReportResponse>(deliverySearch(state).toString());
 
   useEffect(() => {
     if (!state.canonical) setSearch(deliverySearch(state), { replace: true });
   }, [state, setSearch]);
 
   useEffect(() => {
-    let current = true;
-    setOptions({ status: 'loading', items: [] });
+    const read = readOptions();
     void listStaff(user.role === 'ADMIN' ? 'all' : 'active').then(
-      (items) => current && setOptions({ status: 'ready', items }),
-      () => current && setOptions({ status: 'error', items: [] }),
+      items => read.succeed(items),
+      reason => read.fail(reason, 'Personel seçenekleri yüklenemedi.'),
     );
-    return () => { current = false; };
-  }, [user.role, reload]);
+  }, [user.role, reload, readOptions]);
 
   const { from, to, groupBy, staffUserId, offset } = state;
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    const read = begin();
     try {
       const next = await getDeliveryReport({
         groupBy,
@@ -185,10 +202,8 @@ export function DeliveryReport({ user }: { user: CurrentUser }) {
         limit: 50,
         offset,
       });
-      if (requestId !== requestSequence.current) return;
-      setReport(next);
+      if (!read.succeed(next)) return;
       setResolvedTimezone(next.range.timezone);
-      setRefreshedAt(new Date());
       if (!from || !to) {
         setSearch(deliverySearch({
           from: next.range.from,
@@ -200,22 +215,19 @@ export function DeliveryReport({ user }: { user: CurrentUser }) {
         }), { replace: true });
       }
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Teslim raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Teslim raporu yüklenemedi.');
     }
-  }, [from, to, groupBy, staffUserId, offset, setSearch]);
+  }, [begin, from, to, groupBy, staffUserId, offset, setSearch]);
 
   useEffect(() => { void load(); }, [load]);
   useRealtimeInvalidation(['reports'], () => { void load(); });
 
   const allowed = useMemo(
     () => new Set([
-      ...options.items.map((item) => item.user.id),
+      ...(options.report ?? []).map((item) => item.user.id),
       ...(state.staffUserId ? [state.staffUserId] : []),
     ]),
-    [options.items, state.staffUserId],
+    [options.report, state.staffUserId],
   );
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -225,7 +237,7 @@ export function DeliveryReport({ user }: { user: CurrentUser }) {
     const toValue = String(data.get('to') ?? '');
     const range = validateRequestedRange(fromValue, toValue);
     const nextGroup = String(data.get('groupBy') ?? '');
-    const selected = String(data.get('staffUserId') ?? '');
+    const selected = String(data.get('staffUserId') ?? state.staffUserId ?? '');
     if (
       !range.ok
       || !['day', 'purpose', 'product', 'staff'].includes(nextGroup)
@@ -276,14 +288,15 @@ export function DeliveryReport({ user }: { user: CurrentUser }) {
 
   // Grouping is a view choice, not a filter: only the Staff filter narrows the data.
   const filtersActive = state.staffUserId !== null;
-  const unavailable = state.staffUserId !== null
-    && !options.items.some((item) => item.user.id === state.staffUserId);
   const selectedPreset = matchingReportPreset(state.from, state.to, resolvedTimezone);
   const refreshLabel = refreshedAt && resolvedTimezone
     ? formatRefreshTime(refreshedAt, resolvedTimezone)
     : null;
   const rangeContext = { from: state.from, to: state.to };
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell
       title="Teslim raporu"
@@ -292,7 +305,7 @@ export function DeliveryReport({ user }: { user: CurrentUser }) {
       range={rangeContext}
     >
       <ReportDateRangeForm
-        formKey={JSON.stringify([state.from, state.to, state.groupBy, state.staffUserId])}
+        formKey={JSON.stringify([state.from, state.to, state.groupBy, state.staffUserId, state.offset])}
         from={state.from ?? ''}
         to={state.to ?? ''}
         filterError={formError}
@@ -312,24 +325,7 @@ export function DeliveryReport({ user }: { user: CurrentUser }) {
             <option value="staff">Personel</option>
           </select>
         </label>
-        <label>
-          Personel
-          <select
-            name="staffUserId"
-            defaultValue={state.staffUserId ?? ''}
-            disabled={options.status === 'loading'}
-          >
-            <option value="">Tüm personel</option>
-            {unavailable && (
-              <option value={state.staffUserId!}>Seçili personel (listede yok)</option>
-            )}
-            {options.items.map((item) => (
-              <option key={item.user.id} value={item.user.id}>
-                {item.user.name}{item.user.isActive ? '' : ' (Pasif)'}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!options.access && <StaffFilter applied={state.staffUserId} items={options.report ?? []} loading={options.loading} />}
       </ReportDateRangeForm>
       {filtersActive && (
         <div className="report-active-filters">
@@ -338,7 +334,9 @@ export function DeliveryReport({ user }: { user: CurrentUser }) {
           </button>
         </div>
       )}
-      {options.status === 'error' && (
+      {options.access && <ReportDenied status={options.access} onRevalidate={onRevalidate}
+        resource="Personel seçenekleri" onRetry={() => setReload(value => value + 1)} />}
+      {!options.access && options.error && (
         <div className="inline-report-error" role="alert">
           Personel seçenekleri yüklenemedi.
           {' '}

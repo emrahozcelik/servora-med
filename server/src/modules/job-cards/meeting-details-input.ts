@@ -15,6 +15,7 @@ import {
 } from './validation.js';
 
 const PATCH_FIELDS = [
+  'draft',
   'clientActionId', 'expectedVersion', 'meetingAt', 'outcome',
   'unsuccessfulReason', 'meetingSummary', 'nextFollowUpAt', 'metContactId',
 ] as const;
@@ -73,12 +74,12 @@ function unsuccessfulReason(value: unknown) {
   return value as UnsuccessfulVisitReasonCode;
 }
 
-function summary(value: unknown) {
+function summary(value: unknown, field = 'meetingSummary') {
   if (value === null) return null;
-  if (typeof value !== 'string') throw validation('meetingSummary');
+  if (typeof value !== 'string') throw validation(field);
   const normalized = value.trim();
   if (!normalized) return null;
-  if (codePointLength(normalized) > 4_000) throw validation('meetingSummary');
+  if (codePointLength(normalized) > 4_000) throw validation(field);
   return normalized;
 }
 
@@ -92,15 +93,47 @@ function metContact(value: unknown) {
   return uuidString(value, 'metContactId');
 }
 
-export function parseMeetingDetailsPatch(value: unknown): PatchMeetingDetailsInput {
+const choices = {
+  occurrence: ['HELD', 'NOT_HELD'],
+  typedOutcome: ['INTERESTED', 'DECISION_PENDING', 'NOT_INTERESTED', 'NONCOMMERCIAL_COMPLETED', 'OTHER'],
+  notHeldReason: UNSUCCESSFUL_VISIT_REASON_CODES,
+  followUpIntent: ['NO_ADDITIONAL_FOLLOW_UP', 'REQUEST_FOLLOW_UP', 'CONFIRM_ROUTINE_PLAN', 'REQUEST_ROUTINE_END'],
+  requestedChannel: ['ON_SITE', 'PHONE'],
+};
+function parseDraft(value: unknown): import('./meeting-draft.js').DraftPatch {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw validation('draft');
+  const draft: import('./meeting-draft.js').DraftPatch = {};
+  for (const [field, raw] of Object.entries(value)) {
+    if (field === 'confirmEffect') {
+      if (!raw || typeof raw !== 'object' || Object.keys(raw).length !== 3
+        || raw.policyVersion !== 1 || typeof raw.signature !== 'string'
+        || !/^[a-f0-9]{64}$/.test(raw.signature)) throw validation(field);
+      draft.confirmEffect = { version: expectedVersion(raw.version), policyVersion: 1, signature: raw.signature };
+    } else if (field === 'preferredAt' || field === 'customerConfirmedAt') {
+      draft[field] = instant(raw, field);
+    } else if (field === 'otherExplanation' || field === 'endRequestReason') {
+      draft[field] = summary(raw, field);
+    } else if (Object.hasOwn(choices, field)) {
+      const key = field as keyof typeof choices;
+      if (raw !== null && !choices[key].includes(raw as never)) throw validation(field);
+      draft[key] = raw;
+    } else throw validation('draft');
+  }
+  return draft;
+}
+
+export function parseMeetingDetailsPatch(value: unknown, allowDraft = false): PatchMeetingDetailsInput {
   const record = exactRecord(value);
-  if (!MUTATION_FIELDS.some((field) => Object.hasOwn(record, field))) {
+  const typed = Object.hasOwn(record, 'draft');
+  if (typed && !allowDraft) throw validation('draft');
+  if (!typed && !MUTATION_FIELDS.some((field) => Object.hasOwn(record, field))) {
     throw validation('body');
   }
   const parsed: PatchMeetingDetailsInput = {
     clientActionId: requireActionId(record.clientActionId),
     expectedVersion: expectedVersion(record.expectedVersion),
   };
+  if (typed) parsed.draft = parseDraft(record.draft);
   if (Object.hasOwn(record, 'meetingAt')) parsed.meetingAt = instant(record.meetingAt, 'meetingAt');
   if (Object.hasOwn(record, 'outcome')) parsed.outcome = outcome(record.outcome);
   if (Object.hasOwn(record, 'unsuccessfulReason')) {

@@ -192,6 +192,17 @@
   font-weight: 700;
 }
 
+.job-attention-center-link { margin-block: 0.75rem; }
+.job-attention-center-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  color: var(--accent-hover);
+  font-weight: 700;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2rem;
+}
+
 /* Phones show only the closed summary until the manager opens it; tighter
    panel padding keeps the first job row inside the UI-005 first-screen budget. */
 @media (max-width: 63.99rem) {

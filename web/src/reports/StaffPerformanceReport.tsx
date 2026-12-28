@@ -1,3 +1,5 @@
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
+import { ListSearch } from '../ui/ListFilters';
 import {
   useCallback,
   useEffect,
@@ -11,10 +13,7 @@ import { useSearchParams } from 'react-router-dom';
 import { jobTypeLabels } from '../jobs/job-labels';
 import { paths } from '../paths';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
-import {
-  StaffPerformanceTable,
-  type StaffPerformanceTableRecord,
-} from '../ui/antd';
+import { StaffPerformanceTable, type StaffPerformanceTableRecord } from '../ui/antd/StaffPerformanceTable';
 import {
   formatRefreshTime,
   resolveDatePreset,
@@ -28,6 +27,7 @@ import {
 import type { StaffPerformanceResponse } from './report-types';
 import { getStaffPerformance } from './reports-api';
 import {
+  matchingReportPreset,
   ReportDateRangeForm,
   ReportEmptyState,
   ReportErrorState,
@@ -59,6 +59,7 @@ function tableRecord(
   return {
     key: item.staff.userId,
     name: item.staff.name,
+    avatarVersion: item.staff.avatarVersion,
     isActive: item.staff.isActive,
     completedJobs: item.performance.completedJobs,
     authoredOperationalNotes: item.performance.authoredOperationalNotes,
@@ -78,45 +79,36 @@ function tableRecord(
   };
 }
 
-export function StaffPerformanceReport() {
+export function StaffPerformanceReport({ onRevalidate }: ReportIdentity = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const state = readStaffPerformanceSearch(searchParams);
-  const [report, setReport] = useState<StaffPerformanceResponse | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [staffSearch, setStaffSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [filterError, setFilterError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [resolvedTimezone, setResolvedTimezone] = useState<string | null>(null);
-  const [selectedPreset, setSelectedPreset] = useState<ReportDatePreset | null>(null);
+  const selectedPreset = matchingReportPreset(state.from, state.to, resolvedTimezone);
   const errorRef = useRef<HTMLDivElement>(null);
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<StaffPerformanceResponse>(staffPerformanceSearch(state).toString());
 
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    const read = begin();
     try {
       const requestedRange = state.from && state.to
         ? { from: state.from, to: state.to }
         : null;
       const next = await getStaffPerformance(requestedRange);
-      if (requestId !== requestSequence.current) return;
-      setReport(next);
+      if (!read.succeed(next)) return;
       setResolvedTimezone(next.range.timezone);
-      setRefreshedAt(new Date());
       if (!state.from || !state.to) {
         setSearchParams(staffPerformanceSearch({ ...next.range, canonical: true }), {
           replace: true,
         });
       }
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Personel operasyon analizi yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Personel operasyon analizi yüklenemedi.');
     }
-  }, [state.from, state.to, setSearchParams]);
+  }, [begin, state.from, state.to, setSearchParams]);
 
   useEffect(() => {
     if (!state.canonical) {
@@ -149,7 +141,6 @@ export function StaffPerformanceReport() {
       return;
     }
     setFilterError('');
-    setSelectedPreset(null);
     setSearchParams(staffPerformanceSearch({ ...result.value, canonical: true }));
   }
 
@@ -157,7 +148,6 @@ export function StaffPerformanceReport() {
     if (!resolvedTimezone) return;
     const nextRange = resolveDatePreset(preset, resolvedTimezone);
     setFilterError('');
-    setSelectedPreset(preset);
     setSearchParams(staffPerformanceSearch({ ...nextRange, canonical: true }));
   }
 
@@ -166,6 +156,9 @@ export function StaffPerformanceReport() {
     : null;
   const rangeContext = { from: state.from, to: state.to };
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell
       title="Personel Operasyon Analizi"
@@ -173,30 +166,27 @@ export function StaffPerformanceReport() {
       refreshLabel={refreshLabel}
       range={rangeContext}
     >
-      <ReportDateRangeForm
-        formKey={`${state.from}:${state.to}`}
-        from={state.from ?? ''}
-        to={state.to ?? ''}
-        filterError={filterError}
-        errorRef={errorRef}
-        onSubmit={submit}
-        onPreset={applyPreset}
-        presetsDisabled={!resolvedTimezone}
-        presetControl="segmented"
-        selectedPreset={selectedPreset}
-      />
+      <div className="staff-performance-controls">
+        <div className="staff-performance-period">
+          <ReportDateRangeForm
+            formKey={`${state.from}:${state.to}`}
+            from={state.from ?? ''}
+            to={state.to ?? ''}
+            filterError={filterError}
+            errorRef={errorRef}
+            onSubmit={submit}
+            onPreset={applyPreset}
+            presetsDisabled={!resolvedTimezone}
+            selectedPreset={selectedPreset}
+          />
+        </div>
+      </div>
 
-      {!loading && !error && report && report.items.length > 0 && (
+      {!error && report && report.items.length > 0 && (
         <div className="staff-performance-search">
           <label htmlFor="staff-performance-search">Personel ara</label>
-          <input
-            id="staff-performance-search"
-            name="staffSearch"
-            type="search"
-            value={staffSearch}
-            onChange={(event) => setStaffSearch(event.currentTarget.value)}
-            autoComplete="off"
-          />
+          <ListSearch inputRef={searchRef} id="staff-performance-search" busy={loading} name="staffSearch" value={staffSearch}
+            onChange={setStaffSearch} onClear={() => setStaffSearch('')} autoComplete="off" />
         </div>
       )}
 
@@ -235,7 +225,7 @@ export function StaffPerformanceReport() {
               title="Aramayla eşleşen personel bulunmuyor"
               description="Farklı bir ad arayın veya arama alanını temizleyin."
               action={(
-                <button type="button" className="secondary-button" onClick={() => setStaffSearch('')}>
+                <button type="button" className="secondary-button" onClick={() => { setStaffSearch(''); searchRef.current?.focus(); }}>
                   Aramayı temizle
                 </button>
               )}

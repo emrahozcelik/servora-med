@@ -215,15 +215,15 @@ describe('PostgresPeopleRepository transactions', () => {
         if (text.includes('role = \'ADMIN\'') && text.includes('FOR UPDATE')) {
           return { rows: [{ id: 'admin-1' }], rowCount: 1 };
         }
-        if (text.includes('data_class') && text.includes('FOR UPDATE')) {
+        if (text.includes('FROM users') && text.includes('FOR UPDATE')) {
           return { rows: [{
             id: 'staff-1', organization_id: 'org-1', name: 'Ayşe', email: 'staff@example.com', password_hash: 'hash',
             role: 'STAFF', must_change_password: true, is_active: true, version: 1, last_login_at: null,
-            created_at: new Date(), updated_at: new Date(), data_class: 'BUSINESS',
+            created_at: new Date(), updated_at: new Date(),
           }], rowCount: 1 };
         }
         if (text.includes('has_business_history')) {
-          return { rows: [{ data_class: 'BUSINESS', has_business_history: false, has_active_responsibilities: false }], rowCount: 1 };
+          return { rows: [{ has_business_history: false, has_active_responsibilities: false }], rowCount: 1 };
         }
         if (text.includes('role = \'ADMIN\'') && text.includes('FOR SHARE')) {
           return { rows: [{ id: 'admin-1' }], rowCount: 1 };
@@ -238,14 +238,14 @@ describe('PostgresPeopleRepository transactions', () => {
     }, { revokeAllSessions: async () => undefined });
 
     await expect(repository.getUserDeletionFacts('org-1', 'staff-1')).resolves.toEqual({
-      dataClass: 'BUSINESS', hasBusinessHistory: false, hasActiveResponsibilities: false, activeAdminCount: 1,
+      hasBusinessHistory: false, hasActiveResponsibilities: false, activeAdminCount: 1,
     });
     expect(calls.map((call) => call.text)).toEqual([
-      'BEGIN', expect.stringContaining('ORDER BY id FOR UPDATE'), expect.stringContaining('data_class'),
+      'BEGIN', expect.stringContaining('ORDER BY id FOR UPDATE'), expect.stringContaining('FROM users'),
       expect.stringContaining('has_business_history'), expect.stringContaining('FOR SHARE'), 'COMMIT',
     ]);
     const facts = calls.find((call) => call.text.includes('has_business_history'))!;
-    expect(facts.text).toMatch(/job_cards|job_action_locations|messages|calendar_events|audit_events|backup_runs|demo_datasets/);
+    expect(facts.text).toMatch(/job_cards|job_action_locations|messages|calendar_events|audit_events|backup_runs/);
     expect(facts.text).toMatch(/conversation_participants|conversation_user_states|realtime_events/);
   });
 

@@ -1,0 +1,129 @@
+{
+  "source": "756b27d525ce9c409aeebb1e7d95bdf1c6124395",
+  "tree": "02f3103703d114b5ce24fbcb6a7417e40500b9d2",
+  "previousPrHead": "60bcdbc9d6167273f01f91a07cdb197d1f8b0972",
+  "fixture": "RESCUE-005/B ready: 30 jobs and 31 open cases",
+  "viewport": [
+    390,
+    844
+  ],
+  "before": {
+    "actionBottomCssPx": 775.14,
+    "bottomNavTopCssPx": 782.3
+  },
+  "after": {
+    "action": {
+      "x": 29.796875,
+      "y": 502.046875,
+      "width": 95.296875,
+      "height": 47.75
+    },
+    "actionBottomCssPx": 549.796875,
+    "bottomNavTopCssPx": 782.296875,
+    "documentWidthCssPx": 390,
+    "filterTargets": [
+      {
+        "value": "all",
+        "x": 18,
+        "y": 278.140625,
+        "width": 95,
+        "height": 44
+      },
+      {
+        "value": "appointment-risk",
+        "x": 121,
+        "y": 278.140625,
+        "width": 141.765625,
+        "height": 44
+      },
+      {
+        "value": "staff-requests",
+        "x": 270.765625,
+        "y": 278.140625,
+        "width": 178.1875,
+        "height": 44
+      },
+      {
+        "value": "offers",
+        "x": 456.953125,
+        "y": 278.140625,
+        "width": 104.1875,
+        "height": 44
+      },
+      {
+        "value": "unaccepted",
+        "x": 569.140625,
+        "y": 278.140625,
+        "width": 196.796875,
+        "height": 44
+      }
+    ]
+  },
+  "gainCssPx": 225.34,
+  "regressionRuns": {
+    "active": {
+      "captures": 7,
+      "additionalChecks": 12
+    },
+    "history": {
+      "captures": 7,
+      "additionalChecks": 22
+    },
+    "tracking": {
+      "captures": 7,
+      "additionalChecks": 18
+    }
+  },
+  "withSelectorSingleRow": {
+    "action": {
+      "x": 29.796875,
+      "y": 585.390625,
+      "width": 95.296875,
+      "height": 47.75
+    },
+    "actionBottomCssPx": 633.140625,
+    "bottomNavTopCssPx": 782.296875,
+    "documentWidthCssPx": 390,
+    "filterTargets": [
+      {
+        "value": "all",
+        "x": 18,
+        "y": 361.484375,
+        "width": 95,
+        "height": 44
+      },
+      {
+        "value": "appointment-risk",
+        "x": 121,
+        "y": 361.484375,
+        "width": 141.765625,
+        "height": 44
+      },
+      {
+        "value": "staff-requests",
+        "x": 270.765625,
+        "y": 361.484375,
+        "width": 178.1875,
+        "height": 44
+      },
+      {
+        "value": "offers",
+        "x": 456.953125,
+        "y": 361.484375,
+        "width": 104.1875,
+        "height": 44
+      },
+      {
+        "value": "unaccepted",
+        "x": 569.140625,
+        "y": 361.484375,
+        "width": 196.796875,
+        "height": 44
+      }
+    ],
+    "source": "464bac225b743df9e5a43a5b3b774d03fee76a53",
+    "tree": "81fd4a0d038a7678b2168a9efda6b1bf5cef09f4",
+    "recordedPrHead": "631ea90d6d814433767649d0415ce459614f383d"
+  },
+  "gainFromSingleRowCssPx": 83.34
+}

@@ -98,7 +98,7 @@ export function DuplicateAttemptRecovery({ user, aId, bId }: {
   return <section className="duplicate-review" aria-labelledby="duplicate-recovery-heading" aria-busy={state === 'sending'}>
     <h2 id="duplicate-recovery-heading" tabIndex={-1}>Yanıtı alınamamış inceleme isteği</h2>
     <p>Bu çift için bu tarayıcıda saklanmış, sonucu doğrulanmamış bir istek var. Yalnız özgün istek kimliği ve yükü yeniden gönderilir; yeni bir karar oluşturulmaz.</p>
-    {attempt && <p className="duplicate-id">İstek: {attempt.kind === 'REOPEN' ? 'Yeniden inceleme' : attempt.decision === 'CONFIRMED_DUPLICATE' ? 'Mükerrer doğrulama' : 'Eşleşmeyi reddetme'}
+    {attempt && <p className="duplicate-id">İstek: {attempt.kind === 'REOPEN' ? 'Yeniden inceleme' : attempt.decision === 'CONFIRMED_DUPLICATE' ? 'Yinelenen kaydı doğrulama' : 'Eşleşmeyi reddetme'}
       {attempt.reasonCode && ` · ${duplicateDecisionReasonLabels[attempt.reasonCode]}`} · <time dateTime={new Date(attempt.createdAt).toISOString()}>{new Date(attempt.createdAt).toLocaleString('tr-TR')}</time></p>}
     {waitingForRetry && <p role="status">Kota sınırı nedeniyle yaklaşık {Math.max(1, Math.ceil((retryAt! - Date.now()) / 1000))} saniye bekleyin. Süre dolunca yalnız özgün istek yeniden gönderilebilir.</p>}
     {state === 'idle' && attempt && <button type="button" className="secondary-button" onClick={() => void replay(attempt)} disabled={waitingForRetry}>Özgün isteği tekrar dene</button>}

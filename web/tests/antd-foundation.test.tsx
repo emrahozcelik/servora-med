@@ -283,7 +283,11 @@ describe('Servora Ant Design foundation', () => {
 
     expect(mainSource).toContain("import { ServoraAntProvider } from './ui/antd/ServoraAntProvider';");
     expect(mainSource).toMatch(
-      /<StrictMode>\s*<InstallOpportunityProvider[^>]*>\s*<ServoraAntProvider>\s*<BrowserRouter>\s*<App \/>\s*<\/BrowserRouter>\s*<\/ServoraAntProvider>\s*<\/InstallOpportunityProvider>\s*<\/StrictMode>/,
+      /<StrictMode>\s*<InstallOpportunityProvider[^>]*>\s*<ServoraAntProvider>\s*<RouterProvider router=\{router\} \/>\s*<\/ServoraAntProvider>\s*<\/InstallOpportunityProvider>\s*<\/StrictMode>/,
+    );
+    // UI-GUARD-001: the data-router shell keeps the existing App route tree under one splat route.
+    expect(mainSource).toMatch(
+      /createBrowserRouter\(\[\s*\{ path: '\*', element: <UnsavedChangesProvider><App \/><\/UnsavedChangesProvider> \},\s*\]\)/,
     );
   });
 });

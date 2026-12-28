@@ -1,0 +1,18 @@
+# Source state for the P3 correction (captured before evidence commit)
+
+commit c4f378d762daec6d7595413e25d011a2eea69236
+subject fix(web): replace vague end-only status label and dedupe zero-boundary copy
+author Emrah <emrah@Emrah-Mac-mini.local>
+date 2026-11-29T19:11:45+03:00
+
+base 062e8c325281be27d818a539f380bd942e573b8f
+
+c4f378d fix(web): replace vague end-only status label and dedupe zero-boundary copy
+ .../connected-workflows-recovery-acceptance.mjs    | 157 +++++++++-
+ web/src/jobs/AssignmentOffer.tsx                   |   4 +-
+ web/src/jobs/manager-recovery-policy.ts            |  90 +++++-
+ web/tests/rescue-004d2-recovery-durations.test.tsx | 345 ++++++++++++++++++++-
+ 4 files changed, 570 insertions(+), 26 deletions(-)
+
+git diff --check base..HEAD:
+clean

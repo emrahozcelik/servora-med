@@ -20,7 +20,17 @@ import { AppError } from './errors/index.js';
 import type { JobCardRepository } from './modules/job-cards/repository.js';
 import type { JobHistoryReadPort } from './modules/job-cards/history-port.js';
 import type { WeeklyReportHistoryReadPort } from './modules/weekly-reports/history-port.js';
+import { weeklyReportRoutes } from './modules/weekly-reports/routes.js';
 import { JobCardService } from './modules/job-cards/service.js';
+import { InterventionQueueService } from './modules/job-cards/intervention-queue.js';
+import { PostgresInterventionQueueReader } from './modules/job-cards/intervention-queue-repository.js';
+import { InterventionHistoryService } from './modules/job-cards/intervention-history.js';
+import { PostgresInterventionHistoryReader } from './modules/job-cards/intervention-history-repository.js';
+import { InterventionTrackingService } from './modules/job-cards/intervention-tracking.js';
+import { PostgresInterventionTrackingReader } from './modules/job-cards/intervention-tracking-repository.js';
+import { InterventionOperationsReportService } from './modules/job-cards/intervention-operations-report.js';
+import { PostgresInterventionOperationsReportReader } from './modules/job-cards/intervention-operations-report-repository.js';
+import { OutcomeService } from './modules/job-cards/outcome-service.js';
 import { jobCardRoutes } from './modules/job-cards/routes.js';
 import { requireAuthentication, requirePasswordChanged } from './modules/auth/middleware.js';
 import { referenceRoutes } from './modules/job-cards/reference-routes.js';
@@ -69,7 +79,8 @@ import type { OverviewReadModel } from './modules/overview/repository.js';
 import { OverviewService } from './modules/overview/service.js';
 import { overviewRoutes } from './modules/overview/routes.js';
 import { moduleGate } from './modules/installation-modules/gate.js';
-import { INSTALLATION_MODULES } from './modules/installation-modules/registry.js';
+import { legacyModuleValues } from './modules/installation-modules/takeover.js';
+import { outcomePrerequisites } from './modules/job-cards/outcome-admission.js';
 import {
   PostgresModuleStateReader,
   readModuleEnabledOrFalse,
@@ -105,10 +116,6 @@ import type { BackupRepository } from './modules/backup/repository.js';
 import { PostgresBackupRepository } from './modules/backup/repository.js';
 import { BackupService } from './modules/backup/service.js';
 import { backupRoutes } from './modules/backup/routes.js';
-import type { DemoDatasetRepository } from './modules/demo-data/types.js';
-import { DemoDatasetService } from './modules/demo-data/service.js';
-import { PostgresDemoDatasetRepository } from './modules/demo-data/repository.js';
-import { demoDatasetRoutes } from './modules/demo-data/routes.js';
 import type { DataManagementReadModel } from './modules/data-management/repository.js';
 import { PostgresDataManagementRepository } from './modules/data-management/repository.js';
 import { DataManagementService } from './modules/data-management/service.js';
@@ -193,7 +200,6 @@ export type AppDependencies = {
   latenessAlertWorker?: LatenessAlertWorker;
   staffConfidentialNotesRepository?: StaffConfidentialNotesRepository;
   backupRepository?: BackupRepository;
-  demoDatasetRepository?: DemoDatasetRepository;
   dataManagementRepository?: DataManagementReadModel;
   /**
    * Runtime module state (MOD-002). Defaults to a `PostgresModuleStateReader`
@@ -257,14 +263,11 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     releaseSha: config.releaseSha,
     backupReadiness: dependencies.backupHealthReadiness,
   });
+  const outcomeReady = outcomePrerequisites(config);
   const moduleStateReader: ModuleStateReader = dependencies.moduleStateReader
     ?? (dependencies.pool
       ? new PostgresModuleStateReader(dependencies.pool)
-      : staticModuleStateReader(
-          Object.fromEntries(
-            INSTALLATION_MODULES.map((m) => [m.key, config.capabilities?.[m.capability] ?? false]),
-          ),
-        ));
+      : staticModuleStateReader(legacyModuleValues(config.capabilities, config)));
   if (dependencies.authRepository) {
     // Warm BOTH KDF-class sentinels BEFORE the app can serve any request.
     // Deriving either lazily on the first login would make that one request
@@ -307,8 +310,31 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         },
         { intentTtlMs: config.lifecycleIntentTtlMs },
         { enabled: config.assignmentWindow?.enabled === true },
+        { enabled: config.saleDeliveryAttempts?.enabled === true },
+        outcomeReady,
       );
       await app.register(jobCardRoutes, {
+        prefix: '/api/job-cards',
+        service: jobCardService,
+        outcomes: dependencies.pool ? new OutcomeService(dependencies.pool,
+          outcomeReady,
+          dependencies.jobCardRepository, jobCardService, dependencies.realtimePublisher, config.webPush.enabled,
+          config.lifecycleIntentTtlMs) : undefined,
+        authenticate: authenticateDomain,
+        interventionQueue: dependencies.pool
+          ? new InterventionQueueService(new PostgresInterventionQueueReader(dependencies.pool))
+          : undefined,
+        interventionHistory: dependencies.pool
+          ? new InterventionHistoryService(new PostgresInterventionHistoryReader(dependencies.pool))
+          : undefined,
+        interventionOperationsReport: dependencies.pool
+          ? new InterventionOperationsReportService(new PostgresInterventionOperationsReportReader(dependencies.pool))
+          : undefined,
+        interventionTracking: dependencies.pool
+          ? new InterventionTrackingService(new PostgresInterventionTrackingReader(dependencies.pool))
+          : undefined,
+      });
+      await app.register(weeklyReportRoutes, {
         prefix: '/api/job-cards',
         service: jobCardService,
         authenticate: authenticateDomain,
@@ -351,6 +377,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
             undefined,
             { enabled: config.assignmentWindow?.enabled === true },
             { enabled: config.capabilities?.calendar ?? false },
+            dependencies.realtimePublisher,
           )
           : undefined,
       });
@@ -551,17 +578,6 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         service: new StaffConfidentialNotesService(
           dependencies.staffConfidentialNotesRepository,
           dependencies.realtimePublisher,
-        ),
-        authenticate: authenticateDomain,
-      });
-    }
-    if (dependencies.demoDatasetRepository || dependencies.pool) {
-      await app.register(demoDatasetRoutes, {
-        prefix: '/api/admin',
-        service: new DemoDatasetService(
-          dependencies.demoDatasetRepository
-            ?? new PostgresDemoDatasetRepository(dependencies.pool!),
-          () => config.demoDataCreationEnabled,
         ),
         authenticate: authenticateDomain,
       });

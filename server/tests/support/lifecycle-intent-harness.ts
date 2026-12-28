@@ -192,7 +192,7 @@ export type DispatchSabotage = {
 export function sabotageDispatchedStatements(
   source: Pool,
   marker: string,
-  options: { exact?: boolean; makeError: () => unknown },
+  options: { exact?: boolean; after?: string; makeError: () => unknown },
 ): DispatchSabotage {
   let count = 0;
   const passthrough = (target: PoolClient, args: unknown[]): unknown =>
@@ -201,6 +201,7 @@ export function sabotageDispatchedStatements(
       target,
       args,
     );
+  const armed = new WeakSet<PoolClient>();
   const wrapClient = (client: PoolClient): PoolClient =>
     new Proxy(client, {
       get(target, property, receiver) {
@@ -210,9 +211,12 @@ export function sabotageDispatchedStatements(
             const text = typeof first === 'string'
               ? first
               : (first as { text?: unknown } | null)?.text;
+            if (options.after && typeof text === 'string' && text.includes(options.after)) armed.add(target);
+            if (options.after && !armed.has(target)) return passthrough(target, args);
             const matches = typeof text === 'string'
               && (options.exact ? text === marker : text.includes(marker));
             if (!matches) return passthrough(target, args);
+            armed.delete(target);
             count += 1;
             return (async () => {
               await passthrough(target, args);

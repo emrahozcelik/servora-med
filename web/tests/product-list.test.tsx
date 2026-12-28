@@ -129,7 +129,7 @@ function change(element: HTMLInputElement | HTMLSelectElement, value: string) {
 describe('routed Product list screen', () => {
   let container: HTMLDivElement; let root: Root;
   beforeEach(() => { container = document.createElement('div'); document.body.append(container); root = createRoot(container); });
-  afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); });
+  afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
   async function mount(initialEntry: string, load: Parameters<typeof ProductListScreen>[0]['load']) {
     const router = createMemoryRouter([{ path: '/products', element: <ProductListScreen user={manager} load={load} /> }], { initialEntries: [initialEntry] });
@@ -138,6 +138,7 @@ describe('routed Product list screen', () => {
   }
 
   it('keeps focused search operable through multi-character pending refetches and ignores stale results', async () => {
+    vi.useFakeTimers();
     const older = deferred<ReturnType<typeof page>>(); const latest = deferred<ReturnType<typeof page>>();
     const load = vi.fn().mockResolvedValueOnce(page([])).mockReturnValueOnce(older.promise).mockReturnValueOnce(latest.promise);
     const router = await mount('/products', load); await act(async () => { await Promise.resolve(); });
@@ -148,7 +149,10 @@ describe('routed Product list screen', () => {
     expect(container.querySelector('#product-search')).toBe(search);
     expect(container.querySelector('.product-results')?.getAttribute('aria-busy')).toBe('true');
 
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(load).toHaveBeenCalledTimes(2);
     await act(async () => change(search, 'im'));
+    await act(async () => vi.advanceTimersByTimeAsync(300));
     expect(router.state.location.search).toBe('?q=im'); expect(document.activeElement).toBe(search);
     await act(async () => latest.resolve(page([{ ...product, id: 'latest', name: 'İmplant' }])));
     await act(async () => older.resolve(page([{ ...product, id: 'older', name: 'Eski sonuç' }])));
@@ -163,9 +167,49 @@ describe('routed Product list screen', () => {
     const router = await mount('/products?q=implant&offset=6', load); await act(async () => { await Promise.resolve(); });
     const search = container.querySelector('#product-search') as HTMLInputElement;
     await act(async () => change(search, 'vida')); await act(async () => { await Promise.resolve(); });
+    await act(async () => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     expect(router.state.location.search).toBe('?q=vida');
     await act(async () => (container.querySelector('.product-pagination [class*="pagination-next"] button') as HTMLButtonElement).click());
     expect(router.state.location.search).toBe('?q=vida&offset=6');
+  });
+
+  it('coalesces typing, submits once on Enter and cancels a pending read on clear', async () => {
+    vi.useFakeTimers();
+    const load = vi.fn().mockResolvedValue(page([]));
+    const router = await mount('/products?offset=6', load);
+    const field = container.querySelector<HTMLInputElement>('#product-search')!;
+    expect(field.parentElement?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    for (const value of ['İ', 'İm', 'İmplant']) {
+      await act(async () => change(field, value));
+      await act(async () => vi.advanceTimersByTimeAsync(180));
+    }
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'İmplant' }));
+    expect(router.state.location.search).not.toContain('offset');
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => change(field, 'Başka'));
+    await act(async () => container.querySelector<HTMLButtonElement>('.list-search-field button')!.click());
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(document.activeElement).toBe(field);
+    expect(router.state.location.search).toBe('');
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(load.mock.lastCall?.[0].q).toBeUndefined();
+  });
+
+  it('waits for composed input before searching and never submits unfinished text', async () => {
+    vi.useFakeTimers();
+    const load = vi.fn().mockResolvedValue(page([]));
+    await mount('/products', load);
+    const field = container.querySelector<HTMLInputElement>('#product-search')!;
+    await act(async () => { field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+    await act(async () => change(field, 'İ'));
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'İ' })); });
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'İ' }));
   });
 
   it('retries a routed request and classifies empty response as initial-empty', async () => {
@@ -197,13 +241,13 @@ describe('routed Product list screen', () => {
     expect(router.state.location.pathname).toBe('/products/product-1');
   });
 
-  it('clears product search from toolbar Temizle button and empty-state action', async () => {
+  it('clears product search from toolbar clear button and empty-state action', async () => {
     const load = vi.fn().mockResolvedValue(page([]));
     const router = await mount('/products?q=implant', load);
     await act(async () => { await Promise.resolve(); });
     const emptyClear = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Aramayı temizle');
     expect(emptyClear).toBeTruthy();
-    const toolbarClear = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Temizle');
+    const toolbarClear = container.querySelector<HTMLButtonElement>('.list-search-field button[aria-label="Aramayı temizle"]');
     expect(toolbarClear).toBeTruthy();
     await act(async () => toolbarClear!.click());
     expect(router.state.location.search).toBe('');

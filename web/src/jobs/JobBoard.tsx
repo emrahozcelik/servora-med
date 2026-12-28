@@ -5,6 +5,7 @@ import type { CurrentUser } from '../services/api';
 import { PriorityChip } from '../ui/PriorityChip';
 import { JobTypeIcon, StatusSignalIcon } from '../ui/signal-icons';
 import { CompactWorkflowSummary } from './CompactWorkflowSummary';
+import { PastMeetingPendingBadge } from './PastMeetingPendingBadge';
 import type { JobCardBoard, JobCardListItem } from './jobs-api';
 import { jobEngagementLabel, jobTypeLabels } from './job-labels';
 import { deriveCompactWorkflowSummary } from './job-workflow-presentation';
@@ -36,6 +37,7 @@ function BoardCard({ job, user }: { job: JobCardListItem; user: CurrentUser }) {
             : jobTypeLabels[job.type]}
         </span>
         <PriorityChip priority={job.priority} longLabel />
+        <PastMeetingPendingBadge visible={Boolean(job.pastMeetingResultPending)} />
         <dl className="job-board-card-facts">
           <div>
             <dt>Müşteri</dt>

@@ -859,4 +859,345 @@ describe('JobCardService.availableSlots', () => {
     expect(tx.getAssignee).not.toHaveBeenCalled();
     expect(tx.customerExists).not.toHaveBeenCalled();
   });
+
+  it('returns the same-read server jobVersion with the persisted-duration slots', async () => {
+    const currentJobId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const tx = {
+      getJob: vi.fn().mockResolvedValue({
+        id: currentJobId,
+        organizationId: actor.organizationId,
+        customerId: input.customerId,
+        type: input.type,
+        assignedTo: input.assignedTo,
+        status: 'NEW',
+        version: 7,
+        // A custom 90-minute persisted interval, not the canonical 60.
+        scheduledAt: '2026-08-16T10:00:00.000Z',
+        scheduledEndsAt: '2026-08-16T11:30:00.000Z',
+      }),
+      getAssignee: vi.fn().mockResolvedValue({
+        id: input.assignedTo,
+        organizationId: actor.organizationId,
+        role: 'STAFF' as const,
+        isActive: true,
+      }),
+      customerExists: vi.fn().mockResolvedValue(true),
+      getOrganizationTimezone: vi.fn().mockResolvedValue('UTC'),
+      findCustomerVisitDuplicate: async () => null,
+      listActiveOnSiteJobs: vi.fn().mockResolvedValue([]),
+      listRecentOnSiteVisits: vi.fn().mockResolvedValue([]),
+      listAssigneeCalendarIntervals: vi.fn().mockResolvedValue([]),
+    };
+    const repository = {
+      executeTransaction: vi.fn(async (work: (value: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as JobCardRepository;
+
+    const result = await new JobCardService(
+      repository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(actor, {
+      ...input,
+      jobCardId: currentJobId,
+      expectedJobVersion: 7,
+    });
+
+    expect(result.jobVersion).toBe(7);
+    expect(result.slots[0]).toEqual({
+      startsAt: '2026-08-17T10:00:00.000Z',
+      endsAt: '2026-08-17T11:30:00.000Z',
+    });
+    for (const slot of result.slots) {
+      expect(Date.parse(slot.endsAt) - Date.parse(slot.startsAt)).toBe(90 * 60_000);
+    }
+  });
+
+  it('returns an empty versioned receipt instead of an empty legacy one', async () => {
+    const currentJobId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const tx = {
+      getJob: vi.fn().mockResolvedValue({
+        id: currentJobId,
+        organizationId: actor.organizationId,
+        customerId: input.customerId,
+        type: input.type,
+        assignedTo: input.assignedTo,
+        status: 'NEW',
+        version: 3,
+        scheduledAt: '2026-08-16T10:00:00.000Z',
+        scheduledEndsAt: '2026-08-16T11:00:00.000Z',
+      }),
+      getAssignee: vi.fn().mockResolvedValue({
+        id: input.assignedTo,
+        organizationId: actor.organizationId,
+        role: 'STAFF' as const,
+        isActive: true,
+      }),
+      customerExists: vi.fn().mockResolvedValue(true),
+      getOrganizationTimezone: vi.fn().mockResolvedValue('UTC'),
+      findCustomerVisitDuplicate: async () => null,
+      listActiveOnSiteJobs: vi.fn().mockResolvedValue([]),
+      listRecentOnSiteVisits: vi.fn().mockResolvedValue([]),
+      listAssigneeCalendarIntervals: vi.fn().mockResolvedValue([{
+        startsAt: '2026-08-01T00:00:00.000Z',
+        endsAt: '2026-10-01T00:00:00.000Z',
+      }]),
+    };
+    const repository = {
+      executeTransaction: vi.fn(async (work: (value: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as JobCardRepository;
+
+    const result = await new JobCardService(
+      repository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(actor, {
+      ...input,
+      jobCardId: currentJobId,
+      expectedJobVersion: 3,
+    });
+
+    expect(result).toEqual({ slots: [], jobVersion: 3 });
+  });
+
+  it('keeps the legacy job-anchored receipt exactly { slots }', async () => {
+    const currentJobId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const tx = {
+      getJob: vi.fn().mockResolvedValue({
+        id: currentJobId,
+        organizationId: actor.organizationId,
+        customerId: input.customerId,
+        type: input.type,
+        assignedTo: input.assignedTo,
+        status: 'NEW',
+        version: 7,
+        scheduledAt: '2026-08-16T10:00:00.000Z',
+        scheduledEndsAt: '2026-08-16T11:00:00.000Z',
+      }),
+      getAssignee: vi.fn().mockResolvedValue({
+        id: input.assignedTo,
+        organizationId: actor.organizationId,
+        role: 'STAFF' as const,
+        isActive: true,
+      }),
+      customerExists: vi.fn().mockResolvedValue(true),
+      getOrganizationTimezone: vi.fn().mockResolvedValue('UTC'),
+      findCustomerVisitDuplicate: async () => null,
+      listActiveOnSiteJobs: vi.fn().mockResolvedValue([]),
+      listRecentOnSiteVisits: vi.fn().mockResolvedValue([]),
+      listAssigneeCalendarIntervals: vi.fn().mockResolvedValue([]),
+    };
+    const repository = {
+      executeTransaction: vi.fn(async (work: (value: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as JobCardRepository;
+
+    const result = await new JobCardService(
+      repository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(actor, { ...input, jobCardId: currentJobId });
+
+    expect(Object.keys(result)).toEqual(['slots']);
+    expect(result).not.toHaveProperty('jobVersion');
+  });
+
+  it('rejects a stale version precondition before any availability read', async () => {
+    const currentJobId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const tx = {
+      getJob: vi.fn().mockResolvedValue({
+        id: currentJobId,
+        organizationId: actor.organizationId,
+        customerId: input.customerId,
+        type: input.type,
+        assignedTo: input.assignedTo,
+        status: 'NEW',
+        version: 7,
+        scheduledAt: '2026-08-16T10:00:00.000Z',
+        scheduledEndsAt: '2026-08-16T11:00:00.000Z',
+      }),
+      getAssignee: vi.fn().mockResolvedValue({
+        id: input.assignedTo,
+        organizationId: actor.organizationId,
+        role: 'STAFF' as const,
+        isActive: true,
+      }),
+      customerExists: vi.fn().mockResolvedValue(true),
+      getOrganizationTimezone: vi.fn(),
+      findCustomerVisitDuplicate: async () => null,
+      listActiveOnSiteJobs: vi.fn(),
+      listRecentOnSiteVisits: vi.fn(),
+      listAssigneeCalendarIntervals: vi.fn(),
+    };
+    const repository = {
+      executeTransaction: vi.fn(async (work: (value: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as JobCardRepository;
+
+    await expect(new JobCardService(
+      repository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(actor, {
+      ...input,
+      jobCardId: currentJobId,
+      expectedJobVersion: 6,
+    })).rejects.toMatchObject({ code: 'VERSION_CONFLICT', statusCode: 409 });
+    expect(tx.getOrganizationTimezone).not.toHaveBeenCalled();
+    expect(tx.listAssigneeCalendarIntervals).not.toHaveBeenCalled();
+  });
+
+  it('conceals an unreachable job before reporting a stale version', async () => {
+    const currentJobId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const tx = {
+      getJob: vi.fn().mockResolvedValue({
+        id: currentJobId,
+        organizationId: actor.organizationId,
+        customerId: input.customerId,
+        type: input.type,
+        assignedTo: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        status: 'NEW',
+        version: 7,
+        scheduledAt: '2026-08-16T10:00:00.000Z',
+        scheduledEndsAt: '2026-08-16T11:00:00.000Z',
+      }),
+      getAssignee: vi.fn(),
+      customerExists: vi.fn(),
+      getOrganizationTimezone: vi.fn(),
+      findCustomerVisitDuplicate: async () => null,
+      listActiveOnSiteJobs: vi.fn(),
+      listRecentOnSiteVisits: vi.fn(),
+      listAssigneeCalendarIntervals: vi.fn(),
+    };
+    const repository = {
+      executeTransaction: vi.fn(async (work: (value: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as JobCardRepository;
+    const staffActor: JobCardActor = {
+      id: input.assignedTo,
+      organizationId: actor.organizationId,
+      role: 'STAFF',
+    };
+
+    await expect(new JobCardService(
+      repository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(staffActor, {
+      ...input,
+      jobCardId: currentJobId,
+      expectedJobVersion: 1,
+    })).rejects.toMatchObject({ code: 'JOB_CARD_NOT_FOUND', statusCode: 404 });
+    expect(tx.getAssignee).not.toHaveBeenCalled();
+  });
+
+  it('keeps assignee and customer eligibility ahead of the stale version', async () => {
+    const currentJobId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const job = {
+      id: currentJobId,
+      organizationId: actor.organizationId,
+      customerId: input.customerId,
+      type: input.type,
+      assignedTo: input.assignedTo,
+      status: 'NEW',
+      version: 7,
+      scheduledAt: '2026-08-16T10:00:00.000Z',
+      scheduledEndsAt: '2026-08-16T11:00:00.000Z',
+    };
+    const request = { ...input, jobCardId: currentJobId, expectedJobVersion: 6 };
+
+    const inactiveAssigneeTx = {
+      getJob: vi.fn().mockResolvedValue(job),
+      getAssignee: vi.fn().mockResolvedValue({
+        id: input.assignedTo,
+        organizationId: actor.organizationId,
+        role: 'STAFF' as const,
+        isActive: false,
+      }),
+      customerExists: vi.fn(),
+      getOrganizationTimezone: vi.fn(),
+      findCustomerVisitDuplicate: async () => null,
+      listActiveOnSiteJobs: vi.fn(),
+      listRecentOnSiteVisits: vi.fn(),
+      listAssigneeCalendarIntervals: vi.fn(),
+    };
+    await expect(new JobCardService(
+      {
+        executeTransaction: vi.fn(async (
+          work: (value: typeof inactiveAssigneeTx) => Promise<unknown>,
+        ) => work(inactiveAssigneeTx)),
+      } as unknown as JobCardRepository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(actor, request)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      statusCode: 403,
+    });
+    expect(inactiveAssigneeTx.listAssigneeCalendarIntervals).not.toHaveBeenCalled();
+
+    const missingCustomerTx = {
+      getJob: vi.fn().mockResolvedValue(job),
+      getAssignee: vi.fn().mockResolvedValue({
+        id: input.assignedTo,
+        organizationId: actor.organizationId,
+        role: 'STAFF' as const,
+        isActive: true,
+      }),
+      customerExists: vi.fn().mockResolvedValue(false),
+      getOrganizationTimezone: vi.fn(),
+      findCustomerVisitDuplicate: async () => null,
+      listActiveOnSiteJobs: vi.fn(),
+      listRecentOnSiteVisits: vi.fn(),
+      listAssigneeCalendarIntervals: vi.fn(),
+    };
+    await expect(new JobCardService(
+      {
+        executeTransaction: vi.fn(async (
+          work: (value: typeof missingCustomerTx) => Promise<unknown>,
+        ) => work(missingCustomerTx)),
+      } as unknown as JobCardRepository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(actor, request)).rejects.toMatchObject({
+      code: 'CUSTOMER_NOT_FOUND',
+      statusCode: 404,
+    });
+    expect(missingCustomerTx.listAssigneeCalendarIntervals).not.toHaveBeenCalled();
+  });
+
+  it('rejects a versioned preview without a job anchor before opening a transaction', async () => {
+    const repository = {
+      executeTransaction: vi.fn(),
+    } as unknown as JobCardRepository;
+
+    await expect(new JobCardService(
+      repository,
+      () => new Date('2026-08-01T00:00:00.000Z'),
+      undefined,
+      undefined,
+      undefined,
+      { enabled: true, reminderLeadMinutes: 30 },
+    ).availableSlots(actor, {
+      ...input,
+      expectedJobVersion: 7,
+    })).rejects.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400 });
+    expect(repository.executeTransaction).not.toHaveBeenCalled();
+  });
 });

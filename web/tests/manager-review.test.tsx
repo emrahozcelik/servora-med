@@ -64,6 +64,11 @@ const job: JobCard = {
   followUpContext: null,
   hasOpenOverdueIncident: false,
   correctionDueAt: null,
+  retrospectiveRecordedAt: null,
+  pastMeetingRecordAvailable: false,
+  pastMeetingResultPending: false,
+  meetingHeldDecisionAvailable: false,
+  meetingHeldDeclaration: null,
   workflowContext: waitingContext,
 };
 const item: DeliveryItem = {
@@ -249,8 +254,12 @@ describe('Manager review', () => {
       await act(async () => { approve.click(); await flush(); });
       const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dialog.getAttribute('aria-modal')).toBe('true');
-      expect(dialog.querySelector('h2')?.textContent).toBe('İşi tamamlamak üzeresiniz');
-      expect(dialog.textContent).toContain('İşi “Tamamlandı” durumuna geçirir');
+      expect(dialog.querySelector('h2')?.textContent).toBe('İş onayı');
+      expect(dialog.hasAttribute('data-compact-decision')).toBe(true);
+      expect(dialog.querySelector<HTMLDetailsElement>('.approval-plan')?.open).toBe(false);
+      expect(buttonByName(dialog, 'Onay notu ekle')).toBeTruthy();
+      expect(dialog.querySelector('.workflow-dialog-details')).toBeNull();
+      expect(dialog.textContent).toContain('İş kapanacak ve aşağıdaki takip işi açılacak.');
       expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).split('?')[0]!.endsWith('/approve')
         && (init as RequestInit | undefined)?.method === 'POST')).toBe(false);
       await act(async () => {
@@ -374,6 +383,7 @@ describe('Manager review', () => {
         root.render(<JobDetailScreen jobId="job-1" user={user} onBack={() => {}} onChanged={() => {}} />);
         await flush();
       });
+      await act(async () => vi.dynamicImportSettled());
       await act(async () => {
         buttonByName(host, openLabel)!.click();
         await flush();
@@ -821,11 +831,20 @@ describe('Manager review', () => {
       dueDate: '2026-07-20',
       assignedTo: staff.id,
       assignee: { id: staff.id, name: staff.name },
-      workflowContext: contextWith(
-        ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
-        ['EDIT_JOB_FIELDS', 'VIEW_MEETING_RESULT', 'EDIT_MEETING_RESULT', 'VIEW_NOTES', 'ADD_NOTE'],
-        { startedAt: '2026-07-17T09:00:00.000Z' },
-      ),
+      workflowContext: {
+        ...contextWith(
+          ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
+          ['EDIT_JOB_FIELDS', 'VIEW_MEETING_RESULT', 'EDIT_MEETING_RESULT', 'VIEW_NOTES', 'ADD_NOTE'],
+          { startedAt: '2026-07-17T09:00:00.000Z' },
+        ),
+        // VISIT-SUBMIT-001: the client guard trusts canonical readiness; the
+        // server can still reject a raced or stale "ready" snapshot, and that
+        // MEETING_NOT_READY response must keep projecting into the form.
+        submissionReadiness: {
+          evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true,
+          items: [{ code: 'MEETING_SUMMARY_PRESENT', state: 'met', field: 'meetingSummary' }],
+        },
+      },
     };
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = withoutSaleCapability(String(input));
@@ -884,7 +903,10 @@ describe('Manager review', () => {
         await flush();
       });
 
-      const alert = host.querySelector<HTMLElement>('[role="alert"]')!;
+      const drawer = host.querySelector('.meeting-result-drawer [role="dialog"]')!;
+      const alert = drawer.querySelector<HTMLElement>('.detail-feedback-error[role="alert"]')!;
+      expect(host.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+      expect(host.querySelector('[data-job-detail-section="feedback"]')).toBeNull();
       expect(alert).toBe(document.activeElement);
       expect(alert.textContent).toContain('yapılandırılmış sonuç bilgileri');
       for (const [controlId, errorId] of [

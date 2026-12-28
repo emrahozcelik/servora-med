@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError, toErrorResponse } from '../src/errors/index.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
-import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
+import { weeklyReportRoutes } from '../src/modules/weekly-reports/routes.js';
 import type { JobCard, JobCardActor } from '../src/modules/job-cards/types.js';
 import type {
   WeeklyReportRow,
@@ -74,7 +74,9 @@ function repositoryDouble(input: {
     findJobCard: vi.fn().mockResolvedValue(job),
     getWeeklyReportByJobId: vi.fn().mockResolvedValue(report),
     getWeeklyReportSubmissionBySeq: vi.fn().mockResolvedValue(submission),
-    getUserDisplayName: vi.fn().mockResolvedValue(input.staffName ?? 'Ayşe Personel'),
+    getUserDisplayName: vi.fn().mockResolvedValue(
+      input.staffName === undefined ? 'Ayşe Personel' : input.staffName,
+    ),
     // Every write surface the download must never touch.
     appendActivity: vi.fn(),
     executeCriticalAction: vi.fn(),
@@ -91,6 +93,20 @@ function serviceWith(repository: ReturnType<typeof repositoryDouble>) {
 }
 
 describe('Weekly Report submission PDF — authorization matrix', () => {
+  it.each(['detail', 'history', 'pdf'] as const)('denies STAFF %s read if owner metadata disagrees', async (surface) => {
+    const repository = {
+      ...repositoryDouble({ report: reportRow({ staff_user_id: 'another-staff' }), submission: null }),
+      listWeeklyReportSubmissionRows: vi.fn(),
+    };
+    const service = serviceWith(repository);
+    const read = surface === 'detail' ? () => service.getWeeklyReport(staffActor, 'job-1')
+      : surface === 'history' ? () => service.listWeeklyReportSubmissions(staffActor, 'job-1')
+      : () => service.weeklyReportSubmissionPdf(staffActor, 'job-1', 2);
+    await expect(read()).rejects.toMatchObject({ code: 'WEEKLY_REPORT_NOT_FOUND', statusCode: 404 });
+    expect(repository.listWeeklyReportSubmissionRows).not.toHaveBeenCalled();
+    expect(repository.getWeeklyReportSubmissionBySeq).not.toHaveBeenCalled();
+  });
+
   it('serves the owning STAFF user for the explicit immutable seq', async () => {
     const repository = repositoryDouble();
     const result = await serviceWith(repository).weeklyReportSubmissionPdf(staffActor, 'job-1', 2);
@@ -157,7 +173,8 @@ describe('Weekly Report submission PDF — authorization matrix', () => {
   it('falls back to the submitter id when the display name is unavailable', async () => {
     const repository = repositoryDouble({ staffName: null });
     const result = await serviceWith(repository).weeklyReportSubmissionPdf(managerActor, 'job-1', 2);
-    expect(result.buffer.length).toBeGreaterThan(0);
+    expect(repository.getUserDisplayName).toHaveBeenCalledWith('org-1', 'staff-1');
+    expect(pdfDecodedText(result.buffer)).toMatch(/Personel\s*staff-1/);
   });
 
   it('projects the frozen source-work status end to end, never the live job status', async () => {
@@ -182,6 +199,10 @@ describe('Weekly Report submission PDF — authorization matrix', () => {
     });
     const result = await serviceWith(repository).weeklyReportSubmissionPdf(managerActor, 'job-1', 2);
     const text = pdfDecodedText(result.buffer);
+    expect(text).toContain('Dondurulmuş özet');
+    expect(text).toContain('Dondurulmuş yanıt');
+    expect(text).not.toContain('Canlı taslak özeti');
+    expect(text).not.toContain('Canlı yanıt');
     expect(text).toContain('Tamamlandı');
     expect(text).toContain('Onay bekliyor');
     expect(text).not.toContain('COMPLETED');
@@ -214,7 +235,11 @@ async function createApp(service: ReturnType<typeof routesServiceDouble>) {
       role: 'MANAGER', mustChangePassword: false, isActive: true, version: 1,
     };
   };
-  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: service as never, authenticate });
+  await app.register(weeklyReportRoutes, {
+    prefix: '/api/job-cards',
+    service: service as never,
+    authenticate,
+  });
   apps.push(app);
   return app;
 }

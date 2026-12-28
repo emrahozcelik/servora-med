@@ -28,6 +28,8 @@ export const NOTIFICATION_KINDS = [
   'job.start_reminder',
   'job.approval_wait_alert',
   'job.pending_acceptance_alert',
+  'job.outcome_review_requested',
+  'job.outcome_review_answered',
   'calendar.assigned',
   'calendar.rescheduled',
   'calendar.cancelled',

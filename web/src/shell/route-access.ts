@@ -10,7 +10,7 @@ import type { RouteId, RouteParams } from './route-identity';
  *
  * - overview/calendar/messages: capability-gated (else AppRouter redirects).
  * - reports/*, users/*, staffReport, productCreate, followUpCreate,
- *   settingsDataManagement/DemoData/BackupRecovery: role/capability-gated
+ *   settingsDataManagement/BackupRecovery: role/capability-gated
  *   (else AppRouter renders ForbiddenView).
  * - staffProfile: STAFF scoped to own id; MANAGER/ADMIN all.
  * - everything else authenticated: true.
@@ -34,6 +34,8 @@ export function canAccessRoute(
       return true;
     case 'overview':
       return user.capabilities?.overviewDashboard === true;
+    case 'interventions':
+      return user.role === 'ADMIN' || user.role === 'MANAGER';
     case 'calendar':
       return user.capabilities?.calendar === true;
     case 'messages':
@@ -45,6 +47,7 @@ export function canAccessRoute(
     case 'reportCustomers':
     case 'reportDeliveries':
     case 'reportApprovals':
+    case 'reportInterventions':
     case 'reportSalesFollowUp':
     case 'staffReport':
       return user.role !== 'STAFF';
@@ -52,7 +55,6 @@ export function canAccessRoute(
     case 'userCreate':
     case 'userDetail':
     case 'settingsDataManagement':
-    case 'settingsDemoData':
       return user.role === 'ADMIN';
     case 'settingsBackupRecovery':
       return user.role === 'ADMIN' && user.capabilities?.backup === true;

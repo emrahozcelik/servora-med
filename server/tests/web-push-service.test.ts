@@ -191,13 +191,16 @@ describe('WebPushService disable', () => {
     const repository = { disable: vi.fn().mockResolvedValue(activeSubscription) };
     const service = new WebPushService(enabledConfig, repository as never);
 
-    await expect(service.reconcileMissing(identity, activeSubscription.id))
+    await expect(service.reconcileMissing(identity, {
+      id: activeSubscription.id, fingerprint: activeSubscription.subscriptionFingerprint,
+    }))
       .resolves.toBeUndefined();
     expect(repository.disable).toHaveBeenCalledWith(
       identity,
       activeSubscription.id,
       'REPLACED',
       expect.any(Date),
+      activeSubscription.subscriptionFingerprint,
     );
   });
 

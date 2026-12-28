@@ -1,0 +1,13 @@
+RESCUE-004/D1 P2 — full AppShell acceptance run record
+
+source: 9ecc090f0d4f558d02575efd6df15125873a68bf
+command:
+  cd web
+  TZ=UTC FLEET_EVIDENCE_DIR=<run evidence dir> \
+    CONNECTED_VISUAL_SOURCE=9ecc090f0d4f558d02575efd6df15125873a68bf \
+    /opt/homebrew/opt/node@22/bin/node scripts/connected-workflows-recovery-acceptance.mjs
+stdout on success: none (assertions throw on failure)
+exit: 0
+result: completed=true, issues=[], samples=7, keepTimeMatrix=7, slotComparisonMatrix=7, recoveryTimingD1=11/11
+raw report: measurements.json
+summary: logs/acceptance-summary.log

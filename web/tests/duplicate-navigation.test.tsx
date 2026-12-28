@@ -99,7 +99,7 @@ it('F13: ALL deep links reach terminal pairs and switching views resets only the
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     urls.push(String(url));
     return new Response(JSON.stringify({
-      scope: { dataClass: 'BUSINESS', includesInactive: true, anchorCustomerId: 'a' }, asOf: comparison.asOf,
+      scope: { includesInactive: true, anchorCustomerId: 'a' }, asOf: comparison.asOf,
       matchingRuleVersion: 'crm-duplicate-v1', coverage: 'COMPLETE_SOURCE', rawPairCount: '1', largestNameGroupSize: 2, largestPhoneGroupSize: 2,
       items: [{ pair: comparison.pair, customerA: customer, customerB: { ...customer, id: 'b' }, matchingCodes: ['SAME_NAME'], warnings: [], comparisonStatus: 'READY',
         review: { ...comparison.review, id: 'review-1', version: 1, reviewStatus: 'DISMISSED', effectiveStatus: 'DISMISSED', freshness: 'CURRENT' } }],

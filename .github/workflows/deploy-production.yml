@@ -98,6 +98,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set -Eeuo pipefail
+          sudo bash ../ops/ci/apt-ubuntu-sources-only.sh
           sudo bash ../ops/ci/use-azure-apt-mirror.sh
           npm ci
           bash ../ops/ci/prefetch-playwright-apt-deps.sh

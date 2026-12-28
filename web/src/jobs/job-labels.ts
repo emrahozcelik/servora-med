@@ -3,6 +3,7 @@ import type {
   AssignmentOfferState,
   AssignmentOfferUrgentReason,
   AssignmentReasonCode,
+  AssignmentSuggestedSolution,
   ChangeRequestReasonCode,
   DeliveryPurpose,
   JobCardActivityStatus,
@@ -21,6 +22,14 @@ export const jobTypeLabels: Record<JobCardType, string> = {
   WEEKLY_REPORT: 'Haftalık rapor',
   SALE: 'Satış kaydı',
 };
+
+/** Display database decimals in Turkish without rounding or changing the submitted string. */
+export function deliveryQuantityLabel(quantity: string): string {
+  const match = /^(\d+)\.(\d+)$/.exec(quantity);
+  if (!match) return quantity;
+  const fraction = match[2].replace(/0+$/, '');
+  return fraction ? match[1] + ',' + fraction : match[1];
+}
 
 /** Neutral label for a job type this client does not recognise. */
 export const UNKNOWN_JOB_TYPE_LABEL = 'Diğer';
@@ -135,6 +144,8 @@ export const changeRequestResolutionLabels: Record<string, string> = {
   RESCHEDULED: 'Yeniden planlandı',
   LINKED_JOB_CREATED: 'Bağlı yeni iş oluşturuldu',
   REJECTED: 'Reddedildi',
+  ACKNOWLEDGED_ONLY: 'Kayda alındı ve kapatıldı',
+  MEETING_HELD: 'Görüşme gerçekleşti',
   CANCELLED: 'İptal ile kapatıldı',
   SUPERSEDED: 'Sonraki işlemle kapatıldı',
 };
@@ -176,13 +187,31 @@ export function assignmentOfferUrgentReasonLabel(
 export const assignmentReasonLabels: Record<AssignmentReasonCode, string> = {
   SCHEDULE_CONFLICT: 'Plan çakışması',
   ON_LEAVE: 'İzinli / müsait değilim',
+  OUT_OF_TOWN: 'Şehir dışındayım',
   TOO_FAR: 'Konum çok uzak',
+  CUSTOMER_POSTPONED: changeRequestReasonLabels.CUSTOMER_POSTPONED,
+  WRONG_PRODUCT: changeRequestReasonLabels.WRONG_PRODUCT,
   MISSING_STOCK_OR_EQUIPMENT: 'Stok veya ekipman eksik',
   OTHER: 'Diğer',
 };
 
 export function assignmentReasonLabel(code: AssignmentReasonCode | null | undefined): string {
   return code ? assignmentReasonLabels[code] : 'Neden belirtilmedi';
+}
+
+/** RESCUE-002: the typed solution the Staff member proposes. */
+export const assignmentSuggestedSolutionLabels: Record<AssignmentSuggestedSolution, string> = {
+  RESCHEDULE_SELF: 'Başka bir zamanda kendim yapabilirim',
+  REASSIGN: 'Başka bir personele verilsin',
+  CORRECT_DETAILS: 'İş bilgileri düzeltilsin',
+  CANCEL_REQUEST: 'İptal edilmesini öneriyorum',
+  MANAGEMENT_DECIDES: 'Yönetici karar versin',
+};
+
+export function assignmentSuggestedSolutionLabel(
+  code: AssignmentSuggestedSolution | null | undefined,
+): string {
+  return code ? assignmentSuggestedSolutionLabels[code] : 'Öneri belirtilmedi';
 }
 
 /**
@@ -192,7 +221,10 @@ export function assignmentReasonLabel(code: AssignmentReasonCode | null | undefi
 export const assignmentOfferCloseReasonLabels: Record<AssignmentOfferCloseReason, string> = {
   SCHEDULE_CONFLICT: 'Plan çakışması',
   ON_LEAVE: 'İzinli / müsait değil',
+  OUT_OF_TOWN: 'Şehir dışında',
   TOO_FAR: 'Konum çok uzak',
+  CUSTOMER_POSTPONED: changeRequestReasonLabels.CUSTOMER_POSTPONED,
+  WRONG_PRODUCT: changeRequestReasonLabels.WRONG_PRODUCT,
   MISSING_STOCK_OR_EQUIPMENT: 'Stok veya ekipman eksik',
   OTHER: 'Diğer',
   REASSIGNED: 'Sorumlu personel değiştirildi',
@@ -226,6 +258,7 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'WEEKLY_REPORT_REMOVED',
   'SALE_FROM_VISIT_CREATED', 'SALE_DETAILS_UPDATED', 'SALE_ITEM_ADDED', 'SALE_ITEM_UPDATED', 'SALE_ITEM_REMOVED', 'SALE_DELIVERY_CREATED',
   'JOB_CREATED', 'JOB_ASSIGNED', 'JOB_PLANNED', 'JOB_ACCEPTED', 'JOB_STARTED',
+  'JOB_PAST_MEETING_RECORDED',
   'JOB_SUBMITTED_FOR_APPROVAL', 'JOB_APPROVED', 'JOB_REVISION_REQUESTED',
   'JOB_RESUMED', 'JOB_CANCELLED', 'JOB_INVALIDATED', 'JOB_FIELDS_UPDATED', 'DELIVERY_ITEM_ADDED',
   'DELIVERY_ITEM_UPDATED', 'DELIVERY_ITEM_REMOVED', 'NOTE_ADDED',
@@ -240,6 +273,7 @@ export const JOB_CARD_ACTIVITY_EVENTS = [
   'JOB_ASSIGNMENT_OFFER_OPENED', 'JOB_ASSIGNMENT_DECLINED', 'JOB_ASSIGNMENT_RELEASED',
   'JOB_ASSIGNMENT_OFFER_EXPIRED', 'JOB_ASSIGNMENT_OFFER_WITHDRAWN',
   'JOB_ASSIGNMENT_REMINDER_SENT',
+  'JOB_OUTCOME_REVIEW_REQUESTED', 'JOB_OUTCOME_REVIEW_ANSWERED', 'JOB_OUTCOME_REVIEW_CHANGED',
 ] as const;
 
 export type KnownJobCardActivityEvent = (typeof JOB_CARD_ACTIVITY_EVENTS)[number];
@@ -257,6 +291,7 @@ const LABELS: Record<KnownJobCardActivityEvent, string> = {
   JOB_PLANNED: 'İş planlandı',
   JOB_ACCEPTED: 'İş kabul edildi',
   JOB_STARTED: 'İş başlatıldı',
+  JOB_PAST_MEETING_RECORDED: 'Geçmiş görüşme kaydedildi',
   JOB_SUBMITTED_FOR_APPROVAL: 'Kontrole gönderildi',
   JOB_APPROVED: 'Kontrol tamamlandı',
   JOB_REVISION_REQUESTED: 'Düzeltme için geri gönderildi',
@@ -286,6 +321,9 @@ const LABELS: Record<KnownJobCardActivityEvent, string> = {
   JOB_ASSIGNMENT_OFFER_EXPIRED: 'Kabul süresi yanıtsız geçti',
   JOB_ASSIGNMENT_REMINDER_SENT: 'Personele kabul hatırlatması gönderildi',
   JOB_ASSIGNMENT_OFFER_WITHDRAWN: 'Kabul teklifi geri çekildi',
+  JOB_OUTCOME_REVIEW_REQUESTED: 'İş sonucu istendi',
+  JOB_OUTCOME_REVIEW_ANSWERED: 'Personel sonuç talebini yanıtladı',
+  JOB_OUTCOME_REVIEW_CHANGED: 'Sonuçlandırma incelemesi güncellendi',
 };
 
 export function isKnownJobCardActivityEvent(value: string): value is KnownJobCardActivityEvent {

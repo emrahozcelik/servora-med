@@ -139,6 +139,18 @@ export function parseDashboardReportQuery(raw: unknown): ReportRangeQuery {
   return { requestedRange: requestedRange(value), ...(value.includeSaleCapability === 'true' ? { includeSaleCapability: true } : {}) };
 }
 
+export function parseStaffPerformanceQuery(raw: unknown) {
+  const value = exactScalarQuery(raw, [...RANGE_KEYS, 'includeAvatarVersion']);
+  if (value.includeAvatarVersion !== undefined && value.includeAvatarVersion !== 'true') {
+    throw validation('includeAvatarVersion');
+  }
+  return {
+    requestedRange: requestedRange(value),
+    includeSaleCapability: value.includeSaleCapability === 'true',
+    ...(value.includeAvatarVersion === 'true' && { includeAvatarVersion: true }),
+  };
+}
+
 export function parseStaffReportQuery(raw: unknown): ReportRangeQuery {
   const value = exactScalarQuery(raw, RANGE_KEYS);
   return { requestedRange: requestedRange(value), ...(value.includeSaleCapability === 'true' ? { includeSaleCapability: true } : {}) };

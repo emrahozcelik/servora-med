@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PageCreateActionProvider, usePageCreateAction } from '../src/shell/page-create-action';
 import { CalendarPage } from '../src/calendar/CalendarPage';
 import { isoInstantToLocalDateTime } from '../src/jobs/scheduling';
 import type { CurrentUser } from '../src/services/api';
@@ -179,6 +180,40 @@ describe('CalendarPage', () => {
     const days = (to.valueOf() - from.valueOf()) / (24 * 60 * 60 * 1000);
     expect(days).toBeLessThanOrEqual(42);
     expect(days).toBeGreaterThanOrEqual(35);
+  });
+
+  it('scopes the first calendar read to the staff profile in the link', async () => {
+    await render(manager, '/calendar?assignedTo=staff-2');
+    expect(calendarApi.listCalendar).toHaveBeenCalledTimes(1);
+    expect(calendarApi.listCalendar.mock.calls[0][0].assignedTo).toBe('staff-2');
+    expect(container.querySelector<HTMLSelectElement>('#calendar-personnel-filter')?.value).toBe('staff-2');
+  });
+
+  it('ignores another assignee in calendar links for staff', async () => {
+    await render(staff, '/calendar?assignedTo=staff-2');
+    expect(calendarApi.listCalendar.mock.calls[0][0].assignedTo).toBeUndefined();
+  });
+
+  it('keeps both plan controls disabled for an unavailable assignee until a valid selection', async () => {
+    function TopbarAction() {
+      const action = usePageCreateAction();
+      return action && <button id="topbar-plan" disabled={action.disabled}>{action.label}</button>;
+    }
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/calendar?assignedTo=missing']}>
+        <PageCreateActionProvider><TopbarAction /><CalendarPage user={manager} /></PageCreateActionProvider>
+      </MemoryRouter>,
+    ));
+    const disabled = () => Array.from(container.querySelectorAll<HTMLButtonElement>(
+      '#topbar-plan, .page-create-action',
+    ), button => button.disabled);
+    expect(disabled()).toEqual([true, true]);
+    const select = container.querySelector<HTMLSelectElement>('#calendar-personnel-filter')!;
+    await act(async () => {
+      select.value = 'staff-1';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(disabled()).toEqual([false, false]);
   });
 
   it('shows the Manager staff filter', async () => {
@@ -455,6 +490,38 @@ describe('CalendarPage', () => {
       title: 'Depo sayımı',
     }));
     expect(jobsApi.patchJobCard).not.toHaveBeenCalled();
+  });
+
+  it('keeps a late manual save from closing a newly opened F36 panel', async () => {
+    let finish!: () => void;
+    calendarApi.createManualEvent.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({}); }));
+    await render();
+    const create = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Kişisel plan ekle'))!;
+    await act(async () => create.click());
+    const form = document.querySelector<HTMLFormElement>('form.calendar-form')!;
+    await act(async () => setReactValue(form.querySelector('input[maxlength="200"]')!, 'Depo sayımı'));
+    form.querySelector<HTMLButtonElement>('button[type=submit]')!.focus();
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(calendarApi.createManualEvent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(form.querySelector('[data-saving-plan]'));
+    await act(async () => form.querySelector<HTMLButtonElement>('.secondary-button')!.click());
+    await act(async () => create.click());
+    const next = document.querySelector<HTMLFormElement>('form.calendar-form')!;
+    expect(next).not.toBe(form);
+    const input = next.querySelector<HTMLInputElement>('input[maxlength="200"]')!;
+    await act(async () => setReactValue(input, 'Plan B taslağı'));
+    input.focus();
+    const readsBeforeLateSuccess = calendarApi.listCalendar.mock.calls.length;
+    calendarApi.listCalendar.mockResolvedValueOnce([{ ...manualEvent, title: 'Depo sayımı' }]);
+    await act(async () => finish());
+    expect(calendarApi.listCalendar.mock.calls.length).toBe(readsBeforeLateSuccess + 1);
+    expect(container.querySelector('.calendar-workspace')?.textContent).toContain('Depo sayımı');
+    expect(input.value).toBe('Plan B taslağı');
+    expect(document.activeElement).toBe(input);
+    expect(next.isConnected).toBe(true);
   });
 
   it('edits a General Task as a point without an end field or implicit duration', async () => {
@@ -1057,5 +1124,236 @@ describe('CalendarPage notification reconciliation', () => {
     expect(notificationsApi.markNotificationsReadByEntity).toHaveBeenCalledWith(
       'calendar-event', 'job-event-1',
     );
+  });
+});
+
+describe('CalendarPage RESCUE-004/A staffReservationReleased presentation', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  const releasedJobEvent = {
+    ...jobEvent,
+    id: 'job-released-1',
+    title: 'Anadolu Dental ürün teslimi',
+    startsAt: '2026-07-29T11:00:00.000Z',
+    endsAt: '2026-07-29T12:00:00.000Z',
+    jobStatus: 'NEW',
+    staffReservationReleased: true,
+  };
+
+  const reservedJobEvent = {
+    ...jobEvent,
+    id: 'job-reserved-1',
+    title: 'Ege Dental ürün teslimi',
+    startsAt: '2026-07-29T13:00:00.000Z',
+    endsAt: '2026-07-29T14:00:00.000Z',
+    jobStatus: 'NEW',
+    staffReservationReleased: false,
+  };
+
+  const legacyPastNewJobEvent = {
+    ...jobEvent,
+    id: 'job-legacy-past-1',
+    title: 'Eski sunucu yanıtı ziyareti',
+    startsAt: '2026-07-28T07:00:00.000Z',
+    endsAt: '2026-07-28T08:00:00.000Z',
+    jobStatus: 'NEW',
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(TEST_TODAY);
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    calendarApi.listCalendar.mockResolvedValue([
+      releasedJobEvent,
+      reservedJobEvent,
+      legacyPastNewJobEvent,
+      manualEvent,
+    ]);
+    calendarApi.listCalendarAssignees.mockResolvedValue([
+      { id: 'staff-1', name: 'Ayşe Personel' },
+      { id: 'staff-2', name: 'Bora Personel' },
+    ]);
+    calendarApi.getCalendarEvent.mockResolvedValue(releasedJobEvent);
+    jobsApi.findAvailableSlots.mockResolvedValue({ slots: [] });
+    jobsApi.patchJobCard.mockResolvedValue({
+      id: 'job-1',
+      version: 3,
+      assignedTo: 'staff-1',
+      title: releasedJobEvent.title,
+      assignee: { id: 'staff-1', name: 'Ayşe Personel' },
+      assignmentTransitionId: null,
+    });
+    resizeTo(1024);
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  async function render(user: CurrentUser = manager, path = '/calendar') {
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={[path]}><CalendarPage user={user} /></MemoryRouter>);
+    });
+    await act(async () => {});
+  }
+
+  it('distinguishes released JOB events on desktop while keeping reserved, legacy and manual events unchanged', async () => {
+    await render();
+
+    const releasedChip = container.querySelector<HTMLButtonElement>('button[data-event-id="job-released-1"]');
+    expect(releasedChip).toBeTruthy();
+    expect(releasedChip!.className).toContain('servora-calendar-event-summary--released');
+    expect(releasedChip!.getAttribute('data-reservation-released')).toBe('true');
+    expect(releasedChip!.getAttribute('aria-label')).toContain('İş · Müdahale gerekiyor');
+    expect(releasedChip!.querySelector('.servora-calendar-event-status')?.textContent).toContain('Müdahale');
+    expect(releasedChip!.querySelector('.servora-calendar-event-status svg[aria-hidden="true"]')).toBeTruthy();
+
+    for (const id of ['job-reserved-1', 'job-legacy-past-1', 'event-1']) {
+      const chip = container.querySelector<HTMLButtonElement>(`button[data-event-id="${id}"]`);
+      expect(chip).toBeTruthy();
+      expect(chip!.className).not.toContain('servora-calendar-event-summary--released');
+      expect(chip!.hasAttribute('data-reservation-released')).toBe(false);
+      expect(chip!.querySelector('.servora-calendar-event-status')).toBeNull();
+      expect(chip!.getAttribute('aria-label')).not.toContain('Müdahale');
+    }
+
+    const cards = Array.from(container.querySelectorAll('.calendar-event-card'));
+    expect(cards).toHaveLength(3);
+    const releasedCard = cards.find((card) => card.textContent?.includes('Anadolu Dental ürün teslimi'))!;
+    expect(releasedCard.className).toContain('calendar-event-card--released');
+    expect(releasedCard.textContent).toContain('Ayşe Personel');
+    expect(releasedCard.textContent).toContain('Müdahale gerekiyor');
+    expect(releasedCard.textContent).toContain('personel kapasitesi serbesttir');
+    expect(releasedCard.querySelector('.calendar-released-badge svg[aria-hidden="true"]')).toBeTruthy();
+    expect(releasedCard.querySelector('a[href="/jobs/job-1"]')?.textContent).toBe('İşi aç');
+
+    const nonReleasedCards = cards.filter((card) => card !== releasedCard);
+    for (const card of nonReleasedCards) {
+      expect(card.className).not.toContain('calendar-event-card--released');
+      expect(card.querySelector('.calendar-released-badge')).toBeNull();
+      expect(card.querySelector('.calendar-event-released-note')).toBeNull();
+    }
+
+    const prevDayButton = container.querySelector<HTMLButtonElement>('button[aria-label="2026-07-28"]')!;
+    await act(async () => prevDayButton.click());
+    await act(async () => {});
+    const legacyCard = container.querySelector('.calendar-event-card')!;
+    expect(legacyCard.textContent).toContain('Eski sunucu yanıtı ziyareti');
+    expect(legacyCard.className).not.toContain('calendar-event-card--released');
+    expect(legacyCard.querySelector('.calendar-released-badge')).toBeNull();
+  });
+
+  it('keeps released intervention status visible when selected and in the edit drawer without blocking saves', async () => {
+    await render(manager, '/calendar?event=job-released-1');
+
+    const selectedArticle = container.querySelector('article[aria-current="true"]')!;
+    expect(selectedArticle).toBeTruthy();
+    expect(selectedArticle.querySelector('.servora-operational-card--selected')).toBeTruthy();
+    expect(selectedArticle.querySelector('.calendar-released-badge')?.textContent).toContain('Müdahale gerekiyor');
+
+    const editBtn = Array.from(selectedArticle.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Düzenle')!;
+    await act(async () => editBtn.click());
+
+    const drawer = document.querySelector('[role="dialog"][aria-modal="true"]')!;
+    const notice = drawer.querySelector('.calendar-form-released-notice');
+    expect(notice).toBeTruthy();
+    expect(notice!.textContent).toContain('personel kapasitesi serbesttir');
+    expect(notice!.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+
+    await act(async () => {
+      drawer.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {});
+    expect(jobsApi.patchJobCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears released intervention notice after a window-on same-assignee schedule save refreshes calendar', async () => {
+    const reacquiredJobEvent = {
+      ...releasedJobEvent,
+      version: 3,
+      startsAt: '2026-07-29T14:00:00.000Z',
+      endsAt: '2026-07-29T15:00:00.000Z',
+      staffReservationReleased: false,
+    };
+    let currentReleasedEvent = releasedJobEvent;
+    calendarApi.listCalendar.mockImplementation(async () => [
+      currentReleasedEvent,
+      reservedJobEvent,
+      manualEvent,
+    ]);
+    jobsApi.patchJobCard.mockImplementationOnce(async () => {
+      currentReleasedEvent = reacquiredJobEvent;
+      return {
+        id: 'job-1',
+        version: 3,
+        assignedTo: 'staff-1',
+        title: releasedJobEvent.title,
+        assignee: { id: 'staff-1', name: 'Ayşe Personel' },
+        assignmentTransitionId: null,
+      };
+    });
+
+    await render(manager, '/calendar?event=job-released-1');
+
+    const releasedCardBefore = Array.from(container.querySelectorAll('.calendar-event-card'))
+      .find((card) => card.textContent?.includes('Anadolu Dental ürün teslimi'))!;
+    expect(releasedCardBefore.className).toContain('calendar-event-card--released');
+    expect(releasedCardBefore.querySelector('.calendar-released-badge')).toBeTruthy();
+
+    const editBtnBefore = Array.from(releasedCardBefore.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Düzenle')!;
+    await act(async () => editBtnBefore.click());
+
+    const drawer = document.querySelector('[role="dialog"][aria-modal="true"]')!;
+    expect(drawer.querySelector('.calendar-form-released-notice')).toBeTruthy();
+    const startInput = drawer.querySelector<HTMLInputElement>('#calendar-event-starts-at')!;
+    await act(async () => {
+      setReactValue(startInput, isoInstantToLocalDateTime(reacquiredJobEvent.startsAt));
+    });
+    await act(async () => {
+      drawer.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {});
+
+    expect(jobsApi.patchJobCard).toHaveBeenCalledTimes(1);
+    const updatedCard = Array.from(container.querySelectorAll('.calendar-event-card'))
+      .find((card) => card.textContent?.includes('Anadolu Dental ürün teslimi'))!;
+    expect(updatedCard.className).not.toContain('calendar-event-card--released');
+    expect(updatedCard.querySelector('.calendar-released-badge')).toBeNull();
+    expect(updatedCard.querySelector('.calendar-event-released-note')).toBeNull();
+    const updatedChip = container.querySelector<HTMLButtonElement>('button[data-event-id="job-released-1"]')!;
+    expect(updatedChip.className).not.toContain('servora-calendar-event-summary--released');
+    expect(updatedChip.hasAttribute('data-reservation-released')).toBe(false);
+
+    const editBtnAfter = Array.from(updatedCard.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Düzenle')!;
+    await act(async () => editBtnAfter.click());
+    const reopenedDrawer = document.querySelector('[role="dialog"][aria-modal="true"]')!;
+    expect(reopenedDrawer.querySelector('.calendar-form-released-notice')).toBeNull();
+    expect(reopenedDrawer.querySelector<HTMLInputElement>('#calendar-event-starts-at')?.value)
+      .toBe(isoInstantToLocalDateTime(reacquiredJobEvent.startsAt));
+  });
+
+  it('renders mobile compact attention cell semantics and agenda intervention details at 390px', async () => {
+    resizeTo(390);
+    await render();
+
+    const compactCount = container.querySelector('.servora-calendar-count--attention');
+    expect(compactCount).toBeTruthy();
+    expect(compactCount!.textContent).toBe('3');
+    expect(compactCount!.getAttribute('data-has-released')).toBe('true');
+    expect(compactCount!.getAttribute('aria-label')).toContain('1 müdahale gerekiyor');
+
+    const agendaBadge = container.querySelector('.calendar-agenda-section .calendar-released-badge');
+    expect(agendaBadge).toBeTruthy();
+    expect(agendaBadge!.textContent).toContain('Müdahale gerekiyor');
+    expect(agendaBadge!.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
   });
 });

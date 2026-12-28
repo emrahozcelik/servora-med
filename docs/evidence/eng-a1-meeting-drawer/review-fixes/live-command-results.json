@@ -1,0 +1,53 @@
+{
+  "gate": "JOBCARD_IDEMPOTENCY_RESPONSE_LOSS",
+  "result": "PASS",
+  "assertions": [
+    {
+      "id": "POSTGRES-ISOLATED-CLUSTER",
+      "status": "PASS",
+      "observed": "port=43537"
+    },
+    {
+      "id": "POSTGRES-DISPOSABLE-CREATED",
+      "status": "PASS",
+      "observed": "servora_jcid_7b4854a32c89"
+    },
+    {
+      "id": "F10-REAL-VALIDATION-REJECTION",
+      "status": "PASS",
+      "observed": "first PATCH returned 400"
+    },
+    {
+      "id": "F10-REAL-CONCURRENT-COMMIT",
+      "status": "PASS",
+      "observed": "concurrent PATCH returned 200, version 2"
+    },
+    {
+      "id": "F10-VALIDATION-RECONCILES-WITH-DRAFT",
+      "status": "PASS",
+      "observed": "exact original retry settled; local draft and canonical time coexist"
+    },
+    {
+      "id": "F10-REAL-CORRECTED-COMMIT",
+      "status": "PASS",
+      "observed": "corrected explicit PATCH committed on version 2"
+    },
+    {
+      "id": "F10-REAL-COMMIT-WITH-LOST-RESPONSE",
+      "status": "PASS",
+      "observed": "commit retained despite lost HTTP response"
+    },
+    {
+      "id": "F10-REAL-EXACT-SUCCESS-REPLAY",
+      "status": "PASS",
+      "observed": "same identity, body and expected version; no second version bump"
+    },
+    {
+      "id": "F10-POST-COMMIT-ACCESS-LOSS",
+      "status": "PASS",
+      "observed": "real commit followed by a simulated 404 read; stale form removed"
+    }
+  ],
+  "screenshots": [],
+  "failure": null
+}

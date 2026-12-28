@@ -19,6 +19,7 @@ const staffUser: CurrentUser = {
   mustChangePassword: false,
   isActive: true,
   version: 1,
+  avatarVersion: null,
   capabilities: { overviewDashboard: false, calendar: true, messaging: true },
 };
 

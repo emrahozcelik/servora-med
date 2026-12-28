@@ -65,7 +65,6 @@ class SchedulingMemoryRepository implements JobCardRepository {
         this.lockOrder.push('job');
         return find(org, id);
       },
-      getJobDeliveryScope: async () => ({ dataClass: 'BUSINESS', demoDatasetId: null }),
       getJobDetail: async (org, id) => {
         const job = find(org, id);
         return job ? this.detail(job) : null;
@@ -656,6 +655,7 @@ describe('normal customer scheduling — patch / reschedule', () => {
       title: 'Güncellenmiş başlık',
     });
 
+    expect(repository.lockOrder).toEqual(['customer', 'job']);
     expect(repository.lockOrder).not.toContain('assignee');
   });
 

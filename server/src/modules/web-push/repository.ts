@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 import type { Pool, PoolClient } from 'pg';
 
+import { AppError } from '../../errors/index.js';
+import { OUTCOME_JOB_TYPE_SQL } from '../notifications/repository.js';
 import type { NotificationEntityType } from '../notifications/types.js';
 
 export type PushSubscriptionMaterial = Readonly<{
@@ -64,12 +66,15 @@ export type WebPushSubscriptionRecord = Readonly<{
   consecutiveFailures: number;
 }>;
 
+export type RefreshPrecondition = Readonly<{ id: string; fingerprint: string }>;
+
 export type UpsertWebPushSubscriptionInput = WebPushIdentity
   & PushSubscriptionMaterial
   & Readonly<{
     expirationTime: Date | null;
     vapidPublicKeyFingerprint: string;
     now: Date;
+    expectedSubscription?: RefreshPrecondition;
   }>;
 
 export class WebPushOwnershipConflictError extends Error {
@@ -139,6 +144,10 @@ export type ProtectedWebPushDeliveryGuard = Readonly<{
   recordProviderStale(input: RecordProviderStaleInput): Promise<boolean>;
 }>;
 
+type DisableCommand =
+  | [reason: 'USER_DISABLED', at: Date]
+  | [reason: 'REPLACED', at: Date, expectedFingerprint: string];
+
 export interface WebPushRepository {
   findCurrentSession(identity: WebPushIdentity): Promise<WebPushSubscriptionRecord | null>;
   upsert(input: UpsertWebPushSubscriptionInput): Promise<WebPushSubscriptionRecord>;
@@ -146,8 +155,7 @@ export interface WebPushRepository {
   disable(
     identity: WebPushIdentity,
     subscriptionId: string,
-    reason: WebPushDisabledReason,
-    at: Date,
+    ...command: DisableCommand
   ): Promise<WebPushSubscriptionRecord | null>;
   cleanupDueDeliveries(at: Date): Promise<number>;
   abandonModuleDisabledDeliveries(input: AbandonModuleDisabledDeliveriesInput): Promise<number>;
@@ -169,8 +177,55 @@ export type AppendWebPushDeliveriesInput = Readonly<{
   at: Date;
 }>;
 
+async function abandonDeliveries(
+  client: Pick<PoolClient, 'query'>,
+  subscriptionIds: readonly string[],
+  errorCode: WebPushDisabledReason,
+  at: Date,
+): Promise<void> {
+  await client.query(
+    `UPDATE web_push_deliveries
+        SET state = 'ABANDONED',
+            lease_token = NULL,
+            lease_until = NULL,
+            last_error_code = $2,
+            abandoned_at = $3,
+            updated_at = $3
+      WHERE subscription_id = ANY($1::uuid[])
+        AND state IN ('PENDING', 'CLAIMED')`,
+    [subscriptionIds, errorCode, at],
+  );
+}
+
+// Serialize subscription writes with departure before taking any endpoint locks.
+async function lockActiveRecipient(client: PoolClient, input: WebPushIdentity) {
+  const recipient = await client.query(
+    `SELECT id FROM users WHERE organization_id = $1 AND id = $2 AND is_active FOR SHARE`,
+    [input.organizationId, input.userId],
+  );
+  if (!recipient.rows.length) throw new AppError('UNAUTHENTICATED', 401, 'Oturum geçersiz.');
+}
+
 export class PostgresWebPushTransaction {
   constructor(private readonly client: Pick<PoolClient, 'query'>) {}
+
+  async unlinkDepartedStaff(organizationId: string, userId: string, at: Date): Promise<void> {
+    // Keep delivery foreign keys intact while removing even previously disabled device material.
+    const subscriptions = await this.client.query<{ id: string }>(
+      `UPDATE web_push_subscriptions
+          SET disabled_at = COALESCE(disabled_at, $3),
+              disabled_reason = COALESCE(disabled_reason, 'SESSION_INACTIVE'),
+              endpoint = 'removed:' || id::text,
+              endpoint_hash = encode(sha256(uuid_send(id)), 'hex'),
+              p256dh = 'removed', auth = 'removed', expiration_time = NULL, updated_at = $3
+        WHERE organization_id = $1 AND recipient_user_id = $2
+        RETURNING id`,
+      [organizationId, userId, at],
+    );
+    if (subscriptions.rows.length) {
+      await abandonDeliveries(this.client, subscriptions.rows.map(row => row.id), 'SESSION_INACTIVE', at);
+    }
+  }
 
   async appendDeliveries(input: AppendWebPushDeliveriesInput): Promise<readonly string[]> {
     if (input.notificationIds.length === 0) return [];
@@ -206,6 +261,7 @@ export class PostgresWebPushTransaction {
         WHERE notification.organization_id = $1
           AND notification.id = ANY($2::uuid[])
           AND notification.read_at IS NULL
+       FOR SHARE OF subscription
        ON CONFLICT (notification_id, subscription_id) DO NOTHING
        RETURNING id`,
       [input.organizationId, input.notificationIds, input.at],
@@ -226,7 +282,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
         WHERE organization_id = $1
           AND recipient_user_id = $2
           AND session_id = $3
-        ORDER BY (disabled_at IS NULL) DESC, updated_at DESC
+        ORDER BY (disabled_at IS NULL) DESC, updated_at DESC, (disabled_reason = 'USER_DISABLED') DESC
         LIMIT 1`,
       [identity.organizationId, identity.userId, identity.sessionId],
     );
@@ -237,17 +293,36 @@ export class PostgresWebPushRepository implements WebPushRepository {
   async disable(
     identity: WebPushIdentity,
     subscriptionId: string,
-    reason: WebPushDisabledReason,
-    at: Date,
+    ...command: DisableCommand
   ): Promise<WebPushSubscriptionRecord | null> {
+    const [reason, at, expectedFingerprint] = command;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      if (reason === 'REPLACED') {
+        // Hold the lock through the update and delivery abandonment. A rotation
+        // can change the keys or endpoint while retaining the same opt-in ID.
+        const observed = await client.query<PushSubscriptionMaterial>(
+          `SELECT endpoint, p256dh, auth FROM web_push_subscriptions
+            WHERE organization_id = $1 AND recipient_user_id = $2 AND session_id = $3
+              AND id = $4 AND disabled_at IS NULL
+            FOR UPDATE`,
+          [identity.organizationId, identity.userId, identity.sessionId, subscriptionId],
+        );
+        const active = observed.rows[0];
+        if (!active || fingerprintPushSubscription(active) !== expectedFingerprint) {
+          await client.query('COMMIT');
+          return null;
+        }
+      }
       const result = await client.query<WebPushSubscriptionRow>(
         `UPDATE web_push_subscriptions
             SET disabled_at = COALESCE(disabled_at, $5),
-                disabled_reason = COALESCE(disabled_reason, $6),
-                updated_at = CASE WHEN disabled_at IS NULL THEN $5 ELSE updated_at END
+                -- Explicit opt-out supersedes a recoverable missing-browser cleanup.
+                disabled_reason = CASE WHEN disabled_reason = 'REPLACED' THEN $6
+                                       ELSE COALESCE(disabled_reason, $6) END,
+                updated_at = CASE WHEN disabled_at IS NULL OR disabled_reason = 'REPLACED'
+                                  THEN GREATEST(updated_at, $5) ELSE updated_at END
           WHERE organization_id = $1
             AND recipient_user_id = $2
             AND session_id = $3
@@ -264,7 +339,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
       );
       const row = result.rows[0];
       if (row) {
-        await this.abandonDeliveries(client, [row.id], reason, at);
+        await abandonDeliveries(client, [row.id], reason, at);
       }
       await client.query('COMMIT');
       return row ? mapSubscription(row) : null;
@@ -283,6 +358,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
     const endpointHash = fingerprintPushEndpoint(input.endpoint);
     try {
       await client.query('BEGIN');
+      await lockActiveRecipient(client, input);
       await client.query(
         `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
         [endpointHash],
@@ -317,6 +393,47 @@ export class PostgresWebPushRepository implements WebPushRepository {
       );
       const current = currentResult.rows[0] ?? null;
 
+      // Only explicit enrollment may create an opt-in. Recheck after FOR UPDATE
+      // so a concurrent DELETE or replacement wins over an old status read.
+      const expected = input.expectedSubscription;
+      if (expected && (
+        !current || current.id !== expected.id
+        || fingerprintPushSubscription(current) !== expected.fingerprint
+        || current.vapid_public_key_fingerprint !== input.vapidPublicKeyFingerprint
+        || (endpointOwner && endpointOwner.id !== current.id)
+      )) {
+        throw new AppError('WEB_PUSH_SUBSCRIPTION_CHANGED', 409, 'Bildirim aboneliği değişti.');
+      }
+
+      // A silent refresh keeps the opt-in ID. A DELETE waiting on this row
+      // still revokes exactly that ID even when the endpoint has rotated.
+      // Preserve the previous endpoint's ownership and abandon its queued work.
+      if (expected && current && !endpointOwner) {
+        await abandonDeliveries(client, [current.id], 'REPLACED', input.now);
+        const rotated = await client.query<WebPushSubscriptionRow>(
+          `UPDATE web_push_subscriptions
+              SET endpoint = $2, endpoint_hash = $3, p256dh = $4, auth = $5,
+                  expiration_time = $6, updated_at = $7, last_success_at = NULL,
+                  last_failure_at = NULL, consecutive_failures = 0
+            WHERE id = $1
+          RETURNING ${SUBSCRIPTION_COLUMNS}`,
+          [current.id, input.endpoint, endpointHash, input.p256dh, input.auth, input.expirationTime, input.now],
+        );
+        await client.query(
+          `INSERT INTO web_push_subscriptions
+             (organization_id, recipient_user_id, session_id, endpoint, endpoint_hash,
+              p256dh, auth, expiration_time, vapid_public_key_fingerprint, created_at,
+              updated_at, disabled_at, disabled_reason, last_success_at, last_failure_at, consecutive_failures)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,'REPLACED',$12,$13,$14)`,
+          [current.organization_id, current.recipient_user_id, current.session_id,
+            current.endpoint, current.endpoint_hash, current.p256dh, current.auth, current.expiration_time,
+            current.vapid_public_key_fingerprint, current.created_at, input.now, current.last_success_at,
+            current.last_failure_at, current.consecutive_failures],
+        );
+        await client.query('COMMIT');
+        return mapSubscription(rotated.rows[0]!);
+      }
+
       if (current && current.id !== endpointOwner?.id) {
         await this.disableSubscriptions(client, [current.id], 'REPLACED', input.now);
       }
@@ -324,7 +441,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
       let saved: WebPushSubscriptionRow;
       if (endpointOwner) {
         if (endpointOwner.session_id !== input.sessionId) {
-          await this.abandonDeliveries(
+          await abandonDeliveries(
             client,
             [endpointOwner.id],
             'REPLACED',
@@ -399,6 +516,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
     const endpointHash = fingerprintPushEndpoint(input.endpoint);
     try {
       await client.query('BEGIN');
+      await lockActiveRecipient(client, input);
       await client.query(
         `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
         [endpointHash],
@@ -423,23 +541,40 @@ export class PostgresWebPushRepository implements WebPushRepository {
         return null;
       }
 
+      // A retired endpoint must not bypass a newer opt-out by moving to a
+      // fresh login. A standalone missing-browser reconciliation remains recoverable.
+      if (endpointOwner.disabled_reason === 'REPLACED' && endpointOwner.session_id !== input.sessionId) {
+        const successor = await client.query(
+          `SELECT id FROM web_push_subscriptions
+            WHERE organization_id = $1 AND recipient_user_id = $2 AND session_id = $3
+              AND (disabled_at IS NULL OR (disabled_reason = 'USER_DISABLED' AND updated_at >= $4))
+            LIMIT 1 FOR UPDATE`,
+          [input.organizationId, input.userId, endpointOwner.session_id, endpointOwner.updated_at],
+        );
+        if (successor.rows.length) {
+          await client.query('COMMIT');
+          return null;
+        }
+      }
+
       const currentResult = await client.query<WebPushSubscriptionRow>(
         `SELECT ${SUBSCRIPTION_COLUMNS}
            FROM web_push_subscriptions
           WHERE organization_id = $1
             AND recipient_user_id = $2
             AND session_id = $3
-            AND disabled_at IS NULL
-          FOR UPDATE`,
+          ORDER BY (disabled_at IS NULL) DESC, updated_at DESC, (disabled_reason = 'USER_DISABLED') DESC
+          LIMIT 1 FOR UPDATE`,
         [input.organizationId, input.userId, input.sessionId],
       );
       const current = currentResult.rows[0] ?? null;
-      if (current && current.id !== endpointOwner.id) {
+      if (current && current.id !== endpointOwner.id
+        && (current.disabled_at === null || current.disabled_reason === 'USER_DISABLED')) {
         await client.query('COMMIT');
         return null;
       }
       if (endpointOwner.session_id !== input.sessionId) {
-        await this.abandonDeliveries(client, [endpointOwner.id], 'REPLACED', input.now);
+        await abandonDeliveries(client, [endpointOwner.id], 'REPLACED', input.now);
       }
       const updated = await client.query<WebPushSubscriptionRow>(
         `UPDATE web_push_subscriptions
@@ -502,7 +637,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
       );
       const subscriptionIds = disabled.rows.map((row) => row.id);
       if (subscriptionIds.length > 0) {
-        await this.abandonDeliveries(client, subscriptionIds, 'SESSION_INACTIVE', at);
+        await abandonDeliveries(client, subscriptionIds, 'SESSION_INACTIVE', at);
       }
       await client.query('COMMIT');
       return subscriptionIds.length;
@@ -512,26 +647,6 @@ export class PostgresWebPushRepository implements WebPushRepository {
     } finally {
       client.release();
     }
-  }
-
-  private async abandonDeliveries(
-    client: Pick<PoolClient, 'query'>,
-    subscriptionIds: readonly string[],
-    errorCode: WebPushDisabledReason,
-    at: Date,
-  ): Promise<void> {
-    await client.query(
-      `UPDATE web_push_deliveries
-          SET state = 'ABANDONED',
-              lease_token = NULL,
-              lease_until = NULL,
-              last_error_code = $2,
-              abandoned_at = $3,
-              updated_at = $3
-        WHERE subscription_id = ANY($1::uuid[])
-          AND state IN ('PENDING', 'CLAIMED')`,
-      [subscriptionIds, errorCode, at],
-    );
   }
 
   private async disableSubscriptions(
@@ -549,7 +664,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
           AND disabled_at IS NULL`,
       [subscriptionIds, at, reason],
     );
-    await this.abandonDeliveries(client, subscriptionIds, reason, at);
+    await abandonDeliveries(client, subscriptionIds, reason, at);
   }
 
   // ── Dispatch port ──────────────────────────────────────────────────────
@@ -596,7 +711,12 @@ export class PostgresWebPushRepository implements WebPushRepository {
             WHERE delivery.id = $4
               AND delivery.lease_token = $5
               AND delivery.state = 'CLAIMED'
-            FOR SHARE OF delivery, subscription, session_record`,
+            -- The provider bookkeeping later updates this subscription row in
+            -- the same transaction. Taking that row lock up front serializes
+            -- protected sends to one subscription; a shared lock here let two
+            -- concurrent sends upgrade it in opposite order and deadlock.
+            FOR NO KEY UPDATE OF subscription
+            FOR SHARE OF delivery, session_record`,
           [
             delivery.notification.organizationId,
             delivery.notification.recipientUserId,
@@ -791,6 +911,7 @@ export class PostgresWebPushRepository implements WebPushRepository {
                notification.kind,
                notification.entity_type,
                notification.entity_id,
+               ${OUTCOME_JOB_TYPE_SQL},
                notification.created_at,
                notification.read_at,
                subscription.endpoint,
@@ -1048,6 +1169,8 @@ export type ClaimedWebPushDelivery = Readonly<{
     kind: string;
     entityType: string;
     entityId: string;
+    outcomeJobType?: string | null;
+    outcomeRetracted?: boolean;
     createdAt: Date;
     readAt: Date | null;
   }>;
@@ -1113,6 +1236,8 @@ type WebPushClaimedDeliveryRow = {
   kind: string;
   entity_type: string;
   entity_id: string;
+  outcome_job_type: string | null;
+  outcome_retracted: boolean;
   created_at: Date;
   read_at: Date | null;
   endpoint: string;
@@ -1133,6 +1258,8 @@ function mapClaimedDelivery(row: WebPushClaimedDeliveryRow): ClaimedWebPushDeliv
       kind: row.kind,
       entityType: row.entity_type,
       entityId: row.entity_id,
+      outcomeJobType: row.outcome_job_type,
+      outcomeRetracted: row.outcome_retracted,
       createdAt: row.created_at,
       readAt: row.read_at,
     },

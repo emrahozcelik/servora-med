@@ -11,6 +11,7 @@ import type {
   WeeklyReportSubmission,
 } from '../src/jobs/weekly-report-api';
 import { workflowContext as baseWorkflowContext } from './fixtures/job-workflow';
+import { clickGuard, GUARD_ELSEWHERE, guardDialog, leave, renderInGuardedRouter } from './unsaved-guard-router';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -322,6 +323,25 @@ describe('WeeklyReportDetail', () => {
     expect(link.getAttribute('href')).toContain('periodStart=2026-08-03&staffUserId=staff-1');
     expect(hasButton('Raporu kaldır')).toBe(false);
     expect(summaryField()).toBeNull();
+  });
+
+  it('orders F31 preview actions Cancel before primary Continue while keeping final confirmation destructive', async () => {
+    await openRemoval();
+    const previewButtons = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[data-weekly-report-removal] .form-actions button'),
+    );
+    expect(previewButtons.map((b) => b.textContent?.trim())).toEqual(['Vazgeç', 'Devam et']);
+    expect(previewButtons[0]?.className).toContain('secondary-button');
+    expect(previewButtons[1]?.className).toContain('primary-button');
+    expect(previewButtons[1]?.className).not.toContain('destructive-button');
+
+    type(removalReason(), 'Yanlış hafta.');
+    act(() => {
+      host.querySelector('[data-weekly-report-removal] form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    const confirmBtn = buttonByText('Raporu kaldır ve haftayı aç');
+    expect(confirmBtn.className).toContain('destructive-button');
   });
 
   /**
@@ -759,6 +779,10 @@ describe('WeeklyReportDetail', () => {
       instructions: 'Haftalık hedefleri ve müşteri geri bildirimlerini yazın.',
     }));
     await render();
+    const facts = host.querySelector('dl[aria-label="Haftalık rapor kayıt bilgileri"]')!;
+    expect(Array.from(facts.querySelectorAll('dt'), (term) => term.textContent))
+      .toEqual(['Personel', 'Rapor haftası', 'Teslim son tarihi', 'Rapor sürümü']);
+    expect(facts.querySelectorAll('dd')).toHaveLength(4);
     expect(host.textContent).toContain('Yönetici talimatı');
     expect(host.textContent).toContain('Haftalık hedefleri ve müşteri geri bildirimlerini yazın.');
     expect(host.querySelector('.weekly-instructions-text')).not.toBeNull();
@@ -2225,5 +2249,80 @@ describe('WeeklyReportDetail', () => {
     expect(host.textContent).toContain('İş başlatıldı ancak konum alınamadı');
     expect(host.textContent).toContain('Tarayıcıda bu site için konum iznini etkinleştirin');
     expect(host.textContent).toContain('iPhone/iPad: Ayarlar > Gizlilik ve Güvenlik');
+  });
+
+  describe('UI-GUARD-001 phase 4: leaving an unsaved report draft', () => {
+    const path = '/jobs/job-1';
+    async function renderGuarded() {
+      const router = await renderInGuardedRouter(root, path, <WeeklyReportDetail jobCardId="job-1" user={staffUser} />);
+      await flush();
+      return router;
+    }
+
+    it('holds a leave while the draft differs from the saved report and lets it go after a save', async () => {
+      const router = await renderGuarded();
+      type(summaryField(), 'Kaydedilmemiş özet.');
+      await leave(router);
+      expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+      await clickGuard('Düzenlemeye devam et');
+      expect(router.state.location.pathname).toBe(path);
+      expect(summaryField().value).toBe('Kaydedilmemiş özet.');
+
+      weeklyApi.patchWeeklyReportDraft.mockResolvedValueOnce(makeDetail({
+        version: 3,
+        draft: {
+          summary: 'Kaydedilmemiş özet.', blockers: null, nextWeekPlan: 'Plan.',
+          highlights: null, fieldObservations: null, supportNeeded: null,
+        },
+      }));
+      await act(async () => { submitForm(); await flush(); });
+      await leave(router);
+      expect(guardDialog()).toBeNull();
+      expect(router.state.location.pathname).toBe(GUARD_ELSEWHERE);
+    });
+
+    it('holds a leave during the draft save and continues it once the save is stored', async () => {
+      const router = await renderGuarded();
+      type(summaryField(), 'Kaydediliyor.');
+      let resolveSave: (value: unknown) => void = () => {};
+      weeklyApi.patchWeeklyReportDraft.mockImplementationOnce(
+        () => new Promise((resolve) => { resolveSave = resolve; }),
+      );
+      act(() => { submitForm(); });
+      await leave(router);
+      expect(guardDialog()?.textContent).toContain('Kayıt devam ediyor');
+      await act(async () => {
+        resolveSave(makeDetail({
+          version: 3,
+          draft: {
+            summary: 'Kaydediliyor.', blockers: null, nextWeekPlan: 'Plan.',
+            highlights: null, fieldObservations: null, supportNeeded: null,
+          },
+        }));
+        await flush();
+      });
+      expect(guardDialog()).toBeNull();
+      expect(router.state.location.pathname).toBe(GUARD_ELSEWHERE);
+    });
+
+    it('cancels a leave held during a save that the server rejects', async () => {
+      const router = await renderGuarded();
+      type(summaryField(), 'Çakışan özet.');
+      let rejectSave: (error: unknown) => void = () => {};
+      weeklyApi.patchWeeklyReportDraft.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => { rejectSave = reject; }),
+      );
+      act(() => { submitForm(); });
+      await leave(router);
+      expect(guardDialog()?.textContent).toContain('Kayıt devam ediyor');
+      await act(async () => {
+        rejectSave(new ApiError(400, 'VALIDATION_ERROR', 'Taslak kaydedilemedi.'));
+        await flush();
+      });
+      // The draft is still unsaved: the dialog stays, now with the dirty copy.
+      expect(guardDialog()?.textContent).toContain('Kaydedilmemiş değişiklikler var');
+      expect(router.state.location.pathname).toBe(path);
+      expect(summaryField().value).toBe('Çakışan özet.');
+    });
   });
 });

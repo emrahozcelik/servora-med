@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReportRead, ReportDenied, type ReportIdentity } from './report-read';
+import { useCallback, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { jobEngagementLabel, jobTypeLabels } from '../jobs/job-labels';
 import { paths } from '../paths';
+import { buildContextState } from '../shell/context-return';
 import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import {
   OperationalTable,
   type OperationalTableColumn,
   type OperationalTableRow,
 } from '../ui/OperationalTable';
+import { lastListPageOffset } from '../ui/pagination';
 import { ServoraListPagination } from '../ui/antd/ServoraPagination';
 import { SegmentedDistributionBar } from './report-charts';
 import { formatRefreshTime, formatWaitingDuration } from './report-range';
 import { getApprovalReport } from './reports-api';
 import { approvalSearch, readApprovalSearch } from './report-search';
-import type { ApprovalItem, ApprovalReportResponse } from './report-types';
+import type { ApprovalReportResponse } from './report-types';
 import {
   ReportEmptyState,
   ReportErrorState,
@@ -34,7 +37,11 @@ const APPROVAL_COLUMNS: readonly OperationalTableColumn[] = [
   { key: 'waiting', title: 'Bekleme süresi' },
 ];
 
-function approvalQueueRows(items: readonly ApprovalItem[]): OperationalTableRow[] {
+function approvalQueueRows({ items, offset }: ApprovalReportResponse): OperationalTableRow[] {
+  const returnState = buildContextState({
+    pathname: paths.approvalReports,
+    search: '?' + approvalSearch({ offset, canonical: true }).toString(),
+  });
   return items.map((item) => ({
     key: item.id,
     cells: {
@@ -44,6 +51,7 @@ function approvalQueueRows(items: readonly ApprovalItem[]): OperationalTableRow[
       title: (
         <Link
           to={paths.job(item.id)}
+          state={returnState}
           aria-label={`${item.title} işini aç`}
         >
           {item.title}
@@ -83,13 +91,13 @@ export function ApprovalReportView({ report }: { report: ApprovalReportResponse 
         <h2 id="approval-sla-title">Bekleme dağılımı</h2>
         <SegmentedDistributionBar segments={slaSegments} />
       </section>
-      {report.items.length === 0
+      {report.total === 0
         ? <ReportEmptyState title="Onay bekleyen iş bulunmuyor." description="Onay kuyruğu şu an boş." />
-        : (
+        : report.items.length === 0 ? <ReportEmptyState title="Bu sayfada gösterilecek iş kalmadı." /> : (
           <OperationalTable
             caption={APPROVAL_QUEUE_CAPTION}
             columns={APPROVAL_COLUMNS}
-            rows={approvalQueueRows(report.items)}
+            rows={approvalQueueRows(report)}
             rowHeaderKey="title"
           />
         )}
@@ -97,48 +105,51 @@ export function ApprovalReportView({ report }: { report: ApprovalReportResponse 
   );
 }
 
-export function ApprovalReport() {
+export function ApprovalReport({ onRevalidate }: ReportIdentity = {}) {
   const [search, setSearch] = useSearchParams();
   const state = readApprovalSearch(search);
-  const [report, setReport] = useState<ApprovalReportResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
-  const requestSequence = useRef(0);
+  const { begin, report, loading, error, access, refreshedAt } =
+    useReportRead<ApprovalReportResponse>(approvalSearch(state).toString());
 
   useEffect(() => {
     if (!state.canonical) setSearch(approvalSearch(state), { replace: true });
   }, [state, setSearch]);
 
   const load = useCallback(async () => {
-    const requestId = ++requestSequence.current;
-    setLoading(true);
-    setError('');
+    const read = begin();
     try {
       const next = await getApprovalReport({ limit: 50, offset: state.offset });
-      if (requestId !== requestSequence.current) return;
-      setReport(next);
-      setRefreshedAt(new Date());
+      if (!read.succeed(next)) return;
     } catch (reason) {
-      if (requestId !== requestSequence.current) return;
-      setError(reason instanceof Error ? reason.message : 'Onay raporu yüklenemedi.');
-    } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      read.fail(reason, 'Onay raporu yüklenemedi.');
     }
-  }, [state.offset]);
+  }, [begin, state.offset]);
 
   useEffect(() => { void load(); }, [load]);
   useRealtimeInvalidation(['approval-queue'], () => { void load(); });
 
+  // Only recover an expired page from the current, successfully applied read.
+  const recoveryOffset = report && report.total > 0 && !report.items.length && state.offset >= report.total
+    ? lastListPageOffset(report.total, report.limit)
+    : null;
+  useEffect(() => {
+    if (recoveryOffset !== null) {
+      setSearch(approvalSearch({ offset: recoveryOffset, canonical: true }), { replace: true });
+    }
+  }, [recoveryOffset, setSearch]);
+
   const refreshLabel = refreshedAt ? formatRefreshTime(refreshedAt) : null;
 
+  if (access) return <main className="workspace">
+    <ReportDenied status={access} onRevalidate={onRevalidate} onRetry={() => void load()} />
+  </main>;
   return (
     <ReportShell title="Onay kuyruğu" current="approvals" refreshLabel={refreshLabel}>
-      {loading && <ReportLoadingState title="Onay raporu yükleniyor" />}
+      {(loading || recoveryOffset !== null) && <ReportLoadingState title="Onay raporu yükleniyor" />}
       {!loading && error && (
         <ReportErrorState title="Onay raporu yüklenemedi" message={error} onRetry={() => void load()} />
       )}
-      {!loading && !error && report && (
+      {!loading && !error && report && recoveryOffset === null && (
         <>
           <ApprovalReportView report={report} />
           <ServoraListPagination

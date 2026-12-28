@@ -2,7 +2,7 @@
 .business-trend-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
 .business-trend-heading h2 { margin: 0; font-size: 1.4rem; letter-spacing: -.025em; }
 .business-trend-heading p { margin: .35rem 0 0; color: var(--muted); }
-.business-trend-period { color: var(--muted); white-space: nowrap; padding-top: .25rem; }
+.business-trend-period { color: var(--muted); overflow-wrap: anywhere; padding-top: .25rem; }
 .business-trend-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin: 1.5rem 0 1rem; gap: 1.5rem; }
 .business-trend-totals > div { min-width: 0; border-top: 1px solid var(--rule); padding-top: 1rem; }
 .business-trend-totals dt { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-weight: 600; }
@@ -78,4 +78,10 @@
   .business-relationships dd { margin: 0; text-align: right; }
   .business-relationships dd span { max-width: 18ch; }
   .reports-overview .report-attention-card { flex-direction: column; align-items: stretch; }
+}
+
+/* Preserve readable metric labels when large text leaves less than two columns. */
+.reports-overview .report-lateness-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  overflow-wrap: anywhere;
 }

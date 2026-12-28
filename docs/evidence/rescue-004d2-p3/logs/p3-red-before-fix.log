@@ -1,0 +1,130 @@
+
+ RUN  v4.1.12 web
+
+ ❯ tests/rescue-004d2-recovery-durations.test.tsx (11 tests | 6 failed) 381ms
+     × resolves upcoming, in-window, elapsed, exact-zero, subminute, and START_ONLY appointment bounds without claiming started/completed 4ms
+     × renders OPEN and EXPIRED acceptance durations with evaluatedAt in normal AssignmentOfferSection and hides them on terminal states or legacy payloads 16ms
+     × shows non-redundant durations + evaluatedAt in ManagerRecoverySection and gates drawer durations on settled canonical reads 51ms
+     × uses contextual exact-zero copy and keeps the D1 chip phrase unique in the shared facts group 1ms
+     × names the missing start in the D1 chip beside a known end and keeps the generic unknown when both bounds are unknown 1ms
+     × fails both planned durations closed when their order contradicts the persisted positive interval 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/rescue-004d2-recovery-durations.test.tsx > RESCUE-004/D2 server-derived recovery durations > resolves upcoming, in-window, elapsed, exact-zero, subminute, and START_ONLY appointment bounds without claiming started/completed
+AssertionError: expected 'boundary' to be null
+
+- Expected:
+null
+
++ Received:
+"boundary"
+
+ ❯ tests/rescue-004d2-recovery-durations.test.tsx:310:38
+    308|     // The D1 chip owns the exact boundary sentence; the shared row ke…
+    309|     // the end bound so one instant is not printed twice in the same g…
+    310|     expect(zeroStartFacts.startSign).toBeNull();
+       |                                      ^
+    311|     expect(zeroStartFacts.startText).toBeNull();
+    312|     expect(zeroStartFacts.endText).toBe('Planlanan bitiş: 1 saat kaldı…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/rescue-004d2-recovery-durations.test.tsx > RESCUE-004/D2 server-derived recovery durations > renders OPEN and EXPIRED acceptance durations with evaluatedAt in normal AssignmentOfferSection and hides them on terminal states or legacy payloads
+AssertionError: expected 'sınır geldi' to be 'doldu' // Object.is equality
+
+Expected: "doldu"
+Received: "sınır geldi"
+
+ ❯ tests/rescue-004d2-recovery-durations.test.tsx:540:8
+    538|     expect(boundaryRow?.querySelector('dt')?.textContent).toBe('Yanıt …
+    539|     expect(boundaryRow?.querySelector('dd [data-assignment-offer-deadl…
+    540|       .toBe('doldu');
+       |        ^
+    541|     expect(
+    542|       `${boundaryRow?.querySelector('dt')?.textContent} ${boundaryRow?…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/rescue-004d2-recovery-durations.test.tsx > RESCUE-004/D2 server-derived recovery durations > shows non-redundant durations + evaluatedAt in ManagerRecoverySection and gates drawer durations on settled canonical reads
+AssertionError: expected <span …(1)></span> to be null
+
+- Expected:
+null
+
++ Received:
+<span
+  data-recovery-start-delta="boundary"
+>
+  Planlanan başlangıç: sınır geldi
+</span>
+
+ ❯ tests/rescue-004d2-recovery-durations.test.tsx:864:70
+    862|
+    863|     const settledForm = host.querySelector('[data-manager-recovery-for…
+    864|     expect(settledForm.querySelector('[data-recovery-start-delta]')).t…
+       |                                                                      ^
+    865|     expect(
+    866|       settledForm.querySelector('[data-recovery-appointment-timing="ST…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/rescue-004d2-recovery-durations.test.tsx > RESCUE-004/D2 server-derived recovery durations > uses contextual exact-zero copy and keeps the D1 chip phrase unique in the shared facts group
+AssertionError: expected 'boundary' to be null
+
+- Expected:
+null
+
++ Received:
+"boundary"
+
+ ❯ tests/rescue-004d2-recovery-durations.test.tsx:989:38
+    987|     const startZeroTiming = resolveJobRecoveryTiming(startZeroJob);
+    988|     const startZeroFacts = describeAppointmentDurationFacts(startZeroT…
+    989|     expect(startZeroFacts.startSign).toBeNull();
+       |                                      ^
+    990|     expect(startZeroFacts.startText).toBeNull();
+    991|     expect(startZeroFacts.endText).toBe('Planlanan bitiş: 1 saat kaldı…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/rescue-004d2-recovery-durations.test.tsx > RESCUE-004/D2 server-derived recovery durations > names the missing start in the D1 chip beside a known end and keeps the generic unknown when both bounds are unknown
+AssertionError: expected 'Planlanan zaman sınırı bilinmiyor' to be 'Planlanan başlangıç bilinmiyor' // Object.is equality
+
+Expected: "Planlanan başlangıç bilinmiyor"
+Received: "Planlanan zaman sınırı bilinmiyor"
+
+ ❯ tests/rescue-004d2-recovery-durations.test.tsx:1095:63
+    1093|       endText: 'Planlanan bitiş: 2 saat kaldı',
+    1094|     });
+    1095|     expect(describeAppointmentTimeFact(endOnlyTiming)?.label).toBe('Pl…
+       |                                                               ^
+    1096|
+    1097|     await act(async () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/rescue-004d2-recovery-durations.test.tsx > RESCUE-004/D2 server-derived recovery durations > fails both planned durations closed when their order contradicts the persisted positive interval
+AssertionError: both-positive reversed: expected 7200000 to be null
+
+- Expected:
+null
+
++ Received:
+7200000
+
+ ❯ tests/rescue-004d2-recovery-durations.test.tsx:1235:59
+    1233|         testCase.endPassed,
+    1234|       );
+    1235|       expect(timing.scheduledStartDeltaMs, testCase.name).toBeNull();
+       |                                                           ^
+    1236|       expect(timing.scheduledEndDeltaMs, testCase.name).toBeNull();
+    1237|       expect(timing.assignmentResponseDeadlineDeltaMs, testCase.name).…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 5 passed (11)
+   Start at  16:11:13
+   Duration  1.57s (transform 439ms, setup 12ms, import 884ms, tests 381ms, environment 208ms)

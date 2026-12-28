@@ -554,6 +554,7 @@ describe('M3 messaging resource-based authorization', () => {
         userId: staff2A.id,
         name: staff2A.name,
         isActive: false,
+        avatarVersion: null,
       });
       const history = await svc.getMessages(adminA, t.id, null, 20);
       expect(history.items[0]!.senderName).toBe(staff2A.name);

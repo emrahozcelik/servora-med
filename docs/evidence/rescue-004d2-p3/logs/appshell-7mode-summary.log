@@ -1,0 +1,50 @@
+RESCUE-004/D2 P3 AppShell acceptance (connected-workflows-recovery-acceptance.mjs)
+source=c4f378d762daec6d7595413e25d011a2eea69236 fixedClock=2026-11-26T11:00:00.000Z timezone=Europe/Istanbul browser=140.0.7339.186
+completed=True issues=[]
+
+seven-mode matrix:
+  small-mobile: viewport=320x800 dpr=1 textScale=100 documentWidth=320 minTargetPx=44
+  phone: viewport=390x844 dpr=1 textScale=100 documentWidth=390 minTargetPx=44
+  tablet: viewport=768x1024 dpr=1 textScale=100 documentWidth=768 minTargetPx=44
+  desktop: viewport=1440x900 dpr=1 textScale=100 documentWidth=1440 minTargetPx=44
+  text-200: viewport=390x844 dpr=1 textScale=200 documentWidth=390 minTargetPx=88 pageTriggerMinPx=181.19 (targets+drawerTargets)
+  reflow-400-equivalent: viewport=320x225 dpr=4 textScale=100 documentWidth=320 minTargetPx=44
+  reduced-motion: viewport=390x844 dpr=1 textScale=100 documentWidth=390 minTargetPx=44
+
+keepTimeMatrix samples=7
+slotComparisonMatrix samples=7
+  small-mobile (320): minTargetPx=44 overflow=False flattenedNoCard=True noDuplicateHeading=True statusRegionMounted=True sourceSansLoaded=True
+  phone (phone): minTargetPx=44 overflow=False flattenedNoCard=True noDuplicateHeading=True statusRegionMounted=True sourceSansLoaded=True
+  tablet (tablet): minTargetPx=44 overflow=False flattenedNoCard=True noDuplicateHeading=True statusRegionMounted=True sourceSansLoaded=True
+  desktop (desktop): minTargetPx=44 overflow=False flattenedNoCard=True noDuplicateHeading=True statusRegionMounted=True sourceSansLoaded=True
+  text-200 (200%): minTargetPx=88 overflow=False flattenedNoCard=True noDuplicateHeading=True statusRegionMounted=True sourceSansLoaded=True
+  reflow-400-equivalent (reflow-400-equivalent): minTargetPx=44 overflow=False flattenedNoCard=True noDuplicateHeading=True statusRegionMounted=True sourceSansLoaded=True
+  reduced-motion (reduced-motion): minTargetPx=44 overflow=False flattenedNoCard=True noDuplicateHeading=True statusRegionMounted=True sourceSansLoaded=True
+
+recoveryTimingD1 11/11 true
+  contradictoryFutureClockValid=True
+  contradictoryPastClockExpiredAndEndReached=True
+  startReachedVerifiedWithoutClaimingStarted=True
+  unknownLegacyMatrixChecked=True
+  proposal409AfterFreshReadAndReloadVerified=True
+  openReloadPendingBlockedAndExpiredInvalidatedWithExplicitChoice=True
+  unknownManualRefreshPreservedDraftToValidAndAccepted=True
+  monotonicNewerExpiredBeatOlderValidOnOpen=True
+  rejectedOlderReplyLeftCanonicalErrorAndLastVerifiedSnapshot=True
+  rejectedOlderReplyRetrySettledCurrentExpiredWithoutAccept=True
+  openingCanonicalErrorBlockedAndRetriedToValid=True
+recoveryTimingD2 14/14 true
+  appointmentUpcomingDeltas=True
+  appointmentInWindowElapsedAndRemaining=True
+  startReachedElapsedWithoutEventClaim=True
+  offerOpenFutureRemaining=True
+  offerExpiredPastAndExactZeroWithoutRepeatingDt=True
+  exactZeroStartCopyOwnedByD1Chip=True
+  exactZeroEndCopyOwnedByD1Chip=True
+  legacyWithoutDurationsMasked=True
+  pendingAndErrorCanonicalReadsMaskDrawerDurations=True
+  persistedBoundaryIsoOutvotedByServerDelta=True
+  changeRequestOnlySharedDurationsAt320to1440=True
+  endOnlyScheduleShowsEndWithoutStart=True
+  endOnlyChipNamesMissingStart=True
+  endOnlyZeroChipNamesMissingStartWithBoundaryEnd=True

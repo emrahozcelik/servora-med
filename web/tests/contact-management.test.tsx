@@ -46,6 +46,18 @@ describe('Contact management', () => {
     expect(ready).not.toContain('İlgili kişi ekle');
   });
 
+  it('shows primary status once, without a repeated contact eyebrow or an empty secondary slot', () => {
+    for (const contact of [primary, secondary]) {
+      const html = renderToStaticMarkup(<ContactDetailView contact={contact} customerName="Demo Klinik" pending={false}
+        error="" notice="" onBack={() => {}} onSave={() => {}} onMakePrimary={() => {}} />);
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      expect(doc.querySelectorAll('.record-status')).toHaveLength(contact.isPrimary ? 1 : 0);
+      expect(doc.querySelector('.page-header-eyebrow')).toBeNull();
+      expect(doc.querySelector('h1')?.textContent).toBe(contact.name);
+      expect(doc.querySelector('#contact-fields-title')?.textContent).toBe('İlgili kişi bilgileri');
+    }
+  });
+
   it('separates editable fields from primary command without lifecycle actions', () => {
     const html = renderToStaticMarkup(<ContactDetailView contact={secondary} customerName="Demo Klinik" pending={false}
       error="" notice="" onBack={() => {}} onSave={() => {}} onMakePrimary={() => {}} />);
@@ -95,13 +107,181 @@ describe('Contact management', () => {
     const html = renderToStaticMarkup(<ContactDetailView contact={secondary} customerName="Demo Klinik" pending={false}
       error="Kayıt güncellendi." notice="" conflict onBack={() => {}} onSave={() => {}}
       onMakePrimary={() => {}} onReloadCurrent={() => {}} />);
-    expect(html).toContain('value="Selin Ak"'); expect(html).toContain('Güncel değerleri yükle');
+    expect(html).toContain('value="Selin Ak"'); expect(html).toContain('Değişiklikleri karşılaştır');
     expect(html).toMatch(/class="record-section record-commands"[^>]*tabindex="-1"/);
   });
 
   it('moves focus into the inline Contact form when it opens', () => {
     const html = renderToStaticMarkup(<ContactCreateForm pending={false} error="" onCancel={() => {}} onSubmit={() => {}} />);
     expect(html).toContain('autofocus=""');
+  });
+
+  it('marks only Ad soyad as required and pairs the fields in two rows', () => {
+    const html = renderToStaticMarkup(<ContactDetailView contact={secondary} customerName="Demo Klinik" pending={false}
+      error="" notice="" onBack={() => {}} onSave={() => {}} onMakePrimary={() => {}} />);
+    expect([...html.matchAll(/class="customer-form-pair"/g)]).toHaveLength(2);
+    expect([...html.matchAll(/· Zorunlu/g)]).toHaveLength(1);
+    expect(html).toMatch(/Ad soyad <span class="field-required-tag">· Zorunlu<\/span>/);
+    expect(html).not.toMatch(/Görev veya unvan <span class="field-required-tag"/);
+    expect(html).not.toMatch(/Telefon <span class="field-required-tag"/);
+    expect(html).not.toMatch(/E-posta <span class="field-required-tag"/);
+    // No premature field errors before the first submit.
+    expect(html).not.toContain('class="field-error"');
+    expect(html).not.toContain('aria-invalid');
+  });
+
+  it('shows the pending save label instead of the idle label', () => {
+    const html = renderToStaticMarkup(<ContactDetailView contact={secondary} customerName="Demo Klinik" pending
+      error="" notice="" onBack={() => {}} onSave={() => {}} onMakePrimary={() => {}} />);
+    expect(html).toContain('Kaydediliyor…');
+    expect(html).not.toContain('Bilgileri kaydet');
+  });
+});
+
+describe('Contact edit form validation', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  async function renderDetail(contact: Contact = secondary) {
+    const onSave = vi.fn((event: Event) => event.preventDefault());
+    await act(async () => root.render(
+      <ContactDetailView contact={contact} customerName="Demo Klinik" pending={false}
+        error="" notice="" onBack={() => {}} onSave={onSave} onMakePrimary={() => {}} />,
+    ));
+    const form = container.querySelector('form.record-form') as HTMLFormElement;
+    return { onSave, form };
+  }
+
+  function control<T extends Element>(selector: string) {
+    return container.querySelector(selector) as T;
+  }
+
+  /** Mirrors real typing: native value setter + bubbling input event. */
+  function typeInto(element: HTMLInputElement, value: string) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it('rejects a whitespace-only name before any save and focuses it', async () => {
+    const { onSave, form } = await renderDetail();
+    const name = control<HTMLInputElement>('#contact-name');
+    name.value = '   ';
+
+    await act(async () => form.requestSubmit());
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(control<HTMLElement>('#contact-name-error').textContent).toBe('Ad soyad zorunludur.');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-describedby')).toBe('contact-name-error');
+    expect(control<HTMLInputElement>('#contact-email').getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('clears the name error as soon as the field is edited', async () => {
+    const { form } = await renderDetail();
+    const name = control<HTMLInputElement>('#contact-name');
+    name.value = '';
+    await act(async () => form.requestSubmit());
+    expect(control<HTMLElement>('#contact-name-error')).not.toBeNull();
+
+    await act(async () => typeInto(name, 'Selin Ak'));
+
+    expect(container.querySelector('#contact-name-error')).toBeNull();
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    expect(name.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('rejects an invalid email, marks only that field and focuses it', async () => {
+    const { onSave, form } = await renderDetail();
+    const email = control<HTMLInputElement>('#contact-email');
+    email.value = 'selin.ak';
+
+    await act(async () => form.requestSubmit());
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(control<HTMLElement>('#contact-email-error').textContent).toBe('Geçerli bir e-posta adresi girin.');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(email.getAttribute('aria-describedby')).toBe('contact-email-error');
+    expect(control<HTMLInputElement>('#contact-name').getAttribute('aria-invalid')).toBeNull();
+    expect(container.querySelector('#contact-name-error')).toBeNull();
+    expect(document.activeElement).toBe(email);
+  });
+
+  it('submits empty optional fields as conscious nulls', async () => {
+    const filled: Contact = { ...secondary, title: 'Sekreter', phone: '05000000000', email: 'sekreter@example.test' };
+    const { onSave, form } = await renderDetail(filled);
+    (control<HTMLInputElement>('#contact-title')).value = '';
+    (control<HTMLInputElement>('#contact-phone')).value = '';
+    (control<HTMLInputElement>('#contact-email')).value = '';
+
+    await act(async () => form.requestSubmit());
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(contactFieldsFromFormData(new FormData(form), filled.version)).toEqual({
+      expectedVersion: filled.version,
+      name: 'Selin Ak',
+      title: null,
+      phone: null,
+      email: null,
+    });
+  });
+
+  it('rejects a name and an invalid email together, focusing the first invalid field', async () => {
+    const { onSave, form } = await renderDetail();
+    (control<HTMLInputElement>('#contact-name')).value = '';
+    (control<HTMLInputElement>('#contact-email')).value = 'bozuk';
+
+    await act(async () => form.requestSubmit());
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(control<HTMLElement>('#contact-name-error')).not.toBeNull();
+    expect(control<HTMLElement>('#contact-email-error')).not.toBeNull();
+    expect(document.activeElement).toBe(control<HTMLInputElement>('#contact-name'));
+  });
+
+  it('clears field validation errors when formRevision increments after a reload', async () => {
+    const onSave = vi.fn();
+    await act(async () => root.render(
+      <ContactDetailView
+        contact={secondary}
+        customerName="Demo Klinik"
+        pending={false}
+        error=""
+        notice=""
+        formRevision={0}
+        onBack={() => {}}
+        onSave={onSave}
+        onMakePrimary={() => {}}
+      />,
+    ));
+    (control<HTMLInputElement>('#contact-name')).value = '   ';
+    await act(async () => (container.querySelector('form.record-form') as HTMLFormElement).requestSubmit());
+    expect(container.querySelector('#contact-name-error')).not.toBeNull();
+
+    await act(async () => root.render(
+      <ContactDetailView
+        contact={secondary}
+        customerName="Demo Klinik"
+        pending={false}
+        error=""
+        notice=""
+        formRevision={1}
+        onBack={() => {}}
+        onSave={onSave}
+        onMakePrimary={() => {}}
+      />,
+    ));
+    expect(container.querySelector('#contact-name-error')).toBeNull();
+    expect(control<HTMLInputElement>('#contact-name').getAttribute('aria-invalid')).toBeNull();
   });
 });
 

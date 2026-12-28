@@ -110,6 +110,10 @@ async function applyCurrentMigrations(pool: Pool) {
     );
     await pool.query(await readFile(path, 'utf8'));
   }
+  // This harness applies a historical migration subset and resolves later
+  // tables through `public`. The shared job list projection reads the 082
+  // column on job_cards itself, so add exactly that column here.
+  await pool.query('ALTER TABLE job_cards ADD COLUMN retrospective_recorded_at TIMESTAMPTZ');
 }
 
 async function seedReportFixture(pool: Pool): Promise<ReportFixture> {

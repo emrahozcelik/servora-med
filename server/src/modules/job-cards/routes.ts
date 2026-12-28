@@ -1,51 +1,173 @@
 import type { FastifyPluginAsync, preHandlerHookHandler } from 'fastify';
 
-import { createJobCardHandlers } from './handlers.js';
+import {
+  createInterventionHistoryHandler,
+  createInterventionOperationsReportHandler,
+  createInterventionQueueHandler,
+  createInterventionTrackingHandler,
+  createJobCardHandlers,
+  page,
+  type InterventionHistoryEndpoint,
+  type InterventionOperationsReportEndpoint,
+  type InterventionQueueEndpoint,
+  type InterventionTrackingEndpoint,
+} from './handlers.js';
+import { uuidString, validation } from './validation.js';
+import type { FollowUpPlanReader } from './follow-up-plans.js';
+import { jobCardActor, securedJobCardRoutes } from './http-access.js';
+import type { OutcomeService } from './outcome-service.js';
 import type { JobCardService } from './service.js';
 
-export type JobCardRoutesOptions = { service: JobCardService; authenticate: preHandlerHookHandler };
+export type JobCardRoutesOptions = {
+  service: JobCardService;
+  outcomes?: OutcomeService;
+  followUpPlans?: FollowUpPlanReader;
+  bringForwardEnabled?: boolean;
+  independentRoutineEnabled?: boolean;
+  draftFollowUpTimeEnabled?: boolean;
+  draftTimePreferenceEnabled?: boolean;
+  authenticate: preHandlerHookHandler;
+  interventionQueue?: InterventionQueueEndpoint;
+  interventionHistory?: InterventionHistoryEndpoint;
+  interventionTracking?: InterventionTrackingEndpoint;
+  interventionOperationsReport?: InterventionOperationsReportEndpoint;
+};
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
   const h = createJobCardHandlers(options.service);
-  const legacySaleGuard: preHandlerHookHandler = async (request) => {
-    const id = (request.params as { id?: string }).id;
-    if (!id) return;
-    const user = request.currentUser!;
-    await options.service.assertSaleCapability(user, id,
-      (request.query as Record<string, unknown>).includeSaleCapability === 'true');
+  const secured = securedJobCardRoutes(options.authenticate, options.service);
+  const outcomes = options.outcomes;
+  const plans = options.followUpPlans;
+  if (options.independentRoutineEnabled) {
+    const path = '/customers/:customerId/routine-start';
+    app.get<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, (request, reply) => {
+      reply.header('cache-control', 'private, no-store');
+      return options.service.reviewRoutineStart(jobCardActor(request), request.params.customerId);
+    });
+    app.post<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, request =>
+      options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body));
+  }
+  if (plans) {
+    app.get<{ Params: { customerId: string } }>('/customers/:customerId/follow-up-plans',
+      { preHandler: options.authenticate }, async (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        const customerId = uuidString(request.params.customerId, 'customerId');
+        const pagination = page(request.query, 25);
+        const enabled = options.bringForwardEnabled === true;
+        const result = await plans(jobCardActor(request), customerId, pagination, enabled);
+        // A manager can review timing even on a discovery-only installation.
+        if (enabled) reply.header('x-bring-forward-enabled', 'true');
+        return result;
+      });
+  }
+  if (plans && options.bringForwardEnabled) {
+    app.post<{ Params: { id: string } }>('/:id/bring-forward', { preHandler: options.authenticate },
+      request => options.service.bringForward(jobCardActor(request), request.params.id, request.body));
+  }
+  if (options.draftFollowUpTimeEnabled && options.draftTimePreferenceEnabled) {
+    app.post<{ Params: { id: string } }>('/:id/meeting-details/follow-up-time',
+      { preHandler: options.authenticate }, (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        return options.service.saveDraftTimePreference(jobCardActor(request), request.params.id, request.body);
+      });
+  }
+  if (options.draftFollowUpTimeEnabled) {
+    app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
+      '/:id/meeting-details/follow-up-time', { preHandler: options.authenticate }, async (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        const raw = request.query.expectedVersion;
+        if (Object.keys(request.query).length !== 1 || typeof raw !== 'string'
+          || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw validation('expectedVersion');
+        return options.service.previewDraftFollowUpTime(jobCardActor(request), request.params.id, Number(raw),
+          options.draftTimePreferenceEnabled === true);
+      });
+  }
+  const discover: preHandlerHookHandler = async (_request,reply) => {
+    if (outcomes) reply.header('x-job-outcome-review','1');
   };
-  const secured = { preHandler: [options.authenticate, legacySaleGuard] };
-  app.get('/', secured, h.list);
+  app.get<{ Params: { id: string } }>('/:id/field-verification', secured, (request, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    return options.service.fieldVerification(request.currentUser!, request.params.id);
+  });
+  if (outcomes) {
+    app.get<{ Querystring:{offset?:string} }>('/outcome-reviews',secured,(request,reply)=>{
+      reply.header('cache-control','private, no-store');
+      return outcomes.pending(request.currentUser!,request.query.offset ?? '0');
+    });
+    app.get<{ Params: { id: string } }>('/:id/outcome-review', secured, (request,reply) => {
+      reply.header('cache-control','private, no-store');
+      return outcomes.read(request.currentUser!,request.params.id);
+    });
+    app.post<{ Params: { id: string } }>('/:id/outcome-review', secured, (request,reply) => {
+      reply.header('cache-control','private, no-store');
+      return outcomes.execute(request.currentUser!,request.params.id,request.body);
+    });
+  }
+  app.get('/', { ...secured, onRequest:discover }, h.list);
   app.post('/', secured, h.create);
   app.post('/product-deliveries', secured, h.createProductDelivery);
   // SALE-002 §6.1: standalone sale creation is a static one-segment path. It is
   // registered with the other collection creates, before the '/:id' readers.
   app.post('/sales', secured, h.createStandaloneSale);
-  app.post('/weekly-reports', secured, h.createWeeklyReport);
-  app.post('/weekly-reports/bulk-request', secured, h.bulkRequestWeeklyReports);
-  app.get('/weekly-reports/reference', secured, h.getWeeklyReportReference);
-  app.get<{ Params: { id: string } }>('/:id/weekly-report', secured, h.getWeeklyReport);
-  app.patch<{ Params: { id: string } }>('/:id/weekly-report', secured, h.updateWeeklyReportDraft);
-  app.get<{ Params: { id: string } }>('/:id/weekly-report/removal-preview', secured, h.weeklyReportRemovalPreview);
-  app.post<{ Params: { id: string } }>('/:id/weekly-report/remove', secured, h.removeWeeklyReport);
-  app.get<{ Params: { id: string } }>('/:id/weekly-report/submissions', secured, h.listWeeklyReportSubmissions);
-  app.get<{ Params: { id: string; seq: string } }>(
-    '/:id/weekly-report/submissions/:seq/pdf',
-    secured,
-    h.downloadWeeklyReportSubmissionPdf,
-  );
   app.post('/customer-schedule/evaluate', secured, h.previewCustomerSchedule);
   app.post('/available-slots', secured, h.availableSlots);
-  app.get('/board', secured, h.board);
+  app.get('/board', { ...secured, onRequest:discover }, h.board);
   // OVR-6 §6.2: static two-segment path, registered before '/:id' so the
   // management unaccepted past-start list can never be shadowed by the
   // one-segment job detail route.
   app.get('/pending-acceptance/past-start', secured, h.listUnacceptedPastStart);
-  app.get<{ Params: { id: string } }>('/:id', secured, h.detail);
+  if (options.interventionQueue) {
+    app.get('/interventions', { onRequest:discover, preHandler: options.authenticate },
+      createInterventionQueueHandler(options.interventionQueue));
+  }
+  // RESCUE-005/C1: static two-segment read, registered before '/:id' so the
+  // read-only history collection can never be shadowed by the job detail route.
+  if (options.interventionHistory) {
+    app.get('/interventions/history', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionHistoryHandler(options.interventionHistory));
+  }
+  if (options.interventionTracking) {
+    app.get('/interventions/tracking', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionTrackingHandler(options.interventionTracking));
+  }
+  if (options.interventionOperationsReport) {
+    app.get('/interventions/operations-report', {
+      onRequest: async (_request, reply) => { reply.header('cache-control', 'private, no-store'); },
+      preHandler: options.authenticate,
+    }, createInterventionOperationsReportHandler(options.interventionOperationsReport));
+  }
+  app.get<{ Params: { id: string } }>('/:id', secured, async (request,reply) => {
+    // Discovery is separate from authorization. Disabled writers still serve history.
+    if (outcomes) reply.header('x-job-outcome-review','1');
+    const card = await h.detail(request);
+    // A manager's own commands cannot distinguish a historical offer after
+    // rollback from one that still governs the assignee's acceptance.
+    if (card.type === 'PRODUCT_DELIVERY' && card.status === 'NEW'
+      && card.assignmentOffer?.state === 'WITHDRAWN' && card.assignmentOffer.closeReason === null) {
+      reply.header('x-job-assignment-window',
+        options.service.assignmentWindowApplies(card) ? '1' : '0');
+    }
+    return card;
+  });
   app.get<{ Params: { id: string } }>('/:id/sale-create-context', secured, h.saleCreateContext);
   app.get<{ Params: { id: string } }>('/:id/sales', secured, h.relatedSales);
   app.post<{ Params: { id: string } }>('/:id/sales', secured, h.createSale);
   app.get<{ Params: { id: string } }>('/:id/sale-details', secured, h.saleDetails);
+  // SALE-003.1B §5.2: a dedicated read surface; authentication only, because
+  // the legacy sale guard would hide every sale behind `includeSaleCapability`.
+  app.get<{ Params: { id: string } }>(
+    '/:id/delivery-continuity', { preHandler: [options.authenticate] }, h.saleDeliveryContinuity,
+  );
+  // SALE-003.1C §4: the named delivery-attempt command. Authentication only
+  // for the same reason as the continuity read; the service enforces the
+  // current role, the organization and the feature flag.
+  app.post<{ Params: { id: string } }>(
+    '/:id/delivery-attempts', { preHandler: [options.authenticate] }, h.createSaleDeliveryAttempt,
+  );
   app.patch<{ Params: { id: string } }>('/:id/sale-details', secured, h.patchSaleDetails);
   app.post<{ Params: { id: string } }>('/:id/sale-items', secured, h.addSaleItem);
   app.patch<{ Params: { id: string; itemId: string } }>('/:id/sale-items/:itemId', secured, h.patchSaleItem);
@@ -56,6 +178,10 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   app.patch<{ Params: { id: string } }>('/:id', secured, h.patch);
   app.get<{ Params: { id: string } }>('/:id/meeting-details', secured, h.meetingDetails);
   app.patch<{ Params: { id: string } }>('/:id/meeting-details', secured, h.patchMeetingDetails);
+  app.get<{ Params: { id: string } }>('/:id/meeting-submissions', secured, h.meetingSubmissions);
+  app.get<{ Params: { id: string; submissionId: string } }>(
+    '/:id/meeting-submissions/:submissionId', secured, h.meetingSubmission,
+  );
   app.get<{ Params: { id: string } }>('/:id/delivery-items', secured, h.listDeliveryItems);
   app.post<{ Params: { id: string } }>('/:id/delivery-items', secured, h.addDeliveryItem);
   app.patch<{ Params: { id: string; itemId: string } }>('/:id/delivery-items/:itemId', secured, h.patchDeliveryItem);
@@ -77,7 +203,14 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
   );
   // Static two-segment path: never collides with '/:id'.
   app.get('/assignment-offers/needs-action', secured, h.listAssignmentOffersNeedingAction);
+  // RESCUE-004/B: read-only fixed-appointment Staff candidate preview.
+  app.get<{ Params: { id: string } }>(
+    '/:id/recovery-staff-candidates',
+    secured,
+    h.listRecoveryStaffCandidates,
+  );
   app.post<{ Params: { id: string } }>('/:id/start', secured, h.start);
+  app.post<{ Params: { id: string } }>('/:id/record-past-meeting', secured, h.recordPastMeeting);
   app.post<{ Params: { id: string } }>('/:id/submit-for-approval', secured, h.submit);
   app.post<{ Params: { id: string } }>('/:id/approve', secured, h.approve);
   app.post<{ Params: { id: string } }>('/:id/request-revision', secured, h.requestRevision);

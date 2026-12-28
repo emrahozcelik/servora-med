@@ -1,0 +1,639 @@
+[
+  {
+    "id": "phone-320-crm-locked",
+    "overflow": false,
+    "focus": "DIV.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-crm-choose",
+    "overflow": false,
+    "focus": "H2.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-crm-missing",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-crm-review",
+    "overflow": false,
+    "focus": "DIV.contact-review",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-staff-unknown",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-staff-retry",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-staff-receipt",
+    "overflow": false,
+    "focus": "DIV.detail-feedback detail-feedback-stale",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-calendar-pending",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-calendar-next",
+    "overflow": false,
+    "focus": "BUTTON.drawer-close",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-calendar-back",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-calendar-previous",
+    "overflow": false,
+    "focus": "BUTTON.secondary-button",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-calendar-draft",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-320-calendar-late",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-crm-locked",
+    "overflow": false,
+    "focus": "DIV.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-crm-choose",
+    "overflow": false,
+    "focus": "H2.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-crm-missing",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-crm-review",
+    "overflow": false,
+    "focus": "DIV.contact-review",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-staff-unknown",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-staff-retry",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-staff-receipt",
+    "overflow": false,
+    "focus": "DIV.detail-feedback detail-feedback-stale",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-calendar-pending",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-calendar-next",
+    "overflow": false,
+    "focus": "BUTTON.drawer-close",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-calendar-back",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-calendar-previous",
+    "overflow": false,
+    "focus": "BUTTON.secondary-button",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-calendar-draft",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "phone-390-calendar-late",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-crm-locked",
+    "overflow": false,
+    "focus": "DIV.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-crm-choose",
+    "overflow": false,
+    "focus": "H2.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-crm-missing",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-crm-review",
+    "overflow": false,
+    "focus": "DIV.contact-review",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-staff-unknown",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-staff-retry",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-staff-receipt",
+    "overflow": false,
+    "focus": "DIV.detail-feedback detail-feedback-stale",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-calendar-pending",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-calendar-next",
+    "overflow": false,
+    "focus": "BUTTON.drawer-close",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-calendar-back",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-calendar-previous",
+    "overflow": false,
+    "focus": "BUTTON.secondary-button",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-calendar-draft",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "tablet-768-calendar-late",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-crm-locked",
+    "overflow": false,
+    "focus": "DIV.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-crm-choose",
+    "overflow": false,
+    "focus": "H2.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-crm-missing",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-crm-review",
+    "overflow": false,
+    "focus": "DIV.contact-review",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-staff-unknown",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-staff-retry",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-staff-receipt",
+    "overflow": false,
+    "focus": "DIV.detail-feedback detail-feedback-stale",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-calendar-pending",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-calendar-next",
+    "overflow": false,
+    "focus": "BUTTON.drawer-close",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-calendar-back",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-calendar-previous",
+    "overflow": false,
+    "focus": "BUTTON.secondary-button",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-calendar-draft",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "desktop-1440-calendar-late",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-crm-locked",
+    "overflow": false,
+    "focus": "DIV.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-crm-choose",
+    "overflow": false,
+    "focus": "H2.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-crm-missing",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-crm-review",
+    "overflow": false,
+    "focus": "DIV.contact-review",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-staff-unknown",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-staff-retry",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-staff-receipt",
+    "overflow": false,
+    "focus": "DIV.detail-feedback detail-feedback-stale",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-calendar-pending",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-calendar-next",
+    "overflow": false,
+    "focus": "BUTTON.drawer-close",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-calendar-back",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-calendar-previous",
+    "overflow": false,
+    "focus": "BUTTON.secondary-button",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-calendar-draft",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "text-200-calendar-late",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-crm-locked",
+    "overflow": false,
+    "focus": "DIV.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-crm-choose",
+    "overflow": false,
+    "focus": "H2.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-crm-missing",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-crm-review",
+    "overflow": false,
+    "focus": "DIV.contact-review",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-staff-unknown",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-staff-retry",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-staff-receipt",
+    "overflow": false,
+    "focus": "DIV.detail-feedback detail-feedback-stale",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-calendar-pending",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-calendar-next",
+    "overflow": false,
+    "focus": "BUTTON.drawer-close",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-calendar-back",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-calendar-previous",
+    "overflow": false,
+    "focus": "BUTTON.secondary-button",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-calendar-draft",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reflow-400-calendar-late",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-crm-locked",
+    "overflow": false,
+    "focus": "DIV.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-crm-choose",
+    "overflow": false,
+    "focus": "H2.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-crm-missing",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-crm-review",
+    "overflow": false,
+    "focus": "DIV.contact-review",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-staff-unknown",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-staff-retry",
+    "overflow": false,
+    "focus": "DIV.change-request-outcome",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-staff-receipt",
+    "overflow": false,
+    "focus": "DIV.detail-feedback detail-feedback-stale",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-calendar-pending",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-calendar-next",
+    "overflow": false,
+    "focus": "BUTTON.drawer-close",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-calendar-back",
+    "overflow": false,
+    "focus": "DIV.calendar-saving",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-calendar-previous",
+    "overflow": false,
+    "focus": "BUTTON.secondary-button",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-calendar-draft",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  },
+  {
+    "id": "reduced-motion-calendar-late",
+    "overflow": false,
+    "focus": "INPUT.",
+    "matches": true,
+    "visible": true
+  }
+]

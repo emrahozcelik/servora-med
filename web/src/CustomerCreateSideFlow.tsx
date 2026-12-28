@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from 'react';
 
 import { CustomerCreateFlow } from './CustomerList';
 import type { Customer } from './services/crm-api';
-import { ResponsiveFormDrawer } from './ui/antd';
+import { ResponsiveFormDrawer } from './ui/antd/ResponsiveFormDrawer';
 import type { CurrentUser } from './services/api';
 
 export function CustomerCreateSideFlow({

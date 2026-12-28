@@ -15,8 +15,8 @@ import {
   createOverdueBreachScanner,
   PostgresOverdueBreachScannerRepository,
 } from '../src/modules/job-cards/overdue-breach-scanner.js';
+import { addCalendarDaysToDateKey } from '../src/modules/job-cards/local-calendar.js';
 import { PostgresJobCardRepository } from '../src/modules/job-cards/repository.js';
-import { jobCardRoutes } from '../src/modules/job-cards/routes.js';
 import { JobCardService } from '../src/modules/job-cards/service.js';
 import type { JobCardActor } from '../src/modules/job-cards/types.js';
 import {
@@ -24,7 +24,10 @@ import {
   parseWeeklyReportCreateInput,
 } from '../src/modules/weekly-reports/create-input.js';
 import { buildWeeklyReportPdfDocumentModel } from '../src/modules/weekly-reports/pdf/document-model.js';
+import { currentWeeklyReportPeriod, readWeeklyReportReference } from '../src/modules/weekly-reports/reference.js';
+import { weeklyReportRoutes } from '../src/modules/weekly-reports/routes.js';
 import { weekInstants } from '../src/modules/weekly-reports/source-work.js';
+import { HOUR_MS, MINUTE_MS, readDbBaseline, readReservedAt } from './support/db-clock-baseline.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
@@ -82,6 +85,10 @@ function buildServiceAt(pool: Pool, iso: string | (() => Date)): JobCardService 
   );
 }
 
+function referenceAt(pool: Pool, organizationId: string, iso: string) {
+  return readWeeklyReportReference(new PostgresJobCardRepository(pool), organizationId, () => new Date(iso));
+}
+
 function actor(organizationId: string, id: string, role: JobCardActor['role']): JobCardActor {
   return { id, organizationId, role };
 }
@@ -132,13 +139,8 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
   it('A1–A3: derives Monday–Saturday reference period, today, and Monday due date in Europe/Istanbul', async () => {
     await withSchema(async (pool) => {
       const organizationId = await insertOrg(pool, 'Europe/Istanbul');
-      const managerId = await insertUser(pool, organizationId, 'MANAGER');
-      const staffId = await insertUser(pool, organizationId, 'STAFF');
-      const manager = actor(organizationId, managerId, 'MANAGER');
-      const staff = actor(organizationId, staffId, 'STAFF');
 
       // A1: Friday 2026-11-20 10:00 Europe/Istanbul (07:00Z).
-      const friService = buildServiceAt(pool, '2026-11-20T07:00:00.000Z');
       const a1Expected = {
         timezone: 'Europe/Istanbul',
         today: '2026-11-20',
@@ -146,13 +148,11 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
         periodEnd: '2026-11-21',
         dueDate: '2026-11-23',
       };
-      expect(await friService.weeklyReportReference(manager)).toEqual(a1Expected);
-      expect(await friService.weeklyReportReference(staff)).toEqual(a1Expected);
+      expect(await referenceAt(pool, organizationId, '2026-11-20T07:00:00.000Z')).toEqual(a1Expected);
 
       // A2: Sunday 2026-11-22 Europe/Istanbul still references the just-ended working week,
       // with dueDate = 2026-11-23 (Monday).
-      const sunService = buildServiceAt(pool, '2026-11-22T10:00:00.000Z');
-      expect(await sunService.weeklyReportReference(manager)).toEqual({
+      expect(await referenceAt(pool, organizationId, '2026-11-22T10:00:00.000Z')).toEqual({
         timezone: 'Europe/Istanbul',
         today: '2026-11-22',
         periodStart: '2026-11-16',
@@ -161,14 +161,63 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
       });
 
       // A3: Monday 2026-11-23 00:30 Europe/Istanbul (Sunday 21:30Z) advances to the new working week.
-      const monService = buildServiceAt(pool, '2026-11-22T21:30:00.000Z');
-      expect(await monService.weeklyReportReference(manager)).toEqual({
+      expect(await referenceAt(pool, organizationId, '2026-11-22T21:30:00.000Z')).toEqual({
         timezone: 'Europe/Istanbul',
         today: '2026-11-23',
         periodStart: '2026-11-23',
         periodEnd: '2026-11-28',
         dueDate: '2026-11-30',
       });
+    });
+  });
+
+  it.each([
+    ['2026-11-20T07:00:00Z', '2026-11-20', '2026-11-16', '2026-11-23'],
+    ['2026-11-22T20:59:59Z', '2026-11-22', '2026-11-16', '2026-11-23'],
+    ['2026-11-22T21:00:00Z', '2026-11-23', '2026-11-23', '2026-11-30'],
+  ])('shares the Istanbul clock across reference and both HTTP requests at %s', async (iso, today, periodStart, dueDate) => {
+    await withSchema(async (pool) => {
+      const organizationId = await insertOrg(pool, 'Europe/Istanbul');
+      const manager = actor(organizationId, await insertUser(pool, organizationId, 'MANAGER'), 'MANAGER');
+      const app = Fastify({ logger: false });
+      const prefix = '/api/job-cards';
+      await app.register(weeklyReportRoutes, {
+        prefix,
+        service: buildServiceAt(pool, iso),
+        authenticate: async (request) => {
+          request.currentUser = {
+            ...manager, name: 'Manager', email: 'manager@test.local',
+            isActive: true, mustChangePassword: false, version: 1,
+          };
+        },
+      });
+      try {
+        const url = prefix + '/weekly-reports';
+        const reference = await app.inject({ method: 'GET', url: url + '/reference' });
+        expect(reference.statusCode, reference.body).toBe(200);
+        expect(reference.json()).toMatchObject({ today, periodStart, dueDate, timezone: 'Europe/Istanbul' });
+
+        // A late request makes the deadline depend on the same local day as the reference.
+        const previous = addCalendarDaysToDateKey(periodStart, -7);
+        const single = await app.inject({
+          method: 'POST', url, payload: {
+            clientActionId: randomUUID(), periodStart: previous,
+            assignedTo: await insertUser(pool, organizationId, 'STAFF'),
+          },
+        });
+        const bulk = await app.inject({
+          method: 'POST', url: url + '/bulk-request', payload: {
+            clientActionId: randomUUID(), periodStart: previous,
+            staffUserIds: [await insertUser(pool, organizationId, 'STAFF')],
+          },
+        });
+        for (const response of [single, bulk]) {
+          expect(response.statusCode, response.body).toBe(201);
+          expect(response.json()).toMatchObject({ periodStart: previous, dueDate: today });
+        }
+      } finally {
+        await app.close();
+      }
     });
   });
 
@@ -262,7 +311,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
         const res = toErrorResponse(error);
         reply.code(res.statusCode).send(res.body);
       });
-      await app.register(jobCardRoutes, {
+      await app.register(weeklyReportRoutes, {
         prefix: '/api/job-cards',
         service,
         authenticate: async (request) => {
@@ -411,6 +460,158 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
       const submissions = await service.listWeeklyReportSubmissions(staff, created.jobCardId);
       expect(submissions).toHaveLength(1);
       expect(submissions[0]!.sourceWork.map((item) => item.jobCardId)).toEqual([saturdayId]);
+    });
+  });
+
+  it('keeps old submissions frozen when a source is resubmitted in a different working week', async () => {
+    await withSchema(async (pool) => {
+      const baseline = await readDbBaseline(pool);
+      // Always exercise a working week, even if the runner is in a Sunday window.
+      const fixture = ['Europe/Istanbul', 'Pacific/Kiritimati', 'Etc/GMT+12'].map((zone) => {
+        const period = currentWeeklyReportPeriod(baseline, zone);
+        return { period, ...weekInstants(period.periodStart, period.periodEnd, zone) };
+      }).find(({ weekStart, weekEnd }) => baseline >= weekStart
+        && baseline.getTime() < weekEnd.getTime() - 15 * MINUTE_MS);
+      if (!fixture) throw new Error('No working-week fixture window for the DB baseline');
+
+      const current = fixture.period;
+      const oldStart = addCalendarDaysToDateKey(current.periodStart, -7);
+      const oldEnd = addCalendarDaysToDateKey(oldStart, 5);
+      const oldWindow = weekInstants(oldStart, oldEnd, current.timezone);
+      const org = await insertOrg(pool, current.timezone);
+      const staffId = await insertUser(pool, org, 'STAFF');
+      const managerId = await insertUser(pool, org, 'MANAGER');
+      const staff = actor(org, staffId, 'STAFF');
+      const manager = actor(org, managerId, 'MANAGER');
+      const service = buildServiceAt(pool, () => baseline);
+      const action = (expectedVersion: number) => ({ clientActionId: randomUUID(), expectedVersion });
+
+      // Seed only the already-past first episode; every command below uses the
+      // real PostgreSQL reservation clock. No fixture rewrites a source timestamp.
+      const seedPriorSubmission = async (title: string, offsetHours: number) => {
+        const completedAt = new Date(oldWindow.weekStart.getTime() + offsetHours * HOUR_MS);
+        const createdAt = new Date(completedAt.getTime() - 3 * HOUR_MS);
+        const acceptedAt = new Date(completedAt.getTime() - 2 * HOUR_MS);
+        const startedAt = new Date(completedAt.getTime() - HOUR_MS);
+        const { rows: [job] } = await pool.query<{ id: string; version: number }>(
+          `INSERT INTO job_cards
+             (organization_id, type, status, title, assigned_to, created_by,
+              accepted_at, accepted_by, started_at, staff_completed_at,
+              staff_completed_by, created_at, updated_at)
+           VALUES ($1, 'GENERAL_TASK', 'WAITING_APPROVAL', $2, $3, $4,
+                   $5, $3, $6, $7, $3, $8, $7)
+           RETURNING id, version`,
+          [org, title, staffId, managerId, acceptedAt, startedAt, completedAt, createdAt],
+        );
+        if (!job) throw new Error('Historical source-work fixture was not inserted');
+        await pool.query(
+          `INSERT INTO job_card_schedule_revisions
+             (organization_id, job_card_id, revision_no, organization_timezone, source, created_by, created_at)
+           VALUES ($1, $2, 1, $3, 'CREATE', $4, $5)`,
+          [org, job.id, current.timezone, managerId, createdAt],
+        );
+        await pool.query(
+          `INSERT INTO job_card_assignment_history
+             (organization_id, job_card_id, to_user_id, changed_by, source, changed_at)
+           VALUES ($1, $2, $3, $4, 'CREATE', $5)`,
+          [org, job.id, staffId, managerId, createdAt],
+        );
+        const { rows: [submitted] } = await pool.query<{ id: string }>(
+          `INSERT INTO job_card_activity_logs
+             (organization_id, job_card_id, actor_id, event_type, created_at)
+           VALUES ($1, $2, $3, 'JOB_SUBMITTED_FOR_APPROVAL', $4) RETURNING id`,
+          [org, job.id, staffId, completedAt],
+        );
+        if (!submitted) throw new Error('Historical source activity was not inserted');
+        await pool.query(
+          `INSERT INTO job_card_accountability_facts
+             (organization_id, job_card_id, fact_type, seq_no, occurred_at, schedule_revision_no,
+              responsible_user_id, actor_user_id, source_activity_id)
+           VALUES ($1, $2, 'SUBMITTED', 1, $3, 1, $4, $4, $5)`,
+          [org, job.id, completedAt, staffId, submitted.id],
+        );
+        return { ...job, completedAt: completedAt.toISOString() };
+      };
+      // Distinct in-window instants make the expected source order independent of UUIDs.
+      const j1 = await seedPriorSubmission('J1 approval-only control', 36);
+      const j8 = await seedPriorSubmission('J8 revision across weeks', 48);
+
+      const openReport = async (periodStart: string) => {
+        const report = await service.createWeeklyReport(staff,
+          parseWeeklyReportCreateInput({ clientActionId: randomUUID(), periodStart }),
+        );
+        const job = await service.start(staff, report.jobCardId, action(1));
+        await service.updateWeeklyReportDraft(staff, report.jobCardId, {
+          expectedVersion: 1, draft: VALID_BODY, answers: [],
+        });
+        return job;
+      };
+      const submit = async (job: { id: string; version: number }) => {
+        const input = { ...action(job.version), note: 'Onaya gönderildi.' };
+        const submitted = await service.submitForApproval(staff, job.id, input);
+        const at = await readReservedAt(pool, job.id, 'SUBMIT_FOR_APPROVAL', input.clientActionId);
+        expect(at.getTime()).toBeGreaterThanOrEqual(fixture.weekStart.getTime());
+        expect(at.getTime()).toBeLessThan(fixture.weekEnd.getTime());
+        return { job: submitted, at: at.toISOString() };
+      };
+      const history = (id: string) => service.listWeeklyReportSubmissions(staff, id);
+      const source = ({ sourceWork }: Awaited<ReturnType<typeof history>>[number]) => sourceWork.map(
+        ({ jobCardId, staffCompletedAt, statusAtSnapshot }) =>
+          ({ jobCardId, staffCompletedAt, statusAtSnapshot }),
+      );
+      const item = (jobCardId: string, staffCompletedAt: string, statusAtSnapshot = 'WAITING_APPROVAL') =>
+        ({ jobCardId, staffCompletedAt, statusAtSnapshot });
+
+      const r0 = await openReport(oldStart);
+      const firstSubmit = await submit(r0);
+      const oldBefore = await history(r0.id);
+      expect(oldBefore).toHaveLength(1);
+      expect(oldBefore[0]).toMatchObject({
+        seqNo: 1, periodStart: oldStart, periodEnd: oldEnd, submittedAt: firstSubmit.at,
+      });
+      expect(source(oldBefore[0]!)).toEqual([item(j1.id, j1.completedAt), item(j8.id, j8.completedAt)]);
+
+      const approveInput = action(j1.version);
+      await service.approve(manager, j1.id, approveInput);
+      const approvalAt = await readReservedAt(pool, j1.id, 'APPROVE', approveInput.clientActionId);
+      expect(approvalAt.getTime()).toBeGreaterThanOrEqual(fixture.weekStart.getTime());
+      expect(approvalAt.getTime()).toBeLessThan(fixture.weekEnd.getTime());
+      const revisedSource = await service.requestRevision(manager, j8.id, {
+        ...action(j8.version), revisionReason: 'Kaydı tamamlayın.',
+      });
+      const revisedReport = await service.requestRevision(manager, r0.id, {
+        ...action(firstSubmit.job.version), revisionReason: 'Kaydı tamamlayın.',
+      });
+      const resumedReport = await service.resume(staff, r0.id, action(revisedReport.version));
+      expect((await service.getWeeklyReport(staff, r0.id)).liveSourceWork.map(({ jobCardId }) => jobCardId))
+        .toEqual([j1.id]);
+
+      const j8Resubmitted = await submit(await service.resume(staff, j8.id, action(revisedSource.version)));
+      const { rows: episodes } = await pool.query<{ seq_no: number; occurred_at: Date }>(
+        `SELECT seq_no, occurred_at FROM job_card_accountability_facts
+         WHERE organization_id = $1 AND job_card_id = $2 AND fact_type = 'SUBMITTED'
+         ORDER BY seq_no`,
+        [org, j8.id],
+      );
+      expect(episodes.map((row) => [row.seq_no, row.occurred_at.toISOString()]))
+        .toEqual([[1, j8.completedAt], [2, j8Resubmitted.at]]);
+
+      const secondSubmit = await submit(resumedReport);
+      const oldAfter = await history(r0.id);
+      expect(oldAfter.map(({ seqNo }) => seqNo)).toEqual([1, 2]);
+      expect(oldAfter[0]).toEqual(oldBefore[0]);
+      expect(oldAfter[1]).toMatchObject({ periodStart: oldStart, periodEnd: oldEnd, submittedAt: secondSubmit.at });
+      expect(source(oldAfter[1]!)).toEqual([item(j1.id, j1.completedAt, 'COMPLETED')]);
+
+      const r1 = await openReport(current.periodStart);
+      const currentSubmit = await submit(r1);
+      const currentHistory = await history(r1.id);
+      expect(currentHistory).toHaveLength(1);
+      expect(currentHistory[0]).toMatchObject({
+        seqNo: 1, periodStart: current.periodStart, periodEnd: current.periodEnd, submittedAt: currentSubmit.at,
+      });
+      expect(source(currentHistory[0]!)).toEqual([item(j8.id, j8Resubmitted.at)]);
+      expect(await history(r0.id)).toEqual(oldAfter);
     });
   });
 
@@ -744,7 +945,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
 
       // Part 1: Monday 2026-11-23 10:00 Europe/Istanbul (07:00Z) requesting previous week 2026-11-16 ("Geçen hafta").
       const monService = buildServiceAt(pool, '2026-11-23T07:00:00.000Z');
-      const monRef = await monService.weeklyReportReference(manager);
+      const monRef = await referenceAt(pool, organizationId, '2026-11-23T07:00:00.000Z');
       expect(monRef).toEqual({
         timezone: 'Europe/Istanbul',
         today: '2026-11-23',
@@ -811,7 +1012,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
 
       // Part 2: Tuesday 2026-11-24 10:00 Europe/Istanbul (07:00Z) requesting past week 2026-11-16 (late, D9).
       const tueService = buildServiceAt(pool, '2026-11-24T07:00:00.000Z');
-      const tueRef = await tueService.weeklyReportReference(manager);
+      const tueRef = await referenceAt(pool, organizationId, '2026-11-24T07:00:00.000Z');
       expect(tueRef.today).toBe('2026-11-24');
 
       const tueSingle = await tueService.createWeeklyReport(
@@ -912,7 +1113,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
       // 2026-11-23T21:30:00.000Z is still Monday 2026-11-23 in UTC,
       // but already Tuesday 2026-11-24 00:30 in Europe/Istanbul.
       const midnightService = buildServiceAt(pool, '2026-11-23T21:30:00.000Z');
-      const ref = await midnightService.weeklyReportReference(manager);
+      const ref = await referenceAt(pool, organizationId, '2026-11-23T21:30:00.000Z');
       expect(ref.today).toBe('2026-11-24');
 
       const single = await midnightService.createWeeklyReport(
@@ -1081,7 +1282,7 @@ describe.skipIf(!databaseUrl)('WR-WEEK working-week period, Monday deadline & le
 
       // Apply 068 on top of the 067 schema with legacy +6 data present.
       const upgrade = await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store });
-      expect(upgrade).toEqual({ appliedVersions: ['068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening'] });
+      expect(upgrade).toEqual({ appliedVersions: ['068_weekly_report_workweek', '069_lateness_alerts_and_quiet_hours', '070_overdue_incident_invalidation_closure', '071_sale_standalone_and_delivery_link', '072_sale_submit_without_start', '073_assignment_offer_time_proposal', '074_installation_operator_and_module_state', '075_installation_module_registry_widening', '076_assignment_offer_suggested_solution', '077_change_request_acknowledged_only', '078_sale_delivery_attempt_foundation', '079_sale_delivery_attempts_writer', '080_demo_data_retirement', '081_user_avatars', '082_past_meeting_recovery', '083_outcome_review', '084_outcome_review_continuity', '085_outcome_withdrawal_review', '086_outcome_followup_withdrawal', '087_eng_meeting_history', '088_eng_declaration_guard', '089_callback_source_evidence'] });
 
       // Legacy +6 rows remain untouched and valid.
       const legacyReport = (await pool.query<{ period_start: string; period_end: string }>(

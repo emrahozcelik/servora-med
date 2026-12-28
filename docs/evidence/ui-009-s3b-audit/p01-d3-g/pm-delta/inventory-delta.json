@@ -1,0 +1,1677 @@
+[
+  {
+    "commit": "a71493fcda88ecdd8a7c1b08e8542c022d784a3a",
+    "files": 33,
+    "mentions": 72,
+    "uniqueJsxSites": 67,
+    "sources": [
+      {
+        "path": "web/src/AppShell.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 310,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button new-job-menu-trigger desktop-shell-page-create\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ContactManagement.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 121,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/CustomerDetail.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 184,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/CustomerList.tsx",
+        "mentions": 3,
+        "sites": [
+          {
+            "line": 226,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 264,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button page-create-action\""
+          },
+          {
+            "line": 388,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/DuplicateReviewPanel.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 230,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/JobDetail.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 496,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 1443,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button delivery-bulk-action\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ProductForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 74,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ProductList.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 61,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 103,
+            "tag": "Link",
+            "className": "className=\"primary-button compact-button product-create-link page-create-action\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/StaffConfidentialNotes.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 191,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/StaffProfiles.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 245,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/UserManagement.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 50,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 98,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/AssignmentOffer.tsx",
+        "mentions": 4,
+        "sites": [
+          {
+            "line": 360,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 536,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 553,
+            "tag": "button",
+            "className": "className={index === 0 && !proposalPrimary ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/AssignmentTransferForm.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 261,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 354,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 358,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 404,
+            "tag": "button",
+            "className": "className={primary ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ChangeRequests.tsx",
+        "mentions": 6,
+        "sites": [
+          {
+            "line": 225,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 595,
+            "tag": "button",
+            "className": "className={index === 0 ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          },
+          {
+            "line": 618,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 692,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 745,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/CustomerCompletenessAction.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 180,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 190,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 211,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 253,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 265,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/DeliveryAssigneeEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 63,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/FollowUpProposalSection.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 125,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/GeneralTaskEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 212,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobDecisionPanel.tsx",
+        "mentions": 4,
+        "sites": [
+          {
+            "line": 116,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 132,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 149,
+            "tag": "button",
+            "className": "className=\"destructive-button compact-button\""
+          },
+          {
+            "line": 166,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobFilters.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 384,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobNotes.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 255,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ManagerRecoveryDrawer.tsx",
+        "mentions": 9,
+        "sites": [
+          {
+            "line": 2586,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2605,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2699,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2721,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2733,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2767,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 3324,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 3333,
+            "tag": "button",
+            "className": "className={ displayDecision === 'CANCEL' ? 'destructive-button compact-button' : 'primary-button compact-button' }"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ManagerRecoverySection.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 305,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/MeetingDetails.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 505,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 546,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 559,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 584,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 586,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/NewJobMenu.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 211,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button new-job-menu-trigger\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/PastStartAcknowledgementDrawer.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 170,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/RecoveryRiskPanel.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 154,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/SalePairPanels.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 108,
+            "tag": "a",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 262,
+            "tag": "a",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/SalesMeetingEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 153,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/people/StaffOffboardingWorkflow.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 559,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ConfirmationAction.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 138,
+            "tag": "button",
+            "className": "className={destructive ? 'destructive-button' : 'primary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ReasonDialog.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 272,
+            "tag": "button",
+            "className": "className={destructive ? 'destructive-button compact-button' : 'primary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ResponsiveDrawer.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 86,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 98,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "commit": "2589403b4247380b20ae67544896c34bea9ad461",
+    "files": 34,
+    "mentions": 76,
+    "uniqueJsxSites": 71,
+    "sources": [
+      {
+        "path": "web/src/AppShell.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 310,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button new-job-menu-trigger desktop-shell-page-create\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ContactManagement.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 121,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/CustomerDetail.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 184,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/CustomerList.tsx",
+        "mentions": 3,
+        "sites": [
+          {
+            "line": 226,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 264,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button page-create-action\""
+          },
+          {
+            "line": 388,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/DuplicateReviewPanel.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 230,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/JobDetail.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 501,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 1459,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button delivery-bulk-action\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ProductForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 74,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ProductList.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 61,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 103,
+            "tag": "Link",
+            "className": "className=\"primary-button compact-button product-create-link page-create-action\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/StaffConfidentialNotes.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 191,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/StaffProfiles.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 245,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/UserManagement.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 50,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 98,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/AssignmentOffer.tsx",
+        "mentions": 4,
+        "sites": [
+          {
+            "line": 360,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 536,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 553,
+            "tag": "button",
+            "className": "className={index === 0 && !proposalPrimary ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/AssignmentTransferForm.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 261,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 354,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 358,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 404,
+            "tag": "button",
+            "className": "className={primary ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ChangeRequests.tsx",
+        "mentions": 6,
+        "sites": [
+          {
+            "line": 225,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 595,
+            "tag": "button",
+            "className": "className={index === 0 ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          },
+          {
+            "line": 618,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 692,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 745,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/CustomerCompletenessAction.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 180,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 190,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 211,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 253,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 265,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/DeliveryAssigneeEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 63,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/FollowUpProposalSection.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 125,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/GeneralTaskEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 212,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobDecisionPanel.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 130,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 147,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 159,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 176,
+            "tag": "button",
+            "className": "className=\"destructive-button compact-button\""
+          },
+          {
+            "line": 193,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobFilters.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 384,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobNotes.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 255,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ManagerRecoveryDrawer.tsx",
+        "mentions": 9,
+        "sites": [
+          {
+            "line": 2682,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2701,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2795,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2817,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2829,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2863,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 3502,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 3511,
+            "tag": "button",
+            "className": "className={ displayDecision === 'CANCEL' ? 'destructive-button compact-button' : 'primary-button compact-button' }"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ManagerRecoverySection.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 305,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/MeetingDetails.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 552,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 593,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 606,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 631,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 633,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/NewJobMenu.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 211,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button new-job-menu-trigger\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/PastMeetingRecordDrawer.tsx",
+        "mentions": 3,
+        "sites": [
+          {
+            "line": 204,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 270,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 278,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/PastStartAcknowledgementDrawer.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 170,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/RecoveryRiskPanel.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 154,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/SalePairPanels.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 108,
+            "tag": "a",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 262,
+            "tag": "a",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/SalesMeetingEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 153,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/people/StaffOffboardingWorkflow.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 559,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ConfirmationAction.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 138,
+            "tag": "button",
+            "className": "className={destructive ? 'destructive-button' : 'primary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ReasonDialog.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 272,
+            "tag": "button",
+            "className": "className={destructive ? 'destructive-button compact-button' : 'primary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ResponsiveDrawer.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 86,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 98,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "commit": "655e5f41934ece0e97f6e07a1cadbf79a47fbda4",
+    "files": 34,
+    "mentions": 76,
+    "uniqueJsxSites": 71,
+    "sources": [
+      {
+        "path": "web/src/AppShell.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 310,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button new-job-menu-trigger desktop-shell-page-create\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ContactManagement.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 121,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/CustomerDetail.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 184,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/CustomerList.tsx",
+        "mentions": 3,
+        "sites": [
+          {
+            "line": 226,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 264,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button page-create-action\""
+          },
+          {
+            "line": 388,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/DuplicateReviewPanel.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 230,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/JobDetail.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 501,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 1459,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button delivery-bulk-action\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ProductForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 74,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ProductList.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 61,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 103,
+            "tag": "Link",
+            "className": "className=\"primary-button compact-button product-create-link page-create-action\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/StaffConfidentialNotes.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 191,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/StaffProfiles.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 245,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/UserManagement.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 50,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 98,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/AssignmentOffer.tsx",
+        "mentions": 4,
+        "sites": [
+          {
+            "line": 360,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 536,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 553,
+            "tag": "button",
+            "className": "className={index === 0 && !proposalPrimary ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/AssignmentTransferForm.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 261,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 354,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 358,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 404,
+            "tag": "button",
+            "className": "className={primary ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ChangeRequests.tsx",
+        "mentions": 6,
+        "sites": [
+          {
+            "line": 225,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 595,
+            "tag": "button",
+            "className": "className={index === 0 ? 'primary-button compact-button' : 'secondary-button compact-button'}"
+          },
+          {
+            "line": 618,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 692,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 745,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/CustomerCompletenessAction.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 180,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 190,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 211,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 253,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 265,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/DeliveryAssigneeEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 63,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/FollowUpProposalSection.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 125,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/GeneralTaskEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 212,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobDecisionPanel.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 130,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 147,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 159,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 176,
+            "tag": "button",
+            "className": "className=\"destructive-button compact-button\""
+          },
+          {
+            "line": 193,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobFilters.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 384,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/JobNotes.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 255,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ManagerRecoveryDrawer.tsx",
+        "mentions": 9,
+        "sites": [
+          {
+            "line": 2682,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2701,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2795,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2817,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2829,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 2863,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 3502,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 3511,
+            "tag": "button",
+            "className": "className={ displayDecision === 'CANCEL' ? 'destructive-button compact-button' : 'primary-button compact-button' }"
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/ManagerRecoverySection.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 305,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/MeetingDetails.tsx",
+        "mentions": 5,
+        "sites": [
+          {
+            "line": 552,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 593,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 606,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 631,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 633,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/NewJobMenu.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 211,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button new-job-menu-trigger\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/PastMeetingRecordDrawer.tsx",
+        "mentions": 3,
+        "sites": [
+          {
+            "line": 204,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 270,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          },
+          {
+            "line": 278,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/PastStartAcknowledgementDrawer.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 170,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/RecoveryRiskPanel.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 154,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/SalePairPanels.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 108,
+            "tag": "a",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 262,
+            "tag": "a",
+            "className": "className=\"secondary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/jobs/SalesMeetingEditForm.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 153,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/people/StaffOffboardingWorkflow.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 559,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ConfirmationAction.tsx",
+        "mentions": 1,
+        "sites": [
+          {
+            "line": 138,
+            "tag": "button",
+            "className": "className={destructive ? 'destructive-button' : 'primary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ReasonDialog.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 272,
+            "tag": "button",
+            "className": "className={destructive ? 'destructive-button compact-button' : 'primary-button compact-button'}"
+          }
+        ]
+      },
+      {
+        "path": "web/src/ui/antd/ResponsiveDrawer.tsx",
+        "mentions": 2,
+        "sites": [
+          {
+            "line": 86,
+            "tag": "button",
+            "className": "className=\"secondary-button compact-button\""
+          },
+          {
+            "line": 98,
+            "tag": "button",
+            "className": "className=\"primary-button compact-button\""
+          }
+        ]
+      }
+    ]
+  }
+]

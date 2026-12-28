@@ -496,6 +496,7 @@ The API never accepts organization ownership as a trusted client choice. Service
 | Stale JobCard update does not overwrite | atomic version predicate |
 | Cross-organization reference is rejected | service plus selected composite constraints |
 | Login email is unambiguous | global unique index on `lower(email)` |
+| Controlled address allocation | `USER_OFFBOARDED.metadata.addressReservationVersion` must match the inactive Staff row version. Departure replaces the address immediately. `addressDigest` stores SHA-256 of the binary user UUID followed by lowercased UTF-8 email. Ordinary creation and imports check outstanding reservations. A conditional update matching both digest and version consumes it once. Creation and `USER_CREATED.metadata.reassignEmailFromUserId` commit with the update. |
 | Stale Customer or Contact mutation does not overwrite | atomic version predicate |
 | Customer assignee is active same-organization Staff | service validation under User lock |
 | At most one active primary Contact exists | partial unique index plus transaction policy |
@@ -506,6 +507,54 @@ Cross-module mutations use the lock order `users -> customers -> contacts -> job
 Multiple rows of the same type are locked in stable UUID order. Customer/Contact
 lifecycle guards, JobCard relationship validation, and Staff-assignment cleanup reuse
 the caller-owned transaction so the eligibility check cannot interleave with the write.
+
+### Controlled ENG-B.1 visit cycles
+
+The [pending ledger](server/pending/eng-b1.sql) runs in the isolated
+installation on 088. An ACTIVE chain has version + 1 members. A terminal
+decision increments the version without adding a member. ENDED has exactly
+version members, no current card and a unique approval activity. The final
+member links the reasoned request, manager resolution, receipt and cycle
+transition. The first approval can create an ended one-member cycle.
+Both deferred checks and restore verification compare GY successor times
+with revision 1 (FOLLOW_UP_CREATE), even after later schedule changes.
+GY has no prior proposal to preserve or shift. Both flags must be false.
+Manager adjustment is false for an accepted end or automatic continuation,
+true for a rescheduled continuation, and can be either for a rejected end.
+The operational change flag must agree with the recorded change list.
+The previous ACTIVE-only ledger (#836) remains readable and restorable.
+GY requires the review schema (visit_cycles_review_end_unique and terminal
+evidence columns) and runtime UPDATE on current_id, version, state and
+end_activity_id. An old dump does not acquire this capability on restore.
+
+Independent starts use the same controlled schema. The JOB_CREATED row
+records the actor and client action ID. Its protected metadata holds
+`engSource.kind = ROUTINE_START` and the normalized `independentRoutine`
+command, including the reason and review ID. The INDEPENDENT_ROUTINE_START
+receipt commits with that row. A successor's purpose comes from the creation
+activity of visit_cycles.root_id. Creation, draft and submission alone add
+no membership. The 088 installation follows retirement of managed demo
+datasets in 080. No new columns, grants or data migration are needed.
+
+Restore checks each independent creation and completed receipt in both
+directions. Customer review runs the same check within that customer's scope.
+The original command must reproduce the request hash, actor, action, card,
+customer and creation evidence. Exactly one CREATE schedule row must exist
+at revision 1, with the original actor, start and canonical meeting end.
+Exactly one CREATE assignment must go from NULL to the original assignee
+under the same actor. Both histories are scoped to the organization and
+card. Subsequent rescheduling and reassignment leave the original evidence
+intact. An older marked root with neither an independent command nor a
+corresponding receipt retains its original semantics.
+
+The pending `independent_routine_identity` trigger protects the organization,
+card, customer, type, engagement kind, source and creator as soon as the
+independent JOB_CREATED record exists. This also covers a writer running
+without the ledger reader before the first approval. Unmarked cards keep
+their existing rules. Before allowing shared writes on an older installation
+or restored copy with independent roots, verify the trigger is installed and
+enabled and validate the histories. Keep the guard during application rollback.
+If it is absent, isolate that database from writers until it is protected.
 
 ## 6. Structured Sales Meeting
 
@@ -570,6 +619,11 @@ SALE-002 S1 is `071_sale_standalone_and_delivery_link`; SALE-002 S2 adds
 | `009_job_acceptance_and_scheduling.sql` | `ACCEPTED` status, `accepted_at`/`accepted_by`/`scheduled_at`, `JOB_ACCEPTED`, nullable delivery `delivered_at`, legacy `PLANNED -> NEW` |
 | `071_sale_standalone_and_delivery_link.sql` | SALE-002 S1: replaces `job_cards_sale_source_present_check` with "only a SALE may carry a source"; adds the nullable, non-self `delivery_source_sale_id` same-organization FK restricted to `PRODUCT_DELIVERY`, excludes a sale-linked follow-up child, and creates the partial unique `job_cards_one_delivery_per_sale_idx`; makes the three required sale-source snapshots nullable and adds the all-or-none `job_card_sale_details_source_shape_check`; adds assignment-offer reason `SALE_APPROVAL` and activity event `SALE_DELIVERY_CREATED`. Additive, no DML/backfill; the one-active-sale-per-visit index is unchanged. |
 | `072_sale_submit_without_start.sql` | SALE-002 S2 / R9 (accepted Q1): relaxes 006's `job_cards_started_status_timestamp_check` so a `SALE` may reach `IN_PROGRESS`/`WAITING_APPROVAL`/`REVISION_REQUESTED`/`COMPLETED` without a `started_at` (the sale may be submitted from `ACCEPTED` without `START`; the accountability facts stay the evidence and nothing is fabricated). Additive and weaker: every existing row still satisfies it; no DML/backfill. `HEALTH_SCHEMA_VERSION` moves to `072_sale_submit_without_start`. |
+| `078_sale_delivery_attempt_foundation.sql` | SALE-003.1A: adds the nullable, non-self `delivery_predecessor_id` same-organization FK (only on a sale-linked `PRODUCT_DELIVERY`) with the partial unique indexes `job_cards_one_successor_per_delivery_idx` (no fork) and `job_cards_one_root_delivery_per_sale_idx` (one root per sale); adds the write-once delivery evidence marker `delivery_evidence` (`DECLARED`/`UNVERIFIABLE`), `delivery_evidence_source`, `delivery_evidence_occurred_at` and `delivery_evidence_recorded_at` with the all-or-none, type/source-paired `job_cards_delivery_evidence_shape_check`; adds assignment-offer reason `SALE_DELIVERY_ATTEMPT`. Additive, no DML/backfill, no triggers; 071 and `job_cards_one_delivery_per_sale_idx` are unchanged. The marker is written only by the repository's `markDeliveryEvidence` (item delivery time, delivery submission) and by the re-runnable `sale-delivery-evidence:verify` job for legacy sale-linked deliveries; a NULL marker on an unlinked legacy delivery means "not evaluated". |
+| `079_sale_delivery_attempts_writer.sql` | SALE-003.1C (M2): fails with a clear error when any sale already has more than one linked delivery whose status is not `CANCELLED`/`INVALIDATED`; then, in the same transaction, drops 071's `job_cards_one_delivery_per_sale_idx` and creates the partial unique `job_cards_one_open_or_completed_delivery_per_sale_idx` on `(organization_id, delivery_source_sale_id)` where `delivery_source_sale_id IS NOT NULL AND status NOT IN ('CANCELLED','INVALIDATED')`. A sale may now carry a chain of attempts (078's no-fork and one-root indexes still hold) with at most one open or completed attempt. No DML/backfill; 071 and 078 are unchanged. Writer: `POST /api/job-cards/:id/delivery-attempts` behind `SALE_DELIVERY_ATTEMPTS_ENABLED` (default off). |
+| `080_demo_data_retirement.sql` | DATA-001 slice B (`DECISIONS.md` DATA-001, B-D5): forward-only retirement of the managed demo data schema. Locks the affected tables, then aborts without any change unless `DEMO`-classified rows, rows carrying a demo dataset id, `demo_datasets` rows and `demo_dataset_purge_operations` receipts are all zero; never deletes, updates or reclassifies a row. Recreates `job_cards_sale_fields_check` with the same predicates as 057 minus the classification one, drops `customers_duplicate_source_idx` (059; unpredicated it equals the unique `customers_organization_id_id_key`, which now serves the duplicate scan), then drops every demo partial index, FK, class check and the `demo_dataset_id`/`data_class` columns of `users`, `customers`, `products`, `job_cards`, `conversations` and `calendar_events`, and finally `demo_dataset_purge_operations` and `demo_datasets` by name. No `CASCADE`, no DML. Historical migrations and the `DEMO_DATASET*` audit vocabulary stay. `HEALTH_SCHEMA_VERSION` moves to `080_demo_data_retirement`. |
+| `081_user_avatars.sql` | PEOPLE-001 slice B (`DECISIONS.md` PEOPLE-001): adds the per-user profile photo table `user_avatars` (`user_id` PK, `organization_id` + `user_id` FK to `users` with `ON DELETE CASCADE`, `content_type` restricted to `image/webp`/`image/jpeg`, `image BYTEA` with `byte_size BETWEEN 1 AND 204800 AND byte_size = octet_length(image)`, lowercase 64-hex `sha256`, timestamps). Additive, no DML/backfill. Widens `audit_events_event_type_check` (061 definition) with `USER_AVATAR_SET` and `USER_AVATAR_REMOVED`. `HEALTH_SCHEMA_VERSION` moves to `081_user_avatars`. |
+| `082_past_meeting_recovery.sql` | PM past-meeting recovery PR-1 (`docs/backlog/2026-12-01-flow-001a-eng-a/PM-past-meeting-recovery-contract.md` §3): adds nullable `job_cards.retrospective_recorded_at`, widens `job_cards_started_status_timestamp_check` (072 definition) to exempt `retrospective_recorded_at IS NOT NULL`, and adds `job_cards_retrospective_record_check` (`retrospective_recorded_at IS NULL OR (type = 'SALES_MEETING' AND started_at IS NULL)`); adds nullable `job_card_change_requests.reported_meeting_at`, widens `job_card_change_requests_resolution_check` (077 definition) with `MEETING_HELD`, and adds `job_card_change_requests_meeting_held_check` (null-safe `MEETING_HELD <=> reported_meeting_at IS NOT NULL AND resolved_at IS NOT NULL AND reported_meeting_at <= resolved_at`); widens `job_card_activity_logs_event_type_check` (071 definition) with `JOB_PAST_MEETING_RECORDED` and `job_card_lifecycle_intents_command_check` (065 definition) with `RECORD_PAST_MEETING`; fails closed on prior-definition drift. Additive, no DML/backfill. `HEALTH_SCHEMA_VERSION` moves to `082_past_meeting_recovery`. |
 
 Applied migrations 001–008 are immutable. Migration 009 is additive for acceptance and
 scheduling. Reports and General Task required no dedicated schema migration beyond the
@@ -685,6 +739,44 @@ data is changed.
   `old_value`).
 - Index `operator_audit_events_module_idx` on `(module_key, occurred_at)`, partial on
   `module_key IS NOT NULL`.
+
+### 8.3 JOB-013 assignment answer suggestion (migration 076)
+
+Migration `076_assignment_offer_suggested_solution.sql`. Decision: `DECISIONS.md`
+JOB-013; contract: `docs/features/assignment-time-proposal.md` § JOB-013. Additive, no
+data is changed; existing rows keep a null suggestion.
+
+- `job_card_assignment_offers.close_reason`: the `DECLINED`/`RELEASED` reasons gain
+  `OUT_OF_TOWN`, `CUSTOMER_POSTPONED`, `WRONG_PRODUCT` (close-reason and closure CHECKs
+  replaced with the same names and the complete lists).
+- `suggested_solution TEXT NULL`: `RESCHEDULE_SELF`, `REASSIGN`, `CORRECT_DETAILS`,
+  `CANCEL_REQUEST`, `MANAGEMENT_DECIDES`; only on `DECLINED`/`RELEASED`.
+- `proposed_scheduled_at` is allowed only with `RESCHEDULE_SELF`, or with a null
+  suggestion and `SCHEDULE_CONFLICT` (earlier clients); `RESCHEDULE_SELF` requires it.
+- The migration refuses to run if the 065/073 constraints it replaces differ from their
+  accepted definitions.
+
+### 8.4 RESCUE-003/B neutral change-request acknowledgement (migration 077)
+
+Migration `077_change_request_acknowledged_only.sql`. Decision: `DECISIONS.md` JOB-014;
+contract: [docs/features/assignment-acceptance-sla.md](docs/features/assignment-acceptance-sla.md#neutral-acknowledgement-for-rescue-003).
+Additive-only with zero DML/backfill (all pre-existing `OPEN` and `CLOSED` rows satisfy
+both widened constraints).
+
+- Precondition (fail-closed): verifies `job_card_change_requests` exists with
+  `resolution`, `resolution_note`, and `linked_job_card_id`, and that
+  `job_card_change_requests_resolution_check` and
+  `job_card_change_requests_closure_check` match their exact migration `064` definitions
+  before replacing them.
+- `job_card_change_requests_resolution_check`: accepts `NULL` or
+  `('CANCELLED', 'CORRECTED', 'RESCHEDULED', 'LINKED_JOB_CREATED', 'REJECTED',
+  'SUPERSEDED', 'ACKNOWLEDGED_ONLY')`.
+- `job_card_change_requests_closure_check`: keeps the `OPEN` all-null guards and
+  `LINKED_JOB_CREATED` non-self link invariant (`linked_job_card_id <> job_card_id`), and
+  requires `resolution_note IS NOT NULL` for both `REJECTED` and `ACKNOWLEDGED_ONLY`
+  (`resolution NOT IN ('REJECTED', 'ACKNOWLEDGED_ONLY') OR resolution_note IS NOT NULL`).
+- Post-check verifies both replaced constraints preserve the full `064` vocabulary and
+  enforce the `ACKNOWLEDGED_ONLY` rules.
 
 ## 9. Explicit Omissions
 

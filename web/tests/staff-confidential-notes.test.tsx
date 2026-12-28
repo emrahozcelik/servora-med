@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StaffConfidentialNotesSection } from '../src/StaffConfidentialNotes';
@@ -81,8 +82,8 @@ describe('StaffConfidentialNotesSection in profile views', () => {
     };
     const staffActor = { ...staff };
     const html = renderToStaticMarkup(
-      <StaffProfileEditView profile={profile as never} actor={staffActor as never} managers={[]}
-        onBack={() => {}} onChanged={() => {}} />,
+      <MemoryRouter><StaffProfileEditView profile={profile as never} actor={staffActor as never} managers={[]}
+        onBack={() => {}} onChanged={() => {}} /></MemoryRouter>,
     );
     expect(html).not.toContain('Gizli yönetim notları');
     expect(html).not.toContain('confidential-note');

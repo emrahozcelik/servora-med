@@ -1,0 +1,61 @@
+{
+  "meta": {
+    "runner": "run-prodflags.mjs",
+    "sourceSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "releaseSha": "2589403b4247380b20ae67544896c34bea9ad461",
+    "flags": {
+      "ACTION_SCOPED_GEOLOCATION_ENABLED": "true",
+      "CALENDAR_ENABLED": "true",
+      "JOB_ASSIGNMENT_WINDOW_ENABLED": "true",
+      "LATENESS_ALERTS_ENABLED": "true",
+      "MESSAGING_ENABLED": "true",
+      "OVERDUE_REMINDER_ENABLED": "true",
+      "OVERDUE_SCANNER_ENABLED": "true",
+      "OVERVIEW_DASHBOARD_ENABLED": "true",
+      "PAST_MEETING_RECOVERY_ENABLED": "true",
+      "BACKUP_ENABLED": "false",
+      "DEMO_DATA_CREATION_ENABLED": "false",
+      "TRUSTED_PROXY": "loopback",
+      "NODE_ENV": "development"
+    },
+    "finishedAt": "2026-12-11T13:14:01.218Z"
+  },
+  "results": [
+    {
+      "id": "WINDOW_ENDED_CREATE_REFUSED",
+      "status": "PASS",
+      "expected": "an assigned meeting whose 60-min window already ended cannot be created (production path is accept-then-pass)",
+      "actual": "409/ASSIGNMENT_WINDOW_TOO_SHORT"
+    },
+    {
+      "id": "A_ELIGIBLE",
+      "status": "PASS",
+      "expected": "accepted meeting past its window is PM-eligible for the assignee",
+      "actual": "status ACCEPTED; pastMeetingRecordAvailable true; offer ACCEPTED; LATE_START before [{\"delay_type\":\"LATE_START\",\"episode_no\":1,\"recovered\":false}]"
+    },
+    {
+      "id": "A_RECORD_SUBMIT",
+      "status": "PASS",
+      "expected": "record → IN_PROGRESS, submit → WAITING_APPROVAL; no START; LATE_START recovered (scanner on)",
+      "actual": "record IN_PROGRESS; db WAITING_APPROVAL; started_at null; retro true; activities {\"recorded\":1,\"started\":0}; incidents [{\"delay_type\":\"LATE_START\",\"episode_no\":1,\"recovered\":true}]"
+    },
+    {
+      "id": "A_APPROVE",
+      "status": "PASS",
+      "expected": "manager approval completes the job; the open change request is closed by the system",
+      "actual": "approve 200; status COMPLETED; CR {\"state\":\"CLOSED\",\"resolution\":\"SUPERSEDED\"}"
+    },
+    {
+      "id": "B_MEETING_HELD",
+      "status": "FAIL",
+      "expected": "MEETING_HELD closes the request only; the job stays ACCEPTED and the assignee can still record",
+      "actual": "resolve 400/VALIDATION_ERROR; status ACCEPTED; pastMeetingRecordAvailable true; CR {\"state\":\"OPEN\",\"resolution\":null}"
+    },
+    {
+      "id": "B_RECORD_AFTER_HELD",
+      "status": "PASS",
+      "expected": "staff records after MEETING_HELD; no START",
+      "actual": "record 200; status IN_PROGRESS; activities {\"recorded\":1,\"started\":0}; incidents [{\"delay_type\":\"LATE_START\",\"episode_no\":1,\"recovered\":true}]"
+    }
+  ]
+}

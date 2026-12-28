@@ -186,6 +186,7 @@ export type ReportStaffIdentity = {
 };
 
 export type ReportStaffLifecycleIdentity = ReportStaffIdentity & Readonly<{
+  avatarVersion?: string | null;
   createdAt: string;
 }>;
 
@@ -266,7 +267,7 @@ export type StaffPriorPerformance = Readonly<{
 }>;
 
 export type StaffPerformanceItem = Readonly<{
-  staff: ReportStaffIdentity;
+  staff: ReportStaffIdentity & { avatarVersion?: string };
   performance: StaffHistoricalPerformance;
   priorPerformance: StaffPriorPerformance;
   staffExecution: StaffExecutionMetrics;

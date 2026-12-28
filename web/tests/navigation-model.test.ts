@@ -6,6 +6,7 @@ import {
   groupNavigationForMenu,
   resolveHomePath,
   resolveIdentityTitle,
+  selectMobileBottomItems,
 } from '../src/shell/navigation-model';
 import { MobileTopBar } from '../src/shell/MobileTopBar';
 import { getRouteIdentity, resolveParentPath } from '../src/shell/route-identity';
@@ -82,11 +83,10 @@ describe('buildNavigationModel', () => {
     const model = buildNavigationModel(admin);
     expect(model.destinations.map((item) => item.label)).not.toContain('Veri Yönetimi');
     expect(resolveIdentityTitle(getRouteIdentity('settingsDataManagement'), 'ADMIN')).toBe('Veri Yönetimi');
-    expect(resolveIdentityTitle(getRouteIdentity('settingsDemoData'), 'ADMIN')).toBe('Demo verileri');
+    expect(resolveIdentityTitle(getRouteIdentity('settingsBackupRecovery'), 'ADMIN')).toBe('Yedekleme ve Kurtarma');
   });
 
   it('keeps canonical settings hierarchy in the registry', () => {
-    expect(resolveParentPath(getRouteIdentity('settingsDemoData'), {})).toBe(paths.settingsDataManagement);
     expect(resolveParentPath(getRouteIdentity('settingsBackupRecovery'), {})).toBe(paths.settingsDataManagement);
   });
 
@@ -185,5 +185,51 @@ describe('legacy shell-back removal (Slice 3B)', () => {
     expect(MobileTopBar.toString()).not.toContain('onOpenMenu');
     expect(MobileTopBar.toString()).not.toContain('menuExpanded');
     expect(MobileTopBar.toString()).not.toContain('Menü');
+  });
+});
+
+describe('selectMobileBottomItems (enlarged-text & critical-short priority)', () => {
+  const managerWithCalendar: CurrentUser = {
+    ...manager,
+    capabilities: { overviewDashboard: true, calendar: true, messaging: true },
+  };
+  const staffWithCalendar: CurrentUser = {
+    ...staff,
+    capabilities: { overviewDashboard: true, calendar: true, messaging: false },
+  };
+
+  it('preserves exact 5-slot model when maxSlots is 5', () => {
+    const model = buildNavigationModel(managerWithCalendar);
+    expect(selectMobileBottomItems(model, { maxSlots: 5 }).map((d) => d.label))
+      .toEqual(['Genel Bakış', 'İşler', 'Yeni iş', 'Takvim', 'Menü']);
+  });
+
+  it('shows Bakış, İşler, Yeni iş, Menü at 4 slots and keeps Takvim in destinations menu', () => {
+    for (const user of [managerWithCalendar, staffWithCalendar, { ...admin, capabilities: managerWithCalendar.capabilities }]) {
+      const model = buildNavigationModel(user);
+      expect(selectMobileBottomItems(model, { maxSlots: 4 }).map((d) => d.shortLabel ?? d.label))
+        .toEqual(['Bakış', 'İşler', 'Yeni iş', 'Menü']);
+      expect(model.destinations.map((d) => d.label)).toContain('Takvim');
+    }
+
+    // Users without overviewDashboard keep İşler + second priority destination.
+    expect(selectMobileBottomItems(buildNavigationModel(staff), { maxSlots: 4 }).map((d) => d.shortLabel ?? d.label))
+      .toEqual(['İşler', 'Müşt.', 'Yeni iş', 'Menü']);
+  });
+
+  it('locks 3-slot mode to İşler, Yeni iş, Menü across all roles and capabilities', () => {
+    for (const user of [staff, manager, admin, managerWithCalendar, staffWithCalendar]) {
+      const model = buildNavigationModel(user);
+      expect(selectMobileBottomItems(model, { maxSlots: 3 }).map((d) => d.label))
+        .toEqual(['İşler', 'Yeni iş', 'Menü']);
+    }
+  });
+
+  it('omits bottom Menü when moved to top bar in critical short mode', () => {
+    const model = buildNavigationModel(managerWithCalendar);
+    expect(selectMobileBottomItems(model, { maxSlots: 3, includeMenu: false }).map((d) => d.label))
+      .toEqual(['İşler', 'Yeni iş']);
+    expect(selectMobileBottomItems(model, { maxSlots: 4, includeMenu: false }).map((d) => d.shortLabel ?? d.label))
+      .toEqual(['Bakış', 'İşler', 'Yeni iş']);
   });
 });

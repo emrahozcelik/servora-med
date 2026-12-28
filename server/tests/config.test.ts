@@ -58,7 +58,6 @@ describe('loadConfig', () => {
       calendar: false,
       messaging: false,
       backup: false,
-      demoDatasetCreation: false,
       duplicateCustomerComparison: false,
     });
   });
@@ -130,6 +129,9 @@ describe('loadConfig', () => {
       reverseGeocoderProvider: null,
       googleGeocodingApiKey: null,
       reverseGeocoderTimeoutMs: 2000,
+      saleDeliveryAttempts: { enabled: false },
+      pastMeetingRecovery: { enabled: false },
+      outcomeReview: { enabled: false },
       geocodingUserDailyLimit: 15,
       geocodingOrganizationDailyLimit: 250,
       geocodingGlobalMonthlyLimit: 8000,
@@ -140,7 +142,6 @@ describe('loadConfig', () => {
         calendar: false,
         messaging: false,
         backup: false,
-        demoDatasetCreation: false,
         duplicateCustomerComparison: false,
       },
       support: {
@@ -158,7 +159,6 @@ describe('loadConfig', () => {
       backupEncryption: { recipient: null },
       backupR2: { accountId: null, accessKeyId: null, secretAccessKey: null, bucket: null, bucketAlias: null, instanceId: null },
       backupProvider: { provider: 'br5-r2', observationPath: null },
-      demoDataCreationEnabled: false,
       assignmentWindow: {
         enabled: false,
         offerExpiryPollIntervalMs: 60000,
@@ -189,6 +189,9 @@ describe('loadConfig', () => {
       reverseGeocoderProvider: null,
       googleGeocodingApiKey: null,
       reverseGeocoderTimeoutMs: 2000,
+      saleDeliveryAttempts: { enabled: false },
+      pastMeetingRecovery: { enabled: false },
+      outcomeReview: { enabled: false },
       geocodingUserDailyLimit: 15,
       geocodingOrganizationDailyLimit: 250,
       geocodingGlobalMonthlyLimit: 8000,
@@ -199,7 +202,6 @@ describe('loadConfig', () => {
         calendar: false,
         messaging: false,
         backup: false,
-        demoDatasetCreation: false,
         duplicateCustomerComparison: false,
       },
       support: {
@@ -217,13 +219,20 @@ describe('loadConfig', () => {
       backupEncryption: { recipient: null },
       backupR2: { accountId: null, accessKeyId: null, secretAccessKey: null, bucket: null, bucketAlias: null, instanceId: null },
       backupProvider: { provider: 'br5-r2', observationPath: null },
-      demoDataCreationEnabled: false,
       assignmentWindow: {
         enabled: false,
         offerExpiryPollIntervalMs: 60000,
         offerExpiryBatchSize: 50,
       },
     });
+  });
+
+  it('isolates the outcome switch from PM and rejects ambiguous values', () => {
+    expect(loadConfig({ ...validEnvironment, JOB_OUTCOME_REVIEW_ENABLED:'true' })).toMatchObject({
+      outcomeReview:{ enabled:true }, pastMeetingRecovery:{ enabled:false },
+    });
+    expect(loadConfig({ ...validEnvironment, PAST_MEETING_RECOVERY_ENABLED:'true' }).outcomeReview).toEqual({ enabled:false });
+    expect(() => loadConfig({ ...validEnvironment, JOB_OUTCOME_REVIEW_ENABLED:'yes' })).toThrow(/JOB_OUTCOME_REVIEW_ENABLED/);
   });
 
   it('reads the JOB-010 release 2b assignment window flag and tuning', () => {
@@ -252,6 +261,18 @@ describe('loadConfig', () => {
     })).toThrow(
       'JOB_ASSIGNMENT_OFFER_EXPIRY_POLL_INTERVAL_MS must be an integer between 1000 and 3600000',
     );
+  });
+
+  it('reads PAST_MEETING_RECOVERY_ENABLED with a false default and strict boolean check', () => {
+    expect(loadConfig(validEnvironment).pastMeetingRecovery).toEqual({ enabled: false });
+    expect(loadConfig({
+      ...validEnvironment,
+      PAST_MEETING_RECOVERY_ENABLED: 'true',
+    }).pastMeetingRecovery).toEqual({ enabled: true });
+    expect(() => loadConfig({
+      ...validEnvironment,
+      PAST_MEETING_RECOVERY_ENABLED: 'yes',
+    })).toThrow('PAST_MEETING_RECOVERY_ENABLED must be true or false');
   });
 
   it('keeps BR2 local engine paths optional (not configured is not invalid)', () => {
@@ -794,8 +815,14 @@ describe('loadConfig', () => {
     },
   );
 
+  it('bounds standard sessions at seven days', () => {
+    expect(loadConfig({ ...validEnvironment, SESSION_TTL_SECONDS: '604800' }).sessionTtlSeconds).toBe(604800);
+    for (const value of ['0', '604801']) {
+      expect(() => loadConfig({ ...validEnvironment, SESSION_TTL_SECONDS: value })).toThrow('SESSION_TTL_SECONDS');
+    }
+  });
+
   it.each([
-    ['SESSION_TTL_SECONDS', '0'],
     ['LOGIN_RATE_LIMIT_MAX', '-1'],
     ['RATE_LIMIT_WINDOW_MS', 'abc'],
     ['JOB_CARD_LIFECYCLE_INTENT_TTL_MS', '0'],
@@ -836,30 +863,11 @@ describe('loadConfig', () => {
     },
   );
 
-  it('defaults DEMO_DATA_CREATION_ENABLED to false in all environments', () => {
-    expect(loadConfig(validEnvironment).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'development' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'test' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...productionBase, DEMO_DATA_CREATION_ENABLED: undefined }).demoDataCreationEnabled).toBe(false);
-  });
-
-  it('parses DEMO_DATA_CREATION_ENABLED true/false explicitly', () => {
-    expect(loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: 'true' }).demoDataCreationEnabled).toBe(true);
-    expect(loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: 'false' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: '' }).demoDataCreationEnabled).toBe(false);
-  });
-
-  it('rejects invalid DEMO_DATA_CREATION_ENABLED values', () => {
-    expect(() => loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: 'yes' })).toThrow(
-      'DEMO_DATA_CREATION_ENABLED must be true or false',
-    );
-    expect(() => loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: '1' })).toThrow(
-      'DEMO_DATA_CREATION_ENABLED must be true or false',
-    );
-  });
-
-  it('keeps DEMO_DATA_CREATION_ENABLED false in development when not explicitly enabled', () => {
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'development' }).demoDataCreationEnabled).toBe(false);
-    expect(loadConfig({ ...validEnvironment, NODE_ENV: 'development', DEMO_DATA_CREATION_ENABLED: 'false' }).demoDataCreationEnabled).toBe(false);
+  it('ignores a legacy DEMO_DATA_CREATION_ENABLED value without reading or validating it', () => {
+    for (const value of ['true', 'false', '', 'yes', '1']) {
+      const config = loadConfig({ ...validEnvironment, DEMO_DATA_CREATION_ENABLED: value });
+      expect(config).not.toHaveProperty('demoDataCreationEnabled');
+      expect(config.capabilities).not.toHaveProperty('demoDatasetCreation');
+    }
   });
 });

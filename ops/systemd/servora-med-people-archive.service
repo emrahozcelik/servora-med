@@ -1,0 +1,19 @@
+[Unit]
+Description=OPNEX independent Staff recovery archive
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=servora-people-archive
+Group=servora-people-archive
+EnvironmentFile=/etc/servora-med/people-archive.env
+ExecStart=/usr/bin/node /opt/servora-med/current/server/dist/cli/people-recovery.js archive
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+LimitCORE=0
+TimeoutStartSec=4min
+ReadWritePaths=/var/lib/servora-people-archive /var/lib/servora-people-pins

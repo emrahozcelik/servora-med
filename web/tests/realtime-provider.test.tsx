@@ -7,6 +7,7 @@ import {
   RealtimeProvider,
   type RealtimeEventSource,
   useRealtimeInvalidation,
+  useRealtimeInvalidationWithReason,
 } from '../src/realtime/RealtimeProvider';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -37,6 +38,12 @@ function Subscription({ resourceKey }: { resourceKey: string }) {
   const [count, setCount] = useState(0);
   useRealtimeInvalidation([resourceKey], () => setCount((value) => value + 1));
   return <output data-resource={resourceKey}>{count}</output>;
+}
+
+function ReasonSubscription({ resourceKey }: { resourceKey: string }) {
+  const [reason, setReason] = useState('none');
+  useRealtimeInvalidationWithReason([resourceKey], (next) => setReason(next));
+  return <output data-reason>{reason}</output>;
 }
 
 function change(id: string, resourceKeys: string[]) {
@@ -122,6 +129,24 @@ describe('RealtimeProvider', () => {
       await Promise.resolve();
     });
     expect(view.querySelector('output')?.textContent).toBe('1');
+  });
+
+  it('distinguishes job-list changes from reconnect, visibility and fallback reconciliation', async () => {
+    const source = new FakeEventSource();
+    const view = await render(source, <ReasonSubscription resourceKey="job-list" />);
+    await act(async () => { source.emit('open'); await Promise.resolve(); });
+    expect(view.querySelector('[data-reason]')?.textContent).toBe('initial');
+    await act(async () => { source.emit('servora.change', change('31', ['job-list'])); await Promise.resolve(); });
+    expect(view.querySelector('[data-reason]')?.textContent).toBe('change');
+    await act(async () => { source.emit('error'); source.emit('open'); await Promise.resolve(); });
+    expect(view.querySelector('[data-reason]')?.textContent).toBe('reconcile');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await Promise.resolve(); });
+    expect(view.querySelector('[data-reason]')?.textContent).toBe('reconcile');
+    vi.useFakeTimers();
+    await act(async () => { source.emit('error'); await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(view.querySelector('[data-reason]')?.textContent).toBe('fallback');
   });
 
   it('accepts the existing source invalidation vocabulary for a personal Sale origin subscriber', async () => {

@@ -13,11 +13,11 @@ const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe('Ant prefix and operational two-channel contract', () => {
-  it('uses servora-ant selectors for every owned Ant card, statistic, and checkbox override', () => {
+  it('uses servora-ant selectors for every owned Ant card and statistic override', () => {
     expect(css).not.toMatch(/\.ant-(?:card|statistic|checkbox)[\w-]*/);
     expect(css).toContain('.servora-operational-card .servora-ant-card-head');
     expect(css).toContain('.servora-metric-statistic .servora-ant-statistic-title');
-    expect(css).toContain('.job-filter-checkbox .servora-ant-checkbox-wrapper');
+    expect(css).not.toContain('.servora-ant-checkbox-wrapper');
   });
 
   it.each(['new', 'upcoming', 'attention', 'overdue', 'success', 'selected'] as const)(

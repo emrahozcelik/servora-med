@@ -23,7 +23,7 @@ vi.stubGlobal('ResizeObserver', class {
 
 const records: StaffPerformanceTableRecord[] = [
   {
-    key: 'ayse', name: 'Ayşe Yılmaz', isActive: true,
+    key: 'ayse', avatarVersion: 'abc123', name: 'Ayşe Yılmaz', isActive: true,
     completedJobs: 42, authoredOperationalNotes: 17,
     staffSubmissionAttribution: { recordedSubmissionCount: 6, recordedSubmissionDays: 4 },
     priorRangeLabel: '31 Mayıs 2026 – 30 Haziran 2026',
@@ -115,6 +115,10 @@ describe('StaffPerformanceTable adapter', () => {
       .not.toBeNull();
 
     const mobile = container.querySelector('[data-staff-performance-mobile="true"]')!;
+    for (const surface of [desktop, mobile]) {
+      expect(surface.querySelector('img')?.getAttribute('src')).toBe('/api/users/ayse/avatar?v=abc123');
+      expect(surface.querySelectorAll('img')).toHaveLength(1);
+    }
     expect(mobile.querySelectorAll('li.staff-performance-mobile-record')).toHaveLength(2);
     expect(mobile.textContent).toContain('Ayşe YılmazAktif');
     expect(mobile.textContent).toContain('Mehmet KayaPasif');

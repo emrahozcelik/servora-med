@@ -1,0 +1,2425 @@
+{
+  "scope": "P-01 / F31",
+  "runs": {
+    "before": {
+      "createdAt": "2026-12-07T18:41:51.309Z",
+      "gitHead": "01a626f3e132f72eac029694875c273b5795dfd2",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    },
+    "after": {
+      "createdAt": "2026-12-07T18:42:31.981Z",
+      "gitHead": "b5c41abb1f0975834f3686411cdd7aedd56c98d8",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    },
+    "fullAfter": {
+      "createdAt": "2026-12-07T18:43:44.157Z",
+      "gitHead": "b5c41abb1f0975834f3686411cdd7aedd56c98d8",
+      "gitDirty": false,
+      "harnessSha256": {
+        "audit": "64fe28dfc842da5eb60548fdb59c44073704988da21a0243938368d0a0b08754",
+        "fixtures": "0ce91ecd969c0516f24c27054d97fb3c377248e4d9133a2ff8cf7cc730776b59"
+      },
+      "node": "v24.14.0",
+      "playwright": "1.55.1",
+      "chromium": "140.0.7339.186",
+      "viewportsUsed": [
+        "390x844",
+        "1440x960",
+        "320x800"
+      ]
+    }
+  },
+  "fullAfterRunSummary": {
+    "rows": [
+      "F31"
+    ],
+    "totalCases": 15,
+    "captured": 14,
+    "notApplicableForHarness": 1,
+    "blocked": 0,
+    "pageErrors": 0,
+    "unexpectedRequests": 0,
+    "node": "v24.14.0",
+    "playwright": "1.55.1",
+    "chromium": "140.0.7339.186",
+    "viewportsUsed": [
+      "390x844",
+      "1440x960",
+      "320x800"
+    ]
+  },
+  "drawerFooterChecks": [
+    {
+      "caseId": "F31-A-open-390x844",
+      "row": "F31-A",
+      "viewport": "390x844",
+      "before": {
+        "caseId": "F31-A-open-390x844",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 602.765625,
+            "width": 358,
+            "height": 47.75,
+            "right": 374,
+            "bottom": 650.515625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 61,
+              "safeBottom": 782.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 782.296875,
+              "bottom": 844,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 626.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 608.765625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 644.515625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 626.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 368,
+                  "y": 626.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 543.015625,
+            "width": 358,
+            "height": 47.75,
+            "right": 374,
+            "bottom": 590.765625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 61,
+              "safeBottom": 782.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 782.296875,
+              "bottom": 844,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 566.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 549.015625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 584.765625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 566.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 368,
+                  "y": 566.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 602.765625,
+            "width": 358,
+            "height": 47.75,
+            "right": 374,
+            "bottom": 650.515625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 61,
+              "safeBottom": 782.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 782.296875,
+              "bottom": 844,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 626.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 608.765625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 644.515625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 626.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 368,
+                  "y": 626.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 61,
+            "safeBottom": 782.296875,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 602.765625,
+                "bottom": 650.515625,
+                "clear": true
+              },
+              {
+                "label": "Vazgeç",
+                "top": 543.015625,
+                "bottom": 590.765625,
+                "clear": true
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 61,
+            "safeBottom": 782.296875,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 602.765625,
+                "bottom": 650.515625,
+                "clear": true
+              },
+              {
+                "label": "Vazgeç",
+                "top": 543.015625,
+                "bottom": 590.765625,
+                "clear": true
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Devam et",
+            "Vazgeç"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "bothButtonsClearOfNav": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F31-A-open-390x844",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 527.015625,
+            "width": 358,
+            "height": 47.75,
+            "right": 374,
+            "bottom": 574.765625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 61,
+              "safeBottom": 782.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 782.296875,
+              "bottom": 844,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 550.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 533.015625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 568.765625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 550.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 368,
+                  "y": 550.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Devam et",
+            "className": "primary-button",
+            "x": 16,
+            "y": 586.765625,
+            "width": 358,
+            "height": 47.75,
+            "right": 374,
+            "bottom": 634.515625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 61,
+              "safeBottom": 782.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 782.296875,
+              "bottom": 844,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 610.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 592.765625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 628.515625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 610.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 368,
+                  "y": 610.640625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 527.015625,
+            "width": 358,
+            "height": 47.75,
+            "right": 374,
+            "bottom": 574.765625,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 61,
+              "safeBottom": 782.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 782.296875,
+              "bottom": 844,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 550.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 533.015625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 568.765625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 550.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 368,
+                  "y": 550.890625,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 61,
+            "safeBottom": 782.296875,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 527.015625,
+                "bottom": 574.765625,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 586.765625,
+                "bottom": 634.515625,
+                "clear": true
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 61,
+            "safeBottom": 782.296875,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 527.015625,
+                "bottom": 574.765625,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 586.765625,
+                "bottom": 634.515625,
+                "clear": true
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "bothButtonsClearOfNav": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F31-A-open-1440x960",
+      "row": "F31-A",
+      "viewport": "1440x960",
+      "before": {
+        "caseId": "F31-A-open-1440x960",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 1188,
+            "y": 600.859375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1300,
+            "bottom": 648.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 1440,
+              "height": 960,
+              "safeTop": 0,
+              "safeBottom": 960
+            },
+            "topBar": {
+              "present": false
+            },
+            "bottomNav": {
+              "present": false
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1244,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 1244,
+                  "y": 606.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1244,
+                  "y": 642.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 1194,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 1294,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1312,
+            "y": 600.859375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1424,
+            "bottom": 648.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 1440,
+              "height": 960,
+              "safeTop": 0,
+              "safeBottom": 960
+            },
+            "topBar": {
+              "present": false
+            },
+            "bottomNav": {
+              "present": false
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1368,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 1368,
+                  "y": 606.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1368,
+                  "y": 642.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 1318,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 1418,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 1188,
+            "y": 600.859375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1300,
+            "bottom": 648.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 1440,
+              "height": 960,
+              "safeTop": 0,
+              "safeBottom": 960
+            },
+            "topBar": {
+              "present": false
+            },
+            "bottomNav": {
+              "present": false
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1244,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 1244,
+                  "y": 606.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1244,
+                  "y": 642.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 1194,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 1294,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 0,
+            "safeBottom": 960,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              },
+              {
+                "label": "Vazgeç",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 0,
+            "safeBottom": 960,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              },
+              {
+                "label": "Vazgeç",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Devam et",
+            "Vazgeç"
+          ],
+          "visualOrder": [
+            "Devam et",
+            "Vazgeç"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "bothButtonsClearOfNav": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F31-A-open-1440x960",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1188,
+            "y": 600.859375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1300,
+            "bottom": 648.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 1440,
+              "height": 960,
+              "safeTop": 0,
+              "safeBottom": 960
+            },
+            "topBar": {
+              "present": false
+            },
+            "bottomNav": {
+              "present": false
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1244,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 1244,
+                  "y": 606.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1244,
+                  "y": 642.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 1194,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 1294,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Devam et",
+            "className": "primary-button",
+            "x": 1312,
+            "y": 600.859375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1424,
+            "bottom": 648.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 1440,
+              "height": 960,
+              "safeTop": 0,
+              "safeBottom": 960
+            },
+            "topBar": {
+              "present": false
+            },
+            "bottomNav": {
+              "present": false
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1368,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 1368,
+                  "y": 606.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1368,
+                  "y": 642.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 1318,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 1418,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 1188,
+            "y": 600.859375,
+            "width": 112,
+            "height": 47.75,
+            "right": 1300,
+            "bottom": 648.609375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 1440,
+              "height": 960,
+              "safeTop": 0,
+              "safeBottom": 960
+            },
+            "topBar": {
+              "present": false
+            },
+            "bottomNav": {
+              "present": false
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 1244,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 1244,
+                  "y": 606.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 1244,
+                  "y": 642.609375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 1194,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 1294,
+                  "y": 624.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 0,
+            "safeBottom": 960,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 0,
+            "safeBottom": 960,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 600.859375,
+                "bottom": 648.609375,
+                "clear": true
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "sameRow": true,
+          "stackedInDomOrder": false,
+          "bothButtonsClearOfNav": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F31-A-open-320x800",
+      "row": "F31-A",
+      "viewport": "320x800",
+      "before": {
+        "caseId": "F31-A-open-320x800",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 751.984375,
+            "width": 288,
+            "height": 47.75,
+            "right": 304,
+            "bottom": 799.734375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 320,
+              "height": 800,
+              "safeTop": 61,
+              "safeBottom": 738.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 738.296875,
+              "bottom": 800,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 47.75,
+            "fullyVisibleInSafeViewport": false,
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 775.859375,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "new-job-menu-trigger-label"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 757.984375,
+                  "hitsTarget": false,
+                  "hitTag": "path",
+                  "hitClass": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 793.734375,
+                  "hitsTarget": false,
+                  "hitTag": "button",
+                  "hitClass": "primary-button compact-button new-job-menu-trigger"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 775.859375,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                },
+                {
+                  "point": "right",
+                  "x": 298,
+                  "y": 775.859375,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 692.234375,
+            "width": 288,
+            "height": 47.75,
+            "right": 304,
+            "bottom": 739.984375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 320,
+              "height": 800,
+              "safeTop": 61,
+              "safeBottom": 738.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 738.296875,
+              "bottom": 800,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 1.6875,
+            "fullyVisibleInSafeViewport": false,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 716.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 698.234375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 733.984375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 716.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 298,
+                  "y": 716.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 751.984375,
+            "width": 288,
+            "height": 47.75,
+            "right": 304,
+            "bottom": 799.734375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 320,
+              "height": 800,
+              "safeTop": 61,
+              "safeBottom": 738.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 738.296875,
+              "bottom": 800,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 47.75,
+            "fullyVisibleInSafeViewport": false,
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 775.859375,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "new-job-menu-trigger-label"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 757.984375,
+                  "hitsTarget": false,
+                  "hitTag": "path",
+                  "hitClass": ""
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 793.734375,
+                  "hitsTarget": false,
+                  "hitTag": "button",
+                  "hitClass": "primary-button compact-button new-job-menu-trigger"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 775.859375,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                },
+                {
+                  "point": "right",
+                  "x": 298,
+                  "y": 775.859375,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 61,
+            "safeBottom": 738.296875,
+            "allClear": false,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 751.984375,
+                "bottom": 799.734375,
+                "clear": false
+              },
+              {
+                "label": "Vazgeç",
+                "top": 692.234375,
+                "bottom": 739.984375,
+                "clear": false
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 61,
+            "safeBottom": 738.296875,
+            "allClear": false,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 751.984375,
+                "bottom": 799.734375,
+                "clear": false
+              },
+              {
+                "label": "Vazgeç",
+                "top": 692.234375,
+                "bottom": 739.984375,
+                "clear": false
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Devam et",
+            "Vazgeç"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "bothButtonsClearOfNav": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F31-A-open-320x800",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 588.234375,
+            "width": 288,
+            "height": 47.75,
+            "right": 304,
+            "bottom": 635.984375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 320,
+              "height": 800,
+              "safeTop": 61,
+              "safeBottom": 738.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 738.296875,
+              "bottom": 800,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 612.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 594.234375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 629.984375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 612.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 298,
+                  "y": 612.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Devam et",
+            "className": "primary-button",
+            "x": 16,
+            "y": 647.984375,
+            "width": 288,
+            "height": 47.75,
+            "right": 304,
+            "bottom": 695.734375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 320,
+              "height": 800,
+              "safeTop": 61,
+              "safeBottom": 738.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 738.296875,
+              "bottom": 800,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 671.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 653.984375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 689.734375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 671.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 298,
+                  "y": 671.859375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 16,
+            "y": 588.234375,
+            "width": 288,
+            "height": 47.75,
+            "right": 304,
+            "bottom": 635.984375,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 320,
+              "height": 800,
+              "safeTop": 61,
+              "safeBottom": 738.296875
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 61,
+              "height": 61
+            },
+            "bottomNav": {
+              "top": 738.296875,
+              "bottom": 800,
+              "height": 61.703125
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 160,
+                  "y": 612.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 160,
+                  "y": 594.234375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 160,
+                  "y": 629.984375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 22,
+                  "y": 612.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 298,
+                  "y": 612.109375,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 61,
+            "safeBottom": 738.296875,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 588.234375,
+                "bottom": 635.984375,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 647.984375,
+                "bottom": 695.734375,
+                "clear": true
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 61,
+            "safeBottom": 738.296875,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 588.234375,
+                "bottom": 635.984375,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 647.984375,
+                "bottom": 695.734375,
+                "clear": true
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "bothButtonsClearOfNav": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    },
+    {
+      "caseId": "F31-A-open-text200-390x844",
+      "row": "F31-A",
+      "viewport": "390x844",
+      "before": {
+        "caseId": "F31-A-open-text200-390x844",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 32,
+            "y": 756.25,
+            "width": 326,
+            "height": 88,
+            "right": 358,
+            "bottom": 844.25,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 121,
+              "safeBottom": 692.890625
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 121,
+              "height": 121
+            },
+            "bottomNav": {
+              "top": 692.890625,
+              "bottom": 844,
+              "height": 151.109375
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 87.75,
+            "fullyVisibleInSafeViewport": false,
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 800.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "new-job-menu-trigger-label"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 762.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "new-job-menu-trigger-label"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 838.25,
+                  "hitsTarget": false,
+                  "hitTag": "nav",
+                  "hitClass": "mobile-bottom-nav"
+                },
+                {
+                  "point": "left",
+                  "x": 38,
+                  "y": 800.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                },
+                {
+                  "point": "right",
+                  "x": 352,
+                  "y": 800.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 32,
+            "y": 644.25,
+            "width": 326,
+            "height": 88,
+            "right": 358,
+            "bottom": 732.25,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 121,
+              "safeBottom": 692.890625
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 121,
+              "height": 121
+            },
+            "bottomNav": {
+              "top": 692.890625,
+              "bottom": 844,
+              "height": 151.109375
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 39.359375,
+            "fullyVisibleInSafeViewport": false,
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 688.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 650.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 726.25,
+                  "hitsTarget": false,
+                  "hitTag": "path",
+                  "hitClass": ""
+                },
+                {
+                  "point": "left",
+                  "x": 38,
+                  "y": 688.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 352,
+                  "y": 688.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Devam et",
+            "className": "secondary-button",
+            "x": 32,
+            "y": 756.25,
+            "width": 326,
+            "height": 88,
+            "right": 358,
+            "bottom": 844.25,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 121,
+              "safeBottom": 692.890625
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 121,
+              "height": 121
+            },
+            "bottomNav": {
+              "top": 692.890625,
+              "bottom": 844,
+              "height": 151.109375
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 87.75,
+            "fullyVisibleInSafeViewport": false,
+            "hitTest": {
+              "allPointsHitTarget": false,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 800.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "new-job-menu-trigger-label"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 762.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "new-job-menu-trigger-label"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 838.25,
+                  "hitsTarget": false,
+                  "hitTag": "nav",
+                  "hitClass": "mobile-bottom-nav"
+                },
+                {
+                  "point": "left",
+                  "x": 38,
+                  "y": 800.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                },
+                {
+                  "point": "right",
+                  "x": 352,
+                  "y": 800.25,
+                  "hitsTarget": false,
+                  "hitTag": "span",
+                  "hitClass": "mobile-bottom-nav-label"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 121,
+            "safeBottom": 692.890625,
+            "allClear": false,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 756.25,
+                "bottom": 844.25,
+                "clear": false
+              },
+              {
+                "label": "Vazgeç",
+                "top": 644.25,
+                "bottom": 732.25,
+                "clear": false
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 121,
+            "safeBottom": 692.890625,
+            "allClear": false,
+            "buttons": [
+              {
+                "label": "Devam et",
+                "top": 756.25,
+                "bottom": 844.25,
+                "clear": false
+              },
+              {
+                "label": "Vazgeç",
+                "top": 644.25,
+                "bottom": 732.25,
+                "clear": false
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Devam et",
+            "Vazgeç"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": false,
+          "bothButtonsClearOfNav": false,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      },
+      "after": {
+        "caseId": "F31-A-open-text200-390x844",
+        "initialFocusedText": "textarea",
+        "forwardTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 32,
+            "y": 340.25,
+            "width": 326,
+            "height": 88,
+            "right": 358,
+            "bottom": 428.25,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 121,
+              "safeBottom": 692.890625
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 121,
+              "height": 121
+            },
+            "bottomNav": {
+              "top": 692.890625,
+              "bottom": 844,
+              "height": 151.109375
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 384.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 346.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 422.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 38,
+                  "y": 384.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 352,
+                  "y": 384.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Devam et",
+            "className": "primary-button",
+            "x": 32,
+            "y": 452.25,
+            "width": 326,
+            "height": 88,
+            "right": 358,
+            "bottom": 540.25,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 121,
+              "safeBottom": 692.890625
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 121,
+              "height": 121
+            },
+            "bottomNav": {
+              "top": 692.890625,
+              "bottom": 844,
+              "height": 151.109375
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 496.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 458.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 534.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 38,
+                  "y": 496.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 352,
+                  "y": 496.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "primary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "reverseTab": [
+          {
+            "label": "Vazgeç",
+            "className": "secondary-button",
+            "x": 32,
+            "y": 340.25,
+            "width": 326,
+            "height": 88,
+            "right": 358,
+            "bottom": 428.25,
+            "focused": true,
+            "focusVisible": true,
+            "outline": "solid",
+            "viewport": {
+              "width": 390,
+              "height": 844,
+              "safeTop": 121,
+              "safeBottom": 692.890625
+            },
+            "topBar": {
+              "top": 0,
+              "bottom": 121,
+              "height": 121
+            },
+            "bottomNav": {
+              "top": 692.890625,
+              "bottom": 844,
+              "height": 151.109375
+            },
+            "overlapTopBarPx": 0,
+            "overlapBottomNavPx": 0,
+            "fullyVisibleInSafeViewport": true,
+            "hitTest": {
+              "allPointsHitTarget": true,
+              "points": [
+                {
+                  "point": "center",
+                  "x": 195,
+                  "y": 384.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "top",
+                  "x": 195,
+                  "y": 346.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "bottom",
+                  "x": 195,
+                  "y": 422.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "left",
+                  "x": 38,
+                  "y": 384.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                },
+                {
+                  "point": "right",
+                  "x": 352,
+                  "y": 384.25,
+                  "hitsTarget": true,
+                  "hitTag": "button",
+                  "hitClass": "secondary-button"
+                }
+              ]
+            }
+          }
+        ],
+        "bothButtonsClearance": {
+          "afterForwardSecond": {
+            "safeTop": 121,
+            "safeBottom": 692.890625,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 340.25,
+                "bottom": 428.25,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 452.25,
+                "bottom": 540.25,
+                "clear": true
+              }
+            ]
+          },
+          "afterReverseFirst": {
+            "safeTop": 121,
+            "safeBottom": 692.890625,
+            "allClear": true,
+            "buttons": [
+              {
+                "label": "Vazgeç",
+                "top": 340.25,
+                "bottom": 428.25,
+                "clear": true
+              },
+              {
+                "label": "Devam et",
+                "top": 452.25,
+                "bottom": 540.25,
+                "clear": true
+              }
+            ]
+          }
+        },
+        "layout": {
+          "domOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "visualOrder": [
+            "Vazgeç",
+            "Devam et"
+          ],
+          "sameRow": false,
+          "stackedInDomOrder": true,
+          "bothButtonsClearOfNav": true,
+          "formOverflow": 0,
+          "docOverflow": 0
+        }
+      }
+    }
+  ]
+}

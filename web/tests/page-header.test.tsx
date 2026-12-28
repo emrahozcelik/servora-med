@@ -8,6 +8,7 @@ import { ResolvedIdentityProvider } from '../src/shell/resolved-identity';
 import { RouteNavigationProvider } from '../src/shell/route-navigation-provider';
 import { matchRouteIdentity } from '../src/shell/route-identity';
 import type { CurrentUser } from '../src/services/api';
+import { ReportShell } from '../src/reports/report-shell';
 import { PageHeader } from '../src/ui/PageHeader';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -110,6 +111,33 @@ describe('PageHeader contract', () => {
       .find((link) => link.textContent === 'İşler');
     expect(crumb?.getAttribute('href')).toBe('/jobs');
     expect(container.querySelector('.route-return-link')?.textContent).toContain('İşler');
+  });
+
+  it('keeps hierarchy separate from the authorized intervention return', async () => {
+    await render('/jobs/job-1', <PageHeader />, { from: { pathname: '/jobs/interventions', search: '?view=tracking' } });
+    const link = container.querySelector('.job-origin .route-context-control');
+    expect(link?.getAttribute('href')).toBe('/jobs/interventions?view=tracking');
+    expect(link?.textContent).toBe('Müdahale Merkezine dön');
+    expect(container.querySelector('.route-return-link')?.getAttribute('aria-label')).toBe(link?.textContent);
+    expect(container.querySelector('.route-breadcrumb a')?.getAttribute('href')).toBe('/jobs');
+  });
+
+  it('provides a grammatical hierarchy fallback for a rejected return', async () => {
+    await render('/jobs/job-1', <PageHeader />, { from: { pathname: '//example.test' } });
+    expect(container.querySelector('.route-return-link')?.getAttribute('aria-label')).toBe('İşlere dön');
+    expect(container.querySelector('.job-origin')).toBeNull();
+  });
+
+  it('places report navigation between the header and content with one current link', async () => {
+    await render('/reports/deliveries', <ReportShell title="Teslim raporu" current="deliveries" refreshLabel="09:00">
+      <section id="content" />
+    </ReportShell>);
+    expect(container.querySelector('header .report-refresh-status')?.textContent).toContain('09:00');
+    expect(container.querySelector('header .report-nav')).toBeNull();
+    expect(container.querySelector('header + nav[aria-label="Rapor bölümleri"] + #content')).not.toBeNull();
+    expect(container.querySelectorAll('.report-nav a')).toHaveLength(7);
+    expect(container.querySelectorAll('.report-nav [aria-current=page]')).toHaveLength(1);
+    expect(container.querySelector('.report-nav [aria-current=page]')?.textContent).toBe('Teslimler');
   });
 
   it('computes no title fallback inside PageHeader', async () => {
