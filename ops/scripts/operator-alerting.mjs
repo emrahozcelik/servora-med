@@ -241,6 +241,7 @@ export function redactWebhookUrl(url) {
 // ---------------------------------------------------------------------------
 
 const PROVIDER_STATES = new Set(['healthy', 'stale', 'failed', 'unavailable', 'disabled']);
+const HOST_RUN_STATES = new Set(['RUNNING', 'SUCCESS', 'FAILED']);
 const RUN_STATES = new Set(['QUEUED', 'RUNNING', 'SUCCESS', 'FAILED', 'CANCELLED']);
 
 function validInstant(value) {
@@ -253,12 +254,18 @@ function validInstant(value) {
 // This version identifies the public backup projection, not the webhook or
 // the evidence format. Never infer a provider or coerce an invalid status.
 function validProjection(b) {
+  const host = b?.provider === 'host-observation';
+  const runStates = host ? HOST_RUN_STATES : RUN_STATES;
+  // The host evaluator gives either failed attempt precedence. BR5 evaluates
+  // scheduled failure separately, independent of a later manual failure.
   return b?.schemaVersion === 1
     && ['br5-r2', 'host-observation', 'none'].includes(b.provider)
     && PROVIDER_STATES.has(b.providerStatus)
     && (b.provider !== 'none' || b.providerStatus === 'disabled')
     && b.status === (b.providerStatus === 'healthy' ? 'ok' : 'unavailable')
-    && [b.latestRunStatus, b.latestScheduledRunStatus].every(v => v === null || RUN_STATES.has(v))
+    && [b.latestRunStatus, b.latestScheduledRunStatus].every(v => v === null || runStates.has(v))
+    && (!host || b.providerStatus !== 'healthy'
+      || (b.latestRunStatus !== 'FAILED' && b.latestScheduledRunStatus !== 'FAILED'))
     && [b.latestVerifiedAt, b.latestScheduledVerifiedAt, b.workerHeartbeatAt, b.schedulerLastTickAt]
       .every(v => v === null || validInstant(v));
 }
