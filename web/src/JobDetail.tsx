@@ -49,7 +49,7 @@ import {
   getFollowUpSuggestion, getJobCard,
   getMeetingDetails, getDeclaredMeeting, listDeliveryItems,
   invalidateJobCard,
-  patchDeliveryItem, patchJobCard, patchMeetingDetails,
+  patchDeliveryItem, patchJobCard, patchMeetingDetails, saveVisitTime,
   pastStartAcknowledgementPayload,
   recordPastMeeting,
   requestJobCardRevision, resumeJobCard, startJobCard, submitJobCardForApproval,
@@ -60,7 +60,7 @@ import {
   type FollowUpProposalOrigin, type JobCard, type LifecycleCommand, type MeetingDetails,
   type JobCardInvalidationInput, type LinkedDelivery,
   type PastStartAcknowledgement,
-  type PatchJobCardInput, type PatchMeetingDetailsInput, type RelatedName,
+  type PatchJobCardInput, type MeetingWrite, type RelatedName,
   type StartJobCardInput,
   type AvailableSlot,
   buildStaffFollowUpProposalInput,
@@ -1989,7 +1989,7 @@ async function executeLifecycleCommand(
     case 'SUBMIT_FOR_APPROVAL':
       return submitJobCardForApproval(jobId, {
         ...input,
-        note: reason.trim(),
+        ...(reason.trim() ? { note: reason.trim() } : {}),
         ...(input.followUpProposal ? { followUpProposal: input.followUpProposal } : {}),
       });
     case 'APPROVE': {
@@ -2255,8 +2255,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [uncertain, setUncertain] = useState(false);
   // The card lock survives drawer dismissal and changes to the editor's
   // edit capability. The ref also guards command entry before React renders.
-  const meetingAttemptRef = useRef<PatchMeetingDetailsInput | null>(null);
-  const [meetingAttempt, setMeetingAttempt] = useState<PatchMeetingDetailsInput | null>(null);
+  const meetingAttemptRef = useRef<MeetingWrite | null>(null);
+  const [meetingAttempt, setMeetingAttempt] = useState<MeetingWrite | null>(null);
   const [meetingDraftDirty, setMeetingDraftDirty] = useState(false);
   // VISIT-SUBMIT-001: the decision panel asks the existing meeting editor to open.
   const [meetingOpenRequest, setMeetingOpenRequest] = useState<{ returnFocus: HTMLElement | null } | null>(null);
@@ -2271,7 +2271,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     { sameRecord: samePathname },
   );
 
-  function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
+  function retainMeetingAttempt(input: MeetingWrite | null) {
     if (meetingAttemptRef.current === input) return;
     meetingAttemptRef.current = input;
     setMeetingAttempt(input);
@@ -2552,7 +2552,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
-  function startMutationOperation(meetingInput?: PatchMeetingDetailsInput) {
+  function startMutationOperation(meetingInput?: MeetingWrite) {
     if (blockedAccess.current !== null || saleCorrectionLockedRef.current
       || (meetingAttemptRef.current !== null && meetingAttemptRef.current !== meetingInput)) return null;
     const sessionToken = sessionLifetime.current.token;
@@ -4012,7 +4012,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       endMutationOperation(owner);
     }
   }
-  async function saveMeeting(input: PatchMeetingDetailsInput, { withoutEditor = false } = {}) {
+  async function saveMeeting(input: MeetingWrite, { withoutEditor = false } = {}) {
     if (state.kind !== 'ready' || state.detail.kind !== 'SALES_MEETING'
       || !latestCanonicalDetail.current?.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')
       || mutationOwner.current?.sessionToken === sessionLifetime.current.token) {
@@ -4026,10 +4026,19 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
     updateCommittedStale(null);
-    const receipt = input.draft?.confirmEffect ? 'Rutin plan teyit edildi.'
+    const receipt = 'timePreference' in input ? 'Takip zamanı tercihi kaydedildi.'
+      : input.draft?.confirmEffect ? 'Rutin plan teyit edildi.'
       : input.draft ? 'Görüşme taslağı kaydedildi.' : 'Görüşme sonucu kaydedildi.';
     try {
-      const meetingDetails = await patchMeetingDetails(operationJobId, input);
+      // A preference changes only the version. The post-commit refresh owns the new declaration.
+      let meetingDetails: MeetingDetails;
+      if ('timePreference' in input) {
+        if (!state.detail.meetingDetails) throw new ApiError(409, 'VERSION_CONFLICT', 'Görüşmeyi yenileyin.');
+        await saveVisitTime(operationJobId, input);
+        meetingDetails = state.detail.meetingDetails;
+      } else {
+        meetingDetails = await patchMeetingDetails(operationJobId, input);
+      }
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
       retainMeetingAttempt(null);
       // UI-GUARD-001: a confirmed save lets a leave held during the save continue.
@@ -5507,10 +5516,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     meetingAttemptNotice={meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
       <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
         <p role="status"><SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
-          Görüşme kaydının sonucu doğrulanamadı. Diğer işlemlere devam etmek için özgün isteği tekrar deneyin.
+          Görüşmenin kaydedilip kaydedilmediğini doğrulayamadık.
         </p>
         <button className="secondary-button" type="button" disabled={meetingEditorLocked}
-          onClick={() => { void retryMeetingWithoutEditor(); }}>Özgün isteği tekrar dene</button>
+          onClick={() => { void retryMeetingWithoutEditor(); }}>{meetingAttempt?.draft || (meetingAttempt && 'timePreference' in meetingAttempt)
+            ? 'Aynı işlemi tekrar dene' : 'Özgün isteği tekrar dene'}</button>
       </div>
     ) : undefined}
     continuity={detail.kind !== 'SALE' && isManagementUser(user) ? <FollowUpBreadcrumb job={detail.job} /> : undefined}
@@ -5717,6 +5727,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     </div>}
     {detail.kind !== 'SALE' && isManagementUser(user) && <FollowUpChildrenPanel sourceId={jobId} onCountChange={setFollowUpChildrenCount} />}
     {dialog && <JobWorkflowDialog
+      submissionSummary={dialog.kind === 'submit' && detail.kind === 'SALES_MEETING' && viewMeeting
+        && detail.meetingDetails?.draft && pairCurrent && pairState.kind === 'none'
+        ? detail.meetingDetails.meetingSummary ?? undefined : undefined}
       meetingReview={decision ?? undefined}
       heldSlot={hasHeldSlot
         ? { release: releaseHeldSlot, expired: heldSlotExpired, change: setReleaseHeldSlot }

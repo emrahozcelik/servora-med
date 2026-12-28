@@ -108,6 +108,7 @@ export function JobWorkflowDialog(props: {
   confirmBlocked?: boolean;
   validatePrelude?: () => string | null;
   submitDraftWarning?: string;
+  submissionSummary?: string;
   approvalContext?: {
     title: string; customer?: string; assignee: string; saving: boolean; waitingForContact: boolean;
     recap?: ReactNode;
@@ -230,7 +231,8 @@ export function JobWorkflowDialog(props: {
       ? 'Onayın hangi kayıtları kapsadığı kontrol ediliyor…'
       : approval?.opensFollowUp ? 'İş kapanacak ve aşağıdaki takip işi açılacak.' : 'İş kapanacak ve aktif listeden kaldırılacak.';
   const description: ReactNode = dialog.kind === 'submit'
-    ? dialog.presentation.consequence
+    ? props.submissionSummary ? 'Yönetici görüşmeyi incelerken kaydı düzenleyemezsiniz.'
+      : dialog.presentation.consequence
     : dialog.kind === 'approve'
       ? props.meetingReview ? 'Gönderimi inceleyip uygulanacak planı seçin.'
         : compact ? approvalConsequence : dialog.presentation.consequence
@@ -249,7 +251,7 @@ export function JobWorkflowDialog(props: {
               </p>
             );
   const reasonLabel = dialog.kind === 'submit'
-    ? 'Tamamlanma sonucu'
+    ? props.submissionSummary ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu'
     : dialog.kind === 'approve'
       ? 'Onay notu'
       : dialog.kind === 'revision'
@@ -327,8 +329,11 @@ export function JobWorkflowDialog(props: {
     ? <SaleApprovalDeliverySection {...saleDelivery} />
     : undefined;
   const hold = dialog.kind==='approve' ? props.heldSlot : undefined;
-  const prelude = props.meetingReview || props.fieldVerification || pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
-    ? <>{props.meetingReview?.content}{approval?.saleRead && pairNote}{props.fieldVerification}{!approval?.saleRead && pairNote}
+  const prelude = props.submissionSummary || props.meetingReview || props.fieldVerification || pairNote || followUpStatusContent || preludeContent || deliveryContent || hold
+    ? <>{props.submissionSummary && <div className="field-group">
+        <strong>Görüşme özeti</strong><p>{props.submissionSummary}</p>
+      </div>}
+      {props.meetingReview?.content}{approval?.saleRead && pairNote}{props.fieldVerification}{!approval?.saleRead && pairNote}
         {followUpStatusContent}{preludeContent}{deliveryContent}
         {hold && <fieldset className="manager-recovery-fieldset" disabled={pending || uncertain}>
           <legend>Ayrılan takip randevusu</legend>
@@ -355,10 +360,10 @@ export function JobWorkflowDialog(props: {
       hideConfirm={!uncertain && !pending && approval?.waitingForContact}
       nextAction={!uncertain && !pending && !approval?.saving ? approval?.next : undefined}
       context={dialogContext}
-      description={uncertain ? 'İşlemin sonucu henüz doğrulanamadı. Alanlar kilitli; tekrar deneme özgün isteği gönderir.' : description}
-      details={compact ? [] : dialogDetails}
+      description={uncertain ? 'İşlemin sonucu henüz doğrulanamadı. Aynı işlemi tekrar deneyin.' : description}
+      details={compact || props.submissionSummary ? [] : dialogDetails}
       reasonLabel={hold?.release ? 'Ayrılan saati bırakma gerekçesi' : reasonLabel}
-      helperText={dialog.kind === 'submit'
+      helperText={dialog.kind === 'submit' && !props.submissionSummary
         ? 'Bu açıklama, yönetici kontrolüne gönderilen iş kaydında saklanır.'
         : dialog.kind === 'cancel'
           ? 'Yazdığınız neden iş geçmişine eklenir.'
@@ -366,9 +371,9 @@ export function JobWorkflowDialog(props: {
       requiredMessage={dialog.kind === 'submit'
         ? 'Tamamlanma sonucu zorunludur.'
         : undefined}
-      confirmLabel={uncertain ? 'Özgün isteği tekrar dene' : confirmLabel}
+      confirmLabel={uncertain ? (props.submissionSummary ? 'Aynı işlemi tekrar dene' : 'Özgün isteği tekrar dene') : confirmLabel}
       maxLength={2000}
-      required={dialog.kind !== 'approve' || hold?.release===true}
+      required={(dialog.kind !== 'approve' && !props.submissionSummary) || hold?.release === true}
       pending={pending}
       pendingLabel={pendingLabel}
       confirmSuspended={declineBlocked}

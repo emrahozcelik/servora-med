@@ -1384,6 +1384,14 @@ describe('JobCard lifecycle commands', () => {
     },
   );
 
+  it('keeps the delivery result mandatory even with the V2 meeting query', async () => {
+    const repo = new LifecycleRepository();
+    await expect(new JobCardService(repo).submitForApproval(staff, 'job-1', {
+      ...input('delivery-v2'), note: undefined,
+    }, { meetingContractVersion: '2' })).rejects.toMatchObject({ code: 'SUBMISSION_NOTE_REQUIRED' });
+    expect(repo.claims).toHaveLength(0);
+  });
+
   it('trims optional approval notes and accepts their 0/2,000 code-point bounds', async () => {
     const empty = new LifecycleRepository();
     empty.job.status = 'WAITING_APPROVAL';

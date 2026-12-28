@@ -6918,7 +6918,11 @@ export class JobCardService {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
       target: 'WAITING_APPROVAL', event: 'JOB_SUBMITTED_FOR_APPROVAL',
       meetingContractVersion: presentation?.meetingContractVersion,
-      note: requireSubmissionNote(input.note), revisionReason: null, cancelReason: null,
+      // Only a saved V2 declaration may stand on its own. Check the
+      // authoritative card and declaration below, including on reservation.
+      note: presentation?.meetingContractVersion === '2' && input.expectedSaleVersion === undefined
+        ? optionalLifecycleNote(input.note) : requireSubmissionNote(input.note),
+      revisionReason: null, cancelReason: null,
       noteContext: 'SUBMIT_FOR_APPROVAL',
       followUpProposal: input.followUpProposal,
     };
@@ -7123,7 +7127,10 @@ export class JobCardService {
     if (result.meetingProof && !this.repository.draftWritesEnabled) {
       throw new AppError('MEETING_NOT_READY', 409, 'Yeni görüşme gönderimleri durduruldu.');
     }
-    if (!details?.draft) return;
+    if (!details?.draft) {
+      if (definition.note === null) requireSubmissionNote(undefined);
+      return;
+    }
     const version = parseMeetingContractVersion(definition.meetingContractVersion);
     if (version === 1) {
       assertV1Representable({ ...details.draft, detailFormat: 1,
@@ -7202,6 +7209,10 @@ export class JobCardService {
 
     try {
       const plan = await this.resolvePairPlan(actor, jobCardId, definition.command, expectedSaleVersion);
+      if (definition.command === 'SUBMIT_FOR_APPROVAL' && definition.note === null
+        && (plan.kind === 'pair' || plan.cardType !== 'SALES_MEETING')) {
+        requireSubmissionNote(undefined);
+      }
       if (plan.kind === 'pair') {
         return await this.runPairLifecycle(actor, plan, input, definition, presentation, capture);
       }

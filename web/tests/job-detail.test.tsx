@@ -4425,6 +4425,9 @@ describe('Staff JobCard detail', () => {
         return Response.json({ markedCount: 0 });
       }
       if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+      if (url.includes('/meeting-details/follow-up-time?')) {
+        return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+      }
       if (url.includes('/meeting-details')) {
         reads.push(url);
         if (!url.includes('meetingContractVersion=2')) {
@@ -4468,6 +4471,10 @@ describe('Staff JobCard detail', () => {
       expect(buttonByName(host, 'Kontrole gönder')?.disabled).toBe(true);
     } else if (!terminal) expect(host.textContent).toContain('Takip planı için teyit gerekiyor.');
     expect(host.textContent?.includes('Rutin planı teyit et')).toBe(enabled);
+    if (enabled) {
+      expect(host.textContent).not.toContain('Geçersiz');
+      expect(host.textContent).not.toContain('Takip zamanı alınamadı');
+    }
     expect(host.textContent?.includes('Yaklaşık 7 gün')).toBe(view && !terminal);
     expect(Boolean(host.querySelector('.meeting-summary-header button'))).toBe(enabled);
     expect(host.querySelector('.meeting-result-form')).toBeNull();

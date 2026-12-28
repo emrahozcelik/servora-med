@@ -12,7 +12,7 @@ import { SignalGlyph } from '../ui/signal-icons';
 import './meeting-details.css';
 import type {
   JobCard, MeetingDetailField, MeetingDetails, MeetingDraft, MeetingHeldDeclaration, MeetingOutcome,
-  PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode,
+  MeetingWrite, PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode,
 } from './jobs-api';
 
 import { isDefinitiveMutationError } from './mutation-attempt-error';
@@ -23,6 +23,7 @@ import {
   reasonLabels as unsuccessfulReasonLabels, SavedDeclaration, MeetingRevision,
 } from './MeetingDeclaration';
 import { isRevisionActive } from './job-workflow-presentation';
+import { VisitTimePreference } from './VisitTimePreference';
 import { requiresTypedMeetingForm } from './meeting-submit-gate';
 const outcomeLabels: Record<MeetingOutcome, string> = {
   POSITIVE: 'Olumlu', FOLLOW_UP_REQUIRED: 'Takip gerekli',
@@ -30,7 +31,7 @@ const outcomeLabels: Record<MeetingOutcome, string> = {
 };
 
 type MeetingFieldErrors = Partial<Record<MeetingDetailField | 'occurrence', string>>;
-type MeetingAttempt = { input: PatchMeetingDetailsInput };
+type MeetingAttempt = { input: MeetingWrite };
 type MeetingRequest = 'meeting' | 'contact';
 const emptyContact = { name: '', title: '', phone: '', email: '' };
 const meetingFields: MeetingDetailField[] = [
@@ -193,9 +194,9 @@ type MeetingDetailsProps = {
   onRevisionAccessDenied?: (error: ApiError) => void;
   revisionRetryRequired?: boolean;
   submissionError?: ApiError | null;
-  onSave: (input: PatchMeetingDetailsInput) => Promise<MeetingDetails>;
+  onSave: (input: MeetingWrite) => Promise<MeetingDetails>;
   pageOwnsReceipt?: boolean;
-  retainedAttempt?: PatchMeetingDetailsInput | null;
+  retainedAttempt?: MeetingWrite | null;
   onDraftChange?: (dirty: boolean) => void;
   /**
    * VISIT-SUBMIT-001: a request from the owner surface (the decision panel's
@@ -227,6 +228,7 @@ function MeetingDetailsForm({
   conflictNoticeShownByPage, revisionCurrent = true, onRevisionAccessDenied, revisionRetryRequired,
 }: MeetingDetailsProps) {
   // Keep the editor mounted at the card scope, including while the drawer body is closed.
+  const [editingTime, setEditingTime] = useState(false);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   // Where focus returns when the drawer closes: this section's trigger, or the
@@ -299,7 +301,7 @@ function MeetingDetailsForm({
   const ambiguous = retainedAttempt === undefined ? localAmbiguous : retainedAttempt !== null;
   const dirty = Boolean(canEdit) && (hasDraftChanges(form.draft, form.saved)
     || Object.values(contactDraft).some((value) => value !== ''));
-  useLayoutEffect(() => { onDraftChange?.(dirty); }, [dirty, onDraftChange]);
+  useLayoutEffect(() => { onDraftChange?.(dirty || editingTime); }, [dirty, editingTime, onDraftChange]);
   useLayoutEffect(() => () => { onDraftChange?.(false); }, [onDraftChange]);
   const showUnknown = ambiguous && request !== 'meeting';
   const seenVersion = useRef(details.jobCardVersion);
@@ -430,12 +432,13 @@ function MeetingDetailsForm({
     }
   }
 
-  async function sendAttempt(input: PatchMeetingDetailsInput) {
+  async function sendAttempt(input: MeetingWrite) {
     if (!beginRequest('meeting')) return;
     attemptRef.current = { input };
     setSavedHere(false);
     try {
       const confirmed = await onSave(input);
+      if ('timePreference' in input) setEditingTime(false);
       resolveAttempt(confirmed);
       // A successful attempt resolves the previous failure state: without
       // this, an error set by an earlier failed attempt (e.g. an ambiguous
@@ -567,7 +570,7 @@ function MeetingDetailsForm({
     <div className="meeting-summary-header">
       <h2 id="meeting-details-title">Görüşme sonucu</h2>
       {canEdit && <button ref={triggerRef} type="button" className="secondary-button"
-        disabled={controlsLocked && !conflictNotice} onClick={() => {
+        disabled={(editingTime && !ambiguous) || (controlsLocked && !conflictNotice)} onClick={() => {
           drawerReturnRef.current = triggerRef.current;
           setOpen(true);
         }}>
@@ -584,7 +587,10 @@ function MeetingDetailsForm({
     {revision && !hidden && <MeetingRevision key={job.version} job={job} details={details} onAccessDenied={onRevisionAccessDenied}
       retryRequired={revisionRetryRequired} pending={dirty || ambiguous || request === 'meeting'} />}
     {details.draft ? <SavedDeclaration job={job} details={details} dirty={dirty}
-      locked={controlsLocked || ambiguous || hasConflictNotice || open}
+      locked={controlsLocked || ambiguous || hasConflictNotice || open || editingTime}
+      timePreference={canEdit && details.draftWritesEnabled && !hidden && user.role === 'STAFF' && job.assignedTo === user.id && job.status === 'IN_PROGRESS'
+        ? <VisitTimePreference id={job.id} assignedTo={user.id} version={job.version} locked={controlsLocked || ambiguous || open}
+            editing={editingTime} onEdit={setEditingTime} onSave={input => void sendAttempt(input)} /> : null}
       onConfirm={canEdit && !ambiguous && !hasConflictNotice ? (draft) => {
         if (dirty || open || draft.confirmEffect?.version !== details.jobCardVersion) return;
         drawerReturnRef.current = triggerRef.current;
@@ -611,7 +617,8 @@ function MeetingDetailsForm({
     {conflictNotice}
     {showUnknown && <div ref={feedbackRef} className="detail-feedback meeting-result-unknown" role="status" tabIndex={-1}>
       <SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
-      Kaydın tamamlanıp tamamlanmadığı doğrulanamadı. Sonucu öğrenmek için özgün isteği tekrar deneyin.
+      {typed ? 'Görüşmenin kaydedilip kaydedilmediğini doğrulayamadık.'
+        : 'Kaydın tamamlanıp tamamlanmadığı doğrulanamadı. Sonucu öğrenmek için özgün isteği tekrar deneyin.'}
     </div>}
     {(feedback || showError) && <div ref={feedbackRef} className={`detail-feedback${showError ? ' detail-feedback-error' : ''}`}
       role={showError ? 'alert' : 'status'} tabIndex={-1}>
@@ -634,7 +641,7 @@ function MeetingDetailsForm({
         <select id="meeting-occurrence" value={declaration.occurrence ?? ''} disabled={creatingContact}
           required aria-invalid={fieldErrors.occurrence ? true : undefined}
           aria-describedby={describedBy(fieldErrors.occurrence && 'meeting-occurrence-error',
-            declaration.occurrence === 'NOT_HELD' && Boolean(meetingAt || metContactId || declaration.typedOutcome || outcome)
+            declaration.occurrence === 'NOT_HELD' && Boolean(meetingAt || metContactId || declaration.typedOutcome || outcome || details.nextFollowUpAt)
               && 'meeting-clear-result',
             declaration.occurrence === 'HELD' && Boolean(declaration.notHeldReason) && 'meeting-clear-reason')}
           onChange={e => {
@@ -646,8 +653,10 @@ function MeetingDetailsForm({
           {!job.retrospectiveRecordedAt && <option value="NOT_HELD">Hayır</option>}
         </select>
         {fieldErrors.occurrence && <span id="meeting-occurrence-error" className="field-error">{fieldErrors.occurrence}</span>}
-        {declaration.occurrence === 'NOT_HELD' && (meetingAt || metContactId || declaration.typedOutcome || outcome)
-          && <p id="meeting-clear-result" className="field-status">Kaydedince saat, görüşülen kişi ve sonuç kaldırılır. Geri almak için Evet’i seçin.</p>}
+        {declaration.occurrence === 'NOT_HELD' && (meetingAt || metContactId || declaration.typedOutcome || outcome || details.nextFollowUpAt)
+          && <p id="meeting-clear-result" className="field-status">Kaydedince {[meetingAt && 'görüşme saati', metContactId && 'görüşülen kişi',
+            (declaration.typedOutcome || outcome) && 'sonuç', details.nextFollowUpAt && 'önceki takip zamanı']
+            .filter(Boolean).join(', ')} kaldırılır. Geri almak için Evet’i seçin.</p>}
         {declaration.occurrence === 'HELD' && declaration.notHeldReason
           && <p id="meeting-clear-reason" className="field-status">Kaydedince gerçekleşmeme nedeni kaldırılır. Geri almak için Hayır’ı seçin.</p>}
       </div>}
@@ -768,15 +777,17 @@ function MeetingDetailsForm({
           onChange={(event) => editFields({ summary: event.target.value })} />
         {fieldErrors.meetingSummary && <span id="meeting-summary-error" className="field-error">{fieldErrors.meetingSummary}</span>}</div>
       {typed && showHeld && details.nextFollowUpAt && <div className="field-group">
-        <div className="form-checkbox-row">
-          <input id="meeting-clear-legacy-time" type="checkbox" checked={form.draft.clearLegacyTime}
+        <div>
+          Önceki takip zamanı · <time dateTime={details.nextFollowUpAt}>{formatInstant(details.nextFollowUpAt)}</time>{' '}
+          <button id="meeting-clear-legacy-time" type="button" className="secondary-button"
             aria-describedby="meeting-legacy-time-help"
-            onChange={event => editFields({ clearLegacyTime: event.currentTarget.checked })} />
-          <label htmlFor="meeting-clear-legacy-time">Önceki takip zamanını kaldır
-            {' '}(<time dateTime={details.nextFollowUpAt}>{formatInstant(details.nextFollowUpAt)}</time>)</label>
+            onClick={() => editFields({ clearLegacyTime: !form.draft.clearLegacyTime })}>
+            {form.draft.clearLegacyTime ? 'Geri al' : 'Kaldır'}
+          </button>
         </div>
-        <p id="meeting-legacy-time-help" className="field-status">
-          Esnek plana geçmek veya farklı bir kesin zaman girmek için önceki zamanı kaldırın.
+        <p id="meeting-legacy-time-help" role="status" className="field-status">
+          {form.draft.clearLegacyTime ? 'Kaydedince önceki takip zamanı kaldırılacak.'
+            : 'Esnek plana geçmek veya farklı bir kesin zaman girmek için önceki zamanı kaldırın.'}
         </p>
       </div>}
       {typed && <IntentFields job={job} draft={declaration} change={changeDeclaration} />}
@@ -791,7 +802,7 @@ function MeetingDetailsForm({
           onClick={discardDraft}>Vazgeç</button>
         {ambiguous ? <button data-original-retry className="primary-button" type="button" disabled={controlsLocked}
           onClick={() => { const input = retainedAttempt ?? attemptRef.current?.input; if (input) void sendAttempt(input); }}>
-          {request === 'meeting' ? 'Kaydediliyor…' : 'Özgün isteği tekrar dene'}
+          {request === 'meeting' ? 'Kaydediliyor…' : typed ? 'Aynı işlemi tekrar dene' : 'Özgün isteği tekrar dene'}
         </button> : <button ref={saveRef} className="primary-button" type="submit" disabled={controlsLocked}>
           {request === 'meeting' ? 'Kaydediliyor…' : typed ? 'Taslağı kaydet' : 'Görüşme sonucunu kaydet'}
         </button>}

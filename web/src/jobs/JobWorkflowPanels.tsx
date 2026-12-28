@@ -127,7 +127,10 @@ export function RequirementsList(props: {
             />
           </span>
           <span className="workflow-requirement-label">{item.label}</span>
-          <span className="workflow-requirement-state">{REQUIREMENT_STATE_TEXT[item.state]}</span>
+          <span className="workflow-requirement-state">{item.code === 'TYPED_SUBMISSION_DISABLED'
+            && (item.field === 'followUpIntent' || item.field === 'confirmEffect')
+            ? item.field === 'followUpIntent' ? 'Karar bekliyor' : 'Teyit bekliyor'
+            : REQUIREMENT_STATE_TEXT[item.state]}</span>
         </li>
       ))}
     </ul>

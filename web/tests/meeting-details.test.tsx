@@ -259,9 +259,14 @@ describe('MeetingDetailsSection', () => {
     await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={{ ...saved, nextFollowUpAt: old }}
       user={user} mutationPending={false} onSave={onSave} />));
     await openMeetingDrawer(container);
-    const clear = container.querySelector<HTMLInputElement>('#meeting-clear-legacy-time')!;
-    expect(clear.checked).toBe(false);
-    expect(clear.labels?.[0].querySelector('time')?.dateTime).toBe(old);
+    const clear = container.querySelector<HTMLButtonElement>('button#meeting-clear-legacy-time')!;
+    expect(clear?.textContent).toBe('Kaldır');
+    expect(clear.parentElement?.querySelector('time')?.dateTime).toBe(old);
+    await act(async () => clear.click());
+    expect(clear.textContent).toBe('Geri al');
+    await act(async () => clear.click());
+    expect(clear.textContent).toBe('Kaldır');
+    expect(onSave).not.toHaveBeenCalled();
     await act(async () => clear.click());
     expect(container.querySelector('.meeting-result-preview button')).toBeNull();
     if (fixed) await act(async () => change(container.querySelector<HTMLInputElement>('#meeting-fixed')!, fixed));
@@ -303,10 +308,38 @@ describe('MeetingDetailsSection', () => {
     expect(container.querySelector('#meeting-end')?.getAttribute('aria-describedby')).toBe('meeting-end-help');
     await act(async () => change(intent, 'REQUEST_FOLLOW_UP'));
     const channel = container.querySelector<HTMLSelectElement>('#meeting-channel')!;
+    expect(channel.querySelector('[value=PHONE]')?.textContent).toContain('Yalnızca taslak');
     await act(async () => change(channel, 'PHONE'));
     expect(channel.getAttribute('aria-describedby')).toBe('meeting-channel-help');
     expect(container.querySelector('#meeting-channel-help')?.textContent).toContain('taslakta');
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('keeps the time choice separate from confirmation and retries the identical preference', async () => {
+    const response = { jobCardId: job.id, jobCardVersion: 3, assignedTo: user.id,
+      contextId: 'f'.repeat(64), scheduledAt: '2099-04-10T09:00:00.000Z', lastPreference: null };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(response)));
+    const onSave = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(saved);
+    await act(async () => root.render(<MeetingDetailsSection job={typedJob} details={{ ...saved, draftWritesEnabled: true }}
+      user={user} mutationPending={false} onSave={onSave} />));
+    const button = (name: string) => [...container.querySelectorAll('button')].find(el => el.textContent === name)!;
+    await act(async () => button('Farklı zaman seç').click());
+    expect(button('Rutin planı teyit et').disabled).toBe(true);
+    await act(async () => change(container.querySelector<HTMLInputElement>('#visit-preference')!, '2099-04-15T10:00'));
+    expect(button('Tercihi kaydet').disabled).toBe(true);
+    await act(async () => change(container.querySelector<HTMLSelectElement>('#visit-time-reason')!, 'OTHER'));
+    expect(button('Tercihi kaydet').disabled).toBe(true);
+    await act(async () => change(container.querySelector<HTMLTextAreaElement>('#visit-time-note')!, '  Eğitim  '));
+    await act(async () => button('Tercihi kaydet').click());
+    const input = onSave.mock.calls[0][0];
+    expect(input).toEqual({ clientActionId: expect.any(String), expectedVersion: 3, timePreference: {
+      contextId: response.contextId, reason: 'OTHER', explanation: 'Eğitim',
+      selectedAt: new Date('2099-04-15T10:00').toISOString(),
+    } });
+    await openMeetingDrawer(container);
+    await act(async () => button('Aynı işlemi tekrar dene').click());
+    expect(onSave.mock.calls[1][0]).toEqual(input);
+    vi.unstubAllGlobals();
   });
 
   it('only confirms the displayed proof on an explicit action and retries the same lost confirmation', async () => {

@@ -845,7 +845,7 @@ export type JobCardInvalidationInput = {
 export type StartJobCardInput = LifecycleInput & { locationCapture?: StartLocationCapture };
 export type SubmitJobCardInput = PairLifecycleInput & {
   meetingContractVersion?: 2;
-  note: string;
+  note?: string;
   followUpProposal?: FollowUpProposalInput;
   locationCapture?: ActionLocationCapture;
 };
@@ -2410,6 +2410,34 @@ export async function getDeclaredMeeting(id: string, allowCompletedLegacy = fals
     ...(v.approvedPlan !== undefined && { approvedPlan: parseApprovedPlan(v.approvedPlan) }),
     ...(v.managerReview !== undefined && { managerReview: parseManagerReview(v, details) }),
     draftWritesEnabled: v.draftReadiness !== undefined };
+}
+
+export type VisitTimeInput = {
+  clientActionId: string; expectedVersion: number; draft?: never;
+  timePreference: { contextId: string; selectedAt: string; reason: string | null; explanation: string | null };
+};
+export type MeetingWrite = PatchMeetingDetailsInput | VisitTimeInput;
+
+const visitTimePath = (id: string) => jobPath(id) + '/meeting-details/follow-up-time';
+export async function getVisitTime(id: string, version: number, assignedTo: string) {
+  const v = object(await request(visitTimePath(id) + query({ expectedVersion: version })));
+  const contextId = string(v.contextId, 'contextId');
+  if (v.jobCardId !== id || v.jobCardVersion !== version || v.assignedTo !== assignedTo
+    || !/^[a-f0-9]{64}$/.test(contextId)) invalid('suggestion');
+  const previous = v.lastPreference == null ? null : object(v.lastPreference);
+  return { version, contextId, suggested: canonicalInstant(v.scheduledAt, 'scheduledAt'),
+    writable: 'lastPreference' in v, previous: previous && {
+      at: canonicalInstant(previous.selectedAt, 'selectedAt'), current: previous.savedVersion === version,
+      reason: nullableString(previous.reason, 'reason'), explanation: nullableString(previous.explanation, 'explanation'),
+    } };
+}
+
+export async function saveVisitTime(id: string, { timePreference, clientActionId, expectedVersion }: VisitTimeInput) {
+  const v = object(await request(visitTimePath(id), json('POST', { clientActionId, expectedVersion, ...timePreference })));
+  const saved = object(v.preference);
+  if (v.jobCardId !== id || v.jobCardVersion !== expectedVersion + 1 || saved.savedVersion !== v.jobCardVersion
+    || object(saved.suggestion).contextId !== timePreference.contextId || saved.selectedAt !== timePreference.selectedAt
+    || saved.reason !== timePreference.reason || saved.explanation !== timePreference.explanation) invalid('preference');
 }
 
 export async function patchMeetingDetails(id: string, input: PatchMeetingDetailsInput): Promise<MeetingDetails> {

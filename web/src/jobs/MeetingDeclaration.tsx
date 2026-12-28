@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError } from '../services/api';
 import { getRevisionMeeting, type SubmittedMeeting } from './jobs-api';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
@@ -95,7 +95,9 @@ export function IntentFields({ job, draft, change }: FieldsProps) {
           aria-describedby={draft.requestedChannel === 'PHONE' ? 'meeting-channel-help' : undefined}
           onChange={e => change({ requestedChannel: (e.target.value || null) as MeetingDraft['requestedChannel'] })}>
           <option value="">Belirtilmedi</option>
-          {Object.entries(channels).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+          {Object.entries(channels).map(([key, label]) => <option value={key} key={key}>
+            {key === 'PHONE' ? 'Telefon · Yalnızca taslak' : label}
+          </option>)}
         </select>
         {draft.requestedChannel === 'PHONE' && <p id="meeting-channel-help" className="field-status">
           Telefon talebi taslakta kalır. Yerinde ziyaret planlanmaz.
@@ -129,7 +131,8 @@ const blockers: Record<string, string> = {
   nextFollowUpAt: 'Önceki takip zamanını kaldırın veya müşteriyle kesinleşen zamanı kontrol edin.',
 };
 
-export function SavedDeclaration({ job, details, onConfirm, locked, dirty }: {
+export function SavedDeclaration({ job, details, onConfirm, locked, dirty, timePreference }: {
+  timePreference?: ReactNode;
   job: JobCard; details: MeetingDetails; onConfirm?: (draft: NonNullable<PatchMeetingDetailsInput['draft']>) => void;
   locked: boolean; dirty: boolean;
 }) {
@@ -181,13 +184,14 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty }: {
         <p>{plan.fixedAt ? `Müşteriyle kesinleşen zaman: ${format(plan.fixedAt, plan.timezone)} (${plan.timezone}).`
           : `Yaklaşık ${plan.flexibleDays} gün sonra.`} Ziyaret yönetici onayında planlanacak.</p>
         <p>{job.assignee.name} · {plan.durationMinutes} dakika</p>
+        {!plan.fixedAt && (readiness?.cell === 'G7' || readiness?.cell === 'G14') && timePreference}
         {readiness?.confirmed && <p>Rutin plan teyit edildi.</p>}
-        {chooseRoutine && <p>Teyit ettiğinizde rutin ziyareti sürdürme kararınız da kaydedilir.</p>}
+        {chooseRoutine && <p>Bu seçim rutin ziyaretleri sürdürür.</p>}
         {(needsConfirmation || chooseRoutine) && onConfirm && <button type="button" className="primary-button"
           disabled={locked} onClick={() => onConfirm({
             ...(chooseRoutine ? { followUpIntent: 'CONFIRM_ROUTINE_PLAN' } : {}),
             confirmEffect: preview.confirmation,
-          })}>Rutin planı teyit et</button>}
+          })}>{chooseRoutine ? 'Önerilen takiple devam et' : 'Rutin planı teyit et'}</button>}
       </div>}
       {readiness?.cell === 'GY' && <p>Rutin takibi yönetici değerlendirecek.</p>}
       {readiness?.cell === 'G0' && <p>Ek takip planlanmayacak.</p>}
