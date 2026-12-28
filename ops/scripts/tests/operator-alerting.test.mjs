@@ -387,6 +387,16 @@ it('PR394-P2 config accepts the explicit host-observation source',()=>{
 });
 
 describe('verified-runs backup source', () => {
+  for (const [age, category] of [[-1, 'invalid-backup'], [26 * 3600000, null], [26 * 3600000 + 1, 'stale']]) {
+    it('keeps the scheduled age veto at ' + age + ' ms', () => {
+      const backup = healthyProjection('br5-r2');
+      const now = () => Date.parse(backup.latestScheduledVerifiedAt) + age;
+      const result = evaluateVerifiedBackup({ backupMaxAgeHours: 26 }, { ok: true, backup }, { now });
+      assert.equal(result.ok, category === null);
+      assert.equal(result.errorCategory, category);
+    });
+  }
+
   it('keeps legacy backup freshness authoritative until V1 is explicitly selected', () => {
     assert.equal(loadConfig(BASE_ENV).backupSource, 'legacy');
   });
@@ -1802,7 +1812,10 @@ describe('runMonitor orchestration', () => {
     for (const providerStatus of ['failed', 'stale', 'unavailable', 'disabled']) {
       it(source + ' keeps the negative category ' + providerStatus, async () => {
         const deps = healthyDeps();
-        const backup = { ...good, providerStatus, status: 'unavailable' };
+        const backup = providerStatus === 'disabled'
+          ? { ...good, provider: 'none', providerStatus, status: 'unavailable', latestVerifiedAt: null,
+              latestScheduledVerifiedAt: null, latestRunStatus: null, latestScheduledRunStatus: null }
+          : { ...good, providerStatus, status: 'unavailable' };
         deps.fetch = async url => url.includes('/api/health')
           ? healthResponse(200, { status: 'ok', backup }) : webhookResponse(200);
         const result = await runMonitor(config, deps);

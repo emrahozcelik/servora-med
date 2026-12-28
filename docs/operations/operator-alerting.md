@@ -384,6 +384,25 @@ enablement and webhook provisioning still require separate authorization.
 
 ### PR #394: explicit host source and probe failures
 
+The HTTP monitor reads `/api/health` and requires numeric `backup.schemaVersion`
+1 in both API-backed modes. The standalone `/api/health/backup` response carries
+the same version at its root. This version identifies the response shape only.
+It does not qualify BR5 time evidence or change the webhook or state format.
+
+- `verified-runs` requires `br5-r2`. Keep the scheduled failure, future time and
+  configured maximum age checks until the separately approved R3-C/R5 transition.
+- `host-observation` requires `host-observation` and uses backend freshness.
+- Only `healthy` pairs with `ok`. The states `failed`, `stale`, `unavailable`
+  and `disabled` pair with `unavailable`. Disabled monitoring at the provider
+  (`none`) cannot close a backup incident. Missing fields, contradictory states,
+  wrong providers and unsupported versions deny recovery without a local fallback.
+
+For a separately authorized rollout, upgrade the API first and verify the
+configured provider and version through the monitor's URL. Then upgrade the
+monitor. An older monitor ignores the added field. A new monitor with an
+unversioned API reports backup unavailable. Roll the monitor back first
+when reverting both components. Keep the configured source unchanged.
+
 Expected backup source comes from configuration, not from whichever HTTP response
 happened to arrive. Set `SERVORA_ALERT_BACKUP_SOURCE=host-observation` before
 enabling this monitor on a host-observation installation. Existing TT-B operators
