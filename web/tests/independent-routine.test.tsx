@@ -474,10 +474,10 @@ describe('Customer detail · independent routine session', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(['ROUTINE_START_PAUSED', 'ROUTINE_PLAN_BUSY'])('retains the original request on %s before the writer commits', async reason => {
-    write.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(Response.json({
-      code: 'VERSION_CONFLICT', error: 'Planlama durduruldu.', details: { reason },
-    }, { status: 409 }));
+  it.each(['ROUTINE_START_PAUSED', 'ROUTINE_PLAN_BUSY', 'CALENDAR_CONFLICT'])('retains the original request on %s before the writer commits', async reason => {
+    const refusal = reason === 'CALENDAR_CONFLICT' ? { code: reason, error: 'Takvim çakışması.' }
+      : { code: 'VERSION_CONFLICT', error: 'Planlama durduruldu.', details: { reason } };
+    write.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(Response.json(refusal, { status: 409 }));
     await send();
     await send();
     expect(write.mock.calls[1]).toEqual(write.mock.calls[0]);
