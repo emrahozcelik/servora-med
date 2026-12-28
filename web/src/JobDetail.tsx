@@ -34,6 +34,8 @@ import {
   pairSuccessSuffix,
   salePairRedirectFrom,
   salePairStateConflictFrom,
+  redirectMatchesVisit,
+  type SalePairRedirectCode,
   type SalePairGuidance,
 } from './jobs/sale-pair';
 import {
@@ -2210,7 +2212,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     saleId: string | null;
     saleStatus: JobCard['status'] | null;
     detached: boolean;
-    visitStatus: JobCard['status'] | null;
+    redirect: SalePairRedirectCode | null;
     visitId: string | null;
   }) | null>(null);
   /**
@@ -3353,6 +3355,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
    * must be a new live-region update, not a silent text mutation.
    */
   function clearChildReceipt() {
+    setBatchReceipt('');
     mutationEpoch.current += 1;
     setRealtimeRefreshNotice(false);
     setCommittedChildReceipt(null);
@@ -3997,8 +4000,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           setPairGuidance({
             ...guidance,
             detached: pairConflict?.reason === 'NO_COORDINATED_PAIR',
-            visitStatus: state.detail.kind === 'SALE' && state.detail.saleDetails.sourceVisit.kind === 'SALE_FROM_VISIT'
-              && state.detail.saleDetails.sourceVisit.access === 'FULL' ? state.detail.saleDetails.sourceVisit.status : null,
+            redirect: pairRedirect?.code ?? null,
             saleId: pairRedirect?.saleId ?? pairConflict?.saleId ?? sale?.id ?? null,
             saleStatus: pairRedirect?.saleStatus ?? sale?.status ?? null,
             visitId: pairRedirect?.visitId ?? pairConflict?.visitId ?? saleSourceVisitId(),
@@ -4856,7 +4858,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if ((savedCount > 0 || ambiguous) && isOperationCurrent(owner.sessionToken, operationJobId)) onChanged();
       }
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
-      setBatchReceipt('');
+      // A subsequent realtime drain or retry can still revoke access.
+      // Keep the anonymous fallback until the next user operation.
+      if (accessLostRef.current || blockedAccess.current) return;
       if (savedCount > 0) {
         setTimelineKey((value) => value + 1);
       }
@@ -5485,7 +5489,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       const source = detail.saleDetails.sourceVisit;
       if (advice.detached) return source.kind === 'STANDALONE';
       return source.kind === 'SALE_FROM_VISIT' && source.access === 'FULL'
-        && source.id === advice.visitId && source.status === advice.visitStatus
+        && source.id === advice.visitId && (!advice.redirect || redirectMatchesVisit(advice.redirect, source.status))
         && advice.saleId === detail.job.id && advice.saleStatus === detail.job.status;
     }
     if (!pairCurrent) return false;
@@ -5712,7 +5716,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     pending={pending || saleCorrectionLocked}
     pendingLabel={activePendingLabel}
     pendingCommand={pendingCommand === 'RECORD_PAST_MEETING' ? null : pendingCommand}
-    message={meetingOwnsReadinessError ? '' : batchReceipt || message}
+    message={meetingOwnsReadinessError ? '' : message || (committedStale ? '' : batchReceipt)}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
     messageIsInfo={message === supersededPreference || (message === committedChildReceipt && committedChildTone === 'info')}

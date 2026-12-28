@@ -1936,8 +1936,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(host.textContent).not.toContain('kalem kaydedilemedi');
   });
 
-  it.each([200, 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown'] as const)('parent %s after batch delivered-at save: a definitive per-item error keeps the partial count message', async status => {
-    const card = deliveryJob();
+  it.each([200, 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown', 'drain403', 'drain404', 'offline', 'firstDrain'] as const)('parent %s after batch delivered-at save: a definitive per-item error keeps the partial count message', async status => {
+    const source = new FakeRealtimeEventSource();
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      workflowContext: staffContext('IN_PROGRESS', {}, {
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
+      }) };
     const pendingItems: DeliveryItem[] = [
       { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
       { ...item, id: 'i2', productNameSnapshot: 'Abutment Seti', deliveredAt: null },
@@ -1950,7 +1954,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
         itemPatches += 1;
-        if (status === 'firstUnknown') throw new TypeError('network');
+        if (status === 'firstUnknown' || status === 'firstDrain') throw new TypeError('network');
         return Response.json({
           item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
           jobCardVersion: card.version + 1,
@@ -1960,7 +1964,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         itemPatches += 1;
         return Response.json({ error: 'İş başka bir işlemle güncellendi.', code: 'VERSION_CONFLICT' }, { status: 409 });
       }
-      if (url.endsWith('/delivery-items') && detailGets === 2 && typeof status === 'string') {
+      if (url.endsWith('/delivery-items') && detailGets === 2 && ['child403', 'child404', 'retry'].includes(String(status))) {
         return Response.json({}, { status: 404 });
       }
       if (url.endsWith('/delivery-items')) return Response.json({ items: pendingItems });
@@ -1968,8 +1972,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
+        if (detailGets === 2 && status === 'offline') return Response.json({}, { status: 503 });
+        if (detailGets === 2 && ['firstDrain', 'drain403', 'drain404'].includes(String(status))) {
+          source.emitJobUpdate('1');
+        }
         if (detailGets === 3 && typeof status === 'string') {
-          return Response.json({}, { status: status === 'retry' ? 503 : status === 'child403' ? 403 : 404 });
+          return Response.json({}, { status: status === 'retry' ? 503 : status === 'child403' || status === 'drain403' ? 403 : 404 });
         }
         if (detailGets === 2 && status === 'firstUnknown') return Response.json({}, { status: 403 });
         if (detailGets > 1 && typeof status === 'number' && status !== 200) return Response.json({}, { status });
@@ -1978,14 +1986,17 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
     const changed = vi.fn();
-    await renderScreen(card, new FakeRealtimeEventSource(), fetch, staffUser, undefined, changed);
+    await renderScreen(card, source, fetch, staffUser, undefined, changed);
 
     await act(async () => {
       buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
       await settle();
     });
 
-    if (status === 'firstUnknown') {
+    if (status === 'offline') {
+      await act(async () => { source.emitJobUpdate('2'); await settle(); });
+    }
+    if (status === 'firstUnknown' || status === 'firstDrain') {
       expect(itemPatches).toBe(1);
       expect(host.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
       expect(host.textContent).not.toContain('/2 kalem');
@@ -2015,8 +2026,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(host.textContent).not.toContain('doğrulanamadı');
   });
 
-  it.each([200, 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown'] as const)('parent %s after batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async status => {
-    const card = deliveryJob();
+  it.each([200, 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown', 'drain403', 'drain404', 'offline', 'firstDrain'] as const)('parent %s after batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async status => {
+    const source = new FakeRealtimeEventSource();
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      workflowContext: staffContext('IN_PROGRESS', {}, {
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
+      }) };
     const pendingItems: DeliveryItem[] = [
       { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
       { ...item, id: 'i2', productNameSnapshot: 'Abutment Seti', deliveredAt: null },
@@ -2029,7 +2044,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
         itemPatches += 1;
-        if (status === 'firstUnknown') throw new TypeError('network');
+        if (status === 'firstUnknown' || status === 'firstDrain') throw new TypeError('network');
         return Response.json({
           item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
           jobCardVersion: card.version + 1,
@@ -2039,7 +2054,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         itemPatches += 1;
         throw new TypeError('network');
       }
-      if (url.endsWith('/delivery-items') && detailGets === 2 && typeof status === 'string') {
+      if (url.endsWith('/delivery-items') && detailGets === 2 && ['child403', 'child404', 'retry'].includes(String(status))) {
         return Response.json({}, { status: 404 });
       }
       if (url.endsWith('/delivery-items')) return Response.json({ items: pendingItems });
@@ -2047,8 +2062,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
+        if (detailGets === 2 && status === 'offline') return Response.json({}, { status: 503 });
+        if (detailGets === 2 && ['firstDrain', 'drain403', 'drain404'].includes(String(status))) {
+          source.emitJobUpdate('1');
+        }
         if (detailGets === 3 && typeof status === 'string') {
-          return Response.json({}, { status: status === 'retry' ? 503 : status === 'child403' ? 403 : 404 });
+          return Response.json({}, { status: status === 'retry' ? 503 : status === 'child403' || status === 'drain403' ? 403 : 404 });
         }
         if (detailGets === 2 && status === 'firstUnknown') return Response.json({}, { status: 403 });
         if (detailGets > 1 && typeof status === 'number' && status !== 200) return Response.json({}, { status });
@@ -2057,7 +2076,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
     const changed = vi.fn();
-    await renderScreen(card, new FakeRealtimeEventSource(), fetch, staffUser, undefined, changed);
+    await renderScreen(card, source, fetch, staffUser, undefined, changed);
 
     await act(async () => {
       buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
@@ -2066,7 +2085,10 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
 
     // The ambiguous attempt is never retried automatically, and the unknown
     // outcome locks the batch surface until a successful reload.
-    if (status === 'firstUnknown') {
+    if (status === 'offline') {
+      await act(async () => { source.emitJobUpdate('2'); await settle(); });
+    }
+    if (status === 'firstUnknown' || status === 'firstDrain') {
       expect(itemPatches).toBe(1);
       expect(host.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
       expect(host.textContent).not.toContain('/2 kalem');
