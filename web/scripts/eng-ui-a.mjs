@@ -35,6 +35,8 @@ const matrix = [
   ['reduced-motion', 390, 844],
 ];
 const measurements = [];
+const ack = process.env.ENG_UI_ACK === '1';
+if (ack) matrix.splice(0, matrix.length, ['desktop', 1440, 900]);
 const routine = process.env.ENG_UI_ROUTINE === '1';
 // ENG_UI_STAFF_PAIR=1 runs two independent browser contexts on one prospect.
 const staffPair = process.env.ENG_UI_STAFF_PAIR === '1';
@@ -84,7 +86,9 @@ try {
   const repo = new class extends PostgresJobCardRepository {
     draftWritesEnabled = true;
   }(db, 'ledger', undefined, 'snapshot-v1');
-  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: new JobCardService(repo),
+  await app.register(jobCardRoutes, { prefix: '/api/job-cards', service: ack
+    ? new JobCardService(repo, undefined, undefined, undefined, undefined, undefined, {}, { enabled: true })
+    : new JobCardService(repo),
     independentRoutineEnabled: routine || customerPlans, routineStartV2Enabled: routine || customerPlans,
     ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
     authenticate: async req => {
@@ -98,7 +102,7 @@ try {
     const customerId = routine ? await id(`INSERT INTO customers(organization_id,name,customer_type,status)
       VALUES ($1,'Anadolu Dental','clinic','active')`, [organizationId]) : defaultCustomerId;
     const assignee = mode === 'staff-b' ? otherStaff : staff;
-    const actor = staffPair ? assignee : (routine || planning) && mode === 'tablet' ? admin
+    const actor = ack ? manager : staffPair ? assignee : (routine || planning) && mode === 'tablet' ? admin
       : routine || (customerPlans && !['phone-390', 'reflow-400'].includes(mode)) ? manager
       : decision || (planning && ['desktop', 'text-200'].includes(mode)) ? manager : staff;
     const oneOff = routine || mode === 'one-off';
@@ -184,6 +188,13 @@ try {
     };
     try {
       const url = 'http://127.0.0.1:' + web.httpServer.address().port + '/jobs/' + card;
+      if (ack) {
+        const { checkAck } = await import('./eng-ui-ack.mjs');
+        const result = await checkAck({ page, url, app, db, user, manager, capture, customerId });
+        measurements.push({ mode, ...result });
+        console.log(measurements.at(-1));
+        continue;
+      }
       if (routine) {
         const { checkRoutine } = await import('./eng-ui-routine.mjs');
         const result = await checkRoutine({ page, url, mode, app, db, user, actor: asUser(actor), capture, customerId, index: measurements.length });

@@ -212,6 +212,42 @@ describe('Sales Meeting create page (AAP create-time parity)', () => {
     expect(onCreated).toHaveBeenCalledWith('job-1');
   });
 
+  it.each(['lost', 'invalid', 'definitive'])('protects the exact past-start acknowledgement after %s', async result => {
+    const error = result === 'lost' ? new Error('offline') : result === 'invalid'
+      ? new ApiError(0, 'INVALID_RESPONSE', 'Yanıt alınamadı.', false)
+      : new ApiError(400, 'VALIDATION_ERROR', 'Açıklamayı kontrol edin.');
+    jobs.createJobCard.mockReset()
+      .mockRejectedValueOnce(new ApiError(409, 'PAST_START_ACKNOWLEDGEMENT_REQUIRED', 'Başlangıç saati geçti.'))
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({ id: 'job-1', version: 1 });
+    await render(manager);
+    change(host.querySelector('#meeting-assignee') as HTMLSelectElement, 'staff-2');
+    await fillAndSubmit();
+    await flush();
+    const form = host.querySelector<HTMLFormElement>('.past-start-acknowledgement-form')!;
+    const code = form.querySelector('select')!;
+    const note = form.querySelector('textarea')!;
+    change(code, 'CUSTOMER_WAITING');
+    change(note, '  Müşteri bekliyor.  ');
+    await act(async () => form.requestSubmit());
+    await flush();
+    const locked = result !== 'definitive';
+    expect(code.disabled).toBe(locked);
+    expect(note.disabled).toBe(locked);
+    expect([...form.querySelectorAll<HTMLButtonElement>('button[type=button]')].every(b => b.disabled === locked)).toBe(true);
+    if (locked) {
+      expect(form.textContent).toContain('Aynı işlemi tekrar dene');
+      await act(async () => host.querySelector('form')!.requestSubmit());
+      expect(jobs.createJobCard).toHaveBeenCalledTimes(2);
+    } else change(note, 'Müşteri beklediğini bildirdi.');
+    await act(async () => form.requestSubmit());
+    await flush();
+    expect(jobs.createJobCard).toHaveBeenCalledTimes(3);
+    if (locked) expect(jobs.createJobCard.mock.calls[2]).toEqual(jobs.createJobCard.mock.calls[1]);
+    else expect(jobs.createJobCard.mock.calls[2][0].pastStartAcknowledgement.text).toBe('Müşteri beklediğini bildirdi.');
+    expect(onCreated).toHaveBeenCalledOnce();
+  });
+
   it('AAP-19: submits only the chosen start and leaves canonical duration to the server', async () => {
     await render(staffUser);
     change(host.querySelector('#meeting-scheduled-at') as HTMLInputElement, '2026-08-01T12:30');

@@ -49,6 +49,9 @@ export async function checkCustomerPlans({ page, url, mode, db, user, actor, cap
   assert.equal(await create.count(), management ? 1 : 0);
   await choose.scrollIntoViewIfNeeded();
   await capture('choices');
+  const actionGap = await choose.evaluate(button => button.getBoundingClientRect().top
+    - button.previousElementSibling.getBoundingClientRect().bottom);
+  assert.ok(actionGap >= 8, 'Follow-up details to action gap: ' + actionGap);
   assert.ok((await choose.boundingBox()).height >= 44);
   await choose.focus();
   await page.keyboard.press('Enter');
@@ -66,6 +69,9 @@ export async function checkCustomerPlans({ page, url, mode, db, user, actor, cap
   const submit = panel.getByRole('button', { name: 'Takibi öne al', exact: true });
   await submit.scrollIntoViewIfNeeded();
   await capture('move');
+  const fieldGap = await panel.locator('#move-heading + .field-group').evaluate(group =>
+    group.nextElementSibling.getBoundingClientRect().top - group.getBoundingClientRect().bottom);
+  assert.ok(fieldGap >= 12, 'Move form field gap: ' + fieldGap);
   if (mode === 'phone-320') {
     const value = await time.getAttribute('aria-label');
     await ok(asViewer(child + '/bring-forward', 'POST', { clientActionId: randomUUID(), customerId,

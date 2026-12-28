@@ -72,8 +72,11 @@ describe('Independent customer routine', () => {
   });
 
   it('explains an uncertain link once on the affected plan', async () => {
-    api.mockImplementation(async () => Response.json({ ...review, plans: [{ ...plan, source: 'UNKNOWN_LEGACY', visitCycle: null }] }));
+    api.mockImplementation(async () => Response.json({ ...review, plans: [plan, { ...plan, id: uuid(22), source: 'UNKNOWN_LEGACY', visitCycle: null }] }));
     await open();
+    const row = (id: string) => host.querySelector('a[href="/jobs/' + id + '"]')!.closest('li')!;
+    expect(row(uuid(22)).textContent).toContain('Rutin bağlantısı belirsiz');
+    expect(row(plan.id).textContent).not.toContain('Rutin bağlantısı belirsiz');
     expect(host.textContent?.match(/rutin bağlantısı belirsiz/gi)).toHaveLength(1);
   });
 

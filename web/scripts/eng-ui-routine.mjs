@@ -61,6 +61,10 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
   assert.ok(await panel.locator('h2').evaluate(el => el === document.activeElement));
   assert.equal(await panel.locator('li').count(), 2);
   assert.match(await panel.innerText(), /Tek seferlik görüşme/);
+  for (const plan of initial.plans) {
+    const row = panel.locator('li').filter({ has: page.locator('a[href="/jobs/' + plan.id + '"]') });
+    assert.equal((await row.innerText()).includes('Rutin bağlantısı belirsiz'), plan.source === 'UNKNOWN_LEGACY');
+  }
   assert.equal((await panel.innerText()).match(/rutin bağlantısı belirsiz/gi)?.length, 1);
   await panel.locator('h2').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
   await capture('review');
@@ -107,6 +111,9 @@ export async function checkRoutine({ page, url, mode, app, db, user, actor, capt
     const retry = form.getByRole('button', { name: 'Aynı işlemi tekrar dene' });
     await retry.waitFor();
     await capture('retry');
+    const errorGap = await form.locator('#routine-issue').evaluate(error =>
+      error.getBoundingClientRect().top - error.previousElementSibling.getBoundingClientRect().bottom);
+    assert.ok(errorGap >= 12, 'Visit fields to error gap: ' + errorGap);
     await form.getByRole('button', { name: 'Kapat' }).click();
     assert.equal(await form.count(), 0);
     await panel.getByRole('button', { name: 'Oluşturma sonucunu incele' }).click();

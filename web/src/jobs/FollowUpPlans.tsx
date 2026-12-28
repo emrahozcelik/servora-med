@@ -10,6 +10,7 @@ import { getFollowUpPlans, moveFollowUp, moveRequest, type FollowUpPlan } from '
 import { jobCardStatusLabel, JOB_CARD_ENGAGEMENT_LABELS } from './job-labels';
 import { isAmbiguousMutationError } from './mutation-attempt-error';
 import { localDateTimeToIso } from './scheduling';
+import './job-create.css';
 
 const continuity = {
   ROUTINE_ROOT: 'İlk ziyaret planlandı',

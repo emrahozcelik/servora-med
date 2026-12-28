@@ -9778,7 +9778,8 @@ html:has(.authenticated-shell--mobile.authenticated-shell--mobile-in-flow .weekl
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.routine-start :is(p, ul, h3) { margin: 0; }
+.routine-start :is(p:not(.form-error), ul, h3) { margin: 0; }
+.routine-start li > button { margin-top: 0.75rem; }
 .routine-start > button { justify-self: start; }
 .routine-start ul { padding: 0; list-style: none; }
 .routine-start li { padding-block: 0.625rem; border-bottom: 1px solid var(--rule); }

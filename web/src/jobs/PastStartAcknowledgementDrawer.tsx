@@ -29,6 +29,7 @@ export function PastStartAcknowledgementDrawer({
   description,
   pending = false,
   submitDisabled = false,
+  onRetry,
   guardedByParent = false,
   error = '',
   onShiftToFuture,
@@ -42,6 +43,7 @@ export function PastStartAcknowledgementDrawer({
   description: ReactNode;
   pending?: boolean;
   submitDisabled?: boolean;
+  onRetry?: () => void;
   /** The create screen owns the entire attempt and releases it before redirecting. */
   guardedByParent?: boolean;
   error?: string;
@@ -51,6 +53,7 @@ export function PastStartAcknowledgementDrawer({
   onConfirm: (acknowledgement: PastStartAcknowledgement) => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
+  const locked = pending || !!onRetry;
   const [code, setCode] = useState<PastStartAcknowledgementCode | ''>('');
   const [text, setText] = useState('');
   const [formError, setFormError] = useState('');
@@ -74,13 +77,14 @@ export function PastStartAcknowledgementDrawer({
   );
 
   function dismiss() {
-    if (pending) return;
+    if (locked) return;
     onDismiss();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || submitDisabled) return;
+    if (onRetry) { onRetry(); return; }
     const selected = PAST_START_ACKNOWLEDGEMENT_CODES.find((entry) => entry === code);
     if (selected === undefined) {
       setFormError('Başlangıcın neden geçtiğini açıklayan bir neden seçin.');
@@ -109,7 +113,7 @@ export function PastStartAcknowledgementDrawer({
       title={title}
       onDismiss={dismiss}
       returnFocusRef={returnFocusRef}
-      dismissDisabled={pending}
+      dismissDisabled={locked}
     >
       <form
         className="past-start-acknowledgement-form"
@@ -124,7 +128,7 @@ export function PastStartAcknowledgementDrawer({
             ref={codeRef}
             id="past-start-ack-code"
             value={code}
-            disabled={pending}
+            disabled={locked}
             required
             aria-invalid={formError ? true : undefined}
             aria-describedby={formError ? 'past-start-ack-error' : undefined}
@@ -146,7 +150,7 @@ export function PastStartAcknowledgementDrawer({
             id="past-start-ack-text"
             rows={4}
             value={text}
-            disabled={pending}
+            disabled={locked}
             required
             aria-invalid={formError ? true : undefined}
             aria-describedby={formError
@@ -169,15 +173,15 @@ export function PastStartAcknowledgementDrawer({
             <button
               className="secondary-button"
               type="button"
-              disabled={pending}
+              disabled={locked}
               onClick={() => {
-                if (!pending) onShiftToFuture();
+                if (!locked) onShiftToFuture();
               }}
             >
               {shiftToFutureLabel}
             </button>
           )}
-          <button className="secondary-button" type="button" disabled={pending} onClick={dismiss}>
+          <button className="secondary-button" type="button" disabled={locked} onClick={dismiss}>
             Vazgeç
           </button>
           <button
@@ -185,7 +189,7 @@ export function PastStartAcknowledgementDrawer({
             type="submit"
             disabled={pending || submitDisabled}
           >
-            {pending ? 'Kaydediliyor…' : 'Onayla ve devam et'}
+            {pending ? 'Kaydediliyor…' : onRetry ? 'Aynı işlemi tekrar dene' : 'Onayla ve devam et'}
           </button>
         </div>
       </form>
