@@ -2279,8 +2279,32 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const accessLostRef = useRef(false);
   // The component key includes actor, role, organization and card. A 401
   // unmounts the drawer but does not settle an earlier ambiguous cancellation.
-  const [recoveryAttempt, setRecoveryAttempt] = useState<RecoveryCancellation['attempt']>(null);
+  const [recoveryAttempt, showRecoveryAttempt] = useState<RecoveryCancellation['attempt']>(null);
   const recoverySession = useRef<'active' | 'masked' | 'checking'>('active');
+
+  // A realtime GET can start and finish before the cancellation POST settles.
+  // Capture ownership synchronously, independently of React render timing.
+  const recoveryOwner = useRef<{
+    attempt: NonNullable<RecoveryCancellation['attempt']>;
+    minimumVersion: number;
+  } | null>(null);
+
+  function beginRecoveryCancellation(attempt: NonNullable<RecoveryCancellation['attempt']>) {
+    const token = sessionLifetime.current.token;
+    const owner = {
+      attempt,
+      minimumVersion: Math.max(attempt.input.expectedVersion, latestCanonicalDetail.current?.job.version ?? 0,
+        recoveryOwner.current?.minimumVersion ?? 0),
+    };
+    recoveryOwner.current = owner;
+    return () => recoveryOwner.current === owner && isOperationCurrent(token, attempt.id)
+      && recoverySession.current === 'active';
+  }
+
+  function setRecoveryAttempt(attempt: RecoveryCancellation['attempt']) {
+    if (!attempt) recoveryOwner.current = null;
+    showRecoveryAttempt(attempt);
+  }
 
   async function retrySessionRead() {
     if (recoverySession.current === 'checking') return;
@@ -2307,8 +2331,6 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
 
   function loseRecoverySession() {
-    recoverySession.current = 'masked';
-    sessionLifetime.current.token = nextSessionToken();
     enterTerminalAccessLostState('', true);
   }
   /** The terminal error screen takes focus when its trigger unmounted. */
@@ -2560,8 +2582,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   function commitCanonicalDetail(detail: LoadedJobDetail, generationAtStart: number): boolean {
     if (recoverySession.current !== 'active') return false;
-    if (recoveryAttempt && (detail.job.id !== jobId || detail.job.organizationId !== user.organizationId
-      || detail.job.version < recoveryAttempt.input.expectedVersion)) return false;
+    const recovery = recoveryOwner.current;
+    if (recovery && (detail.job.id !== jobId || detail.job.organizationId !== user.organizationId
+      || detail.job.version < recovery.minimumVersion)) return false;
     if (detail.job.version < minimumDeliveryVersion.current) return false;
     const current = latestCanonicalDetail.current;
     if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
@@ -2592,6 +2615,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (minimumPreferenceVersion.current > 0 || (meetingAttemptRef.current && 'timePreference' in meetingAttemptRef.current)) {
       minimumPreferenceVersion.current = detail.job.version;
     }
+    if (recovery) recovery.minimumVersion = detail.job.version;
     latestCanonicalDetail.current = detail;
     accessLostRef.current = false;
     setState({ kind: 'ready', detail });
@@ -2950,7 +2974,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   function enterTerminalAccessLostState(errorMessage: string, sessionExpired = false) {
     if (!sessionExpired) setRecoveryAttempt(null);
-    else if (recoveryAttempt) recoverySession.current = 'masked';
+    else if (recoveryOwner.current) {
+      // Never accept a late POST result, even after revalidating the same identity.
+      sessionLifetime.current.token = nextSessionToken();
+      recoverySession.current = 'masked';
+      showRecoveryAttempt(recoveryOwner.current.attempt);
+    }
     accessLostRef.current = true;
     setElapsedApprovalVersion(null);
     retainMeetingAttempt(null);
@@ -3298,6 +3327,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           failOpening(error);
         } else if (state.kind === 'ready' && error instanceof ApiError
           && [401, 403, 404].includes(error.status)) {
+          if (error.status === 401 && recoveryOwner.current) {
+            loseRecoverySession();
+            return false;
+          }
+          setRecoveryAttempt(null);
           const attempt = meetingAttemptRef.current;
           if (attempt && 'timePreference' in attempt) {
             // Keep the card masked. Retrying access must only issue reads.
@@ -3307,11 +3341,6 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             markRealtimeStale('failed');
             return false;
           }
-          if (error.status === 401 && recoveryAttempt) {
-            loseRecoverySession();
-            return false;
-          }
-          setRecoveryAttempt(null);
           accessLostRef.current = true;
           setEditing(false);
           setPastMeetingDrawerOpen(false);
@@ -5878,7 +5907,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     managerRecovery={
       isManagementUser(user) ? (
         <ManagerRecoverySection
-          cancellation={{ attempt: recoveryAttempt, setAttempt: setRecoveryAttempt, onSessionLost: loseRecoverySession }}
+          cancellation={{
+            attempt: recoveryAttempt, setAttempt: setRecoveryAttempt,
+            begin: beginRecoveryCancellation, onSessionLost: loseRecoverySession,
+          }}
           job={detail.job}
           user={user}
           disabled={pending || uncertain || invalidationMutationLocked || saleCorrectionLocked

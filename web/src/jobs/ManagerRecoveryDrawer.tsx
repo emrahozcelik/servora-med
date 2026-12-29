@@ -330,6 +330,7 @@ function cancellationSummary(continuity?: FollowUpCancelContinuity): string {
 export function ManagerRecoveryDrawer({
   retry,
   setUnconfirmed,
+  beginCancellation,
   onSessionLost,
   open,
   job,
@@ -351,6 +352,7 @@ export function ManagerRecoveryDrawer({
 }: {
   retry: PendingCancellation | null;
   setUnconfirmed: (attempt: PendingCancellation | null) => void;
+  beginCancellation?: (attempt: PendingCancellation) => () => boolean;
   onSessionLost?: () => void;
   open: boolean;
   job: JobCard;
@@ -2079,6 +2081,7 @@ export function ManagerRecoveryDrawer({
     setPending(true);
     setSubmitError('');
     let attempt = retry;
+    let ownsResponse: (() => boolean) | undefined;
     try {
       attempt ??= { id: reviewedJob.id, actor: user.id, organization: user.organizationId, input: {
         ...meetingCancelTarget(reviewedJob, meetingDetails),
@@ -2087,7 +2090,9 @@ export function ManagerRecoveryDrawer({
         cancelReason,
         ...(continuity ? { followUpContinuity: continuity } : {}),
       } };
-      await cancelJobCard(attempt.id, attempt.input, { requireReplacementReceipt: true });
+      ownsResponse = beginCancellation?.(attempt);
+      await cancelJobCard(attempt.id, attempt.input, { requireCancellationReceipt: true });
+      if (ownsResponse && !ownsResponse()) return;
       attempt = null;
       setUnconfirmed(null);
       setPanel('closed');
@@ -2103,6 +2108,7 @@ export function ManagerRecoveryDrawer({
       await onCommitted(receipt, 'info');
       onChanged();
     } catch (caught) {
+      if (attempt && ownsResponse && !ownsResponse()) return;
       if (attempt && caught instanceof ApiError && caught.status === 401) {
         // The denial applies to this request only. A previous response may have been lost.
         setPanel('closed');

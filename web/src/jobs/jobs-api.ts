@@ -3205,21 +3205,24 @@ export const cancelJobCard = async (
   { meetingContractVersion, ...input }: LifecycleInput & Partial<Pick<MeetingDecisionInput,
     'meetingContractVersion' | 'meetingSubmissionId' | 'expectedVisitCycle'>> & {
     cancelReason: string; followUpContinuity?: FollowUpCancelContinuity },
-  options?: { requireReplacementReceipt: boolean },
+  options?: { requireCancellationReceipt: boolean },
 ) => {
   const raw = await request(`${jobPath(id)}/cancel${query({ meetingContractVersion })}`, json('POST', input));
   const parsed = parseJobCard(raw);
   const v = raw as Record<string, unknown>;
   // Staff can lose access to a reassigned replacement. A management recovery
   // receipt must still identify the original card and its distinct successor.
-  if (options?.requireReplacementReceipt && input.followUpContinuity?.decision === 'RESCHEDULE') {
+  if (options?.requireCancellationReceipt && input.followUpContinuity) {
     const laterInvalidation = parsed.status === 'INVALIDATED'
       && parsed.workflowContext.lifecycle.invalidatedFromStatus === 'CANCELLED'
       && parsed.version >= input.expectedVersion + 2;
-    if (parsed.id !== id || parsed.version < input.expectedVersion + 1
-      || (parsed.status !== 'CANCELLED' && !laterInvalidation)
-      || typeof v.followUpJobCardId !== 'string' || !v.followUpJobCardId.trim()
-      || v.followUpJobCardId.trim() === id) invalid('replacement');
+    if (parsed.id !== id || !Number.isSafeInteger(parsed.version) || parsed.version < input.expectedVersion + 1
+      || (parsed.status !== 'CANCELLED' && !laterInvalidation)) invalid('cancellation');
+    const child = v.followUpJobCardId;
+    if (input.followUpContinuity.decision === 'RESCHEDULE') {
+      if (typeof child !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(child)
+        || child === id.toLowerCase()) invalid('replacement');
+    } else if (child != null) invalid('replacement');
   }
   return {
     ...parsed,

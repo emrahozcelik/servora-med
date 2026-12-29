@@ -44,6 +44,7 @@ export function ManagerRecoverySection(props: Parameters<typeof ScopedManagerRec
 export type RecoveryCancellation = {
   attempt: PendingCancellation | null;
   setAttempt: (attempt: PendingCancellation | null) => void;
+  begin: (attempt: PendingCancellation) => () => boolean;
   onSessionLost: () => void;
 };
 
@@ -348,6 +349,7 @@ function ScopedManagerRecovery({
         <ManagerRecoveryDrawer
           retry={retry}
           setUnconfirmed={cancellation?.setAttempt ?? setLocalAttempt}
+          beginCancellation={cancellation?.begin}
           onSessionLost={cancellation?.onSessionLost}
           open={drawerOpen}
           job={job}

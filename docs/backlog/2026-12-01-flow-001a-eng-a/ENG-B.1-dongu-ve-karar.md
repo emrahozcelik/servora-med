@@ -232,3 +232,19 @@ sürüm testi bu doğrulamanın dışında kaldı.
   açık kullanıcı seçimiyle özgün isteği tekrarlama sınandı. Oturum kontrolü
   iptal göndermedi. Asıl kart, sürüm, son durum ve ikame kimliği doğrulanmadan
   yöneticiye başarı gösterilmedi. Gerçek kullanıcı oturumları ENG-ACCEPT’e ait.
+
+### Eşzamanlı oturum kaybı · 29 Aralık 2026 · #855
+
+- Anlık olayla başlayan kart okuması ve iptal yanıtı ayrı ayrı bekletildi.
+  İki yanıt sırası, işlem kaydedilmeden bağlantının kesilmesi, farklı hesap,
+  çıkış, 403/404 ve kimlik doğrulandıktan sonra ulaşan eski başarı yanıtı
+  sınandı. Oturum kesilince geç yanıt ekranı açamadı. Yeniden okumada daha
+  önce görülen en yüksek kart sürümünün altı kabul edilmedi.
+- Yönetici doğrulamasında üç takip kararı için yanlış kart, durum, sürüm ve
+  kararla uyuşmayan ikame yanıtları reddedildi. İkame kimliği ayrı bir UUID
+  olmalıdır. Yetkisiz bağlantıları göstermeyen personel sözleşmesi korundu.
+- İlk 11 başarısız örnek düzeltmeden sonra geçti. Web testlerinde 19 dosyada
+  848/848, web derlemesi ve paket boyutu kontrolü başarılı. Chrome’da dört
+  görünümde önce okuma, dört görünümde önce iptal yanıtı serbest bırakıldı.
+  Sentetik oturum ve ağ yanıtlarıyla her seferinde aynı açık doğrulama isteği
+  korundu. Oturum kontrolü kendiliğinden iptal göndermedi.
