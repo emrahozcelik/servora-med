@@ -1952,8 +1952,24 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     }
   });
 
+  function expectBatchTime(id: 'i1' | 'i2', saved: boolean) {
+    const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-' + id)!;
+    const form = field.closest('form')!;
+    expect(form.getAttribute('aria-label')).toBe(id === 'i1' ? 'İmplant Seti' : 'Abutment Seti');
+    const expected = '2026-11-20T12:00:00.000Z';
+    const label = new Date(expected).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(form.querySelector('.field-hint')?.textContent)
+      .toBe(saved ? 'Kaydedildi: ' + label : 'Teslim zamanı kaydedilmedi');
+    if (saved) expect(new Date(field.value).toISOString()).toBe(expected);
+    else expect(field.value).toBe('');
+    expect(field.disabled).toBe(false);
+  }
+
   it('batch delivered-at save: all items saved with a failed read shows the batch receipt', async () => {
-    const card = deliveryJob();
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      workflowContext: staffContext('IN_PROGRESS', { startedAt: '2026-11-20T09:00:00.000Z' }, {
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
+      }) };
     const pendingItems: DeliveryItem[] = [
       { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
       { ...item, id: 'i2', productNameSnapshot: 'Abutment Seti', deliveredAt: null },
@@ -1967,6 +1983,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.includes('/delivery-items/i') && method === 'PATCH') {
         itemPatches += 1;
         const target = pendingItems[itemPatches - 1]!;
+        expect(url.endsWith('/delivery-items/' + target.id)).toBe(true);
+        expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + itemPatches - 1);
         return Response.json({
           item: { ...target, deliveredAt: '2026-11-20T12:00:00.000Z' },
           jobCardVersion: card.version + itemPatches,
@@ -1978,7 +1996,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
         if (detailGets === 2) return Response.json({ error: 'Sunucu hatası.' }, { status: 500 });
-        return Response.json({ ...card, version: card.version + 2 });
+        return Response.json(card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
@@ -1990,6 +2008,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
 
     expect(itemPatches).toBe(2);
+    expect(detailGets).toBe(2);
     const notice = committedNotice(host);
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain('2 kalem için gerçekleşen teslim zamanı kaydedildi.');
@@ -2110,7 +2129,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         expect(bulk.disabled).toBe(true);
         await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); await settle(); });
         expect(detailGets).toBe(4);
-        expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.value).toBeTruthy();
+        expectBatchTime('i1', true);
+        expectBatchTime('i2', false);
       }
       expect(bulk.disabled).toBe(false);
       expect(itemPatches).toBe(status === 'olderFirst' ? 1 : 2);
@@ -2240,7 +2260,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       expect(detailGets).toBe(4);
       expect(bulk.disabled).toBe(false);
       expect(itemPatches).toBe(2);
-      expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.value).toBeTruthy();
+      expectBatchTime('i1', true);
+      expectBatchTime('i2', false);
       return;
     }
     if (status === 'offline') {
@@ -2289,9 +2310,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
 
     // The newly read rows and the previous attempt have different meanings.
-    expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.value).toBeTruthy();
-    const secondTime = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!.value;
-    expect(Boolean(secondTime)).toBe(status === 'bothSaved');
+    expectBatchTime('i1', true);
+    expectBatchTime('i2', status === 'bothSaved');
     const history = host.querySelector('[data-job-detail-section="feedback"]');
     expect(history?.textContent).toBe('Önceki işlemde 1/2 kalem kaydedildi. Sonraki kalemin sonucu doğrulanamadı.');
     expect(history?.classList.contains('detail-feedback-info')).toBe(true);
