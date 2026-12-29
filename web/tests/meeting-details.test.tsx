@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { meetingLocalValue, MeetingDetailsSection } from '../src/jobs/MeetingDetails';
-import { useMeetingDecision } from '../src/jobs/MeetingDecision';
+import { meetingCancelTarget, useMeetingDecision } from '../src/jobs/MeetingDecision';
 import type { JobCard, MeetingDetails, ManagerReview } from '../src/jobs/jobs-api';
 import { ApiError, type CurrentUser } from '../src/services/api';
 import { workflowContext } from './fixtures/job-workflow';
@@ -69,6 +69,13 @@ describe('MeetingDetailsSection', () => {
       targetDays: 7, original: { at, assignedTo: sender.id, instructions: 'Kontrol' }, changes: 1,
       preference: { shown: submittedAt, selected: at, reason: 'CUSTOMER_REQUEST', explanation: null },
       current: { ...proposal, proposedBy: sender.id }, draft: { ...savedDeclaration, customerConfirmedAt: at } };
+    it('targets only the reviewed waiting submission and rejects an obsolete review', () => {
+      const current = { ...saved, managerReview: review };
+      expect(meetingCancelTarget(waiting, current)).toEqual({ meetingSubmissionId: review.id,
+        meetingContractVersion: 2, expectedVisitCycle: review.cycle });
+      expect(() => meetingCancelTarget({ ...waiting, version: 4 }, current)).toThrow();
+      expect(meetingCancelTarget(job, details)).toEqual({});
+    });
     function Form({ snapshot, sale, kind }: { snapshot?: ManagerReview; sale: number; kind: string }) {
       const card = snapshot?.source === 'NON_ROUTINE' ? { ...waiting, followUpProposal: null } : waiting;
       const result = useMeetingDecision(card, { ...saved, managerReview: snapshot }, kind,

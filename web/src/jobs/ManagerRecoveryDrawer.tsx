@@ -1,3 +1,4 @@
+import { meetingCancelTarget } from './MeetingDecision';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { keepOutcomeFocusVisible } from './outcome-focus';
 import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
@@ -2069,6 +2070,7 @@ export function ManagerRecoveryDrawer({
     setSubmitError('');
     try {
       await cancelJobCard(reviewedJob.id, {
+        ...meetingCancelTarget(reviewedJob, meetingDetails),
         clientActionId: currentIntentKey(),
         expectedVersion: reviewedJob.version,
         cancelReason,

@@ -1,7 +1,7 @@
 import { createFollowUpPlanReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
 import { assertRoutineStartEvidence } from '../src/modules/job-cards/routine-start-command.js';
-import { assertRestoredVisitCycles } from '../src/modules/job-cards/visit-cycle.js';
+import { assertRestoredVisitCycles, supportsCancellation } from '../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
 import * as liveDraft from '../src/modules/job-cards/meeting-draft.js';
@@ -1778,7 +1778,17 @@ esac
       await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
         profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
       const script = previous ? './fixtures/eng-b1-836.sql' : '../pending/eng-b1.sql';
+      if (!previous) await c.query(`SET ROLE ${roles.owner}`);
       await c.query(await readFile(new URL(script, import.meta.url), 'utf8'));
+      if (!previous) {
+        const signature = 'valid_visit_cancellation(uuid,uuid,uuid,uuid)';
+        await c.query(`GRANT EXECUTE ON FUNCTION ${signature} TO ${roles.runtime}`);
+        const acl = await c.query(`SELECT pg_get_userbyid(proowner) AS owner,
+          has_function_privilege($1,oid,'EXECUTE') AS runtime,
+          has_function_privilege('public',oid,'EXECUTE') AS public FROM pg_proc WHERE oid=$2::regprocedure`,
+        [roles.runtime, signature]);
+        expect(acl.rows).toEqual([{ owner: roles.owner, runtime: true, public: false }]);
+      }
       await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
         GRANT SELECT, INSERT, DELETE ON submission_schema_retries TO ${roles.runtime};
         GRANT UPDATE(current_id,version${previous ? '' : ',state,end_activity_id'}) ON visit_cycles TO ${roles.runtime};
@@ -2044,11 +2054,36 @@ esac
         }
       }
       if (scenario === 'pending' || scenario === 'ending') {
+        const facts = ["cancel_reason=cancel_reason||'!'", "cancelled_at=cancelled_at+interval '1 second'",
+          'cancelled_by=assigned_to', "follow_up_cycle_end_reason='OTHER'"];
+        const validator = await copy.connect();
+        try {
+          expect(await supportsCancellation(validator)).toBe(true);
+          await onDatabase(restored, undefined, async owner => {
+            const fn = 'valid_visit_cancellation(uuid,uuid,uuid,uuid)';
+            await owner.query(`REVOKE EXECUTE ON FUNCTION ${fn} FROM ${roles.runtime}`);
+            try { expect(await supportsCancellation(validator)).toBe(false); }
+            finally { await owner.query(`GRANT EXECUTE ON FUNCTION ${fn} TO ${roles.runtime}`); }
+          });
+          await assertRestoredVisitCycles(validator, 'snapshot-v1');
+        } finally { validator.release(); }
+        for (const set of facts) {
+          const client = await copy.connect();
+          try {
+            await client.query('BEGIN');
+            await expect(client.query(`UPDATE job_cards SET ${set} WHERE id IN
+              (SELECT job_card_id FROM job_card_activity_logs WHERE event_type='JOB_CANCELLED' AND metadata ? 'engCycle')`))
+              .rejects.toMatchObject({ code: '23514', constraint: 'visit_cancellation_immutable' });
+          } finally { await client.query('ROLLBACK'); client.release(); }
+        }
         // pg_restore loads rows before deferred triggers. Keep the FKs
         // intact and break only the proof for this precise cancellation.
         await onDatabase(restored, undefined, async c => {
           await c.query('BEGIN');
           try {
+            await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
+            await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+            await assertRestoredVisitCycles(c, 'snapshot-v1');
             await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
             const changed = await c.query(`UPDATE processed_actions SET response_body=response_body-'visitCycle'
               WHERE operation_key LIKE 'JOB_CANCEL:%' AND response_body ? 'visitCycle'`);

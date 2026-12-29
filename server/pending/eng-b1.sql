@@ -112,6 +112,25 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $$
   )
 $$;
 
+REVOKE EXECUTE ON FUNCTION valid_visit_cancellation(uuid,uuid,uuid,uuid) FROM PUBLIC;
+
+-- A later administrative invalidation may change status but cannot edit
+-- the original cancellation. The initial transition still writes all facts.
+CREATE FUNCTION protect_visit_cancellation() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+BEGIN
+  IF EXISTS (SELECT FROM job_card_activity_logs a WHERE a.organization_id=OLD.organization_id
+    AND a.job_card_id=OLD.id AND a.event_type='JOB_CANCELLED' AND a.metadata ? 'engCycle')
+  THEN RAISE EXCEPTION 'Immutable visit cancellation'
+    USING ERRCODE='23514', CONSTRAINT='visit_cancellation_immutable'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER visit_cancellation_immutable BEFORE UPDATE ON job_cards FOR EACH ROW
+  WHEN (OLD.cancelled_at IS NOT NULL AND
+    (OLD.cancelled_at,OLD.cancelled_by,OLD.cancel_reason,OLD.follow_up_cycle_end_reason)
+    IS DISTINCT FROM (NEW.cancelled_at,NEW.cancelled_by,NEW.cancel_reason,NEW.follow_up_cycle_end_reason))
+  EXECUTE FUNCTION protect_visit_cancellation();
+
 -- One verifier for deferred writes and restored data. Bind both sides to
 -- the actual closure and JOB_CREATED, independently of mutable scheduling.
 CREATE VIEW visit_cycle_evidence WITH (security_invoker=true) AS

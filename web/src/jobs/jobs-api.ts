@@ -765,6 +765,7 @@ export type ManagerReview = SubmittedMeeting & {
 };
 
 export type MeetingDetails = {
+  openTarget?: Pick<MeetingDecisionInput, 'meetingSubmissionId' | 'expectedVisitCycle'>;
   managerReview?: ManagerReview;
   approvedPlan?: {
     decision: MeetingDecisionInput['meetingDecision']; scheduledAt: string | null; assignedTo: string | null;
@@ -2412,7 +2413,14 @@ export async function getDeclaredMeeting(id: string, allowCompletedLegacy = fals
   if (v.draftReadiness !== undefined) {
     parseDraftReadiness(v.draftReadiness, details.jobCardVersion, boolean(object(v.draftReadiness).ready, 'ready'));
   }
+  const open = v.history == null ? null : object(v.history).openSubmissionId;
+  const cycle = v.visitCycle == null ? null : object(v.visitCycle);
   return { ...details, draft: parseMeetingDraft(v.declaration),
+    ...(open != null && { openTarget: {
+      meetingSubmissionId: string(open, 'openSubmissionId'),
+      ...(cycle && { expectedVisitCycle: { id: string(cycle.id, 'cycle.id'),
+        version: positiveSafeInteger(cycle.version, 'cycle.version') } }),
+    } }),
     ...(v.approvedPlan !== undefined && { approvedPlan: parseApprovedPlan(v.approvedPlan) }),
     ...(v.managerReview !== undefined && { managerReview: parseManagerReview(v, details) }),
     ...(v.draftReadiness !== undefined && v.supportsOptionalUnpairedNote === true && { supportsOptionalUnpairedNote: true }),
@@ -3190,9 +3198,11 @@ export const withdrawJobCardFromApproval = (id: string, input: PairLifecycleInpu
 export const resumeJobCard = (id: string, input: PairLifecycleInput) => lifecycle(id, 'resume', input);
 export const cancelJobCard = async (
   id: string,
-  input: LifecycleInput & { cancelReason: string; followUpContinuity?: FollowUpCancelContinuity },
+  { meetingContractVersion, ...input }: LifecycleInput & Partial<Pick<MeetingDecisionInput,
+    'meetingContractVersion' | 'meetingSubmissionId' | 'expectedVisitCycle'>> & {
+    cancelReason: string; followUpContinuity?: FollowUpCancelContinuity },
 ) => {
-  const raw = await request(`${jobPath(id)}/cancel`, json('POST', input));
+  const raw = await request(`${jobPath(id)}/cancel${query({ meetingContractVersion })}`, json('POST', input));
   const parsed = parseJobCard(raw);
   const v = raw as Record<string, unknown>;
   // JOB-009: a rescheduled follow-up visit returns its replacement.

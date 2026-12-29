@@ -1,3 +1,4 @@
+import { ApiError } from '../services/api';
 import { useState } from 'react';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { jobEngagementLabel } from './job-labels';
@@ -19,6 +20,18 @@ function matches(job: JobCard, review: ManagerReview) {
     && (b ? plan && b.scheduledAt === plan.scheduledAt && b.assignedTo === plan.assignedTo
       && b.type === plan.type && b.followUpInstructions === plan.followUpInstructions
       && b.origin === plan.origin && b.proposedBy === plan.proposedBy.id : !plan);
+}
+
+export function meetingCancelTarget(job: JobCard, details?: MeetingDetails | null) {
+  if (job.status !== 'WAITING_APPROVAL' || !details?.draft) return {};
+  const review = details.managerReview;
+  const target = review ? { meetingSubmissionId: review.id,
+    ...(review.cycle && { expectedVisitCycle: review.cycle }) } : details.openTarget;
+  if (!target || details.jobCardId !== job.id || details.jobCardVersion !== job.version
+    || (review && !matches(job, review))) {
+    throw new ApiError(409, 'VERSION_CONFLICT', 'Görüşme değişti. Güncel kaydı inceleyin.');
+  }
+  return { meetingContractVersion: 2 as const, ...target };
 }
 
 function options(review: ManagerReview): [Choice, string][] {

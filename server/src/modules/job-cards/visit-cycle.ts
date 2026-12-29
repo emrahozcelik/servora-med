@@ -128,12 +128,13 @@ const writeVisitCycle: StartVisitCycle = async (client, input) => {
   await appendSuccessor(client, organizationId, previous, childId, plan, proof, resolutionId);
 };
 
-async function supportsCancellation(client: PoolClient) {
+export async function supportsCancellation(client: PoolClient) {
   if (!await supportsRoutineReview(client)) return false;
   const { rows: [row] } = await client.query(`SELECT EXISTS (
     SELECT FROM pg_attribute WHERE attrelid=to_regclass('visit_cycle_evidence')
       AND attname='cancellation_activity_id' AND NOT attisdropped
-  ) AS enabled`);
+  ) AND has_function_privilege(
+    to_regprocedure('valid_visit_cancellation(uuid,uuid,uuid,uuid)'), 'EXECUTE') AS enabled`);
   return row.enabled === true;
 }
 
@@ -198,11 +199,76 @@ async function endVisitCycle(client: PoolClient, job: JobCard, plan: CyclePlan,
 export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle, end: endVisitCycle,
   supportsCancellation, replace: replaceVisit };
 
+// The restore image supplies both evidence views and the SQL function.
+// Reconstruct the graph from the base tables before trusting those objects.
+async function assertRestoredCancellations(db: Pick<PoolClient, 'query'>) {
+  const bad = await db.query(`WITH cancellations AS (
+    SELECT j.id, j.organization_id, j.customer_id, j.source_job_card_id, j.cancel_reason,
+      j.cancelled_by, j.cancelled_at, j.follow_up_cycle_end_reason AS reason, j.status,
+      m.position, m.cycle_id, m.entry_kind, m.previous_id, m.creation_activity_id
+    FROM visit_cycle_members m JOIN job_cards j ON j.id=m.job_card_id AND j.organization_id=m.organization_id
+    WHERE j.cancelled_at IS NOT NULL OR j.status='CANCELLED'
+      OR EXISTS (SELECT FROM job_card_activity_logs x WHERE x.job_card_id=j.id
+        AND x.event_type='JOB_CANCELLED' AND x.metadata ? 'engCycle')
+  )
+  SELECT 1 FROM cancellations j
+  LEFT JOIN visit_cycles c ON c.id=j.cycle_id AND c.organization_id=j.organization_id
+  LEFT JOIN visit_cycle_members next ON next.cycle_id=c.id AND next.previous_id=j.id
+  LEFT JOIN job_card_activity_logs x ON x.job_card_id=j.id AND x.organization_id=j.organization_id
+    AND x.event_type='JOB_CANCELLED'
+  LEFT JOIN job_card_notes n ON n.related_activity_id=x.id AND n.id::text=x.metadata->>'noteId'
+  LEFT JOIN job_card_lifecycle_intents i ON i.job_card_id=j.id AND i.organization_id=j.organization_id
+    AND i.client_action_id=x.client_action_id AND i.user_id=x.actor_id AND i.operation_key='JOB_CANCEL:'||j.id::text
+  LEFT JOIN processed_actions r ON r.organization_id=i.organization_id AND r.user_id=i.user_id
+    AND r.client_action_id=i.client_action_id AND r.operation_key=i.operation_key
+  LEFT JOIN job_card_meeting_submission_resolutions h ON h.resolution_activity_id=x.id
+  WHERE (
+    c.customer_id=j.customer_id AND j.status IN ('CANCELLED','INVALIDATED')
+    AND j.cancelled_by=x.actor_id AND j.cancelled_at=i.reserved_at
+    AND n.job_card_id=j.id AND n.author_id=x.actor_id AND n.note=j.cancel_reason
+    AND i.command='CANCEL' AND i.state='COMPLETED' AND i.request_hash=r.request_hash
+    AND r.status='completed' AND r.status_code=200 AND r.response_body->>'jobCardId'=j.id::text
+    AND x.old_value->'version'=to_jsonb(i.expected_version)
+    AND x.new_value=jsonb_build_object('status','CANCELLED','version',i.expected_version+1)
+    AND x.metadata->'engCycle'=jsonb_build_object('id',c.id,'from',j.position,'to',j.position+1)
+    AND r.response_body->'visitCycle'=jsonb_build_object('id',c.id,'version',j.position+1)
+    AND (j.position>0 OR (c.root_id=j.id AND c.founding_activity_id=x.id
+      AND j.entry_kind='ROUTINE_START' AND j.previous_id IS NULL))
+    AND CASE WHEN x.old_value->>'status'='WAITING_APPROVAL' THEN
+      h.job_card_id=j.id AND h.resolution_kind='CANCEL' AND h.resolved_by=x.actor_id
+      AND h.resolution_receipt_id=r.id AND h.resolution_intent_id=i.id
+      AND h.submission_id::text=r.response_body->>'meetingSubmissionId'
+      AND h.id::text=r.response_body->>'meetingResolutionId' AND h.sale_job_card_id IS NULL
+      ELSE h.id IS NULL AND NOT (r.response_body ?| ARRAY['meetingSubmissionId','meetingResolutionId']) END
+    AND CASE WHEN j.reason IS NOT NULL THEN
+      c.state='ENDED' AND c.version=j.position+1 AND c.end_activity_id=x.id AND c.current_id IS NULL
+      AND next.job_card_id IS NULL AND NOT (r.response_body ? 'followUpJobCardId')
+      AND x.metadata->'followUpContinuity'=jsonb_build_object('decision','END_CYCLE','endReason',j.reason)
+    ELSE next.entry_kind='REPLACEMENT' AND next.position=j.position+1 AND next.organization_id=j.organization_id
+      AND to_jsonb(next)->>'cancellation_activity_id'=x.id::text AND next.resolution_id IS NULL
+      AND next.job_card_id::text=r.response_body->>'followUpJobCardId'
+      AND x.metadata#>>'{followUpContinuity,decision}'='RESCHEDULE' AND EXISTS (
+        SELECT FROM job_cards child
+        JOIN job_card_activity_logs a ON a.job_card_id=child.id AND a.id=next.creation_activity_id
+        JOIN job_card_schedule_revisions initial ON initial.job_card_id=child.id AND initial.revision_no=1
+        WHERE child.id=next.job_card_id AND child.organization_id=j.organization_id
+          AND child.customer_id=j.customer_id AND child.engagement_kind='FOLLOW_UP'
+          AND child.source_job_card_id IS NOT DISTINCT FROM j.source_job_card_id
+          AND a.event_type='JOB_CREATED' AND a.actor_id=x.actor_id AND a.client_action_id=x.client_action_id
+          AND a.metadata->>'replacesJobCardId'=j.id::text AND a.metadata#>>'{engSource,kind}'='REPLACEMENT'
+          AND initial.source='FOLLOW_UP_CREATE'
+          AND initial.scheduled_at=(x.metadata#>>'{followUpContinuity,scheduledAt}')::timestamptz)
+    END
+  ) IS NOT TRUE LIMIT 1`);
+  if (bad.rowCount) invalid();
+}
+
 // pg_restore installs constraint triggers after COPY. Validate the entire
 // graph, including orphan evidence that reading only the active tips misses.
 export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, schema: PreferenceSchema) {
   await assertPreferenceSchema(db, schema);
   await assertRoutineStartEvidence(db);
+  await assertRestoredCancellations(db);
   if (schema === 'snapshot-v1') {
     const mismatch = await db.query(`SELECT 1 FROM job_card_meeting_submissions s
       FULL JOIN submission_preference_manifest m ON m.submission_id=s.id

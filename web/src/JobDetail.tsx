@@ -115,7 +115,7 @@ import {
   RevisionLoopPanel,
   TerminalJobBanner,
 } from './jobs/JobWorkflowPanels';
-import { useMeetingDecision } from './jobs/MeetingDecision';
+import { meetingCancelTarget, useMeetingDecision } from './jobs/MeetingDecision';
 import {
   DeclineReviewContext,
   JobWorkflowDialog,
@@ -3691,6 +3691,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (extra?.delivery) commandInput = { ...commandInput, delivery: extra.delivery };
         if (command === 'APPROVE' && extra?.fieldVerification) {
           commandInput = { ...commandInput, fieldVerification: extra.fieldVerification };
+        }
+        if (command === 'CANCEL' && state.detail.kind === 'SALES_MEETING') {
+          commandInput = { ...commandInput, ...meetingCancelTarget(state.detail.job, state.detail.meetingDetails) };
         }
         if (extra?.followUpContinuity) {
           commandInput = { ...commandInput, followUpContinuity: extra.followUpContinuity };

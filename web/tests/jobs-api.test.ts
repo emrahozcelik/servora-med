@@ -1104,6 +1104,17 @@ describe('JobCard workspace transport', () => {
     await expect(listActivity('job-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 
+  it('cancels the exact typed submission without sending query or approval fields in the body', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(job));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = { clientActionId: 'action', expectedVersion: 7, cancelReason: 'Talep',
+      meetingSubmissionId: 'submission', expectedVisitCycle: { id: 'cycle', version: 3 },
+      followUpContinuity: { decision: 'END_CYCLE' as const, endReason: 'OTHER' as const } };
+    await cancelJobCard('job-1', { ...body, meetingContractVersion: 2 });
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/job-cards/job-1/cancel?meetingContractVersion=2&includeSaleCapability=true');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(body);
+  });
+
   it('supports all eight lifecycle commands and validates every returned JobCard', async () => {
     const fetchMock = vi.fn();
     for (let index = 0; index < 8; index += 1) fetchMock.mockResolvedValueOnce(json({ ...job, version: 8 + index }));

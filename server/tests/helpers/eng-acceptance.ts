@@ -472,6 +472,9 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect(await chain(rootId)).toEqual(finalHistory);
       expect(await ok(cancel)).toEqual(receipt);
       expect((await send({ ...cancel, payload: { ...cancel.payload, cancelReason: 'Different' } })).status).toBe(409);
+      const changed = command(current, Number(cancel.payload!.expectedVersion), scenario !== 'ending');
+      expect((await send({ ...cancel, payload: { ...cancel.payload,
+        followUpContinuity: changed.payload!.followUpContinuity } })).status).toBe(409);
       expect(await effects(db, true)).toEqual(after);
     }
     return;
