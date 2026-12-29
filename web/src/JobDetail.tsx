@@ -425,8 +425,12 @@ function useNarrowDetail(): boolean {
 
 function formatDeliveredAt(value: string | null): string {
   if (!value) return 'Henüz kaydedilmedi';
-  return new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
-    .format(new Date(value));
+  const date = new Date(value);
+  const label = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  if (!repeatedDeliveryInstants(isoInstantToLocalDateTime(value))) return label;
+  const offset = new Intl.DateTimeFormat('tr-TR', { timeZoneName: 'shortOffset' }).formatToParts(date)
+    .find(part => part.type === 'timeZoneName')?.value;
+  return offset ? label + ' (' + offset + ')' : label;
 }
 
 function formatOrganizationInstant(value: string, timeZone: string): string {
@@ -439,6 +443,10 @@ function formatOrganizationInstant(value: string, timeZone: string): string {
     hourCycle: 'h23',
     timeZone,
   }).format(new Date(value));
+}
+
+function sameDeliveryMinute(left: string, right: string) {
+  return Math.floor(Date.parse(left) / 60_000) === Math.floor(Date.parse(right) / 60_000);
 }
 
 function DeliveryItemActualTimeForm({
@@ -456,8 +464,10 @@ function DeliveryItemActualTimeForm({
     item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : ''
   ));
   const [instant, setInstant] = useState(item.deliveredAt);
-  const [manual, setManual] = useState(false);
-  const choices = manual ? repeatedDeliveryInstants(localValue) : null;
+  // Keep the exact saved seconds when reselecting the original occurrence.
+  const choices = repeatedDeliveryInstants(localValue)?.map(time =>
+    item.deliveredAt && sameDeliveryMinute(item.deliveredAt, time)
+      ? item.deliveredAt : time);
   const [fieldError, setFieldError] = useState('');
   const [submitError, setSubmitError] = useState('');
   const canonicalKey = `${item.id}:${item.deliveredAt ?? ''}`;
@@ -478,7 +488,6 @@ function DeliveryItemActualTimeForm({
     lastKey.current = canonicalKey;
     setLocalValue(item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : '');
     setInstant(item.deliveredAt);
-    setManual(false);
     setFieldError('');
     setSubmitError('');
   }, [canonicalKey, item.deliveredAt]);
@@ -488,8 +497,8 @@ function DeliveryItemActualTimeForm({
     if (disabled) return;
     const now = currentDeliveryMinute();
     setLocalValue(isoInstantToLocalDateTime(now));
-    setInstant(now);
-    setManual(false);
+    setInstant(item.deliveredAt && sameDeliveryMinute(item.deliveredAt, now)
+      ? item.deliveredAt : now);
     setFieldError('');
     setSubmitError('');
   }
@@ -541,7 +550,6 @@ function DeliveryItemActualTimeForm({
               if (value === localValue) return;
               setLocalValue(value);
               setInstant(null);
-              setManual(true);
               setFieldError('');
               setSubmitError('');
             }}
@@ -564,7 +572,7 @@ function DeliveryItemActualTimeForm({
           <p className="field-hint">Saatler geri alındığı için bu saat iki kez yaşandı.</p>
           <div className="review-buttons inline-form-actions">
             {choices.map((time, index) => <button key={time} className="secondary-button" type="button"
-              disabled={disabled} aria-pressed={instant === time}
+              disabled={disabled} aria-pressed={!!instant && sameDeliveryMinute(instant, time)}
               onClick={() => { setInstant(time); setFieldError(''); setSubmitError(''); }}>
               {index === 0 ? 'İlk' : 'İkinci'} {new Date(time).toLocaleTimeString('tr-TR', {
                 hour: '2-digit', minute: '2-digit', timeZoneName: 'shortOffset',

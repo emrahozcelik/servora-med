@@ -50,7 +50,7 @@ server test or a browser stub cannot close an end-to-end row.
 | FP-08 | Distinguish preference from confirmed appointment even at equal times | Pending | NOT RUN |
 | FP-09 | Preserve preference and reason through late, past or occupied plan review | Pending | NOT RUN |
 | FP-10 | Create one child on approval only, with no repeated data entry | Pending | NOT RUN |
-| FP-11 | Race two keys, verify one winner and exact replay of loser and committed key | Pending | NOT RUN |
+| FP-11 | Race two keys. Replay the winning receipt and the original rejection for the losing key. Neither replay adds effects | Pending | NOT RUN |
 | FP-12 | Recheck start, reassignment, expiry and version without retargeting | Pending | NOT RUN |
 | FP-13 | Distinguish failed, empty and unactionable reads, Calendar off with Core checks, unknown legacy and corrupt modern data | Reader fixtures only | NOT RUN |
 | FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | Pending | NOT RUN |

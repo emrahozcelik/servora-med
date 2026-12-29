@@ -1993,6 +1993,18 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       expect(writes).toEqual([minute]);
       await save();
       expect(writes).toEqual([minute]);
+      if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Berlin') {
+        const options = field().form!.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+        expect(options).toHaveLength(2);
+        const selected = minute.includes('T01:') ? 1 : 0;
+        expect(options[selected].getAttribute('aria-pressed')).toBe('true');
+        expect(options[0].textContent).not.toBe(options[1].textContent);
+        await act(async () => options[1 - selected].click());
+        expect(field().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+        await act(async () => options[selected].click());
+        await save();
+        expect(writes).toEqual([minute]);
+      }
       const edit = (value: string) => act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
         field().dispatchEvent(new Event('input', { bubbles: true }));
