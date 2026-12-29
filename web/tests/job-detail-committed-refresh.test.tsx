@@ -1840,7 +1840,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(detailGets()).toBe(3);
   });
 
-  it.each(['committed', 'parent', 'child', 'conflict', 'lost', 'older', 'olderConflict'] as const)('single delivered-at save: %s', async mode => {
+  it.each(['committed', 'parent', 'child', 'conflict', 'lost', 'older', 'olderConflict', 'lagging'] as const)('single delivered-at save: %s', async mode => {
     const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
       recoveryTiming: { evaluatedAt: '2026-11-24T11:05:00.000Z', proposalStatus: 'VALID',
         scheduledStartPassed: false, scheduledEndPassed: false },
@@ -1869,13 +1869,14 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       }
       if (url.endsWith('/delivery-items')) {
         if (detailGets > 1 && mode === 'child') return Response.json({ items: [] });
-        const saved = itemPatches > 1 || (itemPatches && mode === 'lost');
+        const saved = itemPatches > 1 || (itemPatches && mode === 'lost') || (mode === 'lagging' && detailGets >= 3);
         return Response.json({ items: [saved ? { ...pendingItem, deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItem] });
       }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
+        if (mode === 'lagging' && detailGets === 2) return Response.json(card);
         if (detailGets === 2 && (mode === 'committed' || mode === 'conflict')) return Response.json({}, { status: 503 });
         if (detailGets === 2 && mode.startsWith('older')) return Response.json({ ...card, recoveryTiming: {
           ...card.recoveryTiming, evaluatedAt: '2026-11-24T10:00:00.000Z' } });
@@ -1934,6 +1935,16 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(notice?.textContent).toContain('Güncel kayıt henüz yüklenemedi.');
     expect(host.textContent).not.toContain('Gerçekleşen teslim zamanı kaydedilemedi.');
     expect(document.activeElement).toBe(notice);
+    if (mode === 'lagging') {
+      expect(input.disabled).toBe(true);
+      await act(async () => { buttonByName(host, 'Güncel durumu yenile')!.click(); await settle(); });
+      expect(detailGets).toBe(3);
+      expect(itemPatches).toBe(1);
+      expect(committedNotice(host)).toBeNull();
+      expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.value).toBeTruthy();
+      expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.disabled).toBe(false);
+      expect(host.querySelector('.delivery-bulk-action')).toBeNull();
+    }
   });
 
   it('batch delivered-at save: all items saved with a failed read shows the batch receipt', async () => {
@@ -2020,7 +2031,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/delivery-items')) {
         const saved = { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' };
         if (status === 'missingItem' && detailGets > 1) return Response.json({ items: [saved] });
-        return Response.json({ items: status === 'olderPartial' && detailGets >= 4
+        return Response.json({ items: ((status === 'olderPartial' && detailGets >= 4) || (status === 200 && detailGets >= 2))
           ? [saved, pendingItems[1]] : pendingItems });
       }
       if (url.includes('/notes?')) return Response.json(emptyPage);
@@ -2179,9 +2190,9 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         return Response.json({}, { status: 404 });
       }
       if (url.endsWith('/delivery-items')) {
-        const items = ((status === 200 || status === 'bothSaved') && detailGets >= 3) || (status === 'lagging' && detailGets >= 4)
+        const items = ((status === 200 || status === 'bothSaved') && detailGets >= 2) || (status === 'lagging' && detailGets >= 4)
           ? [{ ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
-            status === 'bothSaved' ? { ...pendingItems[1], deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItems[1]]
+            status === 'bothSaved' && detailGets >= 3 ? { ...pendingItems[1], deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItems[1]]
           : pendingItems;
         return Response.json({ items });
       }
@@ -2199,7 +2210,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         }
         if (detailGets === 2 && status === 'firstUnknown') return Response.json({}, { status: 403 });
         if (detailGets > 1 && typeof status === 'number' && status !== 200) return Response.json({}, { status });
-        const savedCount = status === 'bothSaved' ? 2 : 1;
+        const savedCount = status === 'bothSaved' && detailGets >= 3 ? 2 : 1;
         return Response.json(itemPatches === 2 ? { ...card, version: card.version + savedCount } : card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);

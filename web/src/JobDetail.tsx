@@ -2868,7 +2868,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setAssignmentReason(null);
     setRevisionCorrection(null);
   }
-  async function refreshTruth(): Promise<'fresh' | 'rejected' | 'inactive'> {
+  async function refreshTruth(followDeliveryInvalidation = true): Promise<'fresh' | 'rejected' | 'inactive'> {
     const operationJobId = jobId;
     const operationSession = sessionLifetime.current.token;
     const generationAtStart = realtimeInvalidationGeneration.current;
@@ -2878,6 +2878,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (mutationEpoch.current !== epochAtStart) {
       realtimeDrainRequested.current = true;
       return 'fresh';
+    }
+    // A delivery read behind the acknowledged write cannot settle a newer
+    // invalidation. Consume that signal once, without repeating the PATCH.
+    if (followDeliveryInvalidation && detail.job.version < minimumDeliveryVersion.current
+      && realtimeInvalidationGeneration.current > generationAtStart) {
+      return refreshTruth(false);
     }
     // RESCUE-004/D1: an older same-record evaluation was not committed, so it
     // cannot certify freshness or settle a committed receipt.
@@ -4742,6 +4748,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       endMutationOperation(owner);
     }
   }
+  function recordDeliveryVersion(version: number) {
+    minimumDeliveryVersion.current = Math.max(minimumDeliveryVersion.current, version);
+  }
+
   function handleDeliveryAccessLoss(caught: unknown) {
     if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403
       || (caught.status === 404 && caught.code === 'JOB_CARD_NOT_FOUND'))) {
@@ -4765,11 +4775,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     setPending(true); setMessage(''); setMessageIsError(false);
     updateCommittedStale(null);
     try {
-      await patchDeliveryItem(operationJobId, itemId, {
+      const updated = await patchDeliveryItem(operationJobId, itemId, {
         expectedVersion: state.detail.job.version,
         deliveredAt,
       });
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
+      recordDeliveryVersion(updated.jobCardVersion);
       let read = await refreshAfterCommit('Gerçekleşen teslim zamanı kaydedildi.');
       if (read === 'access-lost') return;
       if (read === 'inactive') return;
@@ -4860,7 +4871,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         });
         if (!isOperationCurrent(owner.sessionToken, operationJobId)) return;
         expectedVersion = updated.jobCardVersion;
-        minimumDeliveryVersion.current = expectedVersion;
+        recordDeliveryVersion(expectedVersion);
         savedCount += 1;
       }
       const read = await refreshAfterCommit(receipt);

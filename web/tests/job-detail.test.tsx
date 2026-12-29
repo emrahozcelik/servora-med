@@ -1750,7 +1750,7 @@ describe('Staff JobCard detail', () => {
         patchBodies.push(JSON.parse(String(init.body)));
         return patchGate;
       }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: [{ ...item, deliveredAt: null }] });
+      if (url.endsWith('/delivery-items')) return Response.json({ items: [{ ...item, deliveredAt: jobCardRequests >= 3 ? '2026-07-18T10:30:00.000Z' : null }] });
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
@@ -1802,6 +1802,7 @@ describe('Staff JobCard detail', () => {
     expect(host.textContent).toContain('Teslim kaydı sonrası güncel teslim');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
     expect(jobRequests()).toHaveLength(3);
+    expect(patchBodies).toHaveLength(1);
   });
 
   it('follows up when an invalidation arrives during the meeting-save refresh', async () => {
