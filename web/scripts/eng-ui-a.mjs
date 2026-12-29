@@ -133,6 +133,12 @@ try {
         if (method !== 'GET') {
           writes.push({ url: pathname + search, body, status: response.statusCode,
             ...(decision && { result: response.json() }) });
+          if (mode === 'text-200' && method === 'POST' && pathname.endsWith('/follow-up-time')
+            && writes.length === 2 && response.statusCode === 200) {
+            // Lose only the response. The preference and receipt are already durable.
+            repo.draftWritesEnabled = false;
+            return route.abort('connectionfailed');
+          }
           const loseSave = !revision && mode === 'phone-390' && writes.length === 1;
           const loseSubmit = method === 'POST' && (revision
             ? mode === 'phone-390' && writes.length === 2
@@ -284,7 +290,34 @@ try {
         assert.equal(await page.getByLabel('Nedeni açıklayın').count(), 0);
         await capture('preference');
         await page.getByRole('button', { name: 'Tercihi kaydet' }).click();
+        await page.locator('.meeting-summary-header').getByRole('button', { name: 'Kaydı incele' }).click();
+        const retryTime = page.getByRole('button', { name: 'Aynı işlemi tekrar dene' });
+        await retryTime.click();
+        await page.getByRole('button', { name: 'Güncel durumu yenile' }).waitFor();
+        await page.getByText(/Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık/).waitFor();
+        assert.equal(await retryTime.count(), 0);
+        assert.equal(await page.getByText(/Zaman tercihi kaydedilemedi/).count(), 0);
+        assert.equal(await page.locator('#visit-preference').count(), 0);
+        assert.deepEqual(writes.slice(1).map(w => w.status), [200, 404]);
+        repo.draftWritesEnabled = true;
+        await page.getByRole('button', { name: 'Güncel durumu yenile' }).click();
+        await retryTime.waitFor();
+        assert.equal(writes.length, 3);
+        await retryTime.click();
         await page.getByText(/Kayıtlı tercih ·/).waitFor();
+        assert.deepEqual(writes.slice(1).map(w => w.status), [200, 404, 200]);
+        const original = writes[1].body;
+        assert.deepEqual(writes[2].body, original);
+        assert.deepEqual(writes[3].body, original);
+        const stored = await db.query(`SELECT saved_version, selected_at, client_action_id
+          FROM draft_time_preferences p JOIN job_card_activity_logs a ON a.id=p.activity_id
+          WHERE p.job_card_id=$1`, [card]);
+        assert.equal(stored.rowCount, 1);
+        assert.equal(stored.rows[0].client_action_id, original.clientActionId);
+        assert.equal(stored.rows[0].saved_version, original.expectedVersion + 1);
+        assert.equal(stored.rows[0].selected_at.toISOString(), original.selectedAt);
+        assert.equal(await page.getByText(/Kayıtlı tercih ·/).innerText(), 'Kayıtlı tercih · ' +
+          new Date(original.selectedAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' }));
         assert.equal(writes.at(-1).body.reason, 'ROUTE_PLAN');
         assert.ok(!writes.at(-1).body.explanation);
       }

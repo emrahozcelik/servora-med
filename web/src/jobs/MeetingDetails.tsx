@@ -468,6 +468,12 @@ function MeetingDetailsForm({
       // Fail-safe: only an authoritative non-retryable server response proves
       // the attempt resolved (status-0, retryable, ACTION_IN_PROGRESS and
       // unknown errors are ambiguous — see isAmbiguousMutationError).
+      if (retainedAttempt === input && isVisitTimeAccessDenied(input, caught)) {
+        // The card owns recovery of this unresolved attempt.
+        setEditingVersion(null);
+        setOpen(false);
+        return;
+      }
       const definitive = isDefinitiveMutationError(caught);
       const code = caught instanceof ApiError ? caught.code : null;
       const conflict = code === 'VERSION_CONFLICT';

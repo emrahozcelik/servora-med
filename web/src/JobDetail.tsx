@@ -49,7 +49,7 @@ import {
   getFollowUpSuggestion, getJobCard,
   getMeetingDetails, getDeclaredMeeting, listDeliveryItems,
   invalidateJobCard,
-  patchDeliveryItem, patchJobCard, patchMeetingDetails, saveVisitTime, isVisitTimeAccessDenied,
+  patchDeliveryItem, patchJobCard, patchMeetingDetails, saveVisitTime, getVisitTime, isVisitTimeAccessDenied,
   pastStartAcknowledgementPayload,
   recordPastMeeting,
   requestJobCardRevision, resumeJobCard, startJobCard, submitJobCardForApproval,
@@ -1839,6 +1839,34 @@ export type LoadedJobDetail =
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
   | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
 
+const preferenceUnconfirmed = 'Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.';
+
+// A readable card (even at v+1) is not a receipt for this command.
+// Only an explicit retry may send the original request after access returns.
+function PreferenceRecovery({ job, actorId, canEdit, busy, onRefresh, onRetry }: {
+  job: JobCard; actorId: string; canEdit: boolean; busy: boolean;
+  onRefresh: () => void; onRetry: () => void;
+}) {
+  const [writable, setWritable] = useState<boolean | null>(canEdit ? null : false);
+  useEffect(() => {
+    if (!canEdit) return;
+    let active = true;
+    getVisitTime(job.id, job.version, actorId).then(
+      result => { if (active) setWritable(result.writable); },
+      () => { if (active) setWritable(false); },
+    );
+    return () => { active = false; };
+  }, [job.id, job.version, actorId, canEdit]);
+  return <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
+    <p role="status">{preferenceUnconfirmed}</p>
+    {writable === null ? <span>Zaman tercihi kontrol ediliyor…</span> : writable
+      ? <button key="retry" type="button" className="secondary-button" disabled={busy}
+          onClick={onRetry}>Aynı işlemi tekrar dene</button>
+      : <button key="refresh" type="button" className="secondary-button" disabled={busy}
+          onClick={onRefresh}>Güncel durumu yenile</button>}
+  </div>;
+}
+
 function isReadOnlyDeclaration(job: JobCard, details: MeetingDetails | null) {
   return !!details?.draft && (!details.draftWritesEnabled || !job.workflowContext.submissionReadiness?.draftReadiness);
 }
@@ -2257,6 +2285,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // edit capability. The ref also guards command entry before React renders.
   const meetingAttemptRef = useRef<MeetingWrite | null>(null);
   const [meetingAttempt, setMeetingAttempt] = useState<MeetingWrite | null>(null);
+  const [preferenceReplayDenied, setPreferenceReplayDenied] = useState(false);
   const [meetingDraftDirty, setMeetingDraftDirty] = useState(false);
   // VISIT-SUBMIT-001: the decision panel asks the existing meeting editor to open.
   const [meetingOpenRequest, setMeetingOpenRequest] = useState<{ returnFocus: HTMLElement | null } | null>(null);
@@ -2273,6 +2302,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   function retainMeetingAttempt(input: MeetingWrite | null) {
     if (meetingAttemptRef.current === input) return;
+    if (!input) setPreferenceReplayDenied(false);
     meetingAttemptRef.current = input;
     setMeetingAttempt(input);
   }
@@ -2476,7 +2506,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       setCardAccessBlocked(false);
     }
     if (detail.kind !== 'SALES_MEETING' || !detail.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
-      retainMeetingAttempt(null);
+      const attempt = meetingAttemptRef.current;
+      if (attempt && 'timePreference' in attempt) setPreferenceReplayDenied(true);
+      else retainMeetingAttempt(null);
     }
     latestCanonicalDetail.current = detail;
     accessLostRef.current = false;
@@ -2584,18 +2616,20 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
+  function maskCard(job: JobCard, source: 'revision' | 'verification' | 'detail') {
+    blockedAccess.current = { source, type: job.type, version: job.version };
+    setCardAccessBlocked(true);
+    setMeetingOpenRequest(null);
+    setDialog(null);
+    setRealtimeStaleReason(null);
+  }
+
   // Both history and customer verification can lose the card independently
   // of realtime. Invalidate in-flight reads before scheduling the next GET.
   const recheckCardAccess = useCallback((source: 'revision' | 'verification' | 'detail' | null) => {
     const job = latestCanonicalDetail.current?.job;
     if (!sessionLifetime.current.active || !job || job.id !== jobId) return;
-    if (source) {
-      blockedAccess.current = { source, type: job.type, version: job.version };
-      setCardAccessBlocked(true);
-      setMeetingOpenRequest(null);
-      setDialog(null);
-      setRealtimeStaleReason(null);
-    }
+    if (source) maskCard(job, source);
     realtimeInvalidationGeneration.current += 1;
     accessRecheckPending.current = true;
     if (mutationOwner.current === null) runPendingAccessRecheck();
@@ -3171,6 +3205,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           failOpening(error);
         } else if (state.kind === 'ready' && error instanceof ApiError
           && [401, 403, 404].includes(error.status)) {
+          const attempt = meetingAttemptRef.current;
+          if (attempt && 'timePreference' in attempt) {
+            // Keep the card masked. Retrying access must only issue reads.
+            maskCard(state.detail.job, 'detail');
+            setPreferenceReplayDenied(true);
+            if (error.status === 401) onRevalidate?.();
+            markRealtimeStale('failed');
+            return false;
+          }
           accessLostRef.current = true;
           setEditing(false);
           setPastMeetingDrawerOpen(false);
@@ -4067,9 +4110,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
       if (isVisitTimeAccessDenied(input, caught)) {
         // The preference route can disappear while the card is still readable.
-        retainMeetingAttempt(null);
-        setMessage('Zaman tercihi kaydedilemedi. Güncel görüşme bilgilerini kontrol edin.');
-        setMessageIsError(true);
+        if (meetingAttemptRef.current === input) {
+          setPreferenceReplayDenied(true);
+        } else {
+          setMessage('Zaman tercihi kaydedilemedi. Güncel görüşme bilgilerini kontrol edin.');
+          setMessageIsError(true);
+        }
         recheckCardAccess('detail');
         throw caught;
       }
@@ -4119,7 +4165,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       await saveMeeting(input, { withoutEditor: true });
     } catch (caught) {
       if (!sessionLifetime.current.active || accessLostRef.current || committedStaleRef.current
-        || !isDefinitiveMutationError(caught)) return;
+        || isVisitTimeAccessDenied(input, caught) || !isDefinitiveMutationError(caught)) return;
       setMessage(caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
       setMessageIsError(true);
       setFeedbackFocusRequest((value) => value + 1);
@@ -5262,6 +5308,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             onClick={() => { if (!realtimeReloadPending) void reloadStaleTruth(); }}>
             {realtimeReloadPending ? 'Erişim kontrol ediliyor…' : 'Erişimi tekrar kontrol et'}
           </button>} />}
+      {preferenceReplayDenied && <p role="status">{preferenceUnconfirmed}</p>}
     </main>;
   }
   const { detail } = state;
@@ -5304,9 +5351,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const invalidationLocked = meetingEditorLocked || meetingWriteUncertain;
   const meetingSubmitGate = meetingSubmitGateFor(detail);
   const submitGatePresentation: SubmitGatePresentation | null = meetingSubmitGate ? {
-    message: meetingSubmitGate.message,
-    actionLabel: meetingSubmitGate.action?.label ?? null,
-    onAction: meetingSubmitGate.action
+    message: preferenceReplayDenied ? 'Kontrole göndermeden önce zaman tercihini doğrulayın.' : meetingSubmitGate.message,
+    actionLabel: preferenceReplayDenied ? null : meetingSubmitGate.action?.label ?? null,
+    onAction: !preferenceReplayDenied && meetingSubmitGate.action
       ? (trigger) => setMeetingOpenRequest({ returnFocus: trigger })
       : undefined,
   } : null;
@@ -5442,7 +5489,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       job={detail.job}
       details={detail.meetingDetails}
       user={user}
-      canEdit={editMeeting}
+      canEdit={editMeeting && !preferenceReplayDenied}
       hidden={editing}
       revisionCurrent={revisionCurrent}
       onRevisionAccessDenied={recheckRevisionAccess}
@@ -5526,7 +5573,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     ) : undefined}
     suggestionStale={suggestionStale}
     committedStaleNotice={meetingOwnsConflict ? undefined : staleNotice}
-    meetingAttemptNotice={meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
+    meetingAttemptNotice={preferenceReplayDenied ? (
+      <PreferenceRecovery key={canonicalRevision} job={detail.job} actorId={user.id}
+        canEdit={showMeetingResult && editMeeting && detail.job.assignedTo === user.id}
+        busy={meetingEditorLocked || realtimeReloadPending || realtimeStaleReason !== null}
+        onRefresh={() => recheckCardAccess('detail')} onRetry={() => void retryMeetingWithoutEditor()} />
+    ) : meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
       <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
         <p role="status"><SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
           Görüşmenin kaydedilip kaydedilmediğini doğrulayamadık.
