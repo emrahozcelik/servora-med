@@ -2961,7 +2961,41 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const receiptPath = timing.path + '/receipts/';
     const receiptRequest = { actor: timing.actor, path: receiptPath + choice.payload.clientActionId, version: '' };
     expect(await ok(receiptRequest)).toMatchObject({ jobCardVersion: held.jobCardVersion, preference: null });
-    const saved = await ok(choice);
+    // Commit the pending POST between the card and receipt SELECTs. The GET
+    // must see the old pair even though a second connection can see the write.
+    let releaseChoice!: () => void;
+    const pauseChoice = new Promise<void>(resolve => { releaseChoice = resolve; });
+    let pendingChoice = false;
+    const saving = send(choice, async sql => {
+      if (sql === 'before commit') {
+        pendingChoice = true;
+        await pauseChoice;
+      }
+    });
+    let crossed = false;
+    let committedEffects: Awaited<ReturnType<typeof effects>> | undefined;
+    try {
+      await waitFor(async () => pendingChoice, 5000, 'pending time preference');
+      const during = await send(receiptRequest, async sql => {
+        if (crossed || !sql.includes('FROM job_cards WHERE organization_id')) return;
+        crossed = true;
+        releaseChoice();
+        await saving;
+        committedEffects = await effects(db, true);
+      });
+      expect(crossed).toBe(true);
+      expect(during).toMatchObject({ status: 200, body: { jobCardVersion: held.jobCardVersion, preference: null } });
+    } finally {
+      releaseChoice();
+      await saving;
+    }
+    const { body: saved, status: saveStatus } = await saving;
+    expect(saveStatus).toBe(200);
+    expect(await ok(receiptRequest)).toMatchObject({
+      jobCardVersion: held.jobCardVersion + 1, preference: { savedVersion: held.jobCardVersion + 1,
+        contextId: refreshedTime.contextId, selectedAt: '2099-01-20T10:15:00.000Z' },
+    });
+    expect(await effects(db, true)).toEqual(committedEffects);
     expect(saved.preference).toMatchObject({
       savedVersion: held.jobCardVersion + 1, suggestion: { contextId: refreshedTime.contextId,
         jobCardVersion: held.jobCardVersion, scheduledAt: refreshedTime.scheduledAt, targetDays: 14 },

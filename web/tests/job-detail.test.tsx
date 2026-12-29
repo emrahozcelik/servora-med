@@ -4510,7 +4510,7 @@ describe('Staff JobCard detail', () => {
   }
 
   it.each([401, 403, 404, 503, 'writer-off', 'route-off', 'not-committed',
-    'advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-waiting', 'legacy-denied',
+    'advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-waiting', 'legacy-no-route', 'legacy-fixed', 'legacy-denied',
     'waiting', 'fixed', 'missing', 'unavailable', 'mismatch', 'receipt401', 'receipt403', 'receipt404'] as const)(
     'preserves an uncertain visit preference when replay is denied (%s)', async mode => {
       const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
@@ -4520,9 +4520,10 @@ describe('Staff JobCard detail', () => {
       const time = { selectedAt, reason: null, explanation: null, savedVersion: card.version + 1 };
       const bodies: string[] = [];
       const denied = String(mode).startsWith('receipt');
-      const editable = ['advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-denied'].includes(String(mode));
+      const editable = ['advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-fixed', 'legacy-denied'].includes(String(mode));
       const legacy = String(mode).startsWith('legacy') || mode === 'preview';
-      const capability = legacy ? {} : { headers: { 'x-job-time-receipt': '1' } };
+      const capability = legacy && mode !== 'preview' ? {}
+        : { headers: { 'x-job-time-receipt': mode === 'preview' ? '0' : '1' } };
       const moved = legacy || editable || denied || ['waiting', 'fixed', 'missing', 'unavailable', 'mismatch'].includes(String(mode));
       let restored = false, reads = 0, checks = 0, rejectedPreviews = 0;
       await renderRealtimeScreen(card, new FakeRealtimeEventSource(), vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -4535,9 +4536,10 @@ describe('Staff JobCard detail', () => {
           expect(init?.method ?? 'GET').toBe('GET');
           const { clientActionId } = JSON.parse(bodies[0]);
           expect(url).toBe('/api/job-cards/' + card.id + '/meeting-details/follow-up-time/receipts/' + clientActionId);
+          if (mode === 'legacy-no-route') return Response.json({}, { status: 404 });
           if (denied && checks === 1) return Response.json({}, { status: Number(String(mode).slice(-3)) });
           if (mode === 'unavailable' && checks === 1) return Response.json({}, { status: 503 });
-          return Response.json({ clientActionId, jobCardId: card.id, ...(mode === 'missing' ? {} : { jobCardVersion: version }),
+          return Response.json({ clientActionId, jobCardId: card.id, ...(legacy || mode === 'missing' ? {} : { jobCardVersion: version }),
             preference: mode === 'missing' || mode === 'advanced-empty' || (mode === 'late' && checks === 1) ? null
             : { ...time, contextId: mode === 'mismatch' ? 'a'.repeat(64) : contextId } });
         }
@@ -4556,7 +4558,7 @@ describe('Staff JobCard detail', () => {
               preference: { ...time, suggestion: { contextId } } });
           }
           if (restored && mode === 'legacy-denied') return Response.json({}, { status: 403 });
-          if (restored && mode === 'fixed') {
+          if (restored && (mode === 'fixed' || mode === 'legacy-fixed')) {
             rejectedPreviews++;
             return Response.json({ code: 'FOLLOW_UP_PROPOSAL_INVALID' }, { status: 409 });
           }
@@ -4612,13 +4614,34 @@ describe('Staff JobCard detail', () => {
       expect(bodies).toHaveLength(2);
       expect(host.textContent).not.toContain('Takip zamanı tercihi kaydedildi.');
       if (moved) {
+        if (mode === 'legacy-waiting' || mode === 'legacy-fixed' || mode === 'legacy-no-route') {
+          expect(checks).toBe(0);
+          expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
+          expect(buttonByName(host, 'Kaydı kontrol et')?.disabled).toBe(false);
+          expect(buttonByName(host, 'Güncel planla devam et')?.disabled).toBe(false);
+          expect(buttonByName(host, 'Güncel durumu yenile')?.disabled).toBe(false);
+          await click('Kaydı kontrol et');
+          if (mode === 'legacy-no-route') {
+            expect(host.textContent).not.toContain(card.title);
+            expect(buttonByName(host, 'Güncel planla devam et')).toBeNull();
+            await click('Erişimi tekrar kontrol et');
+            await click('Güncel planla devam et');
+            expect(host.textContent).toContain('Önceki tercih doğrulanamadı.');
+          } else {
+            expect(host.textContent).toContain('Önceki zaman tercihiniz kaydedilmiş.');
+          }
+          expect(checks).toBe(1);
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+          expect(bodies).toEqual([original, original]);
+          return;
+        }
         if (legacy) {
           expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
           expect(checks).toBe(0);
-          if (mode === 'legacy-waiting' || mode === 'legacy-denied') {
+          if (mode === 'legacy-denied') {
             expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
             expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
-            expect(host.textContent?.includes('Önceki tercih doğrulanamadı.')).toBe(mode === 'legacy-waiting');
+            expect(host.textContent).not.toContain('Önceki tercih doğrulanamadı.');
             expect(bodies).toHaveLength(2);
             return;
           }

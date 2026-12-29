@@ -338,7 +338,7 @@ export type MeetingHeldDeclaration = {
 };
 export type JobCard = {
   assignmentWindowApplies?: boolean;
-  timeReceiptReader?: true;
+  timeReceiptReader?: boolean;
   outcomeReader?: true;
   id: string; organizationId: string; organizationTimezone?: string;
   type: JobCardType; status: JobCardStatus;
@@ -2215,19 +2215,20 @@ export const listJobCardBoard = getJobCardBoard;
  * in on the detail screens that can submit.
  */
 export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}): Promise<JobCard> => {
-  let timeReceiptReader = false;
+  let timeReceiptReader: boolean | undefined;
   let assignmentWindowApplies: boolean | undefined;
   let outcomeReader = false;
   const job = parseJobCard(await request(`${jobPath(id)}${query({
     includeSubmitLocationCapability: options.includeSubmitLocationCapability === true ? 'true' : undefined,
   })}`, undefined, headers => {
-    timeReceiptReader = headers.get('x-job-time-receipt') === '1';
+    const receiptHint = headers.get('x-job-time-receipt');
+    if (receiptHint === '1' || receiptHint === '0') timeReceiptReader = receiptHint === '1';
     outcomeReader = headers.get('x-job-outcome-review') === '1';
     const windowHint = headers.get('x-job-assignment-window');
     if (windowHint === '1' || windowHint === '0') assignmentWindowApplies = windowHint === '1';
   }));
   if (assignmentWindowApplies !== undefined) job.assignmentWindowApplies = assignmentWindowApplies;
-  if (timeReceiptReader) job.timeReceiptReader = true;
+  if (timeReceiptReader !== undefined) job.timeReceiptReader = timeReceiptReader;
   if (outcomeReader) job.outcomeReader = true;
   return job;
 };

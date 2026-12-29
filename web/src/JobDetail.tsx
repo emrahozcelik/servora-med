@@ -1856,7 +1856,6 @@ function PreferenceRecovery({ job, actorId, canEdit, canRead, expectedVersion, b
   canRead: boolean; expectedVersion: number; onRefresh: () => void; onRetry: () => void; onCheck: () => void;
   onSuperseded: (job: JobCard) => void;
 }) {
-  const checkable = canRead && job.timeReceiptReader;
   const probe = canEdit && job.status === 'IN_PROGRESS';
   const [writer, setWriter] = useState<'checking' | 'available' | 'read-only' | 'unknown'>(
     probe ? 'checking' : 'read-only',
@@ -1873,18 +1872,21 @@ function PreferenceRecovery({ job, actorId, canEdit, canRead, expectedVersion, b
     );
     return () => { active = false; };
   }, [job.id, job.version, actorId, probe]);
+  const newerReadOnly = canRead && job.version > expectedVersion && writer === 'read-only';
+  // Older servers may serve historical receipts without advertising the route.
+  // Keep the original command until the user chooses a read or moves on.
+  const legacyChoice = newerReadOnly && job.timeReceiptReader === undefined;
+  const checkable = (canRead && job.timeReceiptReader === true) || legacyChoice;
   useEffect(() => {
-    // A legacy writer may still compare the exact request. Only retire the
-    // block for an authorized newer read-only plan, never for a failed probe.
-    if (!busy && canRead && !checkable && job.version > expectedVersion && writer === 'read-only') {
-      onSuperseded(job);
-    }
-  }, [job, expectedVersion, busy, canRead, checkable, writer, onSuperseded]);
+    if (!busy && newerReadOnly && job.timeReceiptReader === false) onSuperseded(job);
+  }, [job, busy, newerReadOnly, onSuperseded]);
   return <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
     <p role="status">{preferenceUnconfirmed}</p>
     <div className="form-actions">
       {checkable && <button type="button" className="secondary-button" disabled={busy}
         onClick={onCheck}>Kaydı kontrol et</button>}
+      {legacyChoice && <button type="button" className="secondary-button" disabled={busy}
+        onClick={() => onSuperseded(job)}>Güncel planla devam et</button>}
       {writer === 'checking' ? <span>Zaman tercihi kontrol ediliyor…</span> : writer === 'available'
         ? <button key="retry" type="button" className="secondary-button" disabled={busy}
             onClick={onRetry}>Aynı işlemi tekrar dene</button>
@@ -2545,6 +2547,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     retainMeetingAttempt(null);
     setMessage(supersededPreference);
     setMessageIsError(false);
+    setFeedbackFocusRequest(value => value + 1);
   }, []);
 
   function commitCanonicalDetail(detail: LoadedJobDetail, generationAtStart: number): boolean {
@@ -4270,7 +4273,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   async function checkPreferenceReceipt() {
     const input = meetingAttemptRef.current;
     const job = latestCanonicalDetail.current?.job;
-    if (!input || !('timePreference' in input) || !job?.timeReceiptReader || job.assignedTo !== user.id
+    if (!input || !('timePreference' in input) || !job || job.timeReceiptReader === false || job.assignedTo !== user.id
       || !job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) return;
     const owner = startMutationOperation(input);
     if (!owner) return;
@@ -5771,7 +5774,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     message={meetingOwnsReadinessError ? '' : message || previousDelivery}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
-    messageIsInfo={message === supersededPreference || Boolean(previousDelivery) || (message === committedChildReceipt && committedChildTone === 'info')}
+    messageIsInfo={message === supersededPreference || Boolean(previousDelivery)
+      || (message === committedChildReceipt && committedChildTone === 'info')}
     feedbackRef={feedbackRef}
     realtimeStale={realtimeStaleReason !== null}
     revisionCurrent={revisionCurrent}
