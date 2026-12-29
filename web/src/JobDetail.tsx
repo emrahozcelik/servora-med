@@ -4910,7 +4910,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const owner = startMutationOperation();
     if (!owner) return;
     const operationJobId = jobId;
-    const deliveredAt = localDateTimeToIso(defaultDeliveredAtLocalValue());
+    // Capture one instant for the batch. A local time can occur twice when clocks go back.
+    const deliveredAt = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false);
     updateCommittedStale(null);

@@ -1954,10 +1954,10 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
 
   const batchDeliveredAt = '2026-11-20T12:00:00.000Z';
 
-  async function applyBatchTime(version: number, count: 1 | 2 = 2) {
+  async function applyBatchTime(version: number, count: 1 | 2 = 2, minute = batchDeliveredAt) {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
-      vi.setSystemTime(new Date('2026-11-20T12:00:37.000Z'));
+      vi.setSystemTime(Date.parse(minute) + 37_000);
       await act(async () => {
         buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
         await settle();
@@ -1973,7 +1973,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       expect(withoutSaleCapability(String(url)).endsWith('/delivery-items/i' + (index + 1))).toBe(true);
       expect(JSON.parse(String(init?.body))).toMatchObject({
         expectedVersion: version + index,
-        deliveredAt: batchDeliveredAt,
+        deliveredAt: minute,
       });
     });
   }
@@ -1990,9 +1990,14 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(field.disabled).toBe(false);
   }
 
-  it('batch delivered-at save: all items saved with a failed read shows the batch receipt', async () => {
+  it.each([
+    batchDeliveredAt,
+    // Both instants display as 02:30 in Europe/Berlin when daylight saving ends.
+    '2026-10-25T00:30:00.000Z',
+    '2026-10-25T01:30:00.000Z',
+  ])('batch delivered-at save: all items saved with a failed read keep the receipt and click minute %s', async minute => {
     const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
-      workflowContext: staffContext('IN_PROGRESS', { startedAt: '2026-11-20T09:00:00.000Z' }, {
+      workflowContext: staffContext('IN_PROGRESS', { startedAt: new Date(Date.parse(minute) - 3_600_000).toISOString() }, {
         allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
       }) };
     const pendingItems: DeliveryItem[] = [
@@ -2007,9 +2012,11 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.includes('/delivery-items/i') && method === 'PATCH') {
         itemPatches += 1;
+        // The first acknowledgement arrives in the next minute.
+        if (itemPatches === 1) vi.setSystemTime(Date.parse(minute) + 61_000);
         const target = pendingItems[itemPatches - 1]!;
         return Response.json({
-          item: { ...target, deliveredAt: batchDeliveredAt },
+          item: { ...target, deliveredAt: minute },
           jobCardVersion: card.version + itemPatches,
         });
       }
@@ -2025,7 +2032,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
     await renderScreen(card, new FakeRealtimeEventSource(), fetch);
 
-    await applyBatchTime(card.version);
+    await applyBatchTime(card.version, 2, minute);
 
     expect(itemPatches).toBe(2);
     expect(detailGets).toBe(2);
