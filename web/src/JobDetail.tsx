@@ -206,7 +206,7 @@ import { isAmbiguousMutationError, isDefinitiveMutationError } from './jobs/muta
 type StaffCommand = 'start' | 'submit';
 type DetailExecuteCommand = LifecycleCommand | 'RECORD_PAST_MEETING';
 const PAST_MEETING_RECORD_RECEIPT = 'Geçmiş görüşme kaydedildi. Görüşme sonucunu kaydedip kontrole gönderin.';
-type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string; operation?: 'staff-suggestion' | 'time-preference' };
+type CommittedStaleNoticeState = { kind: 'committed' | 'unknown' | 'conflict'; message: string; operation?: 'staff-suggestion' };
 type CommandDependencies = {
   start: typeof startJobCard;
   submit: typeof submitJobCardForApproval;
@@ -2054,10 +2054,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // A definitive denial unmounts the record, including open forms. Keep
   // the write guard synchronous until a later canonical read settles.
   const blockedAccess = useRef<{
-    source: 'revision' | 'verification' | 'preference'; version: number; type: JobCard['type'];
+    source: 'revision' | 'verification' | 'detail'; version: number; type: JobCard['type'];
   } | null>(null);
   const [verificationRetryVersion, setVerificationRetryVersion] = useState<number | null>(null);
-  const minimumPreferenceVersion = useRef(0);
   const [cardAccessBlocked, setCardAccessBlocked] = useState(false);
   const [revisionRetryVersion, setRevisionRetryVersion] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -2453,6 +2452,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // A live invalidation can take over an initial load or same-session retry.
   // Only the read that settles the opening may acknowledge the notification.
   const openingPending = useRef(false);
+  const minimumPreferenceVersion = useRef(0);
 
   function commitCanonicalDetail(detail: LoadedJobDetail, generationAtStart: number): boolean {
     const current = latestCanonicalDetail.current;
@@ -2471,9 +2471,6 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       } else if (blocked.source === 'verification') {
         if (!isManagementUser(user)) return false;
         setVerificationRetryVersion(detail.job.version);
-      } else {
-        setMessage('Zaman tercihi kaydedilemedi. Güncel görüşme bilgilerini kontrol edin.');
-        setMessageIsError(true);
       }
       blockedAccess.current = null;
       setCardAccessBlocked(false);
@@ -2589,7 +2586,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
 
   // Both history and customer verification can lose the card independently
   // of realtime. Invalidate in-flight reads before scheduling the next GET.
-  const recheckCardAccess = useCallback((source: 'revision' | 'verification' | 'preference' | null) => {
+  const recheckCardAccess = useCallback((source: 'revision' | 'verification' | 'detail' | null) => {
     const job = latestCanonicalDetail.current?.job;
     if (!sessionLifetime.current.active || !job || job.id !== jobId) return;
     if (source) {
@@ -4031,7 +4028,6 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
     updateCommittedStale(null);
-    const operation = 'timePreference' in input ? 'time-preference' : undefined;
     const receipt = 'timePreference' in input ? 'Takip zamanı tercihi kaydedildi.'
       : input.draft?.confirmEffect ? 'Rutin plan teyit edildi.'
       : input.draft ? 'Görüşme taslağı kaydedildi.' : 'Görüşme sonucu kaydedildi.';
@@ -4051,11 +4047,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       retainMeetingAttempt(null);
       // UI-GUARD-001: a confirmed save lets a leave held during the save continue.
       meetingGuard.saved();
-      let read = await refreshAfterCommit(receipt, operation);
+      let read = await refreshAfterCommit(receipt);
       if (read === 'access-lost') return meetingDetails;
       if (read === 'inactive') return meetingDetails;
       if (read === 'fresh') {
-        const drain = await drainAfterCommit(receipt, operation);
+        const drain = await drainAfterCommit(receipt);
         if (drain === 'access-lost') return meetingDetails;
         if (drain === 'inactive') return meetingDetails;
         if (drain === 'stale') read = 'stale';
@@ -4072,7 +4068,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (isVisitTimeAccessDenied(input, caught)) {
         // The preference route can disappear while the card is still readable.
         retainMeetingAttempt(null);
-        recheckCardAccess('preference');
+        setMessage('Zaman tercihi kaydedilemedi. Güncel görüşme bilgilerini kontrol edin.');
+        setMessageIsError(true);
+        recheckCardAccess('detail');
         throw caught;
       }
       if (!accessLostRef.current
@@ -5449,7 +5447,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       revisionCurrent={revisionCurrent}
       onRevisionAccessDenied={recheckRevisionAccess}
       revisionRetryRequired={revisionRetryVersion === detail.job.version}
-      timePreferenceStale={committedStale?.operation === 'time-preference'}
+      timePreferenceStale={committedStale?.kind === 'committed'}
       mutationPending={meetingEditorLocked}
       retainedAttempt={meetingAttempt}
       onDraftChange={setMeetingDraftDirty}

@@ -4541,7 +4541,10 @@ describe('Staff JobCard detail', () => {
     } else {
       if (mode !== 'disabled') expect(host.textContent).not.toContain(card.title);
       if (mode === 503) await click('Erişimi tekrar kontrol et');
-      if (mode === 503 || mode === 'disabled') expect(host.textContent).toContain(card.title);
+      if (mode === 503 || mode === 'disabled') {
+        expect(host.textContent).toContain(card.title);
+        expect(host.textContent).toContain('Zaman tercihi kaydedilemedi.');
+      }
       expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
     }
     expect(posts).toBe(1);
