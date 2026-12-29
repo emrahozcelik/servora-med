@@ -1952,15 +1952,40 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     }
   });
 
+  const batchDeliveredAt = '2026-11-20T12:00:00.000Z';
+
+  async function applyBatchTime(version: number, count: 1 | 2 = 2) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-20T12:00:37.000Z'));
+      await act(async () => {
+        buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
+        await settle();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const patches = vi.mocked(globalThis.fetch).mock.calls.filter(([url, init]) =>
+      init?.method === 'PATCH' && String(url).includes('/delivery-items/'));
+    expect(patches).toHaveLength(count);
+    patches.forEach(([url, init], index) => {
+      expect(withoutSaleCapability(String(url)).endsWith('/delivery-items/i' + (index + 1))).toBe(true);
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        expectedVersion: version + index,
+        deliveredAt: batchDeliveredAt,
+      });
+    });
+  }
+
   function expectBatchTime(id: 'i1' | 'i2', saved: boolean) {
     const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-' + id)!;
     const form = field.closest('form')!;
     expect(form.getAttribute('aria-label')).toBe(id === 'i1' ? 'İmplant Seti' : 'Abutment Seti');
-    const expected = '2026-11-20T12:00:00.000Z';
-    const label = new Date(expected).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+    const label = new Date(batchDeliveredAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
     expect(form.querySelector('.field-hint')?.textContent)
       .toBe(saved ? 'Kaydedildi: ' + label : 'Teslim zamanı kaydedilmedi');
-    if (saved) expect(new Date(field.value).toISOString()).toBe(expected);
+    if (saved) expect(new Date(field.value).toISOString()).toBe(batchDeliveredAt);
     else expect(field.value).toBe('');
     expect(field.disabled).toBe(false);
   }
@@ -1983,10 +2008,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.includes('/delivery-items/i') && method === 'PATCH') {
         itemPatches += 1;
         const target = pendingItems[itemPatches - 1]!;
-        expect(url.endsWith('/delivery-items/' + target.id)).toBe(true);
-        expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + itemPatches - 1);
         return Response.json({
-          item: { ...target, deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...target, deliveredAt: batchDeliveredAt },
           jobCardVersion: card.version + itemPatches,
         });
       }
@@ -2002,10 +2025,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
     await renderScreen(card, new FakeRealtimeEventSource(), fetch);
 
-    await act(async () => {
-      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
-      await settle();
-    });
+    await applyBatchTime(card.version);
 
     expect(itemPatches).toBe(2);
     expect(detailGets).toBe(2);
@@ -2038,7 +2058,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         itemPatches += 1;
         if (status === 'firstUnknown' || status === 'firstDrain' || status === 'olderFirst') throw new TypeError('network');
         return Response.json({
-          item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...pendingItems[0], deliveredAt: batchDeliveredAt },
           jobCardVersion: card.version + 1,
         });
       }
@@ -2053,7 +2073,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         return Response.json({}, { status: 404 });
       }
       if (url.endsWith('/delivery-items')) {
-        const saved = { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' };
+        const saved = { ...pendingItems[0], deliveredAt: batchDeliveredAt };
         if (status === 'missingItem' && detailGets > 1) return Response.json({ items: [saved] });
         return Response.json({ items: ((status === 'olderPartial' && detailGets >= 4) || (status === 200 && detailGets >= 2))
           ? [saved, pendingItems[1]] : pendingItems });
@@ -2093,10 +2113,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       });
     }
 
-    await act(async () => {
-      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
-      await settle();
-    });
+    await applyBatchTime(card.version, ['firstUnknown', 'firstDrain', 'olderFirst'].includes(String(status)) ? 1 : 2);
 
     if (status === 'parentDenied' || status === 'missingItem') {
       expect(itemPatches).toBe(2);
@@ -2203,7 +2220,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         itemPatches += 1;
         if (status === 'firstUnknown' || status === 'firstDrain') throw new TypeError('network');
         return Response.json({
-          item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...pendingItems[0], deliveredAt: batchDeliveredAt },
           jobCardVersion: card.version + 1,
         });
       }
@@ -2216,8 +2233,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       }
       if (url.endsWith('/delivery-items')) {
         const items = ((status === 200 || status === 'bothSaved') && detailGets >= 2) || (status === 'lagging' && detailGets >= 4)
-          ? [{ ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
-            status === 'bothSaved' && detailGets >= 3 ? { ...pendingItems[1], deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItems[1]]
+          ? [{ ...pendingItems[0], deliveredAt: batchDeliveredAt },
+            status === 'bothSaved' && detailGets >= 3 ? { ...pendingItems[1], deliveredAt: batchDeliveredAt } : pendingItems[1]]
           : pendingItems;
         return Response.json({ items });
       }
@@ -2243,10 +2260,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     const changed = vi.fn();
     await renderScreen(card, source, fetch, staffUser, undefined, changed);
 
-    await act(async () => {
-      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
-      await settle();
-    });
+    await applyBatchTime(card.version, status === 'firstUnknown' || status === 'firstDrain' ? 1 : 2);
 
     // The ambiguous attempt is never retried automatically, and the unknown
     // outcome locks the batch surface until a successful reload.
