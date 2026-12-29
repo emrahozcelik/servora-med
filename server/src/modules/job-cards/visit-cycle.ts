@@ -26,6 +26,13 @@ export async function supportsRoutineReview(db: Pick<PoolClient, 'query'>) {
   return result.rows[0]?.enabled === true;
 }
 
+export async function supportsOneOff(db: Pick<PoolClient, 'query'>) {
+  const result = await db.query(`SELECT EXISTS (SELECT FROM pg_constraint
+    WHERE conrelid=to_regclass('job_card_meeting_submission_resolutions')
+      AND conname='eng_one_off_plan_check' AND contype='c' AND convalidated) AS enabled`);
+  return result.rows[0]?.enabled === true;
+}
+
 // Only the server creation command may supply this part of JOB_CREATED.
 export function visitOrigin(kind: 'ROUTINE_START' | 'NON_ROUTINE' | 'APPROVAL_CHILD' | 'REPLACEMENT',
   customerId: string | null, engagementKind: JobCard['engagementKind']) {
@@ -263,12 +270,77 @@ async function assertRestoredCancellations(db: Pick<PoolClient, 'query'>) {
   if (bad.rowCount) invalid();
 }
 
+// One-off visits have no cycle row. Reconstruct approval and replacement edges
+// from the archived facts, independently of the installed views and live time.
+async function assertRestoredOneOffs(db: Pick<PoolClient, 'query'>) {
+  const bad = await db.query(`WITH origins AS (
+    SELECT j.id, j.organization_id, j.customer_id, j.source_job_card_id, j.status,
+      j.cancelled_at, j.cancelled_by, j.cancel_reason, j.follow_up_cycle_end_reason,
+      a.actor_id, a.client_action_id, a.metadata->>'replacesJobCardId' AS replaces
+    FROM job_cards j JOIN job_card_activity_logs a ON a.organization_id=j.organization_id
+      AND a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+    WHERE a.metadata#>>'{engSource,kind}'='NON_ROUTINE' AND j.engagement_kind='FOLLOW_UP'
+  ), cancellations AS (
+    SELECT x.job_card_id, x.actor_id, x.client_action_id, x.metadata, x.old_value, x.new_value,
+      i.expected_version, i.reserved_at, n.note, p.response_body AS receipt
+    FROM job_card_activity_logs x
+    LEFT JOIN job_card_lifecycle_intents i ON i.organization_id=x.organization_id AND i.job_card_id=x.job_card_id
+      AND i.command='CANCEL' AND i.state='COMPLETED' AND i.operation_key='JOB_CANCEL:'||x.job_card_id::text
+      AND i.user_id=x.actor_id AND i.client_action_id=x.client_action_id
+    LEFT JOIN processed_actions p ON p.organization_id=i.organization_id AND p.user_id=i.user_id
+      AND p.client_action_id=i.client_action_id AND p.operation_key=i.operation_key AND p.request_hash=i.request_hash
+      AND p.status='completed' AND p.status_code=200
+    LEFT JOIN job_card_notes n ON n.related_activity_id=x.id AND n.id::text=x.metadata->>'noteId'
+      AND n.author_id=x.actor_id AND n.job_card_id=x.job_card_id
+    WHERE x.event_type='JOB_CANCELLED' AND x.metadata ? 'engOneOff'
+  )
+  SELECT 1 WHERE EXISTS (
+    SELECT FROM job_card_meeting_submission_resolutions r
+    LEFT JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+    LEFT JOIN origins child ON child.id=r.follow_up_job_card_id
+    LEFT JOIN job_card_activity_logs x ON x.id=r.resolution_activity_id
+    LEFT JOIN job_card_schedule_revisions initial ON initial.job_card_id=child.id AND initial.revision_no=1
+    LEFT JOIN processed_actions p ON p.id=r.resolution_receipt_id
+    WHERE r.decision_kind='NON_ROUTINE_FOLLOW_UP' AND (
+      s.source='TYPED' AND s.follow_up_intent='REQUEST_FOLLOW_UP' AND s.requested_channel='ON_SITE'
+      AND s.engagement_kind IN ('PRODUCT_DEMO','TRAINING') AND s.confirmed_effect_signature IS NOT NULL
+      AND r.job_card_id=s.job_card_id AND r.organization_id=child.organization_id
+      AND child.source_job_card_id=r.job_card_id AND child.replaces IS NULL
+      AND child.actor_id=x.actor_id AND child.client_action_id=x.client_action_id
+      AND initial.source='FOLLOW_UP_CREATE' AND initial.scheduled_at=r.c_scheduled_at
+      AND initial.scheduled_ends_at=r.c_scheduled_ends_at
+      AND p.response_body->>'followUpJobCardId'=child.id::text AND NOT (p.response_body ? 'visitCycle')
+    ) IS NOT TRUE
+  ) OR EXISTS (
+    SELECT FROM origins j FULL JOIN cancellations x ON x.job_card_id=j.id
+    LEFT JOIN origins child ON child.replaces=j.id::text
+    LEFT JOIN job_card_schedule_revisions initial ON initial.job_card_id=child.id AND initial.revision_no=1
+    WHERE (j.cancelled_at IS NOT NULL OR j.status='CANCELLED' OR x.job_card_id IS NOT NULL OR child.id IS NOT NULL)
+      AND (j.status IN ('CANCELLED','INVALIDATED') AND j.cancelled_by=x.actor_id AND j.cancelled_at=x.reserved_at
+        AND j.cancel_reason=x.note AND j.follow_up_cycle_end_reason IS NULL
+        AND x.old_value->'version'=to_jsonb(x.expected_version)
+        AND x.new_value=jsonb_build_object('status','CANCELLED','version',x.expected_version+1)
+        AND x.receipt->>'jobCardId'=j.id::text AND NOT (x.receipt ? 'visitCycle')
+        AND CASE x.metadata#>>'{followUpContinuity,decision}'
+          WHEN 'CANCEL_ONCE' THEN child.id IS NULL AND NOT (x.receipt ? 'followUpJobCardId')
+          WHEN 'RESCHEDULE' THEN child.id::text=x.receipt->>'followUpJobCardId'
+            AND child.source_job_card_id IS NOT DISTINCT FROM j.source_job_card_id
+            AND child.customer_id=j.customer_id AND child.organization_id=j.organization_id
+            AND child.actor_id=x.actor_id AND child.client_action_id=x.client_action_id
+            AND initial.source='FOLLOW_UP_CREATE'
+            AND initial.scheduled_at=(x.metadata#>>'{followUpContinuity,scheduledAt}')::timestamptz
+          ELSE false END) IS NOT TRUE
+  )`);
+  if (bad.rowCount) invalid();
+}
+
 // pg_restore installs constraint triggers after COPY. Validate the entire
 // graph, including orphan evidence that reading only the active tips misses.
 export async function assertRestoredVisitCycles(db: Pick<PoolClient, 'query'>, schema: PreferenceSchema) {
   await assertPreferenceSchema(db, schema);
   await assertRoutineStartEvidence(db);
   await assertRestoredCancellations(db);
+  await assertRestoredOneOffs(db);
   if (schema === 'snapshot-v1') {
     const mismatch = await db.query(`SELECT 1 FROM job_card_meeting_submissions s
       FULL JOIN submission_preference_manifest m ON m.submission_id=s.id

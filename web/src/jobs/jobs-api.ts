@@ -59,6 +59,7 @@ export type FollowUpCycleEndReason = (typeof FOLLOW_UP_CYCLE_END_REASONS)[number
 /** JOB-009 continuity decision sent with the cancel of a follow-up visit. */
 export type FollowUpCancelContinuity =
   | { decision: 'RESCHEDULE'; scheduledAt: string }
+  | { decision: 'CANCEL_ONCE' }
   | { decision: 'END_CYCLE'; endReason: FollowUpCycleEndReason };
 export const MEETING_OUTCOMES = [
   'POSITIVE', 'FOLLOW_UP_REQUIRED', 'NO_DECISION', 'NOT_INTERESTED',
@@ -351,6 +352,7 @@ export type JobCard = {
   invalidationReasonCode?: JobCardInvalidationReasonCode | null;
   assignee: RelatedName;
   customer: RelatedName | null; contact: RelatedName | null; workflowContext: JobWorkflowContext;
+  oneOffFollowUp?: true;
   followUpContext: JobCardFollowUpContext | null;
   followUpProposal: FollowUpProposal | null;
   /**
@@ -750,7 +752,7 @@ export type MeetingDecisionInput = {
   meetingSubmissionId: string;
   expectedVisitCycle?: { id: string; version: number };
   meetingDecision?: 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED' | 'ROUTINE_END_ACCEPTED'
-    | 'ROUTINE_END_REJECTED' | 'NON_ROUTINE_NO_FOLLOW_UP';
+    | 'ROUTINE_END_REJECTED' | 'NON_ROUTINE_FOLLOW_UP' | 'NON_ROUTINE_NO_FOLLOW_UP';
   followUp?: ApproveFollowUpInput;
 };
 
@@ -1862,6 +1864,7 @@ function parseJobCard(value: unknown): JobCard {
     assignee: jobAssignee(v.assignee), customer: nullableRelated(v.customer, 'customer'),
     contact: nullableRelated(v.contact, 'contact'),
     workflowContext: parseWorkflowContext(v.workflowContext, type, version),
+    ...(v.oneOffFollowUp === true && { oneOffFollowUp: true as const }),
     followUpContext: parseFollowUpContext(v.followUpContext),
     followUpProposal: 'followUpProposal' in v
       ? parseFollowUpProposal(v.followUpProposal)
@@ -2385,7 +2388,7 @@ function parseManagerReview(v: Record<string, unknown>, details: MeetingDetails)
 function parseApprovedPlan(value: unknown) {
   const plan = object(value);
   const decision = oneOf(plan.decision, 'decision', ['ROUTINE_CONTINUE', 'ROUTINE_CONTINUE_RESCHEDULED',
-    'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED', 'NON_ROUTINE_NO_FOLLOW_UP'] as const);
+    'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED', 'NON_ROUTINE_FOLLOW_UP', 'NON_ROUTINE_NO_FOLLOW_UP'] as const);
   const visit = decision !== 'ROUTINE_END_ACCEPTED' && decision !== 'NON_ROUTINE_NO_FOLLOW_UP';
   const scheduledAt = nullableCanonicalInstant(plan.scheduledAt, 'scheduledAt');
   const assignedTo = nullableString(plan.assignedTo, 'assignedTo');

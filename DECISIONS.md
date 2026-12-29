@@ -3620,6 +3620,22 @@ JOB-010 still determines who may cancel. No additional manager confirmation appl
   legacy JOB-009 behavior. One-off follow-ups remain outside this routine path.
   No activation, historical backfill or production migration is included.
 
+### Controlled ENG-B.1 one-off visits · D03-5
+
+The [D03-5 decision](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B-D03-karar-paketi.md)
+supersedes the earlier pending-work note for the isolated ledger. Training
+and product demos may finish without a visit, including after a positive
+observation. An explicit on-site request with a confirmed proposal and
+management approval creates one visit. Use a promised time when present,
+otherwise target 14 days for interest and 7 days for a return visit.
+
+A one-off visit, including an explicitly created side visit, keeps its
+non-routine origin even after a positive outcome. A replacement retains
+the source and class. A reasoned cancellation closes only this job. Neither
+decision starts or terminates a routine. A new routine still needs its own
+authorized independent start. Phone intent remains draft-only.
+[Controlled contract](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-one-off-visits)
+
 ## JOB-010 — Assignment acceptance window and delivery rescue
 
 - **Date:** 2026-11-20

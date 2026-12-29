@@ -124,7 +124,8 @@ async function evaluateMeeting(
     if (!details?.draft) {
       const source = await reader.meetingSource(jobCard);
       if (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER' || source === 'HISTORICAL_MEMBER'
-        || (source === 'NON_ROUTINE' && requiresMandatoryFollowUpProposal({ ...jobCard, ...details }))) {
+        || (source === 'NON_ROUTINE' && (await reader.meetingSource.oneOff?.()
+          || requiresMandatoryFollowUpProposal({ ...jobCard, ...details })))) {
         return readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
           { code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'draft' }],
         assigneeFailure(assigneeRequirement) ?? new AppError('MEETING_NOT_READY', 400,
@@ -135,16 +136,17 @@ async function evaluateMeeting(
   }
   if (details?.draft) {
     const source = await reader.meetingSource?.(jobCard);
-    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source, routineReview: await reader.meetingSource?.routineReview?.() }, details, details.draft, details.timezone!,
+    const oneOff = source === 'NON_ROUTINE' && await reader.meetingSource?.oneOff?.();
+    draftReadiness = evaluateDraft({ ...jobCard, meetingSource: source, oneOff, routineReview: await reader.meetingSource?.routineReview?.() }, details, details.draft, details.timezone!,
       evaluatedAt, details.confirmation);
     const { cell, projection, confirmed } = draftReadiness;
     const permitted = cell === 'GY' ? !details.confirmation : cell === 'G0'
-      ? source === 'NON_ROUTINE' && !details.confirmation && k3LegacyProjection({
+      ? source === 'NON_ROUTINE' && !details.confirmation && (oneOff || k3LegacyProjection({
         ...details.draft, engagementKind: details.declarationEngagementKind ?? null,
         legacyOutcome: details.outcome, legacyUnsuccessfulReason: details.unsuccessfulReason ?? null,
-      }) === 'LOSSLESS'
+      }) === 'LOSSLESS')
       : (cell === 'G7' || cell === 'G14') && confirmed
-        && (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER');
+        && (oneOff || source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER');
     if (!permitted || !projection || projection.outcome !== details.outcome
       || projection.unsuccessfulReason !== details.unsuccessfulReason
       || details.declarationEngagementKind !== jobCard.engagementKind || jobCard.status !== 'IN_PROGRESS') {
@@ -171,9 +173,9 @@ async function evaluateMeeting(
     && (isRetrospective
       ? isRetrospectiveMeetingTimeValid(meetingAt, { acceptedAt, requestTime: evaluatedAt })
       : meetingAt.valueOf() <= evaluatedAt.valueOf() + 15 * 60_000);
-  // A V2 HELD/OTHER declaration has no legacy outcome. Never invent one for reports.
-  const typedOther = (draftReadiness?.cell === 'GY' || draftReadiness?.cell === 'G7')
-    && details?.draft?.typedOutcome === 'OTHER';
+  // Do not invent a commercial outcome for a typed-only observation.
+  const typedWithoutLegacyOutcome = (draftReadiness?.cell === 'GY' || draftReadiness?.cell === 'G7' || draftReadiness?.cell === 'G0')
+    && (details?.draft?.typedOutcome === 'OTHER' || details?.draft?.typedOutcome === 'NONCOMMERCIAL_COMPLETED');
   const outcomeValid = details?.outcome !== null
     && details?.outcome !== undefined
     && MEETING_OUTCOMES.includes(details.outcome);
@@ -203,7 +205,7 @@ async function evaluateMeeting(
     { code: 'MEETING_TIME_VALID', state: notHeldVisit ? 'met'
       : details?.meetingAt === null || !details ? 'missing' : meetingAtValid ? 'met' : 'invalid',
     field: 'meetingAt' },
-    { code: 'MEETING_OUTCOME_VALID', state: typedOther ? 'met' : details?.outcome === null || !details
+    { code: 'MEETING_OUTCOME_VALID', state: typedWithoutLegacyOutcome ? 'met' : details?.outcome === null || !details
       ? 'missing' : outcomeValid ? 'met' : 'invalid', field: 'outcome' },
     { code: 'MEETING_SUMMARY_PRESENT', state: summaryPresent ? 'met' : 'missing',
       field: 'meetingSummary' },
@@ -250,7 +252,7 @@ async function evaluateMeeting(
         fieldErrors.meetingAt = 'Görüşme zamanı izin verilen gelecek toleransını aşıyor.';
       }
     }
-    if (!typedOther && !outcomeValid) {
+    if (!typedWithoutLegacyOutcome && !outcomeValid) {
       fieldErrors.outcome = 'Görüşme sonucu zorunludur.';
     }
     if (details.meetingSummary === null || !details.meetingSummary.trim()) {

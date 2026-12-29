@@ -508,14 +508,26 @@ Multiple rows of the same type are locked in stable UUID order. Customer/Contact
 lifecycle guards, JobCard relationship validation, and Staff-assignment cleanup reuse
 the caller-owned transaction so the eligibility check cannot interleave with the write.
 
+### Controlled ENG-B.1 one-off evidence
+
+The candidate ledger adds `eng_one_off_plan_check` and extends the resolution
+decision vocabulary. Its presence gates the isolated writer. Approval links
+the typed request, confirmed proposal, approved schedule and child creation.
+The immutable creation activity carries `engSource.kind = NON_ROUTINE`.
+Manual side visits carry `manualFollowUp`. Replacements retain the original
+source and record `replacesJobCardId`. The cancellation carries `engOneOff`.
+The restore verifier checks the receipt, action, note and initial schedule
+against base tables. No cycle row, membership, backfill or release migration
+is required for these visits.
+
 ### Controlled ENG-B.1 visit cycles
 
 The [pending ledger](server/pending/eng-b1.sql) runs in the isolated
 installation on 088. An ACTIVE chain has version + 1 members. A terminal
 decision increments the version without adding a member. ENDED has exactly
-version members, no current card and a unique approval activity. The final
-member links the reasoned request, manager resolution, receipt and cycle
-transition. The first approval can create an ended one-member cycle.
+version members, no current card and a unique approval or cancellation
+activity. A manager termination links the request, resolution and receipt.
+JOB-009 links the authorized cancellation, reason, intent and receipt. The first approval can create an ended one-member cycle.
 Both deferred checks and restore verification compare GY successor times
 with revision 1 (FOLLOW_UP_CREATE), even after later schedule changes.
 GY has no prior proposal to preserve or shift. Both flags must be false.

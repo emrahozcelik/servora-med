@@ -90,8 +90,9 @@ async function effects(db: Pool | PoolClient, ledger = false) {
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
 }
 
-export const cancellationCases = ['linked', 'sourceless', 'ending', 'pending', 'race'] as const;
-export type LedgerScenario = 'previous' | 'current' | 'independent' | typeof cancellationCases[number];
+export const cancellationCases = ['linked', 'sourceless', 'ending', 'pending', 'race', 'approve_first', 'cancel_first', 'replace_end'] as const;
+export const oneOffCases = ['training', 'demo', 'interest', 'fixed', 'positive', 'complete'] as const;
+export type LedgerScenario = typeof oneOffCases[number] | 'previous' | 'current' | 'independent' | typeof cancellationCases[number];
 
 export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy' | 'confirmed' | 'approved') => Promise<Pool>,
   olderSchema?: 'preview' | 'draft-v1', transition?: {
@@ -100,6 +101,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     damage(check: () => Promise<void>): Promise<void>;
   }, scenario: LedgerScenario | 'missing' | 'unguarded' = 'current') {
   const ledger = !!restoreLedger || !!olderSchema || scenario === 'missing' || scenario === 'unguarded';
+  const oneOffCase = oneOffCases.some(name => name === scenario);
   const job009 = cancellationCases.some(name => name === scenario);
   const schema = olderSchema ?? 'snapshot-v1';
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
@@ -193,10 +195,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     }
     try {
       const method = !request.payload ? 'GET' : (request.cardPatch || request.path.endsWith(patch)) ? 'PATCH' : 'POST';
-      if ((job009 && /\/(cancel|approve|invalidate)$/.test(request.path))
+      if (oneOffCase || (job009 && /\/(cancel|approve|invalidate)$/.test(request.path))
         || scenario === 'independent' && /\/(routine-start(?:\/resolve)?|follow-up-plans|bring-forward)$/.test(request.path)) {
         const address = await app.listen({ host: '127.0.0.1', port: 0 });
-        const query = request.version ?? (job009 ? '?meetingContractVersion=2' : '');
+        const query = request.version ?? (oneOffCase && method === 'PATCH'
+          ? '?meetingContractVersion=2&meetingWriteCapability=true' : job009 || oneOffCase ? '?meetingContractVersion=2' : '');
         const response = await fetch(address + '/api/' + request.path + query, {
           method, headers: request.payload ? { 'content-type': 'application/json' } : {},
           body: JSON.stringify(request.payload),
@@ -322,6 +325,153 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         [sale.id])).rows };
   }
 
+  if (restoreLedger && oneOffCase) {
+    const staff = await user('STAFF');
+    const customerId = (await db.query("SELECT id FROM customers WHERE name='Customer'")).rows[0].id;
+    const create = await send({ actor: staff, path: 'job-cards/', version: '', payload: {
+      clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Clinic session', assignedTo: staff,
+      customerId, engagementKind: scenario === 'training' ? 'TRAINING' : 'PRODUCT_DEMO',
+      scheduledAt: new Date(Date.now()+86400000).toISOString(),
+    } });
+    expect(create.status, JSON.stringify(create.body)).toBe(201);
+    const id = create.body.id;
+    const { details, path } = await startVisit('typed', id);
+    const follow = scenario !== 'training' && scenario !== 'positive';
+    const fixed = scenario === 'fixed' ? '2099-05-06T09:00:00.000Z' : null;
+    const draft = { occurrence: 'HELD', typedOutcome: ['interest','positive'].includes(scenario)
+      ? 'INTERESTED' : 'NONCOMMERCIAL_COMPLETED',
+      followUpIntent: follow ? 'REQUEST_FOLLOW_UP' : 'NO_ADDITIONAL_FOLLOW_UP',
+      requestedChannel: follow ? 'ON_SITE' : null, customerConfirmedAt: fixed };
+    const save = async (expectedVersion: number, fields: object) => ok({ ...details, payload: {
+      clientActionId: randomUUID(), expectedVersion, meetingSummary: 'Equipment demonstration',
+      meetingAt: '2026-01-01T09:00:00.000Z', draft: fields,
+    } });
+    const phone = await save(3, { ...draft, followUpIntent: 'REQUEST_FOLLOW_UP',
+      requestedChannel: 'PHONE', customerConfirmedAt: null });
+    const submitVisit = (expectedVersion: number): Request => ({ actor: staff, path: path + submit,
+      payload: { clientActionId: randomUUID(), expectedVersion, note: 'Session completed' } });
+    expect((await send(submitVisit(phone.jobCardVersion))).status).toBe(400);
+    let saved = await save(phone.jobCardVersion, draft);
+    const read = await ok(details);
+    expect(read.draftReadiness.cell).toBe(follow ? scenario === 'interest' ? 'G14' : 'G7' : 'G0');
+    if (follow) {
+      const preview = read.draftReadiness.preview;
+      expect(preview.plan).toMatchObject({ fixedAt: fixed, flexibleDays: fixed ? null : scenario === 'interest' ? 14 : 7 });
+      expect((await send(submitVisit(saved.jobCardVersion))).status).toBe(400);
+      saved = await save(saved.jobCardVersion, { confirmEffect: preview.confirmation });
+    }
+    const submission = submitVisit(saved.jobCardVersion);
+    const sent = await ok(submission);
+    expect(sent.visitCycle).toBeUndefined();
+    let approve: Request = { actor: manager, path: path+'approve', payload: {
+      clientActionId: randomUUID(), expectedVersion: sent.version, meetingSubmissionId: sent.meetingSubmissionId,
+      meetingDecision: follow ? 'NON_ROUTINE_FOLLOW_UP' : 'NON_ROUTINE_NO_FOLLOW_UP',
+    } };
+    const baseline = await effects(db, true);
+    const wrong = { ...approve, payload: { ...approve.payload, clientActionId: randomUUID(), meetingDecision: 'ROUTINE_CONTINUE' } };
+    expect((await send(wrong)).status).toBe(409);
+    expect(await effects(db, true)).toEqual(baseline);
+    if (scenario === 'demo') {
+      let rolledBack = false;
+      const attempt = () => ({ ...approve, payload: { ...approve.payload, clientActionId: randomUUID() } });
+      const failed = await send(attempt(), async sql => {
+        if (sql.includes('INSERT INTO job_card_meeting_submission_resolutions')) {
+          rolledBack = true;
+          throw new AppError('VERSION_CONFLICT', 409, 'Injected resolution failure');
+        }
+      });
+      expect(rolledBack).toBe(true);
+      expect(failed.status).toBe(409);
+      expect(await effects(db, true)).toEqual(baseline);
+
+      // Both approval reservations must exist before either can open a child.
+      const peers = new Set<number>();
+      const barrier: Probe = async (sql, client) => {
+        if (sql !== 'COMMIT' || peers.size === 2) return;
+        peers.add((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
+        await waitFor(async () => peers.size === 2, 5000, 'concurrent one-off approvals');
+      };
+      const commands = [approve, { ...attempt(), actor: admin }];
+      const results = await Promise.all(commands.map(command => send(command, barrier)));
+      expect(peers.size).toBe(2);
+      expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+      approve = commands[results.findIndex(result => result.status === 200)]!;
+    }
+    const accepted = await ok(approve);
+    expect(accepted.status).toBe('COMPLETED');
+    expect(accepted.visitCycle).toBeUndefined();
+    const children = async () => (await db.query(`SELECT j.id, j.status, j.version, j.scheduled_at,
+      a.metadata#>>'{engSource,kind}' AS origin FROM job_cards j
+      JOIN job_card_activity_logs a ON a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+      WHERE j.source_job_card_id=$1 ORDER BY j.created_at`, [id])).rows;
+    const initial = await children();
+    expect(initial).toHaveLength(follow ? 1 : 0);
+    if (scenario === 'positive') {
+      // An explicitly created side visit keeps its own class even after a positive outcome.
+      const manual = await send({ actor: manager, path: path+'follow-ups', version: '', payload: {
+        clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Equipment questions', assignedTo: staff,
+        followUpInstructions: 'Check equipment', engagementKind: 'FOLLOW_UP',
+        scheduledAt: '2099-05-10T09:00:00.000Z', priority: 'normal',
+      } });
+      expect(manual.status, JSON.stringify(manual.body)).toBe(201);
+      expect(manual.body.oneOffFollowUp).toBe(true);
+      expect(await children()).toMatchObject([{ id: manual.body.id, origin: 'NON_ROUTINE' }]);
+    }
+    if (follow) {
+      const child = accepted.followUpJobCardId;
+      expect(initial[0]).toMatchObject({ id: child, origin: 'NON_ROUTINE', status: 'ACCEPTED' });
+      if (fixed) expect(initial[0].scheduled_at.toISOString()).toBe(fixed);
+      const childRead = { actor: staff, path: 'job-cards/'+child, version: '' };
+      expect((await ok(childRead)).oneOffFollowUp).toBe(true);
+      if (scenario === 'complete' || scenario === 'interest') {
+        const next = await startVisit('typed', child);
+        const done = await ok({ ...next.details, payload: { clientActionId: randomUUID(), expectedVersion: 3,
+          meetingAt: new Date(Date.now() - 3600000).toISOString(), meetingSummary: 'Answered questions',
+          draft: { occurrence: 'HELD', typedOutcome: 'INTERESTED', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' } } });
+        const submitted = await ok({ ...submitVisit(done.jobCardVersion), path: next.path+submit });
+        const close = scenario === 'complete' ? { path: next.path+'approve', choice: {
+          meetingDecision: 'NON_ROUTINE_NO_FOLLOW_UP',
+        } } : { path: next.path+'cancel', choice: {
+          cancelReason: 'Request withdrawn', followUpContinuity: { decision: 'CANCEL_ONCE' },
+        } };
+        const closed = await ok({ actor: manager, path: close.path, payload: {
+          clientActionId: randomUUID(), expectedVersion: submitted.version,
+          meetingSubmissionId: submitted.meetingSubmissionId, ...close.choice,
+        } });
+        expect(closed.status).toBe(scenario === 'complete' ? 'COMPLETED' : 'CANCELLED');
+        expect(closed.meetingResolutionId).toBeTruthy();
+        expect(closed.followUpJobCardId).toBeUndefined();
+        expect((await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1',[child])).rows).toEqual([]);
+      } else {
+        const cancel = (jobId: string, choice: object): Request => ({ actor: manager,
+          path: 'job-cards/'+jobId+'/cancel', payload: { clientActionId: randomUUID(), expectedVersion: initial.find(row => row.id === jobId)?.version ?? 1,
+            cancelReason: 'Customer request', followUpContinuity: choice } });
+        expect((await send(cancel(child, { decision: 'END_CYCLE', endReason: 'OTHER' }))).status).toBe(409);
+        const move = cancel(child, { decision: 'RESCHEDULE', scheduledAt: '2099-05-08T11:00:00.000Z' });
+        expect((await send({ ...move, version: '' })).status).toBe(409);
+        const moved = await ok({ ...move, payload: { ...move.payload, clientActionId: randomUUID() } });
+        expect(await children()).toMatchObject([{ id: child, status: 'CANCELLED' },
+          { id: moved.followUpJobCardId, origin: 'NON_ROUTINE', status: 'NEW' }]);
+        const stop = cancel(moved.followUpJobCardId, { decision: 'CANCEL_ONCE' });
+        expect((await ok(stop)).status).toBe('CANCELLED');
+        expect((await children()).every(row => row.status === 'CANCELLED')).toBe(true);
+        expect((await ok(stop)).status).toBe('CANCELLED');
+        expect((await send({ ...stop, payload: { ...stop.payload,
+          followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-06-10T10:00:00.000Z' } } })).status).toBe(409);
+      }
+    }
+    for (const table of ['visit_cycles', 'visit_cycle_members']) {
+      expect((await db.query('SELECT * FROM '+table)).rows).toEqual([]);
+    }
+    const after = await effects(db, true);
+    db = await restoreLedger('copy');
+    await assertRestoredVisitCycles(db, 'snapshot-v1');
+    await assertRestoredMeetingHistory(db);
+    expect((await ok(approve)).followUpJobCardId).toBe(accepted.followUpJobCardId);
+    expect(await effects(db, true)).toEqual(after);
+    return;
+  }
+
   if (restoreLedger && job009) {
     const sibling = await ok((await prepare('approve', 'approve')).first);
     const chain = async (root: string) => (await db.query(
@@ -340,10 +490,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
           : { decision: 'RESCHEDULE', scheduledAt: '2099-05-05T09:00:00.000Z' },
       },
     });
-    const pending = scenario === 'pending' || scenario === 'race'
+    const competing = ['race', 'approve_first', 'cancel_first', 'replace_end'].includes(scenario);
+    const pending = scenario === 'pending' || competing
       ? await prepare('approve', 'cancel', scenario === 'pending', 'follow-up-root', current) : undefined;
     const cancel = command(current, Number(pending?.second.payload?.expectedVersion ?? (independent ? 3 : 1)),
-      scenario === 'ending' || scenario === 'race');
+      scenario === 'ending' || competing);
     if (pending) {
       cancel.version = '?meetingContractVersion=2';
       Object.assign(cancel.payload!, { meetingSubmissionId: pending.sent.meetingSubmissionId, expectedVisitCycle: approved!.visitCycle });
@@ -376,22 +527,40 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         clientActionId: randomUUID() } })).status).toBe(409);
     }
     expect(await effects(db, true)).toEqual(before);
-    if (scenario === 'race') {
-      // Both 049 reservations are committed before either connection finalizes.
-      const connections = new Set<number>();
-      const barrier: Probe = async (sql, client) => {
-        if (sql !== 'COMMIT' || connections.size === 2) return;
-        connections.add((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
-        await waitFor(async () => connections.size === 2, 5000, 'concurrent JOB-009 and approval');
-      };
-      const actions = [pending!.first, cancel];
+    if (competing) {
       const invalidate: Request = { actor: admin, path: 'job-cards/' + current + '/invalidate',
         payload: { clientActionId: randomUUID(), expectedVersion: cancel.payload!.expectedVersion,
           meetingSubmissionId: pending!.sent.meetingSubmissionId, reasonCode: 'DUPLICATE', note: null } };
-      const [results, denied] = await Promise.all([
-        Promise.all(actions.map(request => send(request, barrier))), send(invalidate),
-      ]);
-      expect(denied.status).toBe(409);
+      expect((await send(invalidate)).status).toBe(409);
+      expect(await effects(db, true)).toEqual(before);
+      const replace = { ...cancel, payload: { ...cancel.payload, clientActionId: randomUUID(),
+        followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-05-05T09:00:00.000Z' } } };
+      // The fixture starts the current visit ahead of its scheduled day.
+      // Use a distinct date so duplicate prevention cannot decide this race.
+      Object.assign(pending!.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
+        scheduledAt: '2099-05-07T09:00:00.000Z', type: 'SALES_MEETING',
+        assignedTo: pending!.details.actor, followUpInstructions: 'Next visit',
+      } });
+      const actions = [scenario === 'replace_end' ? replace : pending!.first, cancel];
+      const forced = scenario === 'approve_first' ? 0 : scenario === 'cancel_first' ? 1 : undefined;
+      // Hold both reservations after COMMIT. For ordered cases release the loser
+      // only after the winner has committed the job and resolution together.
+      let committedWinner = false;
+      const connections = new Set<number>();
+      const results = await Promise.all(actions.map(async (request, index) => {
+        const response = await send(request, async (sql, client) => {
+          if (sql !== 'COMMIT' || connections.size === 2) return;
+          connections.add((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
+          await waitFor(async () => connections.size === 2, 5000, 'concurrent JOB-009 reservations');
+          if (forced !== undefined && index !== forced) {
+            await waitFor(async () => committedWinner, 10000, 'first finalizer');
+          }
+        });
+        if (index === forced) committedWinner = true;
+        return response;
+      }));
+      if (forced !== undefined) expect(results[forced]!.status, results[forced]!.body.code).toBe(200);
+      expect(results.some(result => result.body.code === 'CUSTOMER_VISIT_DUPLICATE')).toBe(false);
       expect(connections.size).toBe(2);
       expect(results.map(r => r.status).sort()).toEqual([200, 409]);
       const winner = results[0]!.status === 200 ? 0 : 1;
@@ -420,9 +589,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(rolledBack, JSON.stringify(failure)).toBe(true);
     expect(failure.status).toBe(409);
     expect(await effects(db, true)).toEqual(before);
-    const sale = async () => (await db.query('SELECT * FROM job_cards WHERE id=$1', [pending!.sale.id])).rows;
+    const sale = async () => (await db.query(`SELECT j.*,
+      (SELECT to_jsonb(s) FROM job_card_sale_details s WHERE s.job_card_id=j.id) AS details,
+      (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM job_card_sale_items i WHERE i.job_card_id=j.id) AS items,
+      (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM job_card_activity_logs a WHERE a.job_card_id=j.id) AS activities
+      FROM job_cards j WHERE j.id=$1`, [pending!.sale.id])).rows;
     const saleBefore = pending ? await sale() : null;
-    const receipt = await ok(cancel);
+    let duplicate: Awaited<ReturnType<typeof send>> | undefined;
+    const response = await send(cancel, async sql => {
+      if (scenario === 'pending' && sql === 'COMMIT' && !duplicate) duplicate = await send(cancel);
+    });
+    if (scenario === 'pending') expect(duplicate).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
+    expect(response.status).toBe(200);
+    const receipt = response.body;
     expect(receipt.status).toBe('CANCELLED');
     if (pending) {
       expect(saleBefore).toMatchObject([{ status: 'WAITING_APPROVAL' }]);
@@ -3097,16 +3276,24 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       return refreshedTime;
     }
 
-    // The same flexible G14 declaration is valid in shape. Neither a marked
-    // one-off nor an unmarked legacy source may obtain a routine slot.
+    // D03-5 rejects the routine choice on a one-off before it can produce
+    // a preview. Legacy may still preview G14. Neither can book a routine slot.
     for (const excluded of [oneOffVisit, legacyVisit]) {
-      const version = (await ok(excluded.details)).jobCardVersion;
-      const saved = await ok({ ...excluded.details, payload: {
+      let version = (await ok(excluded.details)).jobCardVersion;
+      const patch = { ...excluded.details, payload: {
         clientActionId: randomUUID(), expectedVersion: version, meetingAt, draft: interested,
-      } });
-      expect(saved.draftReadiness).toMatchObject({ cell: 'G14', preview: { plan: { targetForm: 'FLEXIBLE' } } });
+      } };
+      if (excluded === oneOffVisit) {
+        const before = await effects(db, true);
+        expect(await send(patch)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+        expect(await effects(db, true)).toEqual(before);
+      } else {
+        const saved = await ok(patch);
+        expect(saved.draftReadiness).toMatchObject({ cell: 'G14', preview: { plan: { targetForm: 'FLEXIBLE' } } });
+        version = saved.jobCardVersion;
+      }
       const denied = await send({ actor: excluded.details.actor, path: 'job-cards/' + excluded.id + timingPath,
-        version: '?expectedVersion=' + saved.jobCardVersion });
+        version: '?expectedVersion=' + version });
       expect(denied).toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
       for (const key of ['scheduledAt', 'scheduledEndsAt', 'contextId']) expect(denied.body).not.toHaveProperty(key);
     }

@@ -146,6 +146,7 @@ export function isFollowUpVisit(input: {
 /** JOB-009 continuity decision sent with the cancel of a follow-up visit. */
 export type FollowUpCancelContinuity =
   | { decision: 'RESCHEDULE'; scheduledAt: string }
+  | { decision: 'CANCEL_ONCE' }
   | { decision: 'END_CYCLE'; endReason: FollowUpCycleEndReason };
 
 function invalidContinuity(): never {
@@ -165,6 +166,7 @@ export function parseFollowUpCancelContinuity(value: unknown): FollowUpCancelCon
   if (value === undefined || value === null) return null;
   if (typeof value !== 'object' || Array.isArray(value)) invalidContinuity();
   const record = value as Record<string, unknown>;
+  if (record.decision === 'CANCEL_ONCE' && Object.keys(record).length === 1) return { decision: 'CANCEL_ONCE' };
   if (record.decision === 'RESCHEDULE') {
     if (Object.keys(record).some((key) => key !== 'decision' && key !== 'scheduledAt')) invalidContinuity();
     return {

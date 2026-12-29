@@ -35,7 +35,7 @@ import { AvailableSlotsNotice } from './AvailableSlotsNotice';
 import { StaffSlotComparison } from './StaffSlotComparison';
 import { CustomerSearchSelect } from './CustomerSearchSelect';
 import {
-  EMPTY_FOLLOW_UP_CANCEL_CONTINUITY,
+  EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, resolveCancelContinuity,
   FollowUpCancelContinuitySection,
   type FollowUpCancelContinuityDraft,
 } from './FollowUpCancelContinuitySection';
@@ -272,30 +272,6 @@ function formatContextSchedule(job: JobCard): string {
   if (!job.scheduledEndsAt) return range;
   const minutes = Math.round((Date.parse(job.scheduledEndsAt) - Date.parse(job.scheduledAt)) / 60_000);
   return minutes > 0 ? `${range} (${minutes} dk)` : range;
-}
-
-function resolveFollowUpCancelContinuity(
-  draft: FollowUpCancelContinuityDraft,
-  now: Date = new Date(),
-): { continuity: FollowUpCancelContinuity } | { error: string } {
-  if (draft.decision === null) {
-    return { error: 'Yeniden planlamayı ya da döngüyü sonlandırmayı seçin.' };
-  }
-  if (draft.decision === 'END_CYCLE') {
-    if (draft.endReason === '') return { error: 'Sonlandırma nedenini seçin.' };
-    return { continuity: { decision: 'END_CYCLE', endReason: draft.endReason } };
-  }
-  if (!draft.scheduledLocal.trim()) return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
-  let scheduledAt: string;
-  try {
-    scheduledAt = localDateTimeToIso(draft.scheduledLocal);
-  } catch {
-    return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
-  }
-  if (Date.parse(scheduledAt) <= now.valueOf()) {
-    return { error: 'Yeni ziyaret zamanı gelecekte olmalıdır.' };
-  }
-  return { continuity: { decision: 'RESCHEDULE', scheduledAt } };
 }
 
 function submitButtonLabel(
@@ -647,7 +623,7 @@ export function ManagerRecoveryDrawer({
     setAcknowledgeNote('');
     setCancelContinuity(
       isFollowUpVisit(job)
-        ? { draft: EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, inlineError: null }
+        ? { draft: { ...EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, oneOff: job.oneOffFollowUp }, inlineError: null }
         : null,
     );
     setAcknowledgement(undefined);
@@ -2057,7 +2033,7 @@ export function ManagerRecoveryDrawer({
     if (cancelConfirmationBlocked) return;
     let continuity: FollowUpCancelContinuity | undefined;
     if (cancelContinuity) {
-      const resolved = resolveFollowUpCancelContinuity(cancelContinuity.draft);
+      const resolved = resolveCancelContinuity(cancelContinuity.draft);
       if ('error' in resolved) {
         setCancelContinuity({ ...cancelContinuity, inlineError: resolved.error });
         return;
@@ -3476,8 +3452,8 @@ export function ManagerRecoveryDrawer({
                   {selectedDecision === 'CANCEL' && (
                     <p className="form-help" data-recovery-cancel-note="true">
                       “İptal adımına geç” seçildiğinde kalıcı iptal onay penceresi açılır
-                      {isFollowUpVisit(reviewedJob)
-                        ? ' ve takip döngüsü sürekliliği (yeniden planlama veya döngüyü sonlandırma) istenir.'
+                      {reviewedJob.oneOffFollowUp ? ' ve bu ziyareti iptal edebilir veya yeniden planlayabilirsiniz.'
+                        : isFollowUpVisit(reviewedJob) ? ' ve takip döngüsü sürekliliği (yeniden planlama veya döngüyü sonlandırma) istenir.'
                         : ' ve iptal nedeni istenir.'}
                     </p>
                   )}
@@ -3907,7 +3883,7 @@ export function ManagerRecoveryDrawer({
         validatePrelude={
           cancelContinuity
             ? () => {
-                const resolved = resolveFollowUpCancelContinuity(cancelContinuity.draft);
+                const resolved = resolveCancelContinuity(cancelContinuity.draft);
                 if ('error' in resolved) {
                   setCancelContinuity({ ...cancelContinuity, inlineError: resolved.error });
                   return resolved.error;

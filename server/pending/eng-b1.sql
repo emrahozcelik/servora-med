@@ -1,5 +1,14 @@
 -- Controlled ENG-B.1 installation on 088. Not part of the V11 release.
--- No legacy backfill. Approval and explicit JOB-009 transitions only.
+-- No legacy backfill. One-off approvals never create visit cycle membership.
+ALTER TABLE job_card_meeting_submission_resolutions
+  DROP CONSTRAINT job_card_meeting_submission_resolutions_decision_check,
+  ADD CONSTRAINT job_card_meeting_submission_resolutions_decision_check CHECK (decision_kind IN (
+    'LEGACY_APPROVAL','ROUTINE_CONTINUE','ROUTINE_CONTINUE_RESCHEDULED','NON_ROUTINE_NO_FOLLOW_UP',
+    'NON_ROUTINE_FOLLOW_UP','ROUTINE_END_ACCEPTED','ROUTINE_END_REJECTED')),
+  ADD CONSTRAINT eng_one_off_plan_check CHECK (decision_kind IS DISTINCT FROM 'NON_ROUTINE_FOLLOW_UP'
+    OR (resolution_kind='APPROVE' AND b_proposed_at IS NOT NULL AND b_proposed_type='SALES_MEETING'
+      AND c_type='SALES_MEETING' AND follow_up_job_card_id IS NOT NULL) IS TRUE);
+
 CREATE TABLE visit_cycles (
   organization_id uuid NOT NULL,
   id uuid PRIMARY KEY,
@@ -120,7 +129,7 @@ CREATE FUNCTION protect_visit_cancellation() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
   IF EXISTS (SELECT FROM job_card_activity_logs a WHERE a.organization_id=OLD.organization_id
-    AND a.job_card_id=OLD.id AND a.event_type='JOB_CANCELLED' AND a.metadata ? 'engCycle')
+    AND a.job_card_id=OLD.id AND a.event_type='JOB_CANCELLED' AND a.metadata ?| ARRAY['engCycle','engOneOff'])
   THEN RAISE EXCEPTION 'Immutable visit cancellation'
     USING ERRCODE='23514', CONSTRAINT='visit_cancellation_immutable'; END IF;
   RETURN NEW;
@@ -232,7 +241,9 @@ BEGIN
     IF NOT FOUND THEN
       IF NEW.status='CANCELLED' AND NEW.engagement_kind='FOLLOW_UP' AND EXISTS (
         SELECT 1 FROM job_card_activity_logs a WHERE a.organization_id=NEW.organization_id
-          AND a.job_card_id=NEW.id AND a.event_type='JOB_CREATED' AND a.metadata ? 'engSource')
+          AND a.job_card_id=NEW.id AND a.event_type='JOB_CREATED' AND a.metadata ? 'engSource'
+          AND NOT (a.metadata#>>'{engSource,kind}'='NON_ROUTINE' AND EXISTS (
+            SELECT FROM visit_origin_evidence e WHERE e.id=a.id AND e.valid)))
       THEN RAISE EXCEPTION 'Missing cancellation membership' USING ERRCODE='23514'; END IF;
       RETURN NULL;
     END IF;
@@ -272,8 +283,8 @@ CREATE TRIGGER independent_routine_identity BEFORE UPDATE ON job_cards
 -- retroactively mark an existing creation. Keep unmarked history untouched.
 CREATE FUNCTION protect_visit_origin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
-  IF OLD.metadata ?| ARRAY['engSource','engCycle']
-    OR (TG_OP='UPDATE' AND NEW.metadata ?| ARRAY['engSource','engCycle'])
+  IF OLD.metadata ?| ARRAY['engSource','engCycle','engOneOff']
+    OR (TG_OP='UPDATE' AND NEW.metadata ?| ARRAY['engSource','engCycle','engOneOff'])
   THEN RAISE EXCEPTION 'Immutable visit evidence' USING ERRCODE='23514'; END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
@@ -296,7 +307,41 @@ SELECT a.id, (
       AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
       AND (j.engagement_kind<>'FOLLOW_UP' OR j.cancelled_at IS NULL OR EXISTS (
         SELECT 1 FROM visit_cycle_members root WHERE root.creation_activity_id=a.id AND root.position=0))
-    WHEN a.metadata#>>'{engSource,kind}'='NON_ROUTINE' THEN true
+    WHEN a.metadata#>>'{engSource,kind}'='NON_ROUTINE' THEN
+      NOT EXISTS (SELECT FROM visit_cycle_members m WHERE m.job_card_id=j.id)
+      AND (j.engagement_kind<>'FOLLOW_UP' OR (
+        (j.source_job_card_id IS NULL OR (a.metadata->>'sourceJobCardId'=j.source_job_card_id::text AND (
+          a.metadata->'manualFollowUp'='true'::jsonb
+          OR EXISTS (SELECT FROM job_card_meeting_submission_resolutions r
+            JOIN job_card_meeting_submissions s ON s.id=r.submission_id
+            JOIN job_card_activity_logs x ON x.id=r.resolution_activity_id
+            WHERE r.organization_id=j.organization_id AND r.job_card_id=j.source_job_card_id
+              AND r.follow_up_job_card_id=j.id AND r.decision_kind='NON_ROUTINE_FOLLOW_UP'
+              AND x.actor_id=a.actor_id AND x.client_action_id=a.client_action_id
+              AND s.engagement_kind IN ('TRAINING','PRODUCT_DEMO') AND s.source='TYPED'
+              AND s.follow_up_intent='REQUEST_FOLLOW_UP' AND s.requested_channel='ON_SITE'
+              AND s.confirmed_effect_signature IS NOT NULL)
+          OR EXISTS (SELECT FROM job_card_activity_logs x JOIN job_cards prior ON prior.id=x.job_card_id
+            WHERE x.event_type='JOB_CANCELLED' AND x.metadata->'engOneOff'='true'::jsonb
+              AND x.metadata#>>'{followUpContinuity,decision}'='RESCHEDULE'
+              AND x.actor_id=a.actor_id AND x.client_action_id=a.client_action_id
+              AND prior.id::text=a.metadata->>'replacesJobCardId' AND prior.organization_id=j.organization_id
+              AND prior.customer_id=j.customer_id AND prior.source_job_card_id=j.source_job_card_id))))
+        AND (j.cancelled_at IS NULL OR EXISTS (
+          SELECT FROM job_card_activity_logs x
+          JOIN processed_actions p ON p.organization_id=x.organization_id AND p.user_id=x.actor_id
+            AND p.client_action_id=x.client_action_id AND p.operation_key='JOB_CANCEL:'||j.id::text
+          WHERE x.job_card_id=j.id AND x.event_type='JOB_CANCELLED' AND x.actor_id=j.cancelled_by
+            AND x.metadata->'engOneOff'='true'::jsonb AND j.follow_up_cycle_end_reason IS NULL
+            AND NOT (p.response_body ? 'visitCycle') AND p.status='completed'
+            AND CASE x.metadata#>>'{followUpContinuity,decision}'
+              WHEN 'CANCEL_ONCE' THEN NOT (p.response_body ? 'followUpJobCardId')
+              WHEN 'RESCHEDULE' THEN EXISTS (SELECT FROM job_card_activity_logs child
+                WHERE child.job_card_id::text=p.response_body->>'followUpJobCardId'
+                  AND child.event_type='JOB_CREATED' AND child.metadata#>>'{engSource,kind}'='NON_ROUTINE'
+                  AND child.metadata->>'replacesJobCardId'=j.id::text
+                  AND child.actor_id=x.actor_id AND child.client_action_id=x.client_action_id)
+              ELSE false END))))
     WHEN a.metadata#>>'{engSource,kind}' IN ('APPROVAL_CHILD','REPLACEMENT') THEN EXISTS (
       SELECT 1 FROM visit_cycle_evidence WHERE creation_activity_id=a.id AND valid)
     ELSE false END
@@ -307,6 +352,11 @@ WHERE a.metadata ? 'engSource';
 
 CREATE FUNCTION verify_visit_activity() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 BEGIN
+  IF NEW.metadata ? 'engOneOff' AND NOT EXISTS (
+    SELECT FROM job_card_activity_logs a JOIN visit_origin_evidence e ON e.id=a.id
+    WHERE a.job_card_id=NEW.job_card_id AND a.metadata#>>'{engSource,kind}'='NON_ROUTINE'
+      AND NEW.event_type='JOB_CANCELLED' AND e.valid
+  ) THEN RAISE EXCEPTION 'Invalid one-off cancellation' USING ERRCODE='23514'; END IF;
   IF NEW.metadata ? 'engCycle' AND NOT EXISTS (
     SELECT 1 FROM visit_cycle_evidence WHERE (resolution_activity_id=NEW.id OR end_activity_id=NEW.id) AND valid
   ) THEN RAISE EXCEPTION 'Missing cycle transition' USING ERRCODE='23514'; END IF;
@@ -317,7 +367,7 @@ BEGIN
 END $$;
 CREATE CONSTRAINT TRIGGER visit_activity_commit AFTER INSERT ON job_card_activity_logs
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-  WHEN (NEW.metadata ?| ARRAY['engSource','engCycle']) EXECUTE FUNCTION verify_visit_activity();
+  WHEN (NEW.metadata ?| ARRAY['engSource','engCycle','engOneOff']) EXECUTE FUNCTION verify_visit_activity();
 
 -- D03-6 draft history. A later evaluation never updates a recorded choice.
 CREATE TABLE draft_time_preferences (

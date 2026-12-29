@@ -5,7 +5,7 @@ import { assertRestoredVisitCycles, supportsCancellation } from '../src/modules/
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
 import * as liveDraft from '../src/modules/job-cards/meeting-draft.js';
-import { cancellationCases, exerciseAcceptance, type LedgerScenario } from './helpers/eng-acceptance.js';
+import { oneOffCases, cancellationCases, exerciseAcceptance, type LedgerScenario } from './helpers/eng-acceptance.js';
 import { exerciseMeetingSubmissions } from './helpers/eng-submit.js';
 import type { MeetingSource } from '../src/modules/job-cards/meeting-submission.js';
 import { evaluateSubmission, validateSubmission } from '../src/modules/job-cards/submission-policy.js';
@@ -1908,6 +1908,8 @@ esac
 
   it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore('previous'), 120_000);
   it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 120_000);
+  it.each(oneOffCases)('ENG-B.1 D03-5 %s one-off HTTP and restore',
+    scenario => checkLedgerRestore(scenario), 120_000);
   it.each(cancellationCases)('ENG-B.1 JOB-009 %s cancellation and restored evidence',
     scenario => checkLedgerRestore(scenario), 120_000);
   it('ENG-B.1 starts independent routines through management HTTP and restores both chains',
@@ -2052,6 +2054,20 @@ esac
         for (const target of [database, database + '_approved']) {
           await onDatabase(target, undefined, checkIndependentStartIntegrity);
         }
+      }
+      if (scenario === 'demo') {
+        await onDatabase(restored, undefined, async c => {
+          await c.query('BEGIN');
+          try {
+            await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+            await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
+            const changed = await c.query(`UPDATE processed_actions SET response_body=response_body-'followUpJobCardId'
+              WHERE operation_key LIKE 'JOB_CANCEL:%' AND response_body ? 'followUpJobCardId'`);
+            expect(changed.rowCount).toBe(1);
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+              .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+          } finally { await c.query('ROLLBACK'); }
+        });
       }
       if (scenario === 'pending' || scenario === 'ending') {
         const facts = ["cancel_reason=cancel_reason||'!'", "cancelled_at=cancelled_at+interval '1 second'",

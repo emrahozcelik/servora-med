@@ -122,7 +122,7 @@ import {
   type JobWorkflowDialogKind,
 } from './jobs/JobWorkflowDialog';
 import {
-  EMPTY_FOLLOW_UP_CANCEL_CONTINUITY,
+  EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, resolveCancelContinuity,
   type FollowUpCancelContinuityDraft,
 } from './jobs/FollowUpCancelContinuitySection';
 import {
@@ -1970,33 +1970,7 @@ async function loadJobDetail(jobId: string) {
   return detail;
 }
 
-/**
- * JOB-009: turn the cancel continuity draft into the request field, or the
- * inline message that keeps the dialog open. The server re-validates.
- */
-export function resolveCancelContinuity(
-  draft: FollowUpCancelContinuityDraft,
-  now: Date = new Date(),
-): { continuity: FollowUpCancelContinuity } | { error: string } {
-  if (draft.decision === null) {
-    return { error: 'Yeniden planlamayı ya da döngüyü sonlandırmayı seçin.' };
-  }
-  if (draft.decision === 'END_CYCLE') {
-    if (draft.endReason === '') return { error: 'Sonlandırma nedenini seçin.' };
-    return { continuity: { decision: 'END_CYCLE', endReason: draft.endReason } };
-  }
-  if (!draft.scheduledLocal.trim()) return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
-  let scheduledAt: string;
-  try {
-    scheduledAt = localDateTimeToIso(draft.scheduledLocal);
-  } catch {
-    return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
-  }
-  if (Date.parse(scheduledAt) <= now.valueOf()) {
-    return { error: 'Yeni ziyaret zamanı gelecekte olmalıdır.' };
-  }
-  return { continuity: { decision: 'RESCHEDULE', scheduledAt } };
-}
+export { resolveCancelContinuity };
 
 async function executeLifecycleCommand(
   jobId: string,
@@ -5008,7 +4982,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       dialogTriggerRef.current = trigger;
       dialogFocusRestoreEnabledRef.current = true;
       setCancelContinuity(state.kind === 'ready' && isFollowUpVisit(state.detail.job)
-        ? { draft: EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, inlineError: null }
+        ? { draft: { ...EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, oneOff: state.detail.job.oneOffFollowUp }, inlineError: null }
         : null);
       setDialog({ kind: 'cancel', presentation: transition });
       return;

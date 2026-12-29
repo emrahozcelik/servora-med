@@ -1976,6 +1976,25 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
 - The decision is part of the idempotent request identity; a cancel without it keeps its
   previous request hash.
 
+### ENG-B.1 controlled one-off visits
+
+Only the isolated ledger binding supports this contract. Training and demo
+declarations use `NO_ADDITIONAL_FOLLOW_UP` for G0. A manager approves the
+current submission with `NON_ROUTINE_NO_FOLLOW_UP`. A held session with
+`REQUEST_FOLLOW_UP`, `ON_SITE` and a confirmed G7/G14 plan uses
+`NON_ROUTINE_FOLLOW_UP`. The approved visit appears as `followUpJobCardId`.
+The initial schedule, approval and single child commit together. No cycle
+reference is accepted. A noncommercial observation has no synthetic V1 outcome.
+
+The authorized card detail includes `oneOffFollowUp: true` on a verified
+one-off FOLLOW_UP, including before the meeting result can be read.
+Cancel with `?meetingContractVersion=2`, the normal action ID, expected
+version, cancellation reason and `followUpContinuity`. Use
+`{ "decision": "CANCEL_ONCE" }` to close the job or `RESCHEDULE` with a
+future `scheduledAt` to replace it. Include the open `meetingSubmissionId`
+when cancelling a pending typed submission. Old clients and `END_CYCLE`
+cannot cancel a verified one-off. The unmarked legacy contract is unchanged.
+
 ### ENG-B.1 controlled routine cancellation
 
 The isolated ledger uses the existing `POST /api/job-cards/:id/cancel` and

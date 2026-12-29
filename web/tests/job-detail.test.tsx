@@ -3866,6 +3866,35 @@ describe('Staff JobCard detail', () => {
     });
   });
 
+  it('D03-5 cancels one visit with one reason and no cycle fields', async () => {
+    const job: JobCard = { ...inProgressMeeting(), engagementKind: 'FOLLOW_UP', oneOffFollowUp: true };
+    const base = mockDetailFetch(job);
+    const requests: unknown[] = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://local.test');
+      if (!url.pathname.endsWith('/cancel') || init?.method !== 'POST') return base(input);
+      requests.push({ version: url.searchParams.get('meetingContractVersion'), body: JSON.parse(String(init.body)) });
+      return Response.json({ ...job, status: 'CANCELLED', version: 4,
+        workflowContext: staffContext('CANCELLED', { startedAt: '2026-07-17T09:00:00.000Z',
+          cancelledAt: '2026-07-17T12:00:00.000Z', cancelReason: 'Müşteri vazgeçti',
+          cancelledFromStatus: 'IN_PROGRESS' }, { allowedActions: [] }) });
+    });
+    await renderScreen(job, staffUser, fetch);
+    await act(async () => { buttonByName(host, 'İşi iptal et')!.click(); });
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Tek seferlik takip');
+    expect(dialog.querySelector('input[value="END_CYCLE"]')).toBeNull();
+    await act(async () => {
+      dialog.querySelector<HTMLInputElement>('input[value="CANCEL_ONCE"]')!.click();
+      const reason = dialog.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(reason, 'Müşteri vazgeçti');
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { buttonByName(dialog, 'İşi iptal et')!.click(); });
+    expect(requests).toEqual([{ version: '2', body: { clientActionId: expect.any(String),
+      expectedVersion: job.version, cancelReason: 'Müşteri vazgeçti', followUpContinuity: { decision: 'CANCEL_ONCE' } } }]);
+  });
+
   it('JOB-009: cancelling a follow-up visit requires a continuity decision', async () => {
     const followUpVisit: JobCard = { ...inProgressMeeting(), engagementKind: 'FOLLOW_UP' };
     const cancelled: JobCard = {

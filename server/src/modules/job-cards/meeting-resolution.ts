@@ -83,6 +83,7 @@ export async function readOpenCycle(client: PoolClient, org: string, visit: stri
   if (!result) return null;
   const { open, state, b } = result;
   return { id: String(state.submission), version: Number(state.version), b,
+    channel: open.row.requested_channel, confirmed: Boolean(open.row.confirmed_effect_signature),
     intent: open.row.follow_up_intent, endReason: open.row.end_request_reason,
     outcome: open.row.typed_outcome, meetingAt: (open.row.meeting_at as Date | null)?.toISOString() ?? null,
     typed: open.row.source === 'TYPED', tip: String(open.tip), changes: proposalChangeEvidenceProjection(open.chain) };
@@ -119,7 +120,12 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
   // A legacy JOB-009 body still carries the explicit choice. Resolve its
   // identity under the card and cycle locks, never in the request hash.
   let cancellation;
-  if (followUpCancel) {
+  const oneOffCancel = followUpCancel && membership === 'NON_ROUTINE';
+  if (oneOffCancel) {
+    if (!request.v2 || !request.reason?.trim() || !request.cancelContinuity
+      || request.cancelContinuity.decision === 'END_CYCLE' || !await source.oneOff?.()) throw conflict();
+  } else if (request.cancelContinuity?.decision === 'CANCEL_ONCE') throw conflict();
+  if (followUpCancel && !oneOffCancel) {
     if (!ledger || !request.cancelContinuity || !request.reason?.trim()
       || (membership !== 'ACTIVE_MEMBER' && membership !== 'ROUTINE_ROOT')
       || !await ledger.supportsCancellation(client)) throw conflict();
@@ -136,9 +142,9 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
     // Pre-writer approval has no immutable plan/decision to bind. Only
     // genuine legacy cards may keep using JOB-008 without that evidence.
     if (target || decision || (kind === 'APPROVE' && membership !== 'UNKNOWN_LEGACY')) throw conflict();
-    if (!cancellation) return;
+    if (!cancellation && !oneOffCancel) return;
     if (job.status === 'WAITING_APPROVAL') throw conflict();
-    return { request, cancellation, plan: cancellation.plan, open: null, evidence: null };
+    return { request, oneOffCancel, cancellation, plan: cancellation?.plan, open: null, evidence: null };
   }
   if (open.version !== job.version || (open.typed ? target !== open.id : target !== undefined)) throw conflict();
   const routine = membership === 'ROUTINE_ROOT' || membership === 'ACTIVE_MEMBER';
@@ -155,6 +161,10 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
         } else if (decision !== (request.scheduledAt === undefined ? 'ROUTINE_CONTINUE' : 'ROUTINE_CONTINUE_RESCHEDULED')) {
           throw conflict();
         }
+      } else if (open.b && membership === 'NON_ROUTINE') {
+        if (!request.v2 || decision !== 'NON_ROUTINE_FOLLOW_UP' || !await source.oneOff?.()
+          || (job.engagementKind !== 'TRAINING' && job.engagementKind !== 'PRODUCT_DEMO')
+          || open.intent !== 'REQUEST_FOLLOW_UP' || open.channel !== 'ON_SITE' || !open.confirmed) throw conflict();
       } else if (open.b) {
         if (membership !== 'ROUTINE_ROOT' && membership !== 'ACTIVE_MEMBER') throw conflict();
         const changed = request.scheduledAt !== undefined
@@ -181,7 +191,7 @@ export async function prepareResolution(client: PoolClient, request: ResolutionR
     end: decision === 'ROUTINE_END_ACCEPTED', meetingAt: open.meetingAt,
     days: routineTargetDays(open.intent, open.outcome),
   } : undefined;
-  return { request, open, evidence, plan, routineDecision, cancellation, endCycle: ledger?.end,
+  return { request, open, evidence, plan, routineDecision, oneOffCancel, cancellation, endCycle: ledger?.end,
     startCycle: !cancellation && (firstApproval || plan) ? startCycle : undefined };
 }
 
@@ -194,6 +204,11 @@ export async function finishResolution(client: PoolClient, pending: PendingResol
   const { request, open, evidence, activityId } = pending;
   const { actor, job, kind, sale } = request;
   if (!activityId || intents.length !== (sale ? 2 : kind === 'INVALIDATE' ? 0 : 1)) throw corrupt();
+  if (pending.oneOffCancel) {
+    if ((request.cancelContinuity?.decision === 'RESCHEDULE') !== Boolean(result.followUpJobCardId)
+      || result.visitCycle) throw corrupt();
+    if (!open) return;
+  }
   if (pending.cancellation) {
     const { plan, ledger, decision } = pending.cancellation;
     const child = result.followUpJobCardId;

@@ -521,6 +521,9 @@ async function stageDecision(tx: JobCardTransaction, actor: JobCardActor, job: J
   if (command !== 'APPROVE' && command !== 'REQUEST_REVISION'
     && command !== 'WITHDRAW_FROM_APPROVAL' && command !== 'CANCEL') return;
   if (!tx.stageMeetingResolution && (target || decision)) throw validation('meetingSubmissionId');
+  if (definition.cancelContinuity?.decision === 'CANCEL_ONCE' && !tx.meetingSource?.oneOff) {
+    throw validation('followUpContinuity');
+  }
   await tx.stageMeetingResolution?.({
     actor, job, sale, kind: command, target, decision, cancelContinuity: definition.cancelContinuity,
     expectedVisitCycle: definition.expectedVisitCycle, v2: definition.meetingContractVersion === '2',
@@ -2183,11 +2186,15 @@ export class JobCardService {
     }
     if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
     if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
+    const session = job.type === 'SALES_MEETING' && !routine && job.customerId
+      && (engagementKind === 'TRAINING' || engagementKind === 'PRODUCT_DEMO')
+      && await transaction.meetingSource?.oneOff?.();
     const activity = await transaction.appendActivity({
       organizationId: actor.organizationId, jobCardId: job.id, actorId: actor.id,
       event: 'JOB_CREATED', clientActionId: input.clientActionId,
       newValue: createdValue,
-      metadata: routine || frequencyAdvisory ? {
+      metadata: routine || session || frequencyAdvisory ? {
+        ...(session && visitOrigin('NON_ROUTINE', job.customerId, engagementKind)),
         ...(frequencyAdvisory && { customerFrequencyAdvisory: frequencyAdvisory }),
         ...(routine && { ...visitOrigin('ROUTINE_START', input.customerId, engagementKind),
           independentRoutine: routine }),
@@ -3061,6 +3068,9 @@ export class JobCardService {
           requestTime,
           activityMetadata: {
             sourceJobCardId,
+            ...(input.type === 'SALES_MEETING' && input.engagementKind === 'FOLLOW_UP'
+              && await transaction.meetingSource?.oneOff?.()
+              ? { ...visitOrigin('NON_ROUTINE', source.customerId, 'FOLLOW_UP'), manualFollowUp: true } : {}),
           },
           assignmentOffer: {
             openedReason: 'FOLLOW_UP_CREATE',
@@ -3939,6 +3949,7 @@ export class JobCardService {
           metContactId,
         };
         const typed = input.draft ? prepareDraft({ ...job, meetingSource,
+          oneOff: meetingSource === 'NON_ROUTINE' && await transaction.meetingSource?.oneOff?.(),
           routineReview: await transaction.meetingSource?.routineReview?.() }, current, candidate, input,
           current.timezone ?? await transaction.getOrganizationTimezone(actor.organizationId), requestTime) : null;
         if (typed) {
@@ -4398,7 +4409,9 @@ export class JobCardService {
         if (meeting?.draft) {
           if (nextCustomerId !== job.customerId) throw validation('customerId');
           const next = { ...job, ...fields };
-          const state = evaluateDraft({ ...next, meetingSource: source, routineReview: await transaction.meetingSource?.routineReview?.() }, meeting, meeting.draft, meeting.timezone!, this.now());
+          const state = evaluateDraft({ ...next, meetingSource: source,
+            oneOff: source === 'NON_ROUTINE' && await transaction.meetingSource?.oneOff?.(),
+            routineReview: await transaction.meetingSource?.routineReview?.() }, meeting, meeting.draft, meeting.timezone!, this.now());
           if (meeting.confirmation || (!state.projection && meeting.outcome)) {
             await transaction.invalidateMeetingEffect(actor.organizationId, jobCardId);
           }
@@ -6961,7 +6974,7 @@ export class JobCardService {
   async approve(actor: JobCardActor, jobCardId: string, input: ApproveInput, presentation?: LifecyclePresentation) {
     parseMeetingContractVersion(presentation?.meetingContractVersion);
     const lifecycleInput = this.lifecycleInput(input);
-    if (input.meetingDecision !== undefined && !['NON_ROUTINE_NO_FOLLOW_UP', 'ROUTINE_CONTINUE',
+    if (input.meetingDecision !== undefined && !['NON_ROUTINE_FOLLOW_UP', 'NON_ROUTINE_NO_FOLLOW_UP', 'ROUTINE_CONTINUE',
       'ROUTINE_CONTINUE_RESCHEDULED', 'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED'].includes(input.meetingDecision)) throw validation('meetingDecision');
     if (input.meetingDecision === 'ROUTINE_END_ACCEPTED' && input.followUp !== undefined) throw validation('followUp');
     if (input.expectedVisitCycle !== undefined && (presentation?.meetingContractVersion !== '2'
@@ -7076,10 +7089,9 @@ export class JobCardService {
         followUpInstructions: supplied?.followUpInstructions ?? defaultFollowUpInstructions(job.title),
       };
     }
-    const followUpRequired = submission.readiness.draftReadiness?.cell !== 'GY' && requiresMandatoryFollowUpProposal({
-      ...job,
-      ...submissionMeetingDetails,
-    });
+    const followUpRequired = submission.readiness.draftReadiness
+      ? Boolean(submission.meetingProof?.canonicalInput)
+      : requiresMandatoryFollowUpProposal({ ...job, ...submissionMeetingDetails });
     if (!followUpRequired && proposalInput !== undefined) {
       throw new AppError(
         'FOLLOW_UP_PROPOSAL_INVALID',
@@ -8541,9 +8553,7 @@ export class JobCardService {
           // JOB-009: the cancel records whether the follow-up cycle continues.
           metadata = {
             ...(metadata ?? {}),
-            followUpContinuity: definition.cancelContinuity.decision === 'RESCHEDULE'
-              ? { decision: 'RESCHEDULE', scheduledAt: definition.cancelContinuity.scheduledAt }
-              : { decision: 'END_CYCLE', endReason: definition.cancelContinuity.endReason },
+            followUpContinuity: definition.cancelContinuity,
           };
         }
         if (assignmentOfferMetadata !== null) {
@@ -9705,10 +9715,8 @@ export class JobCardService {
     const meetingDetails = job.type === 'SALES_MEETING'
       ? await tx.getSubmissionMeetingDetails(actor.organizationId, job.id)
       : null;
-    const followUpRequired = !!review || requiresMandatoryFollowUpProposal({
-      ...job,
-      ...meetingDetails,
-    });
+    const followUpRequired = tx.nonRoutinePlan
+      ?? (!!review || requiresMandatoryFollowUpProposal({ ...job, ...meetingDetails }));
     const persisted = job.followUpProposedAt !== null
       && job.followUpProposedType !== null
       && job.followUpProposedAssignee !== null
@@ -10667,6 +10675,8 @@ export class JobCardService {
           }
         : {}),
       followUpContext,
+      ...(job.engagementKind === 'FOLLOW_UP' && await reader.meetingSource?.oneOff?.()
+        && await reader.meetingSource?.(persistedJob) === 'NON_ROUTINE' && { oneOffFollowUp: true as const }),
       followUpProposal,
       // SALE-002 §5.5: the provenance link exists only for a viewer who can
       // read the sale (STAFF: the sale's own assignee).

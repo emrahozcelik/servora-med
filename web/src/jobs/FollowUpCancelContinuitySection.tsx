@@ -1,12 +1,14 @@
 import { type ReactNode, type RefObject } from 'react';
 
-import { FOLLOW_UP_CYCLE_END_REASONS, type FollowUpCycleEndReason } from './jobs-api';
+import { FOLLOW_UP_CYCLE_END_REASONS, type FollowUpCancelContinuity, type FollowUpCycleEndReason } from './jobs-api';
 import { followUpCycleEndReasonLabels } from './job-workflow-presentation';
+import { localDateTimeToIso } from './scheduling';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 
 /** JOB-009 cancel draft for a follow-up visit; validated in JobDetail. */
 export type FollowUpCancelContinuityDraft = {
-  decision: 'RESCHEDULE' | 'END_CYCLE' | null;
+  oneOff?: boolean;
+  decision: 'RESCHEDULE' | 'CANCEL_ONCE' | 'END_CYCLE' | null;
   /** Device-local `YYYY-MM-DDTHH:mm` from the datetime-local input. */
   scheduledLocal: string;
   endReason: FollowUpCycleEndReason | '';
@@ -26,18 +28,46 @@ export type FollowUpCancelContinuitySectionProps = {
 };
 
 /**
- * Cancelling a follow-up visit must keep the customer's visit cycle with a
- * replacement visit or end it with a structured reason (JOB-009).
+ * JOB-009: turn the cancel continuity draft into the request field, or the
+ * inline message that keeps the dialog open. The server re-validates.
  */
+export function resolveCancelContinuity(
+  draft: FollowUpCancelContinuityDraft,
+  now: Date = new Date(),
+): { continuity: FollowUpCancelContinuity } | { error: string } {
+  if (draft.decision === null) {
+    if (draft.oneOff) return { error: 'Yeni bir tarih seçin veya yalnızca bu ziyareti iptal edin.' };
+    return { error: 'Yeniden planlamayı ya da döngüyü sonlandırmayı seçin.' };
+  }
+  if (draft.decision === 'CANCEL_ONCE') return { continuity: { decision: 'CANCEL_ONCE' } };
+  if (draft.decision === 'END_CYCLE') {
+    if (draft.endReason === '') return { error: 'Sonlandırma nedenini seçin.' };
+    return { continuity: { decision: 'END_CYCLE', endReason: draft.endReason } };
+  }
+  if (!draft.scheduledLocal.trim()) return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
+  let scheduledAt: string;
+  try {
+    scheduledAt = localDateTimeToIso(draft.scheduledLocal);
+  } catch {
+    return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
+  }
+  if (Date.parse(scheduledAt) <= now.valueOf()) {
+    return { error: 'Yeni ziyaret zamanı gelecekte olmalıdır.' };
+  }
+  return { continuity: { decision: 'RESCHEDULE', scheduledAt } };
+}
+
 export function FollowUpCancelContinuitySection(props: FollowUpCancelContinuitySectionProps): ReactNode {
   const { draft, inlineError, onChange, initialFocusRef } = props;
+  const stop = draft.oneOff ? 'CANCEL_ONCE' : 'END_CYCLE';
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const errorId = inlineError ? 'follow-up-cancel-continuity-error' : undefined;
   return (
     <fieldset className="follow-up-cancel-continuity" aria-describedby={errorId}>
-      <legend>Takip döngüsü</legend>
+      <legend>{draft.oneOff ? 'Tek seferlik takip' : 'Takip döngüsü'}</legend>
       <p className="form-help">
-        Bu ziyaret müşterinin takip döngüsünün parçası. Yeni bir ziyaret planlayın ya da döngüyü neden sonlandırdığınızı seçin.
+        {draft.oneOff ? 'Yeni bir tarih seçin veya yalnızca bu ziyareti iptal edin.'
+          : 'Bu ziyaret müşterinin takip döngüsünün parçası. Yeni bir ziyaret planlayın ya da döngüyü neden sonlandırdığınızı seçin.'}
       </p>
       <div className="follow-up-cancel-choices">
         <label className="follow-up-cancel-choice">
@@ -57,11 +87,11 @@ export function FollowUpCancelContinuitySection(props: FollowUpCancelContinuityS
           <input
             type="radio"
             name="follow-up-cancel-decision"
-            value="END_CYCLE"
-            checked={draft.decision === 'END_CYCLE'}
-            onChange={() => onChange({ decision: 'END_CYCLE' })}
+            value={stop}
+            checked={draft.decision === stop}
+            onChange={() => onChange({ decision: stop })}
           />
-          <span>Döngüyü sonlandır</span>
+          <span>{draft.oneOff ? 'Yalnızca bu ziyareti iptal et' : 'Döngüyü sonlandır'}</span>
         </label>
       </div>
       {draft.decision === 'RESCHEDULE' && (

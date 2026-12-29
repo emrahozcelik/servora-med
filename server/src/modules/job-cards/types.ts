@@ -537,7 +537,7 @@ export type JobCard = {
 
 export type VisitCycleRef = { id: string; version: number };
 export type MeetingTarget = { meetingSubmissionId?: string };
-export type MeetingDecision = 'NON_ROUTINE_NO_FOLLOW_UP' | 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED'
+export type MeetingDecision = 'NON_ROUTINE_FOLLOW_UP' | 'NON_ROUTINE_NO_FOLLOW_UP' | 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED'
   | 'ROUTINE_END_ACCEPTED' | 'ROUTINE_END_REJECTED';
 
 export type JobCardInvalidationInput = MeetingTarget & {
@@ -1211,6 +1211,7 @@ export type JobCardDetail = Omit<
    */
   deliverySourceSaleId: string | null;
   workflowContext: JobWorkflowContext;
+  oneOffFollowUp?: true;
   followUpContext: JobCardFollowUpContext | null;
   followUpProposal: FollowUpProposal | null;
   /** JOB-010 release 2b: latest offer, an OPEN offer past its deadline is EXPIRED. */

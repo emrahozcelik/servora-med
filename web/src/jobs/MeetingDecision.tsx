@@ -23,7 +23,9 @@ function matches(job: JobCard, review: ManagerReview) {
 }
 
 export function meetingCancelTarget(job: JobCard, details?: MeetingDetails | null) {
-  if (job.status !== 'WAITING_APPROVAL' || !details?.draft) return {};
+  if (job.status !== 'WAITING_APPROVAL' || !details?.draft) {
+    return job.oneOffFollowUp ? { meetingContractVersion: 2 as const } : {};
+  }
   const review = details.managerReview;
   const target = review ? { meetingSubmissionId: review.id,
     ...(review.cycle && { expectedVisitCycle: review.cycle }) } : details.openTarget;
@@ -37,6 +39,11 @@ export function meetingCancelTarget(job: JobCard, details?: MeetingDetails | nul
 function options(review: ManagerReview): [Choice, string][] {
   const intent = review.draft.followUpIntent;
   if (review.source === 'NON_ROUTINE') {
+    if (review.current && !review.cycle && intent === 'REQUEST_FOLLOW_UP'
+      && review.draft.requestedChannel === 'ON_SITE'
+      && (review.engagementKind === 'PRODUCT_DEMO' || review.engagementKind === 'TRAINING')) {
+      return [['continue', 'Tek seferlik ziyareti onayla'], ['manual', 'Farklı tarihle onayla']];
+    }
     return !review.current && intent === 'NO_ADDITIONAL_FOLLOW_UP' ? [['finish', 'Takipsiz tamamla']] : [];
   }
   if (intent === 'REQUEST_ROUTINE_END' && review.draft.endRequestReason?.trim() && !review.current) {
@@ -137,6 +144,7 @@ export function useMeetingDecision(job: JobCard | null, details: MeetingDetails 
   }
   if (review.cycle) input.expectedVisitCycle = review.cycle;
   input.meetingDecision = choice === 'finish' ? 'NON_ROUTINE_NO_FOLLOW_UP'
+    : review.source === 'NON_ROUTINE' ? 'NON_ROUTINE_FOLLOW_UP'
     : choice === 'end' ? 'ROUTINE_END_ACCEPTED' : endRequest ? 'ROUTINE_END_REJECTED'
     : choice === 'manual' ? 'ROUTINE_CONTINUE_RESCHEDULED' : 'ROUTINE_CONTINUE';
   if (at && (choice === 'manual' || choice === 'continue')) {
@@ -146,6 +154,7 @@ export function useMeetingDecision(job: JobCard | null, details: MeetingDetails 
   const name = b && b.assignedTo !== job.assignedTo ? 'Önerideki personel' : job.assignee.name;
   const effect = choice === 'finish' ? (job.engagementKind === 'TRAINING' ? 'Eğitim' : 'Görüşme') + ' tamamlanacak. Takip işi açılmayacak.'
     : choice === 'end' ? 'Bu müşterinin yalnızca bu ziyaret döngüsü kapanacak. Takip işi açılmayacak.'
+    : review.source === 'NON_ROUTINE' && at ? 'Tek seferlik takip ziyareti açılacak · ' + name + ' · ' + when(at)
     : choice === 'continue' && b ? 'Bu planla bir takip ziyareti açılacak.'
     : (endRequest ? 'Sonlandırma talebi reddedilecek. ' : '') + 'Bir takip ziyareti açılacak · ' + name
       + (at ? ' · ' + when(at) : ' · İlk uygun saat');

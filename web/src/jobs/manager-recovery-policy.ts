@@ -1095,7 +1095,7 @@ export function buildManagerRecoveryPreview(input: {
     CorrectClosureEligibility,
     'canOptInClosure' | 'hasQualifyingChange' | 'requestReasonCode'
   >;
-  followUpCancelDecision?: 'RESCHEDULE' | 'END_CYCLE' | null;
+  followUpCancelDecision?: 'RESCHEDULE' | 'CANCEL_ONCE' | 'END_CYCLE' | null;
 }): ManagerRecoveryPreview {
   const {
     job,
