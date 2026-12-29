@@ -1952,6 +1952,70 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     }
   });
 
+  it.each([
+    ['single', '2026-10-25T00:30:00.000Z'], ['single', '2026-10-25T01:30:00.000Z'],
+    ['bulk', '2026-10-25T00:30:00.000Z'], ['bulk', '2026-10-25T01:30:00.000Z'],
+  ])('preserves the click instant and skips unchanged single saves after %s at %s', async (mode, minute) => {
+      const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+        workflowContext: staffContext('IN_PROGRESS', {}, { allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'] }) };
+      const writes: string[] = [];
+      const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
+        if (url.endsWith('/delivery-items/i1') && init?.method === 'PATCH') {
+          const time = JSON.parse(String(init.body)).deliveredAt;
+          writes.push(time);
+          return Response.json({ item: { ...item, id: 'i1', deliveredAt: time }, jobCardVersion: card.version + writes.length });
+        }
+        if (url.endsWith('/delivery-items')) return Response.json({ items: [
+          { ...item, id: 'i1', deliveredAt: writes.at(-1) ?? null }, { ...item, id: 'i2', deliveredAt: minute },
+        ] });
+        if (url.includes('/notes?')) return Response.json(emptyPage);
+        if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
+        if (detailUrlMatches(url, card.id)) return Response.json({ ...card, version: card.version + writes.length });
+        throw new Error('Unexpected request: ' + url);
+      });
+      await renderScreen(card, new FakeRealtimeEventSource(), fetch);
+      const field = () => host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')!;
+      const save = async () => act(async () => { field().form!.requestSubmit(); await settle(); });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(Date.parse(minute) + 37_000);
+        await act(async () => {
+          if (mode === 'single') buttonByName(field().form!, 'Şimdi')!.click();
+          else buttonByName(host, 'Boş kalemlere şimdiki saati uygula')!.click();
+          await settle();
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      if (mode === 'single') await save();
+      expect(writes).toEqual([minute]);
+      await save();
+      expect(writes).toEqual([minute]);
+      const edit = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await edit('2026-10-25T08:15');
+      await save();
+      expect(writes).toEqual([minute, new Date('2026-10-25T08:15').toISOString()]);
+      if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Berlin') {
+        await edit('2026-03-29T02:30');
+        await save();
+        expect(writes).toHaveLength(2);
+        expect(field().form!.textContent).toContain('bu saat geçerli değil');
+        await edit('2026-10-25T02:30');
+        await save();
+        expect(writes).toHaveLength(2);
+        const options = field().form!.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+        expect(options).toHaveLength(2);
+        await act(async () => options[minute.includes('T01:') ? 1 : 0].click());
+        await save();
+        expect(writes[2]).toBe(minute);
+      }
+    });
+
   const batchDeliveredAt = '2026-11-20T12:00:00.000Z';
 
   async function applyBatchTime(version: number, count: 1 | 2 = 2, minute = batchDeliveredAt) {

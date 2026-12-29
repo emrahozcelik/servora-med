@@ -4179,6 +4179,11 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
   grid-column: 1 / -1;
   min-width: 0;
 }
+.delivery-actual-time-form .secondary-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 680;
+}
 .delivery-actual-time-form .field-group {
   margin-top: 0.65rem;
 }

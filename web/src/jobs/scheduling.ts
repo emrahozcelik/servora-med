@@ -45,6 +45,24 @@ export function isoInstantToLocalDateTimeCeilMinute(value: string): string {
   return formatLocalDateTime(new Date(ceiledMs));
 }
 
+export function currentDeliveryMinute() {
+  return new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+}
+
+/** A manual wall time can have two instants. Check the actual offset change,
+ * including non-hour transitions, and require both to round-trip. */
+export function repeatedDeliveryInstants(value: string) {
+  if (!value) return null;
+  const first = new Date(value);
+  if (!Number.isFinite(first.getTime()) || formatLocalDateTime(first) !== value) return null;
+  const tomorrow = new Date(first);
+  tomorrow.setDate(first.getDate() + 1);
+  const minutes = tomorrow.getTimezoneOffset() - first.getTimezoneOffset();
+  if (minutes <= 0) return null;
+  const second = new Date(first.getTime() + minutes * 60_000);
+  return formatLocalDateTime(second) === value ? [first.toISOString(), second.toISOString()] : null;
+}
+
 /** Format the current device-local time for a convenience-only execution input default. */
 export function defaultDeliveredAtLocalValue(now = new Date()): string {
   return formatLocalDateTime(now);
