@@ -590,6 +590,8 @@ describe('JobCard routes', () => {
     const url = `/api/job-cards/${id}/meeting-details/follow-up-time`;
     const get = await app.inject({ method: 'GET', url: url + '?expectedVersion=1' });
     const post = await app.inject({ method: 'POST', url, payload: { expectedVersion: 1 } });
+    const detail = await app.inject({ method: 'GET', url: '/api/job-cards/' + id });
+    expect(detail.headers['x-job-time-receipt']).toBe(preview && writer ? '1' : undefined);
     const receipt = await app.inject({ method: 'GET', url: url + '/receipts/action-1' });
     expect(receipt.statusCode).toBe(preview && writer ? 200 : 404);
     expect(service.readTimePreferenceReceipt).toHaveBeenCalledTimes(preview && writer ? 1 : 0);

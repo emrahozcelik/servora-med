@@ -9949,7 +9949,9 @@ export class JobCardService {
       if (!staff || !reader.preferenceReceipt) throw missing();
       assertCanCreateForAssignee(actor, staff);
       const preference = await reader.preferenceReceipt(actor.organizationId, job.id, actor.id, clientActionId);
-      return { jobCardId, clientActionId, preference };
+      // Version and receipt share the authorized snapshot. Absence alone cannot
+      // rule out a concurrent commit at the caller's expected version.
+      return { jobCardId, jobCardVersion: job.version, clientActionId, preference };
     });
   }
 

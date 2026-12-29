@@ -338,6 +338,7 @@ export type MeetingHeldDeclaration = {
 };
 export type JobCard = {
   assignmentWindowApplies?: boolean;
+  timeReceiptReader?: true;
   outcomeReader?: true;
   id: string; organizationId: string; organizationTimezone?: string;
   type: JobCardType; status: JobCardStatus;
@@ -2214,16 +2215,19 @@ export const listJobCardBoard = getJobCardBoard;
  * in on the detail screens that can submit.
  */
 export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}): Promise<JobCard> => {
+  let timeReceiptReader = false;
   let assignmentWindowApplies: boolean | undefined;
   let outcomeReader = false;
   const job = parseJobCard(await request(`${jobPath(id)}${query({
     includeSubmitLocationCapability: options.includeSubmitLocationCapability === true ? 'true' : undefined,
   })}`, undefined, headers => {
+    timeReceiptReader = headers.get('x-job-time-receipt') === '1';
     outcomeReader = headers.get('x-job-outcome-review') === '1';
     const windowHint = headers.get('x-job-assignment-window');
     if (windowHint === '1' || windowHint === '0') assignmentWindowApplies = windowHint === '1';
   }));
   if (assignmentWindowApplies !== undefined) job.assignmentWindowApplies = assignmentWindowApplies;
+  if (timeReceiptReader) job.timeReceiptReader = true;
   if (outcomeReader) job.outcomeReader = true;
   return job;
 };
@@ -2442,12 +2446,15 @@ export async function readVisitTimeReceipt(id: string, input: VisitTimeInput) {
   const { clientActionId, expectedVersion, timePreference } = input;
   const v = object(await request(visitTimePath(id) + '/receipts/' + encodeURIComponent(clientActionId)));
   if (v.clientActionId !== clientActionId || v.jobCardId !== id) invalid('receipt');
-  if (v.preference === null) return null;
+  // A mixed deployment may still answer with an unversioned receipt.
+  const version = v.jobCardVersion === undefined ? null : positiveSafeInteger(v.jobCardVersion, 'jobCardVersion');
+  if (v.preference === null) return { version, saved: false };
   const saved = object(v.preference);
   if (saved.savedVersion !== expectedVersion + 1 || saved.contextId !== timePreference.contextId
     || saved.selectedAt !== timePreference.selectedAt || saved.reason !== timePreference.reason
     || saved.explanation !== timePreference.explanation) invalid('preference');
-  return saved.savedVersion;
+  if (version !== null && version < saved.savedVersion) invalid('jobCardVersion');
+  return { version: version ?? saved.savedVersion, saved: true };
 }
 
 export async function saveVisitTime(id: string, { timePreference, clientActionId, expectedVersion }: VisitTimeInput) {

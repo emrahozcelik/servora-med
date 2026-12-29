@@ -2789,6 +2789,9 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       if (sql.includes('INSERT INTO draft_time_preferences')) throw new Error('rollback');
     })).status).toBe(500);
     expect(await effects(db, true)).toEqual(baseline);
+    const receiptPath = timing.path + '/receipts/';
+    const receiptRequest = { actor: timing.actor, path: receiptPath + choice.payload.clientActionId, version: '' };
+    expect(await ok(receiptRequest)).toMatchObject({ jobCardVersion: held.jobCardVersion, preference: null });
     const saved = await ok(choice);
     expect(saved.preference).toMatchObject({
       savedVersion: held.jobCardVersion + 1, suggestion: { contextId: refreshedTime.contextId,
@@ -2818,15 +2821,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(await send({ ...timing, version: '?expectedVersion=' + fixed.jobCardVersion }))
       .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
     // A later choice and a fixed plan cannot change this earlier operation's outcome.
-    const receiptPath = timing.path + '/receipts/';
-    const receiptRequest = { actor: timing.actor, path: receiptPath + choice.payload.clientActionId, version: '' };
     const beforeChecks = await effects(db, true);
     expect(await ok(receiptRequest)).toEqual({
-      jobCardId: visit.id, clientActionId: choice.payload.clientActionId,
+      jobCardId: visit.id, jobCardVersion: fixed.jobCardVersion, clientActionId: choice.payload.clientActionId,
       preference: { savedVersion: saved.jobCardVersion, contextId: refreshedTime.contextId,
         selectedAt: '2099-01-20T10:15:00.000Z', reason: 'OTHER', explanation: 'Klinik kapalı' },
     });
-    expect((await ok({ ...receiptRequest, path: receiptPath + randomUUID() })).preference).toBeNull();
+    const absent = randomUUID();
+    expect(await ok({ ...receiptRequest, path: receiptPath + absent })).toEqual({
+      jobCardId: visit.id, clientActionId: absent, jobCardVersion: fixed.jobCardVersion, preference: null,
+    });
     expect((await send({ ...receiptRequest, actor: manager })).status).toBe(403);
     expect((await send({ ...receiptRequest, actor: mover })).status).toBe(404);
     expect(await effects(db, true)).toEqual(beforeChecks);

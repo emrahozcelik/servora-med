@@ -64,7 +64,8 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     app.post<{ Params: { id: string } }>('/:id/bring-forward', { preHandler: options.authenticate },
       request => options.service.bringForward(jobCardActor(request), request.params.id, request.body));
   }
-  if (options.draftFollowUpTimeEnabled && options.draftTimePreferenceEnabled) {
+  const timeReceipts = options.draftFollowUpTimeEnabled && options.draftTimePreferenceEnabled;
+  if (timeReceipts) {
     app.get<{ Params: { id: string; clientActionId: string } }>('/:id/meeting-details/follow-up-time/receipts/:clientActionId',
       { preHandler: options.authenticate }, (request, reply) => {
         reply.header('cache-control', 'private, no-store');
@@ -150,6 +151,7 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     // Discovery is separate from authorization. Disabled writers still serve history.
     if (outcomes) reply.header('x-job-outcome-review','1');
     const card = await h.detail(request);
+    if (timeReceipts) reply.header('x-job-time-receipt', '1');
     // A manager's own commands cannot distinguish a historical offer after
     // rollback from one that still governs the assignee's acceptance.
     if (card.type === 'PRODUCT_DELIVERY' && card.status === 'NEW'
