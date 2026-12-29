@@ -2438,6 +2438,18 @@ export async function getVisitTime(id: string, version: number, assignedTo: stri
     } };
 }
 
+export async function readVisitTimeReceipt(id: string, input: VisitTimeInput) {
+  const { clientActionId, expectedVersion, timePreference } = input;
+  const v = object(await request(visitTimePath(id) + '/receipts/' + encodeURIComponent(clientActionId)));
+  if (v.clientActionId !== clientActionId || v.jobCardId !== id) invalid('receipt');
+  if (v.preference === null) return null;
+  const saved = object(v.preference);
+  if (saved.savedVersion !== expectedVersion + 1 || saved.contextId !== timePreference.contextId
+    || saved.selectedAt !== timePreference.selectedAt || saved.reason !== timePreference.reason
+    || saved.explanation !== timePreference.explanation) invalid('preference');
+  return saved.savedVersion;
+}
+
 export async function saveVisitTime(id: string, { timePreference, clientActionId, expectedVersion }: VisitTimeInput) {
   const v = object(await request(visitTimePath(id), json('POST', { clientActionId, expectedVersion, ...timePreference })));
   const saved = object(v.preference);

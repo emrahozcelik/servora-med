@@ -1,7 +1,7 @@
 import { meetingHistoryIntegrityViolation } from './meeting-history-evidence.js';
 import { ROUTINE_START_OPERATION } from './routine-start-command.js';
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
-import { lastPreference, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
+import { lastPreference, preferenceReceipt, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, supportsRoutineReview, visitOrigin, visitCycleWriter } from './visit-cycle.js';
 import { reviewRoutineStart, type RoutineReview } from './routine-start.js';
 import type { JobCardMutationReceipt } from './types.js';
@@ -2046,6 +2046,7 @@ export interface MeetingSnapshotReader extends SubmissionReader, Pick<JobCardTra
   getOrganizationTimezone(organizationId: string): Promise<string>;
   findJobCard(organizationId: string, jobCardId: string): Promise<JobCard | null>;
   findMeetingReadModel(organizationId: string, jobCardId: string): Promise<MeetingReadModel | null>;
+  preferenceReceipt?(org: string, id: string, staff: string, action: string): ReturnType<typeof preferenceReceipt>;
   lastPreference?(org: string, id: string, staff: string): Promise<DraftTimePreference | null>;
   resolvedSubmission?(org: string, job: string, id: string): Promise<MeetingSubmissionRaw | null>;
   managerReview?(job: JobCard, submissionId: string): Promise<ManagerMeetingReview>;
@@ -6138,6 +6139,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         override getSubmissionMeetingDetails = (org: string, id: string) =>
           repo.getSubmissionMeetingDetails(org, id, client);
         lastPreference = lastPreference.bind(null, client);
+        preferenceReceipt = preferenceReceipt.bind(null, client);
         resolvedSubmission = (org: string, job: string, id: string) => repo.findMeetingSubmission(org, job, id, client);
         async managerReview(job: JobCard, submissionId: string): Promise<ManagerMeetingReview> {
           // Stay on the same authorized, read-only snapshot as the declaration,

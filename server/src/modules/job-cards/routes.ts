@@ -65,6 +65,12 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
       request => options.service.bringForward(jobCardActor(request), request.params.id, request.body));
   }
   if (options.draftFollowUpTimeEnabled && options.draftTimePreferenceEnabled) {
+    app.get<{ Params: { id: string; clientActionId: string } }>('/:id/meeting-details/follow-up-time/receipts/:clientActionId',
+      { preHandler: options.authenticate }, (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        const { id, clientActionId } = request.params;
+        return options.service.readTimePreferenceReceipt(jobCardActor(request), id, clientActionId);
+      });
     app.post<{ Params: { id: string } }>('/:id/meeting-details/follow-up-time',
       { preHandler: options.authenticate }, (request, reply) => {
         reply.header('cache-control', 'private, no-store');

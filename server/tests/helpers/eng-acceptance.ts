@@ -2817,6 +2817,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const fixed = await change(reverted.jobCardVersion, { customerConfirmedAt: refreshedTime.scheduledAt });
     expect(await send({ ...timing, version: '?expectedVersion=' + fixed.jobCardVersion }))
       .toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
+    // A later choice and a fixed plan cannot change this earlier operation's outcome.
+    const receiptPath = timing.path + '/receipts/';
+    const receiptRequest = { actor: timing.actor, path: receiptPath + choice.payload.clientActionId, version: '' };
+    const beforeChecks = await effects(db, true);
+    expect(await ok(receiptRequest)).toEqual({
+      jobCardId: visit.id, clientActionId: choice.payload.clientActionId,
+      preference: { savedVersion: saved.jobCardVersion, contextId: refreshedTime.contextId,
+        selectedAt: '2099-01-20T10:15:00.000Z', reason: 'OTHER', explanation: 'Klinik kapalı' },
+    });
+    expect((await ok({ ...receiptRequest, path: receiptPath + randomUUID() })).preference).toBeNull();
+    expect((await send({ ...receiptRequest, actor: manager })).status).toBe(403);
+    expect((await send({ ...receiptRequest, actor: mover })).status).toBe(404);
+    expect(await effects(db, true)).toEqual(beforeChecks);
     const phone = await change(fixed.jobCardVersion, { requestedChannel: 'PHONE', customerConfirmedAt: null });
     expect(await send(request)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
     expect(await send({ ...timing, version: '?expectedVersion=' + phone.jobCardVersion }))
@@ -2840,6 +2853,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       const inheritedTime = await ok({ ...inherited, version: '?expectedVersion=' + transferredVersion });
       expect(inheritedTime).toMatchObject({ assignedTo: successor, lastPreference: null });
       expect(await send(choice)).toMatchObject({ status: 404, body: { code: 'JOB_CARD_NOT_FOUND' } });
+      expect((await send(receiptRequest)).status).toBe(404);
+      expect((await ok({ ...receiptRequest, actor: successor })).preference).toBeNull();
       expect(await effects(db, true)).toEqual(afterTransfer);
 
       // The source itself is the only overlapping reservation. Core occupancy

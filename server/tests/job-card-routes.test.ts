@@ -14,6 +14,7 @@ function serviceDouble() {
   const page = { items: [result], total: 1, limit: 25, offset: 0 };
   return {
     previewDraftFollowUpTime: vi.fn().mockResolvedValue({ targetDays: 7 }),
+    readTimePreferenceReceipt: vi.fn().mockResolvedValue({ preference: null }),
     saveDraftTimePreference: vi.fn().mockResolvedValue({ jobCardVersion: 2 }),
     assertSaleCapability: vi.fn().mockResolvedValue(undefined),
     create: vi.fn().mockResolvedValue(result), list: vi.fn().mockResolvedValue(page),
@@ -589,6 +590,13 @@ describe('JobCard routes', () => {
     const url = `/api/job-cards/${id}/meeting-details/follow-up-time`;
     const get = await app.inject({ method: 'GET', url: url + '?expectedVersion=1' });
     const post = await app.inject({ method: 'POST', url, payload: { expectedVersion: 1 } });
+    const receipt = await app.inject({ method: 'GET', url: url + '/receipts/action-1' });
+    expect(receipt.statusCode).toBe(preview && writer ? 200 : 404);
+    expect(service.readTimePreferenceReceipt).toHaveBeenCalledTimes(preview && writer ? 1 : 0);
+    if (preview && writer) {
+      expect(service.readTimePreferenceReceipt).toHaveBeenCalledWith(actor, id, 'action-1');
+      expect(receipt.headers['cache-control']).toBe('private, no-store');
+    }
     expect(get.statusCode).toBe(preview ? 200 : 404);
     expect(post.statusCode).toBe(preview && writer ? 200 : 404);
     expect(service.previewDraftFollowUpTime).toHaveBeenCalledTimes(preview ? 1 : 0);

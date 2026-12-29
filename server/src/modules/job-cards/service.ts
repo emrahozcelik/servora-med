@@ -9937,6 +9937,22 @@ export class JobCardService {
 
   // D03-6: a saved flexible declaration can be evaluated before effect
   // confirmation. This read neither confirms the effect nor reserves a slot.
+  async readTimePreferenceReceipt(actor: JobCardActor, id: string, action: string) {
+    const jobCardId = uuidString(id, 'jobCardId').toLowerCase();
+    const clientActionId = requireActionId(action);
+    if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel kontrol edebilir.');
+    const missing = () => new AppError('JOB_CARD_NOT_FOUND', 404, 'İş bulunamadı.');
+    if (!this.repository.withMeetingSnapshot) throw missing();
+    return this.repository.withMeetingSnapshot(async reader => {
+      const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+      const staff = await reader.getAssignee(actor.organizationId, actor.id);
+      if (!staff || !reader.preferenceReceipt) throw missing();
+      assertCanCreateForAssignee(actor, staff);
+      const preference = await reader.preferenceReceipt(actor.organizationId, job.id, actor.id, clientActionId);
+      return { jobCardId, clientActionId, preference };
+    });
+  }
+
   async previewDraftFollowUpTime(actor: JobCardActor, id: string, expectedVersion: number, includePreference = false) {
     const jobCardId = uuidString(id, 'jobCardId');
     if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel öneri alabilir.');

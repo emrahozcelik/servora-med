@@ -4487,7 +4487,8 @@ describe('Staff JobCard detail', () => {
       projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null } };
   }
 
-  it.each([401, 403, 404, 503, 'writer-off', 'route-off', 'not-committed'] as const)(
+  it.each([401, 403, 404, 503, 'writer-off', 'route-off', 'not-committed',
+    'waiting', 'fixed', 'missing', 'unavailable', 'mismatch', 'receipt401', 'receipt403', 'receipt404'] as const)(
     'preserves an uncertain visit preference when replay is denied (%s)', async mode => {
       const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
       const fallback = mockDetailFetch(card);
@@ -4495,10 +4496,23 @@ describe('Staff JobCard detail', () => {
       const selectedAt = '2099-04-10T09:00:00.000Z';
       const time = { selectedAt, reason: null, explanation: null, savedVersion: card.version + 1 };
       const bodies: string[] = [];
-      let restored = false, reads = 0;
+      const denied = String(mode).startsWith('receipt');
+      const moved = denied || ['waiting', 'fixed', 'missing', 'unavailable', 'mismatch'].includes(String(mode));
+      let restored = false, reads = 0, checks = 0, rejectedPreviews = 0;
       await renderRealtimeScreen(card, new FakeRealtimeEventSource(), vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = withoutSaleCapability(String(input));
-        const version = bodies.length && mode !== 'not-committed' ? time.savedVersion : card.version;
+        const version = moved && restored && mode !== 'fixed' ? card.version + 2
+          : bodies.length && mode !== 'not-committed' ? time.savedVersion : card.version;
+        if (url.includes('/follow-up-time/receipts/')) {
+          checks++;
+          expect(init?.method ?? 'GET').toBe('GET');
+          const { clientActionId } = JSON.parse(bodies[0]);
+          expect(url).toBe('/api/job-cards/' + card.id + '/meeting-details/follow-up-time/receipts/' + clientActionId);
+          if (denied && checks === 1) return Response.json({}, { status: Number(String(mode).slice(-3)) });
+          if (mode === 'unavailable' && checks === 1) return Response.json({}, { status: 503 });
+          return Response.json({ clientActionId, jobCardId: card.id, preference: mode === 'missing' ? null
+            : { ...time, contextId: mode === 'mismatch' ? 'a'.repeat(64) : contextId } });
+        }
         if (url.includes('/follow-up-time')) {
           if (init?.method === 'POST') {
             bodies.push(String(init.body));
@@ -4512,16 +4526,28 @@ describe('Staff JobCard detail', () => {
             return Response.json({ jobCardId: card.id, jobCardVersion: time.savedVersion,
               preference: { ...time, suggestion: { contextId } } });
           }
+          if (restored && mode === 'fixed') {
+            rejectedPreviews++;
+            return Response.json({ code: 'FOLLOW_UP_PROPOSAL_INVALID' }, { status: 409 });
+          }
           if (bodies.length && !restored) return Response.json({}, { status: 404 });
           return Response.json({ jobCardId: card.id, jobCardVersion: version, assignedTo: staffUser.id,
             contextId, scheduledAt: selectedAt, lastPreference: version === time.savedVersion ? time : null });
         }
         if (detailUrlMatches(url, card.id)) {
           reads++;
+          if (moved && restored && mode !== 'fixed') {
+            const workflowContext = waitingApprovalJob().workflowContext;
+            workflowContext.allowedActions = ['VIEW_MEETING_RESULT'];
+            return Response.json({ ...card, status: 'WAITING_APPROVAL', version, workflowContext });
+          }
           if (bodies.length >= 2 && !restored && typeof mode === 'number') return Response.json({}, { status: mode });
           return Response.json({ ...card, version, workflowContext: { ...card.workflowContext, submissionReadiness: {
             evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness: readyDraft(version),
           } } });
+        }
+        if (url.includes('/meeting-details') && !url.includes('meetingContractVersion=2')) {
+          return Response.json({ code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' }, { status: 409 });
         }
         if (url.includes('/meeting-details')) return Response.json({
           jobCardId: card.id, jobCardVersion: version, contractVersion: 2, classification: 'TYPED',
@@ -4555,6 +4581,34 @@ describe('Staff JobCard detail', () => {
       expect(reads).toBe(3);
       expect(bodies).toHaveLength(2);
       expect(host.textContent).not.toContain('Takip zamanı tercihi kaydedildi.');
+      if (moved) {
+        if (mode === 'fixed') expect(rejectedPreviews).toBe(1);
+        expect(buttonByName(host, 'Kaydı kontrol et')).not.toBeNull();
+        await click('Kaydı kontrol et');
+        if (denied) {
+          expect(host.textContent).not.toContain(card.title);
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+          await click('Erişimi tekrar kontrol et');
+          expect(checks).toBe(1);
+          await click('Kaydı kontrol et');
+        }
+        if (mode === 'unavailable') {
+          expect(host.textContent).toContain('Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.');
+          await click('Kaydı kontrol et');
+        }
+        expect(checks).toBe(denied || mode === 'unavailable' ? 2 : 1);
+        expect(bodies).toEqual([original, original]);
+        if (mode === 'missing' || mode === 'mismatch') {
+          expect(host.textContent).toContain('Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.');
+          expect(host.textContent).not.toContain('Zaman tercihi kaydedilemedi');
+          expect(host.textContent).not.toContain('Önceki zaman tercihiniz kaydedilmiş.');
+          expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
+        } else {
+          expect(host.textContent).toContain('Önceki zaman tercihiniz kaydedilmiş.');
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+        }
+        return;
+      }
       await click('Aynı işlemi tekrar dene');
       expect(bodies).toEqual([original, original, original]);
       if (mode === 'not-committed') {

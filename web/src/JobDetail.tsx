@@ -49,7 +49,7 @@ import {
   getFollowUpSuggestion, getJobCard,
   getMeetingDetails, getDeclaredMeeting, listDeliveryItems,
   invalidateJobCard,
-  patchDeliveryItem, patchJobCard, patchMeetingDetails, saveVisitTime, getVisitTime, isVisitTimeAccessDenied,
+  patchDeliveryItem, patchJobCard, patchMeetingDetails, saveVisitTime, getVisitTime, readVisitTimeReceipt, isVisitTimeAccessDenied,
   pastStartAcknowledgementPayload,
   recordPastMeeting,
   requestJobCardRevision, resumeJobCard, startJobCard, submitJobCardForApproval,
@@ -1843,27 +1843,31 @@ const preferenceUnconfirmed = 'Zaman tercihinin kaydedilip kaydedilmediğini do�
 
 // A readable card (even at v+1) is not a receipt for this command.
 // Only an explicit retry may send the original request after access returns.
-function PreferenceRecovery({ job, actorId, canEdit, busy, onRefresh, onRetry }: {
+function PreferenceRecovery({ job, actorId, canEdit, canRead, advanced, busy, onRefresh, onRetry, onCheck }: {
   job: JobCard; actorId: string; canEdit: boolean; busy: boolean;
-  onRefresh: () => void; onRetry: () => void;
+  canRead: boolean; advanced: boolean; onRefresh: () => void; onRetry: () => void; onCheck: () => void;
 }) {
-  const [writable, setWritable] = useState<boolean | null>(canEdit ? null : false);
+  const [writable, setWritable] = useState<boolean | null>(canEdit && !advanced ? null : false);
   useEffect(() => {
-    if (!canEdit) return;
+    if (!canEdit || advanced) return;
     let active = true;
     getVisitTime(job.id, job.version, actorId).then(
       result => { if (active) setWritable(result.writable); },
       () => { if (active) setWritable(false); },
     );
     return () => { active = false; };
-  }, [job.id, job.version, actorId, canEdit]);
+  }, [job.id, job.version, actorId, canEdit, advanced]);
   return <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
     <p role="status">{preferenceUnconfirmed}</p>
-    {writable === null ? <span>Zaman tercihi kontrol ediliyor…</span> : writable
-      ? <button key="retry" type="button" className="secondary-button" disabled={busy}
-          onClick={onRetry}>Aynı işlemi tekrar dene</button>
-      : <button key="refresh" type="button" className="secondary-button" disabled={busy}
-          onClick={onRefresh}>Güncel durumu yenile</button>}
+    <div className="form-actions">
+      {canRead && <button type="button" className="secondary-button" disabled={busy}
+        onClick={onCheck}>Kaydı kontrol et</button>}
+      {(!canRead || !advanced) && (writable === null ? <span>Zaman tercihi kontrol ediliyor…</span> : writable
+        ? <button key="retry" type="button" className="secondary-button" disabled={busy}
+            onClick={onRetry}>Aynı işlemi tekrar dene</button>
+        : <button key="refresh" type="button" className="secondary-button" disabled={busy}
+            onClick={onRefresh}>Güncel durumu yenile</button>)}
+    </div>
   </div>;
 }
 
@@ -4158,6 +4162,47 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       throw caught;
     } finally { endMutationOperation(owner); }
   }
+  async function checkPreferenceReceipt() {
+    const input = meetingAttemptRef.current;
+    const job = latestCanonicalDetail.current?.job;
+    if (!input || !('timePreference' in input) || !job || job.assignedTo !== user.id
+      || !job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) return;
+    const owner = startMutationOperation(input);
+    if (!owner) return;
+    mutationEpoch.current += 1;
+    setPending(true);
+    setMessage('');
+    setMessageIsError(false);
+    try {
+      const savedVersion = await readVisitTimeReceipt(jobId, input);
+      if (!isOperationCurrent(owner.sessionToken, jobId) || meetingAttemptRef.current !== input) return;
+      if (savedVersion === null) {
+        setMessage('Bu işlem için henüz kayıt bulunamadı. Daha sonra tekrar kontrol edin.');
+        return;
+      }
+      // This is proof of the earlier command only, not of today's plan.
+      minimumPreferenceVersion.current = Math.max(minimumPreferenceVersion.current, savedVersion);
+      retainMeetingAttempt(null);
+      meetingGuard.saved();
+      const receipt = 'Önceki zaman tercihiniz kaydedilmiş.';
+      const read = await refreshAfterCommit(receipt);
+      if (read === 'fresh' && await drainAfterCommit(receipt) === 'settled') setMessage(receipt);
+      if (isOperationCurrent(owner.sessionToken, jobId)) onChanged();
+    } catch (error) {
+      if (!isOperationCurrent(owner.sessionToken, jobId)) return;
+      if (isVisitTimeAccessDenied(input, error)) {
+        maskCard(job, 'detail');
+        markRealtimeStale('failed');
+        if (error instanceof ApiError && error.status === 401) onRevalidate?.();
+        return;
+      }
+      setMessage('Kayıt kontrol edilemedi. Tekrar deneyin.');
+      setMessageIsError(true);
+    } finally {
+      endMutationOperation(owner);
+    }
+  }
+
   async function retryMeetingWithoutEditor() {
     const input = meetingAttemptRef.current;
     if (input === null) return;
@@ -5575,7 +5620,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     committedStaleNotice={meetingOwnsConflict ? undefined : staleNotice}
     meetingAttemptNotice={preferenceReplayDenied ? (
       <PreferenceRecovery key={canonicalRevision} job={detail.job} actorId={user.id}
+        canRead={showMeetingResult && detail.job.assignedTo === user.id}
         canEdit={showMeetingResult && editMeeting && detail.job.assignedTo === user.id}
+        advanced={detail.job.status !== 'IN_PROGRESS'
+          || (meetingAttempt !== null && detail.job.version > meetingAttempt.expectedVersion + 1)}
+        onCheck={() => void checkPreferenceReceipt()}
         busy={meetingEditorLocked || realtimeReloadPending || realtimeStaleReason !== null}
         onRefresh={() => recheckCardAccess('detail')} onRetry={() => void retryMeetingWithoutEditor()} />
     ) : meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (

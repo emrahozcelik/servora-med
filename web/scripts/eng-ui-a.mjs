@@ -34,6 +34,8 @@ const matrix = [
   ['desktop', 1440, 900], ['text-200', 1280, 900], ['reflow-400', 320, 225],
   ['reduced-motion', 390, 844],
 ];
+const checkReceipt = process.env.ENG_UI_RECEIPT === '1';
+if (checkReceipt) matrix.splice(0, matrix.length, ['text-200', 1280, 900]);
 const measurements = [];
 const planning = process.env.ENG_UI_PLANS === '1';
 const decision = process.env.ENG_UI_MANAGER === '1';
@@ -125,7 +127,8 @@ try {
       const reply = json => route.fulfill({ json });
       if (pathname === '/api/auth/me') return reply({ user: asUser(actor) });
       const decisionRoute = decision && [path + '/approve', path + '/request-revision', path + '/follow-ups'].includes(pathname);
-      if (pathname === path + '/meeting-details/follow-up-time' || decisionRoute || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
+      if (pathname.startsWith(path + '/meeting-details/follow-up-time/receipts/')
+        || pathname === path + '/meeting-details/follow-up-time' || decisionRoute || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
         || pathname === path + '/meeting-submissions' || pathname.startsWith(path + '/meeting-submissions/')) {
         const body = req.postDataJSON() ?? undefined;
         const response = decision ? await app.inject({ method, url: pathname + search, payload: body,
@@ -300,6 +303,61 @@ try {
         assert.equal(await page.locator('#visit-preference').count(), 0);
         assert.deepEqual(writes.slice(1).map(w => w.status), [200, 404]);
         repo.draftWritesEnabled = true;
+        if (checkReceipt) {
+          // Another authorized session confirms and submits while this tab is uncertain.
+          const original = writes[1].body;
+          const current = (await send(path)).json();
+          const confirmEffect = current.workflowContext.submissionReadiness.draftReadiness.preview.confirmation;
+          const confirmed = await send(patchUrl, 'PATCH', { clientActionId: randomUUID(),
+            expectedVersion: current.version, draft: { confirmEffect } });
+          assert.equal(confirmed.statusCode, 200, confirmed.body);
+          const sent = await send(path + '/submit-for-approval?meetingContractVersion=2', 'POST',
+            { clientActionId: randomUUID(), expectedVersion: confirmed.json().jobCardVersion });
+          assert.equal(sent.statusCode, 200, sent.body);
+          assert.equal(sent.json().status, 'WAITING_APPROVAL');
+          const prefix = path + '/meeting-details/follow-up-time/receipts/';
+          const receiptUrl = prefix + original.clientActionId;
+          const count = async () => (await db.query(`SELECT version,
+            (SELECT count(*) FROM draft_time_preferences WHERE job_card_id=$1) AS preferences,
+            (SELECT count(*) FROM processed_actions WHERE organization_id=$2) AS receipts,
+            (SELECT count(*) FROM job_card_activity_logs WHERE job_card_id=$1) AS activities
+            FROM job_cards WHERE id=$1`, [card, organizationId])).rows[0];
+          const before = await count();
+          assert.equal(before.preferences, '1');
+          const unknown = await send(prefix + randomUUID());
+          assert.equal(unknown.statusCode, 200, unknown.body);
+          assert.equal(unknown.json().preference, null);
+          assert.match(unknown.headers['cache-control'], /no-store/);
+          const wrongOperation = await send(prefix + writes[0].body.clientActionId);
+          assert.equal(wrongOperation.json().preference, null);
+          assert.equal((await send(receiptUrl.replace(card, randomUUID()))).statusCode, 404);
+          await db.query('UPDATE users SET is_active=false WHERE id=$1', [staff]);
+          try { assert.equal((await send(receiptUrl)).statusCode, 403); }
+          finally { await db.query('UPDATE users SET is_active=true WHERE id=$1', [staff]); }
+          assert.equal((await app.inject({ method: 'GET', url: receiptUrl,
+            headers: { 'x-test-actor': manager } })).statusCode, 403);
+          await page.getByRole('button', { name: 'Güncel durumu yenile' }).click();
+          await page.getByText('Yönetici kontrolünde', { exact: true }).first().waitFor();
+          assert.equal(await retryTime.count(), 0);
+          const [receipt] = await Promise.all([
+            page.waitForResponse(r => r.url().endsWith(receiptUrl) && r.request().method() === 'GET'),
+            page.getByRole('button', { name: 'Kaydı kontrol et' }).click(),
+          ]);
+          assert.equal(receipt.status(), 200);
+          const result = await receipt.json();
+          assert.equal(result.clientActionId, original.clientActionId);
+          assert.equal(result.preference.selectedAt, original.selectedAt);
+          assert.equal(result.preference.savedVersion, original.expectedVersion + 1);
+          await page.getByText(/Önceki zaman tercihiniz kaydedilmiş/).first().waitFor();
+          assert.deepEqual(await count(), before);
+          assert.equal(writes.length, 3);
+          assert.deepEqual(errors, []);
+          await capture('receipt');
+          measurements.push({ mode, status: sent.json().status, version: before.version, preferences: before.preferences,
+            preferencePosts: writes.slice(1).map(w => w.status), receipt: receipt.status() });
+          console.log(measurements.at(-1));
+          continue;
+        }
         await page.getByRole('button', { name: 'Güncel durumu yenile' }).click();
         await retryTime.waitFor();
         assert.equal(writes.length, 3);
