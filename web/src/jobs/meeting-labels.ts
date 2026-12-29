@@ -17,3 +17,9 @@ export const intents = {
   NO_ADDITIONAL_FOLLOW_UP: 'Bu görüşmeye özel ek takip önermiyorum',
   REQUEST_ROUTINE_END: 'Rutin ziyaret döngüsünün sonlandırılmasını talep ediyorum',
 };
+
+export const preferenceReasons: Record<string, string> = {
+  CUSTOMER_REQUEST: 'Müşteri talebi', CUSTOMER_UNAVAILABLE: 'Müşteri uygun değil',
+  AWAITING_EVALUATION: 'Değerlendirme bekleniyor', STAFF_AVAILABILITY: 'Personelin uygunluğu',
+  ROUTE_PLAN: 'Rota planı', EARLIER_ATTENTION: 'Erken görüşme ihtiyacı', OTHER: 'Diğer',
+};

@@ -2,14 +2,8 @@ import { useState } from 'react';
 import { WheelDateTimeField } from '../ui/WheelDateTimeField';
 import { jobEngagementLabel } from './job-labels';
 import type { JobCard, ManagerReview, MeetingDecisionInput, MeetingDetails } from './jobs-api';
-import { intents, observations, reasonLabels } from './meeting-labels';
+import { intents, observations, preferenceReasons, reasonLabels } from './meeting-labels';
 import { localDateTimeToIso } from './scheduling';
-
-const preferenceReasons: Record<string, string> = {
-  CUSTOMER_REQUEST: 'Müşteri talebi', CUSTOMER_UNAVAILABLE: 'Müşteri uygun değil',
-  AWAITING_EVALUATION: 'Değerlendirme bekleniyor', STAFF_AVAILABILITY: 'Personelin uygunluğu',
-  ROUTE_PLAN: 'Rota planı', EARLIER_ATTENTION: 'Erken görüşme ihtiyacı', OTHER: 'Diğer',
-};
 
 type Choice = 'continue' | 'manual' | 'end' | 'finish';
 type Selection = { choice?: Choice; local: string; rejection?: string };

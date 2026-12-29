@@ -85,7 +85,8 @@ export function deriveMeetingSubmitGate(input: {
       && draft.fields.length === 1 && draft.fields[0] === 'followUpIntent')) {
       return {
         kind: 'TYPED_FORM_REQUIRED',
-        message: 'Takip planı için teyit gerekiyor. Görüşme sonucundaki planı inceleyin.',
+        message: draft.fields[0] === 'followUpIntent' ? 'Görüşme sonucunda takip kararınızı seçin.'
+          : 'Takip planı için teyit gerekiyor. Görüşme sonucundaki planı inceleyin.',
         action: null,
       };
     }

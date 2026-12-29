@@ -71,6 +71,10 @@
   overflow-wrap: anywhere;
 }
 
+.meeting-result-preview > .primary-button {
+  margin-top: 0.75rem;
+}
+
 .meeting-result-actions {
   margin-top: 1rem;
 }

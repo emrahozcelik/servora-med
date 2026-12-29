@@ -3767,6 +3767,7 @@ export class JobCardService {
       }
     }
     if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
+    response.supportsOptionalUnpairedNote = true;
     if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
     if (reader.meetingSource) {
       const { readiness } = await evaluateSubmission(reader, actor, job, this.now());
@@ -6940,7 +6941,11 @@ export class JobCardService {
       command: 'SUBMIT_FOR_APPROVAL', operationKey: 'JOB_SUBMIT_FOR_APPROVAL',
       target: 'WAITING_APPROVAL', event: 'JOB_SUBMITTED_FOR_APPROVAL',
       meetingContractVersion: presentation?.meetingContractVersion,
-      note: requireSubmissionNote(input.note), revisionReason: null, cancelReason: null,
+      // Only a saved V2 declaration may stand on its own. Check the
+      // authoritative card and declaration below, including on reservation.
+      note: presentation?.meetingContractVersion === '2' && input.expectedSaleVersion === undefined
+        ? optionalLifecycleNote(input.note) : requireSubmissionNote(input.note),
+      revisionReason: null, cancelReason: null,
       noteContext: 'SUBMIT_FOR_APPROVAL',
       followUpProposal: input.followUpProposal,
     };
@@ -7145,7 +7150,10 @@ export class JobCardService {
     if (result.meetingProof && !this.repository.draftWritesEnabled) {
       throw new AppError('MEETING_NOT_READY', 409, 'Yeni görüşme gönderimleri durduruldu.');
     }
-    if (!details?.draft) return;
+    if (!details?.draft) {
+      if (definition.note === null) requireSubmissionNote(undefined);
+      return;
+    }
     const version = parseMeetingContractVersion(definition.meetingContractVersion);
     if (version === 1) {
       assertV1Representable({ ...details.draft, detailFormat: 1,
@@ -7224,6 +7232,10 @@ export class JobCardService {
 
     try {
       const plan = await this.resolvePairPlan(actor, jobCardId, definition.command, expectedSaleVersion);
+      if (definition.command === 'SUBMIT_FOR_APPROVAL' && definition.note === null
+        && (plan.kind === 'pair' || plan.cardType !== 'SALES_MEETING')) {
+        requireSubmissionNote(undefined);
+      }
       if (plan.kind === 'pair') {
         return await this.runPairLifecycle(actor, plan, input, definition, presentation, capture);
       }
@@ -9947,6 +9959,24 @@ export class JobCardService {
 
   // D03-6: a saved flexible declaration can be evaluated before effect
   // confirmation. This read neither confirms the effect nor reserves a slot.
+  async readTimePreferenceReceipt(actor: JobCardActor, id: string, action: string) {
+    const jobCardId = uuidString(id, 'jobCardId').toLowerCase();
+    const clientActionId = requireActionId(action);
+    if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel kontrol edebilir.');
+    const missing = () => new AppError('JOB_CARD_NOT_FOUND', 404, 'İş bulunamadı.');
+    if (!this.repository.withMeetingSnapshot) throw missing();
+    return this.repository.withMeetingSnapshot(async reader => {
+      const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+      const staff = await reader.getAssignee(actor.organizationId, actor.id);
+      if (!staff || !reader.preferenceReceipt) throw missing();
+      assertCanCreateForAssignee(actor, staff);
+      const preference = await reader.preferenceReceipt(actor.organizationId, job.id, actor.id, clientActionId);
+      // Version and receipt share the authorized snapshot. Absence alone cannot
+      // rule out a concurrent commit at the caller's expected version.
+      return { jobCardId, jobCardVersion: job.version, clientActionId, preference };
+    });
+  }
+
   async previewDraftFollowUpTime(actor: JobCardActor, id: string, expectedVersion: number, includePreference = false) {
     const jobCardId = uuidString(id, 'jobCardId');
     if (actor.role !== 'STAFF') throw new AppError('FORBIDDEN', 403, 'Yalnız atanan personel öneri alabilir.');

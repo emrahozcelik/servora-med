@@ -4425,6 +4425,9 @@ describe('Staff JobCard detail', () => {
         return Response.json({ markedCount: 0 });
       }
       if ((init?.method ?? 'GET') !== 'GET') writes.push(url);
+      if (url.includes('/meeting-details/follow-up-time?')) {
+        return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+      }
       if (url.includes('/meeting-details')) {
         reads.push(url);
         if (!url.includes('meetingContractVersion=2')) {
@@ -4468,6 +4471,10 @@ describe('Staff JobCard detail', () => {
       expect(buttonByName(host, 'Kontrole gönder')?.disabled).toBe(true);
     } else if (!terminal) expect(host.textContent).toContain('Takip planı için teyit gerekiyor.');
     expect(host.textContent?.includes('Rutin planı teyit et')).toBe(enabled);
+    if (enabled) {
+      expect(host.textContent).not.toContain('Geçersiz');
+      expect(host.textContent).not.toContain('Takip zamanı alınamadı');
+    }
     expect(host.textContent?.includes('Yaklaşık 7 gün')).toBe(view && !terminal);
     expect(Boolean(host.querySelector('.meeting-summary-header button'))).toBe(enabled);
     expect(host.querySelector('.meeting-result-form')).toBeNull();
@@ -4479,6 +4486,320 @@ describe('Staff JobCard detail', () => {
       blocker: null, ready: true, preview: meetingEffect(version, staffUser.id, 7),
       projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null } };
   }
+
+  it.each([401, 403, 404, 503, 'writer-off', 'route-off', 'not-committed',
+    'advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-waiting', 'legacy-denied',
+    'waiting', 'fixed', 'missing', 'unavailable', 'mismatch', 'receipt401', 'receipt403', 'receipt404'] as const)(
+    'preserves an uncertain visit preference when replay is denied (%s)', async mode => {
+      const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+      const fallback = mockDetailFetch(card);
+      const contextId = 'e'.repeat(64);
+      const selectedAt = '2099-04-10T09:00:00.000Z';
+      const time = { selectedAt, reason: null, explanation: null, savedVersion: card.version + 1 };
+      const bodies: string[] = [];
+      const denied = String(mode).startsWith('receipt');
+      const editable = ['advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-denied'].includes(String(mode));
+      const legacy = String(mode).startsWith('legacy') || mode === 'preview';
+      const capability = legacy ? {} : { headers: { 'x-job-time-receipt': '1' } };
+      const moved = legacy || editable || denied || ['waiting', 'fixed', 'missing', 'unavailable', 'mismatch'].includes(String(mode));
+      let restored = false, reads = 0, checks = 0, rejectedPreviews = 0;
+      await renderRealtimeScreen(card, new FakeRealtimeEventSource(), vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        const version = mode === 'older-read' && restored ? card.version + (checks ? 2 : 3)
+          : mode === 'late' && !checks ? card.version : moved && restored && mode !== 'fixed' ? card.version + 2
+          : bodies.length && mode !== 'not-committed' ? time.savedVersion : card.version;
+        if (url.includes('/follow-up-time/receipts/')) {
+          checks++;
+          expect(init?.method ?? 'GET').toBe('GET');
+          const { clientActionId } = JSON.parse(bodies[0]);
+          expect(url).toBe('/api/job-cards/' + card.id + '/meeting-details/follow-up-time/receipts/' + clientActionId);
+          if (denied && checks === 1) return Response.json({}, { status: Number(String(mode).slice(-3)) });
+          if (mode === 'unavailable' && checks === 1) return Response.json({}, { status: 503 });
+          return Response.json({ clientActionId, jobCardId: card.id, ...(mode === 'missing' ? {} : { jobCardVersion: version }),
+            preference: mode === 'missing' || mode === 'advanced-empty' || (mode === 'late' && checks === 1) ? null
+            : { ...time, contextId: mode === 'mismatch' ? 'a'.repeat(64) : contextId } });
+        }
+        if (url.includes('/follow-up-time')) {
+          if (init?.method === 'POST') {
+            bodies.push(String(init.body));
+            if (bodies.length === 1) throw new TypeError('response lost');
+            if (!restored) {
+              const status = mode === 401 || mode === 403 ? mode : 404;
+              return Response.json(mode === 'route-off' ? {} : { code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'FORBIDDEN' }, { status });
+            }
+            if (mode === 'legacy') return Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 });
+            if (mode === 'not-committed') return Response.json({ code: 'FOLLOW_UP_PROPOSAL_INVALID',
+              error: 'Takip planı değişti.' }, { status: 409 });
+            return Response.json({ jobCardId: card.id, jobCardVersion: time.savedVersion,
+              preference: { ...time, suggestion: { contextId } } });
+          }
+          if (restored && mode === 'legacy-denied') return Response.json({}, { status: 403 });
+          if (restored && mode === 'fixed') {
+            rejectedPreviews++;
+            return Response.json({ code: 'FOLLOW_UP_PROPOSAL_INVALID' }, { status: 409 });
+          }
+          if (bodies.length && !restored) return Response.json({}, { status: 404 });
+          return Response.json({ jobCardId: card.id, jobCardVersion: version, assignedTo: staffUser.id,
+            contextId, scheduledAt: selectedAt, ...(mode === 'preview' && restored ? {} : { lastPreference: version === time.savedVersion ? time : null }) });
+        }
+        if (detailUrlMatches(url, card.id)) {
+          reads++;
+          if (moved && !editable && restored && mode !== 'fixed') {
+            const workflowContext = waitingApprovalJob().workflowContext;
+            workflowContext.allowedActions = ['VIEW_MEETING_RESULT'];
+            return Response.json({ ...card, status: 'WAITING_APPROVAL', version, workflowContext }, capability);
+          }
+          if (bodies.length >= 2 && !restored && typeof mode === 'number') return Response.json({}, { status: mode });
+          return Response.json({ ...card, version, workflowContext: { ...card.workflowContext, submissionReadiness: {
+            evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness: readyDraft(version),
+          } } }, capability);
+        }
+        if (url.includes('/meeting-details') && !url.includes('meetingContractVersion=2')) {
+          return Response.json({ code: 'MEETING_CONTRACT_UPGRADE_REQUIRED' }, { status: 409 });
+        }
+        if (url.includes('/meeting-details')) return Response.json({
+          jobCardId: card.id, jobCardVersion: version, contractVersion: 2, classification: 'TYPED',
+          detailFormat: 1, legacy: meetingDetails, declaration: savedDeclaration,
+          ...(!bodies.length || restored || mode !== 'writer-off' ? { draftReadiness: readyDraft(version) } : {}),
+        });
+        return fallback(input, init);
+      }));
+      const click = (label: string) => act(async () => {
+        buttonByName(document.body, label)!.click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      await click('Farklı zaman seç');
+      await click('Tercihi kaydet');
+      expect(bodies).toHaveLength(1);
+      const original = bodies[0];
+      expect(JSON.parse(original)).toMatchObject({ clientActionId: expect.any(String), expectedVersion: card.version, contextId, selectedAt });
+      await click('Kaydı incele');
+      await click('Aynı işlemi tekrar dene');
+      expect(bodies).toEqual([original, original]);
+      expect(reads).toBe(2);
+      expect(host.textContent).not.toContain('Zaman tercihi kaydedilemedi');
+      expect(host.textContent).toContain('Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.');
+      expect(host.textContent?.includes(card.title)).toBe(typeof mode !== 'number');
+      expect(document.querySelector('#visit-preference')).toBeNull();
+      expect(buttonByName(host, 'Kaydı incele')).toBeNull();
+      expect(buttonByName(document.body, 'Aynı işlemi tekrar dene')).toBeNull();
+      expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
+      restored = true;
+      await click(typeof mode === 'number' ? 'Erişimi tekrar kontrol et' : 'Güncel durumu yenile');
+      expect(reads).toBe(3);
+      expect(bodies).toHaveLength(2);
+      expect(host.textContent).not.toContain('Takip zamanı tercihi kaydedildi.');
+      if (moved) {
+        if (legacy) {
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+          expect(checks).toBe(0);
+          if (mode === 'legacy-waiting' || mode === 'legacy-denied') {
+            expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
+            expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
+            expect(host.textContent?.includes('Önceki tercih doğrulanamadı.')).toBe(mode === 'legacy-waiting');
+            expect(bodies).toHaveLength(2);
+            return;
+          }
+          if (mode === 'legacy') {
+            await click('Aynı işlemi tekrar dene');
+            expect(bodies).toEqual([original, original, original]);
+          } else {
+            expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
+            expect(bodies).toHaveLength(2);
+          }
+          expect(buttonByName(host, 'Görüşme sonucunu düzenle')?.disabled).toBe(false);
+          expect(buttonByName(host, 'Kontrole gönder')?.disabled).toBe(false);
+          return;
+        }
+        if (mode === 'fixed') expect(rejectedPreviews).toBe(1);
+        expect(buttonByName(host, 'Kaydı kontrol et')).not.toBeNull();
+        await click('Kaydı kontrol et');
+        if (mode === 'advanced-empty') {
+          expect(buttonByName(host, 'Kontrole gönder')?.disabled).toBe(false);
+          expect(host.textContent).toContain('Önceki tercih doğrulanamadı. Güncel planla devam edebilirsiniz.');
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+          expect(buttonByName(host, 'Farklı zaman seç')?.disabled).toBe(false);
+          await click('Farklı zaman seç');
+          expect(document.querySelector('#visit-preference')).not.toBeNull();
+          expect(bodies).toEqual([original, original]);
+          return;
+        }
+        if (mode === 'older-read') {
+          expect(host.textContent).toContain('Önceki zaman tercihiniz kaydedilmiş.');
+          expect(buttonByName(host, 'Farklı zaman seç')?.disabled).not.toBe(false);
+          expect(buttonByName(host, 'Kontrole gönder')?.disabled).not.toBe(false);
+          expect(buttonByName(host, 'Güncel durumu yenile')).not.toBeNull();
+          expect(bodies).toHaveLength(2);
+          return;
+        }
+        if (mode === 'late') {
+          expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
+          expect(host.textContent).toContain('henüz kayıt bulunamadı');
+          await click('Kaydı kontrol et');
+        }
+        if (denied) {
+          expect(host.textContent).not.toContain(card.title);
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+          await click('Erişimi tekrar kontrol et');
+          expect(checks).toBe(1);
+          await click('Kaydı kontrol et');
+        }
+        if (mode === 'unavailable') {
+          expect(host.textContent).toContain('Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.');
+          await click('Kaydı kontrol et');
+        }
+        expect(checks).toBe(denied || mode === 'unavailable' || mode === 'late' ? 2 : 1);
+        expect(bodies).toEqual([original, original]);
+        if (mode === 'missing' || mode === 'mismatch') {
+          expect(host.textContent).toContain('Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.');
+          expect(host.textContent).not.toContain('Zaman tercihi kaydedilemedi');
+          expect(host.textContent).not.toContain('Önceki zaman tercihiniz kaydedilmiş.');
+          expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
+        } else {
+          expect(host.textContent).toContain('Önceki zaman tercihiniz kaydedilmiş.');
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+        }
+        return;
+      }
+      await click('Aynı işlemi tekrar dene');
+      expect(bodies).toEqual([original, original, original]);
+      if (mode === 'not-committed') {
+        expect(host.textContent).not.toContain('Takip zamanı tercihi kaydedildi.');
+        expect(host.textContent).toContain('Takip planı değişti.');
+        expect(buttonByName(host, 'Farklı zaman seç')?.disabled).toBe(false);
+        await click('Farklı zaman seç');
+        expect(bodies).toHaveLength(3);
+        return;
+      }
+      expect(reads).toBe(4);
+      expect(host.textContent).toContain('Takip zamanı tercihi kaydedildi.');
+      expect(host.textContent).toContain('Kayıtlı tercih · ' + new Date(selectedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
+      expect(buttonByName(host, 'Farklı zaman seç')?.disabled).toBe(false);
+    });
+
+  it.each([401, 403, 404, 503, 'disabled', 'lagging'] as const)('reconciles a visit preference after %s', async mode => {
+    const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+    const fallback = mockDetailFetch(card);
+    const contextId = 'f'.repeat(64);
+    const selectedAt = '2099-04-10T09:00:00.000Z';
+    let posts = 0, reads = 0, version = card.version;
+    const time = { selectedAt, reason: null, explanation: null, savedVersion: card.version + 1 };
+    await renderRealtimeScreen(card, new FakeRealtimeEventSource(), vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      if (url.includes('/follow-up-time')) {
+        if (init?.method === 'POST') {
+          posts++;
+          expect(JSON.parse(String(init.body))).toMatchObject({ contextId, selectedAt, expectedVersion: card.version });
+          if (mode === 'lagging') return Response.json({ jobCardId: card.id, jobCardVersion: time.savedVersion,
+            preference: { ...time, suggestion: { contextId } } });
+          const status = mode === 'disabled' || mode === 503 ? 404 : mode;
+          return Response.json(mode === 'disabled' ? {} : { code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'FORBIDDEN' }, { status });
+        }
+        if (posts && mode !== 'lagging') return Response.json({}, { status: 404 });
+        return Response.json({ jobCardId: card.id, jobCardVersion: version, assignedTo: staffUser.id,
+          contextId, scheduledAt: selectedAt, lastPreference: version === time.savedVersion ? time : null });
+      }
+      if (detailUrlMatches(url, card.id)) {
+        reads++;
+        if (posts && typeof mode === 'number' && reads === 2) return Response.json({}, { status: mode });
+        if (mode === 'lagging' && reads >= 3) version = time.savedVersion;
+        return Response.json({ ...card, version, workflowContext: { ...card.workflowContext, submissionReadiness: {
+          evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness: readyDraft(version),
+        } } });
+      }
+      if (url.includes('/meeting-details')) return Response.json({
+        jobCardId: card.id, jobCardVersion: version, contractVersion: 2, classification: 'TYPED',
+        detailFormat: 1, legacy: meetingDetails, declaration: savedDeclaration, draftReadiness: readyDraft(version),
+      });
+      return fallback(input, init);
+    }));
+    const click = (label: string) => act(async () => {
+      buttonByName(host, label)!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    await click('Farklı zaman seç');
+    await click('Tercihi kaydet');
+    expect(posts).toBe(1);
+    expect(reads).toBe(2);
+    expect(host.querySelector('#visit-preference')).toBeNull();
+    expect(host.textContent).not.toContain('Önerilen zaman ·');
+    expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
+    if (mode === 'lagging') {
+      await click('Güncel durumu yenile');
+      expect(host.textContent).toContain('Kayıtlı tercih · ' + new Date(selectedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
+      expect(buttonByName(host, 'Farklı zaman seç')?.disabled).toBe(false);
+    } else {
+      if (mode !== 'disabled') expect(host.textContent).not.toContain(card.title);
+      if (mode === 503) await click('Erişimi tekrar kontrol et');
+      if (mode === 503 || mode === 'disabled') {
+        expect(host.textContent).toContain(card.title);
+        expect(host.textContent).toContain('Zaman tercihi kaydedilemedi.');
+      }
+      expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
+    }
+    expect(posts).toBe(1);
+  });
+
+  it.each(['legacy', 'optional', 'missing-sale', 'missing-source', 'replay'])('checks optional note capability and frozen submission (%s)', async mode => {
+    const optional = mode !== 'legacy';
+    const source = new FakeRealtimeEventSource();
+    const bodies: Record<string, unknown>[] = [];
+    let unavailable = false;
+    let reloads = 0;
+    const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+    const draftReadiness = readyDraft(card.version);
+    const fallback = mockDetailFetch(card);
+    await renderRealtimeScreen(card, source, vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      if (url.includes('/submit-for-approval') && init?.method === 'POST') {
+        bodies.push(JSON.parse(String(init.body)));
+        if (bodies.length === 1) throw new TypeError('offline');
+        return Response.json(waitingApprovalJob());
+      }
+      if (url.includes('/job-cards/sale-1')) return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+      if (url.includes('/sale-create-context') && mode === 'missing-source') {
+        return Response.json({ code: 'JOB_CARD_NOT_FOUND', error: 'İş bulunamadı.' }, { status: 404 });
+      }
+      if (url.includes('/sale-create-context') && unavailable) {
+        reloads++;
+        return Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
+      }
+      if (url.includes('/sale-create-context')) return Response.json({
+        sourceVisitId: card.id, sourceVersion: card.version, eligible: true, blockedReason: null,
+        customer: { id: 'c1', name: 'ABC Klinik' }, assignee: { id: staffUser.id, name: staffUser.name },
+        plannedContact: null, metContact: null, activeSale: mode === 'missing-sale'
+          ? { access: 'FULL', id: 'sale-1', title: 'Satış', status: 'IN_PROGRESS' } : null,
+      });
+      if (url.split('?')[0].endsWith('/sales')) return Response.json({ items: [], total: 0, limit: 20, offset: 0 });
+      if (url.includes('/follow-up-time?')) return Response.json({}, { status: 404 });
+      if (url.includes('/meeting-details')) return Response.json({
+        jobCardId: card.id, jobCardVersion: card.version, contractVersion: 2, classification: 'TYPED',
+        detailFormat: 1, legacy: { ...meetingDetails, meetingSummary: 'Teklif görüşüldü.' },
+        declaration: savedDeclaration, draftReadiness, ...(optional && { supportsOptionalUnpairedNote: true }),
+      });
+      if (detailUrlMatches(url, card.id)) return Response.json({ ...card, workflowContext: {
+        ...card.workflowContext, submissionReadiness: {
+          evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness,
+        } } });
+      return fallback(input, init);
+    }));
+    await act(async () => buttonByName(host, 'Kontrole gönder')!.click());
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog?.textContent).toContain(optional && !mode.startsWith('missing-') ? 'Yöneticiye not (isteğe bağlı)' : 'Tamamlanma sonucu');
+    expect(dialog.querySelector('textarea')?.value).toBe('');
+    if (mode !== 'replay') return;
+    await act(async () => buttonByName(dialog, 'Kontrole gönder')!.click());
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty('note');
+    unavailable = true;
+    await act(async () => { source.emitJobUpdate('1'); await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(reloads).toBeGreaterThan(0);
+    expect(dialog.querySelector('textarea')?.disabled).toBe(true);
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+  });
 
   describe('AK-05 revision access', () => {
     describe.each(['initial load', 'session retry'])('canonical read race during %s', opening => {

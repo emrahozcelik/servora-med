@@ -82,6 +82,9 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
     await expect(sendLegacy()).rejects.toMatchObject({ code: 'MEETING_NOT_READY' });
   }
   sources.delete(key);
+  await expect(service.submitForApproval(actor, legacy.id, {
+    clientActionId: randomUUID(), expectedVersion: savedLegacy.jobCardVersion,
+  }, v2)).rejects.toMatchObject({ code: 'SUBMISSION_NOTE_REQUIRED' });
   await sendLegacy();
   const supervisor = { ...actor, role: 'MANAGER' as const, id: (await db.query(`INSERT INTO users
     (organization_id,name,email,password_hash,role) VALUES ($1,'Manager',$2,'synthetic','MANAGER') RETURNING id`,
@@ -183,13 +186,16 @@ export async function exerciseMeetingSubmissions(db: Pool, actor: JobCardActor,
     const sale = await prepareSale(visit, ready.jobCardVersion, saleStatus);
     const body = { expectedVersion: ready.jobCardVersion, note: 'Meeting completed', clientActionId: randomUUID(),
       ...(sale ? { expectedSaleVersion: sale.version } : {}) };
+    if (sale) await expect(service.submitForApproval(actor, visit.id,
+      { ...body, note: undefined, clientActionId: randomUUID() }, v2))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOTE_REQUIRED' });
     const submit = () => service.submitForApproval(actor, visit.id, body, v2);
     await expect(service.submitForApproval(actor, visit.id, { ...body, clientActionId: randomUUID() }))
       .rejects.toMatchObject({ code: 'MEETING_NOT_READY' });
     sources.set([actor.organizationId, visit.id, visit.customer_id, kind].join('/'),
       cell === 'G0' ? 'NON_ROUTINE' : 'ROUTINE_ROOT');
     expect(await service.getMeetingDetails(actor, visit.id, v2)).toMatchObject({
-      draftReadiness: { cell, ready: true, blocker: null },
+      supportsOptionalUnpairedNote: true, draftReadiness: { cell, ready: true, blocker: null },
     });
     if (confirmEffect) {
       await expect(service.submitForApproval(actor, visit.id, { ...body, clientActionId: randomUUID() }))

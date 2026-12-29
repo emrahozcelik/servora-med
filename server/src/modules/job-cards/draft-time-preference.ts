@@ -61,6 +61,24 @@ export async function recordPreference(client: PoolClient, org: string, activity
     p.selectedAt, p.reason, p.explanation]);
 }
 
+// Read only the completed command, never the latest preference for the card.
+// Missing and still in flight are indistinguishable on a read-only snapshot.
+export async function preferenceReceipt(client: PoolClient, org: string, id: string, staff: string, action: string) {
+  const { rows } = await client.query<{ preference: DraftTimePreference }>(
+    `SELECT response_body->'preference' AS preference FROM processed_actions
+     WHERE organization_id=$1 AND user_id=$2::uuid AND client_action_id=$3
+       AND operation_key='DRAFT_TIME_PREFERENCE' AND status='completed'
+       AND response_body->>'jobCardId'=$4
+       AND response_body#>>'{preference,suggestion,jobCardId}'=$4
+       AND response_body#>>'{preference,suggestion,assignedTo}'=$2::uuid::text
+       AND response_body->'jobCardVersion'=response_body#>'{preference,savedVersion}'`,
+    [org, staff, action, id]);
+  const saved = rows[0]?.preference;
+  if (!saved) return null;
+  const { savedVersion, selectedAt, reason, explanation, suggestion } = saved;
+  return { savedVersion, selectedAt, reason, explanation, contextId: suggestion.contextId };
+}
+
 export async function lastPreference(client: PoolClient, org: string, id: string, staff: string,
   forSubmission = false): Promise<DraftTimePreference | null> {
   const { rows } = await client.query(`SELECT saved_version, suggestion, selected_at, reason, explanation

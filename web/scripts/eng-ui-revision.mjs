@@ -88,7 +88,7 @@ export async function checkRevision({ page, url, mode, app, manager, send, path,
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('textbox').first().fill('Düzeltme tamamlandı.');
     await dialog.getByRole('button', { name: /[Kk]ontrole gönder/ }).click();
-    const retry = page.getByRole('button', { name: 'Özgün isteği tekrar dene' }).first();
+    const retry = page.getByRole('button', { name: 'Aynı işlemi tekrar dene' }).first();
     await retry.waitFor();
     assert.equal(await comparison.count(), 0);
     const waiting = await ok(send(path));

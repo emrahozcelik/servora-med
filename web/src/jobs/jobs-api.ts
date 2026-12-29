@@ -338,6 +338,7 @@ export type MeetingHeldDeclaration = {
 };
 export type JobCard = {
   assignmentWindowApplies?: boolean;
+  timeReceiptReader?: true;
   outcomeReader?: true;
   id: string; organizationId: string; organizationTimezone?: string;
   type: JobCardType; status: JobCardStatus;
@@ -778,6 +779,7 @@ export type MeetingDetails = {
   draft?: MeetingDraft;
   /** V2 returns draft readiness only while the typed writer is available. */
   draftWritesEnabled?: boolean;
+  supportsOptionalUnpairedNote?: boolean;
 };
 export type PatchMeetingDetailsInput = {
   draft?: Partial<MeetingDraft> & { confirmEffect?: MeetingConfirmation };
@@ -845,7 +847,7 @@ export type JobCardInvalidationInput = {
 export type StartJobCardInput = LifecycleInput & { locationCapture?: StartLocationCapture };
 export type SubmitJobCardInput = PairLifecycleInput & {
   meetingContractVersion?: 2;
-  note: string;
+  note?: string;
   followUpProposal?: FollowUpProposalInput;
   locationCapture?: ActionLocationCapture;
 };
@@ -2213,16 +2215,19 @@ export const listJobCardBoard = getJobCardBoard;
  * in on the detail screens that can submit.
  */
 export const getJobCard = async (id: string, options: { includeSubmitLocationCapability?: boolean } = {}): Promise<JobCard> => {
+  let timeReceiptReader = false;
   let assignmentWindowApplies: boolean | undefined;
   let outcomeReader = false;
   const job = parseJobCard(await request(`${jobPath(id)}${query({
     includeSubmitLocationCapability: options.includeSubmitLocationCapability === true ? 'true' : undefined,
   })}`, undefined, headers => {
+    timeReceiptReader = headers.get('x-job-time-receipt') === '1';
     outcomeReader = headers.get('x-job-outcome-review') === '1';
     const windowHint = headers.get('x-job-assignment-window');
     if (windowHint === '1' || windowHint === '0') assignmentWindowApplies = windowHint === '1';
   }));
   if (assignmentWindowApplies !== undefined) job.assignmentWindowApplies = assignmentWindowApplies;
+  if (timeReceiptReader) job.timeReceiptReader = true;
   if (outcomeReader) job.outcomeReader = true;
   return job;
 };
@@ -2409,7 +2414,56 @@ export async function getDeclaredMeeting(id: string, allowCompletedLegacy = fals
   return { ...details, draft: parseMeetingDraft(v.declaration),
     ...(v.approvedPlan !== undefined && { approvedPlan: parseApprovedPlan(v.approvedPlan) }),
     ...(v.managerReview !== undefined && { managerReview: parseManagerReview(v, details) }),
+    ...(v.draftReadiness !== undefined && v.supportsOptionalUnpairedNote === true && { supportsOptionalUnpairedNote: true }),
     draftWritesEnabled: v.draftReadiness !== undefined };
+}
+
+export type VisitTimeInput = {
+  clientActionId: string; expectedVersion: number; draft?: never;
+  timePreference: { contextId: string; selectedAt: string; reason: string | null; explanation: string | null };
+};
+export type MeetingWrite = PatchMeetingDetailsInput | VisitTimeInput;
+
+export function isVisitTimeAccessDenied(input: MeetingWrite, error: unknown) {
+  return 'timePreference' in input && error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
+const visitTimePath = (id: string) => jobPath(id) + '/meeting-details/follow-up-time';
+export async function getVisitTime(id: string, version: number, assignedTo: string) {
+  const v = object(await request(visitTimePath(id) + query({ expectedVersion: version })));
+  const contextId = string(v.contextId, 'contextId');
+  if (v.jobCardId !== id || v.jobCardVersion !== version || v.assignedTo !== assignedTo
+    || !/^[a-f0-9]{64}$/.test(contextId)) invalid('suggestion');
+  const previous = v.lastPreference == null ? null : object(v.lastPreference);
+  return { version, contextId, suggested: canonicalInstant(v.scheduledAt, 'scheduledAt'),
+    writable: 'lastPreference' in v, previous: previous && {
+      at: canonicalInstant(previous.selectedAt, 'selectedAt'), current: previous.savedVersion === version,
+      reason: nullableString(previous.reason, 'reason'), explanation: nullableString(previous.explanation, 'explanation'),
+    } };
+}
+
+export async function readVisitTimeReceipt(id: string, input: VisitTimeInput) {
+  const { clientActionId, expectedVersion, timePreference } = input;
+  const v = object(await request(visitTimePath(id) + '/receipts/' + encodeURIComponent(clientActionId)));
+  if (v.clientActionId !== clientActionId || v.jobCardId !== id) invalid('receipt');
+  // A mixed deployment may still answer with an unversioned receipt.
+  const version = v.jobCardVersion === undefined ? null : positiveSafeInteger(v.jobCardVersion, 'jobCardVersion');
+  if (v.preference === null) return { version, saved: false };
+  const saved = object(v.preference);
+  if (saved.savedVersion !== expectedVersion + 1 || saved.contextId !== timePreference.contextId
+    || saved.selectedAt !== timePreference.selectedAt || saved.reason !== timePreference.reason
+    || saved.explanation !== timePreference.explanation) invalid('preference');
+  if (version !== null && version < saved.savedVersion) invalid('jobCardVersion');
+  return { version: version ?? saved.savedVersion, saved: true };
+}
+
+export async function saveVisitTime(id: string, { timePreference, clientActionId, expectedVersion }: VisitTimeInput) {
+  const v = object(await request(visitTimePath(id), json('POST', { clientActionId, expectedVersion, ...timePreference })));
+  const saved = object(v.preference);
+  if (v.jobCardId !== id || v.jobCardVersion !== expectedVersion + 1 || saved.savedVersion !== v.jobCardVersion
+    || object(saved.suggestion).contextId !== timePreference.contextId || saved.selectedAt !== timePreference.selectedAt
+    || saved.reason !== timePreference.reason || saved.explanation !== timePreference.explanation) invalid('preference');
+  return v.jobCardVersion;
 }
 
 export async function patchMeetingDetails(id: string, input: PatchMeetingDetailsInput): Promise<MeetingDetails> {

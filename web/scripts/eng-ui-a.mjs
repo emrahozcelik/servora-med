@@ -34,6 +34,11 @@ const matrix = [
   ['desktop', 1440, 900], ['text-200', 1280, 900], ['reflow-400', 320, 225],
   ['reduced-motion', 390, 844],
 ];
+// Run 'legacy' with the pre-receipt server build and the current web bundle.
+const legacyWriter = process.env.ENG_UI_RECEIPT === 'legacy';
+const missingReceipt = legacyWriter || process.env.ENG_UI_RECEIPT === 'missing';
+const checkReceipt = missingReceipt || process.env.ENG_UI_RECEIPT === '1';
+if (checkReceipt) matrix.splice(0, matrix.length, ['text-200', 1280, 900]);
 const measurements = [];
 const ack = process.env.ENG_UI_ACK === '1';
 if (ack) matrix.splice(0, matrix.length, ['desktop', 1440, 900]);
@@ -105,6 +110,7 @@ try {
     : new JobCardService(repo),
     independentRoutineEnabled: routine || customerPlans, routineStartV2Enabled: routine || customerPlans,
     ...((decision || planning) && { followUpPlans: createFollowUpPlanReader(db), bringForwardEnabled: true }),
+    draftFollowUpTimeEnabled: true, draftTimePreferenceEnabled: true,
     authenticate: async req => {
       const viewer = req.headers['x-test-actor'];
       req.currentUser = asUser(viewer);
@@ -159,14 +165,27 @@ try {
       const reply = json => route.fulfill({ json });
       if (pathname === '/api/auth/me') return reply({ user: asUser(actor) });
       const decisionRoute = decision && [path + '/approve', path + '/request-revision', path + '/follow-ups'].includes(pathname);
-      if (decisionRoute || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
+      if (pathname.startsWith(path + '/meeting-details/follow-up-time/receipts/')
+        || pathname === path + '/meeting-details/follow-up-time' || decisionRoute || pathname === path || pathname === path + '/meeting-details' || pathname === path + '/submit-for-approval'
         || pathname === path + '/meeting-submissions' || pathname.startsWith(path + '/meeting-submissions/')) {
         const body = req.postDataJSON() ?? undefined;
+        if (missingReceipt && method === 'POST' && pathname.endsWith('/follow-up-time') && writes.length === 1) {
+          // The first request never reached the server. The next exact replay will be denied.
+          writes.push({ url: pathname + search, body, status: 0 });
+          repo.draftWritesEnabled = false;
+          return route.abort('connectionfailed');
+        }
         const response = decision ? await app.inject({ method, url: pathname + search, payload: body,
           headers: { 'x-test-actor': manager } }) : await send(pathname + search, method, body);
         if (method !== 'GET') {
           writes.push({ url: pathname + search, body, status: response.statusCode,
             ...(decision && { result: response.json() }) });
+          if (mode === 'text-200' && method === 'POST' && pathname.endsWith('/follow-up-time')
+            && writes.length === 2 && response.statusCode === 200) {
+            // Lose only the response. The preference and receipt are already durable.
+            repo.draftWritesEnabled = false;
+            return route.abort('connectionfailed');
+          }
           const loseSave = !revision && mode === 'phone-390' && writes.length === 1;
           const loseSubmit = method === 'POST' && (revision
             ? mode === 'phone-390' && writes.length === 2
@@ -174,7 +193,9 @@ try {
           if ((loseSave || loseSubmit) && response.statusCode === 200) return route.abort('connectionfailed');
         }
         if (response.statusCode !== 200) console.error(method, pathname, response.body.slice(0,250));
-        return route.fulfill({ status: response.statusCode, json: response.json() });
+        const capability = response.headers['x-job-time-receipt'];
+        return route.fulfill({ status: response.statusCode, json: response.json(),
+          headers: capability ? { 'x-job-time-receipt': String(capability) } : {} });
       }
       if (pathname === '/api/notifications/read-by-entity') return reply({ markedCount: 0 });
       if (pathname === '/api/notifications/unread-count') return reply({ unreadCount: 0 });
@@ -289,11 +310,11 @@ try {
         await page.getByRole('button', { name: 'Şimdi', exact: true }).click();
         await page.locator('#meeting-observation').selectOption('INTERESTED');
         if (mode === 'text-200') {
-          const clear = page.getByRole('checkbox', { name: /Önceki takip zamanını kaldır/ });
-          assert.ok(!await clear.isChecked());
+          const clear = page.getByRole('button', { name: 'Kaldır', exact: true });
           await clear.focus();
           await page.keyboard.press('Space');
-          assert.ok(await clear.isChecked());
+          await page.getByRole('button', { name: 'Geri al', exact: true }).click();
+          await clear.click();
           await capture('legacy-time');
         }
       } else {
@@ -323,8 +344,9 @@ try {
         await page.locator('[data-original-retry]').waitFor({ state: 'hidden' });
         assert.deepEqual(writes[0], writes[1]);
       }
-      const confirm = page.getByRole('button', { name: 'Rutin planı teyit et' });
+      const confirm = page.getByRole('button', { name: mode === 'tablet' ? 'Önerilen takiple devam et' : 'Rutin planı teyit et' });
       await confirm.waitFor();
+      assert.equal(await page.getByText('Geçersiz', { exact: true }).count(), 0);
       if (mode === 'text-200') {
         assert.equal(writes[0].body.nextFollowUpAt, null);
         assert.equal(writes[0].body.draft.customerConfirmedAt, null);
@@ -332,12 +354,176 @@ try {
       await page.getByText(new RegExp('Yaklaşık ' + (held ? 14 : 7) + ' gün')).first().waitFor();
       if (mode === 'tablet') {
         assert.equal(writes[0].body.draft.followUpIntent, null);
-        await page.getByText(/rutin ziyareti sürdürme kararınız/).waitFor();
+        assert.equal(await page.getByText('Rutin planı teyit et').count(), 0);
       }
+      if (mode === 'text-200') {
+        await page.getByText(/Önerilen zaman ·/).waitFor();
+        await page.getByRole('button', { name: 'Farklı zaman seç' }).click();
+        await page.locator('#visit-preference').fill('2099-04-04T11:00');
+        const reason = page.getByLabel('Değişiklik nedeni');
+        await reason.selectOption('OTHER');
+        await page.getByLabel('Nedeni açıklayın').fill('Yerinde eğitim');
+        await reason.selectOption('ROUTE_PLAN');
+        assert.equal(await page.getByLabel('Nedeni açıklayın').count(), 0);
+        await capture('preference');
+        await page.getByRole('button', { name: 'Tercihi kaydet' }).click();
+        await page.locator('.meeting-summary-header').getByRole('button', { name: 'Kaydı incele' }).click();
+        const retryTime = page.getByRole('button', { name: 'Aynı işlemi tekrar dene' });
+        await retryTime.click();
+        await page.getByRole('button', { name: 'Güncel durumu yenile' }).waitFor();
+        await page.getByText(/Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık/).waitFor();
+        assert.equal(await retryTime.count(), 0);
+        assert.equal(await page.getByText(/Zaman tercihi kaydedilemedi/).count(), 0);
+        assert.equal(await page.locator('#visit-preference').count(), 0);
+        assert.deepEqual(writes.slice(1).map(w => w.status), [missingReceipt ? 0 : 200, 404]);
+        repo.draftWritesEnabled = true;
+        if (missingReceipt) {
+          const original = writes[1].body;
+          assert.deepEqual(writes[2].body, original);
+          const timePath = path + '/meeting-details/follow-up-time';
+          for (const expectedVersion of [original.expectedVersion, original.expectedVersion + 1]) {
+            const preview = await send(timePath + '?expectedVersion=' + expectedVersion);
+            assert.equal(preview.statusCode, 200, preview.body);
+            const { scheduledAt, contextId } = preview.json();
+            const other = await send(timePath, 'POST', { clientActionId: randomUUID(), expectedVersion,
+              contextId, selectedAt: scheduledAt, reason: null, explanation: null });
+            assert.equal(other.statusCode, 200, other.body);
+          }
+          await page.getByRole('button', { name: 'Güncel durumu yenile' }).click();
+          if (legacyWriter) {
+            await retryTime.waitFor();
+            assert.equal(await page.getByRole('button', { name: 'Kaydı kontrol et' }).count(), 0);
+            assert.equal(writes.length, 3);
+            await retryTime.click();
+            await page.getByRole('button', { name: 'Farklı zaman seç' }).waitFor();
+            assert.deepEqual(writes[3].body, original);
+            assert.equal(writes[3].status, 409);
+          } else {
+            const check = page.getByRole('button', { name: 'Kaydı kontrol et' });
+            await check.focus();
+            const [receipt] = await Promise.all([
+              page.waitForResponse(r => r.url().endsWith(timePath + '/receipts/' + original.clientActionId)),
+              check.press('Enter'),
+            ]);
+            assert.equal(receipt.status(), 200);
+            assert.deepEqual(await receipt.json(), { jobCardId: card, clientActionId: original.clientActionId,
+              jobCardVersion: original.expectedVersion + 2, preference: null });
+            await page.getByText(/Önceki tercih doğrulanamadı/).first().waitFor();
+          }
+          await page.getByRole('button', { name: 'Farklı zaman seç' }).click();
+          await page.locator('#visit-preference').waitFor();
+          assert.equal(writes.length, legacyWriter ? 4 : 3);
+          assert.equal((await db.query('SELECT 1 FROM draft_time_preferences WHERE job_card_id=$1', [card])).rowCount, 2);
+          assert.deepEqual(errors, []);
+          await capture('recovered');
+          measurements.push({ mode, version: original.expectedVersion + 2, preferences: 2, preferencePosts: writes.slice(1).map(w => w.status) });
+          console.log(measurements.at(-1));
+          continue;
+        }
+        if (checkReceipt) {
+          // Another authorized session confirms and submits while this tab is uncertain.
+          const original = writes[1].body;
+          const current = (await send(path)).json();
+          const confirmEffect = current.workflowContext.submissionReadiness.draftReadiness.preview.confirmation;
+          const confirmed = await send(patchUrl, 'PATCH', { clientActionId: randomUUID(),
+            expectedVersion: current.version, draft: { confirmEffect } });
+          assert.equal(confirmed.statusCode, 200, confirmed.body);
+          const sent = await send(path + '/submit-for-approval?meetingContractVersion=2', 'POST',
+            { clientActionId: randomUUID(), expectedVersion: confirmed.json().jobCardVersion });
+          assert.equal(sent.statusCode, 200, sent.body);
+          assert.equal(sent.json().status, 'WAITING_APPROVAL');
+          const prefix = path + '/meeting-details/follow-up-time/receipts/';
+          const receiptUrl = prefix + original.clientActionId;
+          const count = async () => (await db.query(`SELECT version,
+            (SELECT count(*) FROM draft_time_preferences WHERE job_card_id=$1) AS preferences,
+            (SELECT count(*) FROM processed_actions WHERE organization_id=$2) AS receipts,
+            (SELECT count(*) FROM job_card_activity_logs WHERE job_card_id=$1) AS activities
+            FROM job_cards WHERE id=$1`, [card, organizationId])).rows[0];
+          const before = await count();
+          assert.equal(before.preferences, '1');
+          const unknown = await send(prefix + randomUUID());
+          assert.equal(unknown.statusCode, 200, unknown.body);
+          assert.equal(unknown.json().preference, null);
+          assert.match(unknown.headers['cache-control'], /no-store/);
+          const wrongOperation = await send(prefix + writes[0].body.clientActionId);
+          assert.equal(wrongOperation.json().preference, null);
+          assert.equal((await send(receiptUrl.replace(card, randomUUID()))).statusCode, 404);
+          await db.query('UPDATE users SET is_active=false WHERE id=$1', [staff]);
+          try { assert.equal((await send(receiptUrl)).statusCode, 403); }
+          finally { await db.query('UPDATE users SET is_active=true WHERE id=$1', [staff]); }
+          assert.equal((await app.inject({ method: 'GET', url: receiptUrl,
+            headers: { 'x-test-actor': manager } })).statusCode, 403);
+          await page.getByRole('button', { name: 'Güncel durumu yenile' }).click();
+          await page.getByText('Yönetici kontrolünde', { exact: true }).first().waitFor();
+          assert.equal(await retryTime.count(), 0);
+          const [receipt] = await Promise.all([
+            page.waitForResponse(r => r.url().endsWith(receiptUrl) && r.request().method() === 'GET'),
+            page.getByRole('button', { name: 'Kaydı kontrol et' }).click(),
+          ]);
+          assert.equal(receipt.status(), 200);
+          const result = await receipt.json();
+          assert.equal(result.clientActionId, original.clientActionId);
+          assert.equal(result.preference.selectedAt, original.selectedAt);
+          assert.equal(result.preference.savedVersion, original.expectedVersion + 1);
+          await page.getByText(/Önceki zaman tercihiniz kaydedilmiş/).first().waitFor();
+          assert.deepEqual(await count(), before);
+          assert.equal(writes.length, 3);
+          assert.deepEqual(errors, []);
+          await capture('receipt');
+          measurements.push({ mode, status: sent.json().status, version: before.version, preferences: before.preferences,
+            preferencePosts: writes.slice(1).map(w => w.status), receipt: receipt.status() });
+          console.log(measurements.at(-1));
+          continue;
+        }
+        await page.getByRole('button', { name: 'Güncel durumu yenile' }).click();
+        await retryTime.waitFor();
+        assert.equal(writes.length, 3);
+        await retryTime.click();
+        await page.getByText(/Kayıtlı tercih ·/).waitFor();
+        assert.deepEqual(writes.slice(1).map(w => w.status), [200, 404, 200]);
+        const original = writes[1].body;
+        assert.deepEqual(writes[2].body, original);
+        assert.deepEqual(writes[3].body, original);
+        const stored = await db.query(`SELECT saved_version, selected_at, client_action_id
+          FROM draft_time_preferences p JOIN job_card_activity_logs a ON a.id=p.activity_id
+          WHERE p.job_card_id=$1`, [card]);
+        assert.equal(stored.rowCount, 1);
+        assert.equal(stored.rows[0].client_action_id, original.clientActionId);
+        assert.equal(stored.rows[0].saved_version, original.expectedVersion + 1);
+        assert.equal(stored.rows[0].selected_at.toISOString(), original.selectedAt);
+        assert.equal(await page.getByText(/Kayıtlı tercih ·/).innerText(), 'Kayıtlı tercih · ' +
+          new Date(original.selectedAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'medium', timeStyle: 'short' }));
+        assert.equal(writes.at(-1).body.reason, 'ROUTE_PLAN');
+        assert.ok(!writes.at(-1).body.explanation);
+      }
+      const preview = page.locator('.meeting-details .meeting-result-preview');
+      const gap = await preview.evaluate(panel => {
+        const primary = panel.querySelector(':scope > .primary-button');
+        const change = panel.querySelector('.form-actions button');
+        return change && primary ? primary.getBoundingClientRect().top - change.getBoundingClientRect().bottom : null;
+      });
+      if (gap !== null) assert.ok(gap >= 8, 'Change time to confirmation gap: ' + gap);
       await capture('plan');
       const submit = page.getByRole('button', { name: 'Kontrole gönder', exact: true }).first();
       assert.ok(await submit.isDisabled());
       if (mode === 'desktop') {
+        // Disable writes while the preference editor is still open.
+        const changeTime = page.getByRole('button', { name: 'Farklı zaman seç' });
+        await changeTime.click();
+        const before = writes.length;
+        repo.draftWritesEnabled = false;
+        await page.getByRole('button', { name: 'Tercihi kaydet' }).click();
+        await page.getByText(/Görüşme kaydı salt okunur/).first().waitFor();
+        assert.equal(await page.locator('#visit-preference').count(), 0);
+        assert.equal(await changeTime.count(), 0);
+        assert.equal(writes.length, before + 1);
+        assert.equal(writes.at(-1).url, path + '/meeting-details/follow-up-time');
+        assert.equal(writes.at(-1).status, 404);
+        assert.equal((await db.query('SELECT 1 FROM draft_time_preferences WHERE job_card_id=$1', [card])).rowCount, 0);
+        assert.equal((await send(path)).json().version, 4);
+        repo.draftWritesEnabled = true;
+        await page.reload();
+        await confirm.waitFor();
         const prior = (await send(path)).json().workflowContext.submissionReadiness.draftReadiness.preview.confirmation;
         const changed = await send(patchUrl, 'PATCH', { clientActionId: randomUUID(), expectedVersion: 4,
           draft: { typedOutcome: 'DECISION_PENDING' } });
@@ -370,10 +556,16 @@ try {
       }
       await submit.click();
       const dialog = page.getByRole('dialog');
-      await dialog.getByRole('textbox').first().fill('Kontrole hazır.');
+      const note = dialog.getByRole('textbox', { name: /Yöneticiye not/ });
+      assert.equal(await note.count(), 1);
+      assert.equal(await note.inputValue(), '');
+      assert.equal(await note.evaluate(el => el.required), false);
+      assert.match(await dialog.innerText(), /Ürün değerlendirmesi için yeniden görüşülecek/);
+      if (mode === 'desktop') await note.fill('Kontrole hazır.');
+      await capture('submit-review');
       const submitButton = dialog.getByRole('button', { name: /Kontrole gönder/ });
       if (mode === 'reduced-motion') await submitButton.click();
-      const retry = page.getByRole('button', { name: 'Özgün isteği tekrar dene' }).first();
+      const retry = page.getByRole('button', { name: 'Aynı işlemi tekrar dene' }).first();
       await Promise.all([page.waitForResponse(r => r.url().includes('/submit-for-approval') && r.status() === 200),
         (mode === 'reduced-motion' ? retry : submitButton).click()]);
       if (mode === 'reduced-motion') assert.deepEqual(writes.at(-1), writes.at(-2));
@@ -381,9 +573,10 @@ try {
         (SELECT count(*)::int FROM job_card_meeting_submissions WHERE job_card_id=$1) snapshots,
         (SELECT count(*)::int FROM job_card_activity_logs WHERE job_card_id=$1 AND event_type='JOB_SUBMITTED_FOR_APPROVAL') submits
         FROM job_cards WHERE id=$1`, [card])).rows[0];
-      assert.deepEqual(state, { status: 'WAITING_APPROVAL', version: mode === 'desktop' ? 7 : 6, snapshots: 1, submits: 1 });
+      assert.deepEqual(state, { status: 'WAITING_APPROVAL', version: ['desktop', 'text-200'].includes(mode) ? 7 : 6, snapshots: 1, submits: 1 });
       assert.deepEqual(errors, []);
       assert.ok(writes.at(-1).url.includes('meetingContractVersion=2'));
+      assert.equal(writes.at(-1).body.note, mode === 'desktop' ? 'Kontrole hazır.' : undefined);
       assert.ok(!('followUpProposal' in writes.at(-1).body));
       await page.getByText('Yönetici kontrolünde', { exact: true }).first().waitFor();
       assert.equal(await page.getByText('Geçersiz', { exact: true }).count(), 0);
@@ -405,7 +598,7 @@ try {
         assert.deepEqual(errors, []);
         await capture('approved');
       }
-      measurements.push({ mode, width, height, saveHeight: size.height, confirmHeight: button.height,
+      measurements.push({ mode, width, height, gap, saveHeight: size.height, confirmHeight: button.height,
         ...(reopen ? { reopened: 'COMPLETED' } : {}),
         ...state, responses: writes.map(w => w.status) });
       console.log(measurements.at(-1));

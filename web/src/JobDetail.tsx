@@ -49,7 +49,7 @@ import {
   getFollowUpSuggestion, getJobCard,
   getMeetingDetails, getDeclaredMeeting, listDeliveryItems,
   invalidateJobCard,
-  patchDeliveryItem, patchJobCard, patchMeetingDetails,
+  patchDeliveryItem, patchJobCard, patchMeetingDetails, saveVisitTime, getVisitTime, readVisitTimeReceipt, isVisitTimeAccessDenied,
   pastStartAcknowledgementPayload,
   recordPastMeeting,
   requestJobCardRevision, resumeJobCard, startJobCard, submitJobCardForApproval,
@@ -60,7 +60,7 @@ import {
   type FollowUpProposalOrigin, type JobCard, type LifecycleCommand, type MeetingDetails,
   type JobCardInvalidationInput, type LinkedDelivery,
   type PastStartAcknowledgement,
-  type PatchJobCardInput, type PatchMeetingDetailsInput, type RelatedName,
+  type PatchJobCardInput, type MeetingWrite, type RelatedName,
   type StartJobCardInput,
   type AvailableSlot,
   buildStaffFollowUpProposalInput,
@@ -1839,6 +1839,55 @@ export type LoadedJobDetail =
 type DetailState = { kind: 'loading' } | { kind: 'ready'; detail: LoadedJobDetail }
   | { kind: 'error'; message: string; retryable: boolean; sessionExpired?: boolean };
 
+const supersededPreference = 'Önceki tercih doğrulanamadı. Güncel planla devam edebilirsiniz.';
+const preferenceUnconfirmed = 'Zaman tercihinin kaydedilip kaydedilmediğini doğrulayamadık.';
+
+// A readable card (even at v+1) is not a receipt for this command.
+// Only an explicit retry may send the original request after access returns.
+function PreferenceRecovery({ job, actorId, canEdit, canRead, expectedVersion, busy, onRefresh, onRetry, onCheck,
+  onSuperseded }: {
+  job: JobCard; actorId: string; canEdit: boolean; busy: boolean;
+  canRead: boolean; expectedVersion: number; onRefresh: () => void; onRetry: () => void; onCheck: () => void;
+  onSuperseded: (job: JobCard) => void;
+}) {
+  const checkable = canRead && job.timeReceiptReader;
+  const probe = canEdit && job.status === 'IN_PROGRESS';
+  const [writer, setWriter] = useState<'checking' | 'available' | 'read-only' | 'unknown'>(
+    probe ? 'checking' : 'read-only',
+  );
+  useEffect(() => {
+    if (!probe) return;
+    let active = true;
+    getVisitTime(job.id, job.version, actorId).then(
+      result => { if (active) setWriter(result.writable ? 'available' : 'read-only'); },
+      error => {
+        if (active) setWriter(error instanceof ApiError && error.status === 409
+          && error.code === 'FOLLOW_UP_PROPOSAL_INVALID' ? 'read-only' : 'unknown');
+      },
+    );
+    return () => { active = false; };
+  }, [job.id, job.version, actorId, probe]);
+  useEffect(() => {
+    // A legacy writer may still compare the exact request. Only retire the
+    // block for an authorized newer read-only plan, never for a failed probe.
+    if (!busy && canRead && !checkable && job.version > expectedVersion && writer === 'read-only') {
+      onSuperseded(job);
+    }
+  }, [job, expectedVersion, busy, canRead, checkable, writer, onSuperseded]);
+  return <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
+    <p role="status">{preferenceUnconfirmed}</p>
+    <div className="form-actions">
+      {checkable && <button type="button" className="secondary-button" disabled={busy}
+        onClick={onCheck}>Kaydı kontrol et</button>}
+      {writer === 'checking' ? <span>Zaman tercihi kontrol ediliyor…</span> : writer === 'available'
+        ? <button key="retry" type="button" className="secondary-button" disabled={busy}
+            onClick={onRetry}>Aynı işlemi tekrar dene</button>
+        : <button key="refresh" type="button" className="secondary-button" disabled={busy}
+            onClick={onRefresh}>Güncel durumu yenile</button>}
+    </div>
+  </div>;
+}
+
 function isReadOnlyDeclaration(job: JobCard, details: MeetingDetails | null) {
   return !!details?.draft && (!details.draftWritesEnabled || !job.workflowContext.submissionReadiness?.draftReadiness);
 }
@@ -1989,7 +2038,7 @@ async function executeLifecycleCommand(
     case 'SUBMIT_FOR_APPROVAL':
       return submitJobCardForApproval(jobId, {
         ...input,
-        note: reason.trim(),
+        ...(reason.trim() ? { note: reason.trim() } : {}),
         ...(input.followUpProposal ? { followUpProposal: input.followUpProposal } : {}),
       });
     case 'APPROVE': {
@@ -2054,7 +2103,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // A definitive denial unmounts the record, including open forms. Keep
   // the write guard synchronous until a later canonical read settles.
   const blockedAccess = useRef<{
-    source: 'revision' | 'verification'; version: number; type: JobCard['type'];
+    source: 'revision' | 'verification' | 'detail'; version: number; type: JobCard['type'];
   } | null>(null);
   const [verificationRetryVersion, setVerificationRetryVersion] = useState<number | null>(null);
   const [cardAccessBlocked, setCardAccessBlocked] = useState(false);
@@ -2255,8 +2304,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const [uncertain, setUncertain] = useState(false);
   // The card lock survives drawer dismissal and changes to the editor's
   // edit capability. The ref also guards command entry before React renders.
-  const meetingAttemptRef = useRef<PatchMeetingDetailsInput | null>(null);
-  const [meetingAttempt, setMeetingAttempt] = useState<PatchMeetingDetailsInput | null>(null);
+  const meetingAttemptRef = useRef<MeetingWrite | null>(null);
+  const [meetingAttempt, setMeetingAttempt] = useState<MeetingWrite | null>(null);
+  const [preferenceReplayDenied, setPreferenceReplayDenied] = useState(false);
   const [meetingDraftDirty, setMeetingDraftDirty] = useState(false);
   // VISIT-SUBMIT-001: the decision panel asks the existing meeting editor to open.
   const [meetingOpenRequest, setMeetingOpenRequest] = useState<{ returnFocus: HTMLElement | null } | null>(null);
@@ -2271,8 +2321,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     { sameRecord: samePathname },
   );
 
-  function retainMeetingAttempt(input: PatchMeetingDetailsInput | null) {
+  function retainMeetingAttempt(input: MeetingWrite | null) {
     if (meetingAttemptRef.current === input) return;
+    if (!input) setPreferenceReplayDenied(false);
     meetingAttemptRef.current = input;
     setMeetingAttempt(input);
   }
@@ -2452,12 +2503,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   // A live invalidation can take over an initial load or same-session retry.
   // Only the read that settles the opening may acknowledge the notification.
   const openingPending = useRef(false);
+  const minimumPreferenceVersion = useRef(0);
+  const continueWithoutReceipt = useCallback((job: JobCard) => {
+    const attempt = meetingAttemptRef.current;
+    if (!attempt || !('timePreference' in attempt) || job.version <= attempt.expectedVersion
+      || latestCanonicalDetail.current?.job !== job || mutationOwner.current || blockedAccess.current
+      || !sessionLifetime.current.active) return;
+    retainMeetingAttempt(null);
+    setMessage(supersededPreference);
+    setMessageIsError(false);
+  }, []);
 
   function commitCanonicalDetail(detail: LoadedJobDetail, generationAtStart: number): boolean {
     const current = latestCanonicalDetail.current;
     if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
       return false;
     }
+    if (detail.job.version < minimumPreferenceVersion.current) return false;
     const blocked = blockedAccess.current;
     if (blocked) {
       if (generationAtStart !== realtimeInvalidationGeneration.current || detail.kind !== blocked.type
@@ -2466,7 +2528,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       if (blocked.source === 'revision') {
         if (detail.kind !== 'SALES_MEETING' || detail.job.assignedTo !== user.id) return false;
         setRevisionRetryVersion(blocked.version);
-      } else {
+      } else if (blocked.source === 'verification') {
         if (!isManagementUser(user)) return false;
         setVerificationRetryVersion(detail.job.version);
       }
@@ -2474,7 +2536,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       setCardAccessBlocked(false);
     }
     if (detail.kind !== 'SALES_MEETING' || !detail.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
-      retainMeetingAttempt(null);
+      const attempt = meetingAttemptRef.current;
+      if (attempt && 'timePreference' in attempt) setPreferenceReplayDenied(true);
+      else retainMeetingAttempt(null);
+    }
+    // Keep the newest authorized version through masking and historical replays.
+    if (minimumPreferenceVersion.current > 0 || (meetingAttemptRef.current && 'timePreference' in meetingAttemptRef.current)) {
+      minimumPreferenceVersion.current = detail.job.version;
     }
     latestCanonicalDetail.current = detail;
     accessLostRef.current = false;
@@ -2552,7 +2620,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
-  function startMutationOperation(meetingInput?: PatchMeetingDetailsInput) {
+  function startMutationOperation(meetingInput?: MeetingWrite) {
     if (blockedAccess.current !== null || saleCorrectionLockedRef.current
       || (meetingAttemptRef.current !== null && meetingAttemptRef.current !== meetingInput)) return null;
     const sessionToken = sessionLifetime.current.token;
@@ -2582,18 +2650,20 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
 
+  function maskCard(job: JobCard, source: 'revision' | 'verification' | 'detail') {
+    blockedAccess.current = { source, type: job.type, version: job.version };
+    setCardAccessBlocked(true);
+    setMeetingOpenRequest(null);
+    setDialog(null);
+    setRealtimeStaleReason(null);
+  }
+
   // Both history and customer verification can lose the card independently
   // of realtime. Invalidate in-flight reads before scheduling the next GET.
-  const recheckCardAccess = useCallback((source: 'revision' | 'verification' | null) => {
+  const recheckCardAccess = useCallback((source: 'revision' | 'verification' | 'detail' | null) => {
     const job = latestCanonicalDetail.current?.job;
     if (!sessionLifetime.current.active || !job || job.id !== jobId) return;
-    if (source) {
-      blockedAccess.current = { source, type: job.type, version: job.version };
-      setCardAccessBlocked(true);
-      setMeetingOpenRequest(null);
-      setDialog(null);
-      setRealtimeStaleReason(null);
-    }
+    if (source) maskCard(job, source);
     realtimeInvalidationGeneration.current += 1;
     accessRecheckPending.current = true;
     if (mutationOwner.current === null) runPendingAccessRecheck();
@@ -2622,6 +2692,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     realtimeReloadRequested.current = false;
     realtimeReloadOwner.current = null;
     realtimeDrain.current = null;
+    minimumPreferenceVersion.current = 0;
     mutationEpoch.current = 0;
     mutationOwner.current = null;
     mutationInFlight.current = false;
@@ -3169,6 +3240,15 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           failOpening(error);
         } else if (state.kind === 'ready' && error instanceof ApiError
           && [401, 403, 404].includes(error.status)) {
+          const attempt = meetingAttemptRef.current;
+          if (attempt && 'timePreference' in attempt) {
+            // Keep the card masked. Retrying access must only issue reads.
+            maskCard(state.detail.job, 'detail');
+            setPreferenceReplayDenied(true);
+            if (error.status === 401) onRevalidate?.();
+            markRealtimeStale('failed');
+            return false;
+          }
           accessLostRef.current = true;
           setEditing(false);
           setPastMeetingDrawerOpen(false);
@@ -4012,7 +4092,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       endMutationOperation(owner);
     }
   }
-  async function saveMeeting(input: PatchMeetingDetailsInput, { withoutEditor = false } = {}) {
+  async function saveMeeting(input: MeetingWrite, { withoutEditor = false } = {}) {
     if (state.kind !== 'ready' || state.detail.kind !== 'SALES_MEETING'
       || !latestCanonicalDetail.current?.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')
       || mutationOwner.current?.sessionToken === sessionLifetime.current.token) {
@@ -4026,10 +4106,21 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false); setMeetingSubmissionError(null);
     updateCommittedStale(null);
-    const receipt = input.draft?.confirmEffect ? 'Rutin plan teyit edildi.'
+    const receipt = 'timePreference' in input ? 'Takip zamanı tercihi kaydedildi.'
+      : input.draft?.confirmEffect ? 'Rutin plan teyit edildi.'
       : input.draft ? 'Görüşme taslağı kaydedildi.' : 'Görüşme sonucu kaydedildi.';
     try {
-      const meetingDetails = await patchMeetingDetails(operationJobId, input);
+      // A preference changes only the version. The post-commit refresh owns the new declaration.
+      let meetingDetails: MeetingDetails;
+      if ('timePreference' in input) {
+        if (!state.detail.meetingDetails) throw new ApiError(409, 'VERSION_CONFLICT', 'Görüşmeyi yenileyin.');
+        const savedVersion = await saveVisitTime(operationJobId, input);
+        if (!isOperationCurrent(owner.sessionToken, operationJobId)) return state.detail.meetingDetails;
+        minimumPreferenceVersion.current = Math.max(minimumPreferenceVersion.current, savedVersion, state.detail.job.version);
+        meetingDetails = state.detail.meetingDetails;
+      } else {
+        meetingDetails = await patchMeetingDetails(operationJobId, input);
+      }
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) return meetingDetails;
       retainMeetingAttempt(null);
       // UI-GUARD-001: a confirmed save lets a leave held during the save continue.
@@ -4052,6 +4143,17 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       return meetingDetails;
     } catch (caught) {
       if (!isOperationCurrent(owner.sessionToken, operationJobId)) throw caught;
+      if (isVisitTimeAccessDenied(input, caught)) {
+        // The preference route can disappear while the card is still readable.
+        if (meetingAttemptRef.current === input) {
+          setPreferenceReplayDenied(true);
+        } else {
+          setMessage('Zaman tercihi kaydedilemedi. Güncel görüşme bilgilerini kontrol edin.');
+          setMessageIsError(true);
+        }
+        recheckCardAccess('detail');
+        throw caught;
+      }
       if (!accessLostRef.current
         && latestCanonicalDetail.current?.job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) {
         retainMeetingAttempt(isAmbiguousMutationError(caught) ? input : null);
@@ -4091,6 +4193,60 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       throw caught;
     } finally { endMutationOperation(owner); }
   }
+  async function checkPreferenceReceipt() {
+    const input = meetingAttemptRef.current;
+    const job = latestCanonicalDetail.current?.job;
+    if (!input || !('timePreference' in input) || !job?.timeReceiptReader || job.assignedTo !== user.id
+      || !job.workflowContext.allowedActions.includes('VIEW_MEETING_RESULT')) return;
+    const owner = startMutationOperation(input);
+    if (!owner) return;
+    mutationEpoch.current += 1;
+    setPending(true);
+    setMessage('');
+    setMessageIsError(false);
+    try {
+      const { saved, version } = await readVisitTimeReceipt(jobId, input);
+      if (!isOperationCurrent(owner.sessionToken, jobId) || meetingAttemptRef.current !== input) return;
+      if (!saved && (version === null || version <= input.expectedVersion || version < job.version)) {
+        setMessage('Bu işlem için henüz kayıt bulunamadı. Daha sonra tekrar kontrol edin.');
+        return;
+      }
+      minimumPreferenceVersion.current = Math.max(minimumPreferenceVersion.current, job.version, version ?? 0);
+      if (!saved) {
+        // The original version can no longer win the write. Do not claim it never committed.
+        retainMeetingAttempt(null);
+        const read = await refreshAfterMutation({
+          kind: 'conflict', message: 'Önceki tercih doğrulanamadı. Güncel planı görmek için yenileyin.',
+        });
+        if (read === 'fresh') setMessage(supersededPreference);
+        if (read === 'fresh' || read === 'stale') setFeedbackFocusRequest(value => value + 1);
+        return;
+      }
+      // This is proof of the earlier command only, not of today's plan.
+      retainMeetingAttempt(null);
+      meetingGuard.saved();
+      const receipt = 'Önceki zaman tercihiniz kaydedilmiş.';
+      const read = await refreshAfterCommit(receipt);
+      if (read === 'fresh' && await drainAfterCommit(receipt) === 'settled') setMessage(receipt);
+      if (isOperationCurrent(owner.sessionToken, jobId)) {
+        setFeedbackFocusRequest(value => value + 1);
+        onChanged();
+      }
+    } catch (error) {
+      if (!isOperationCurrent(owner.sessionToken, jobId)) return;
+      if (isVisitTimeAccessDenied(input, error)) {
+        maskCard(job, 'detail');
+        markRealtimeStale('failed');
+        if (error instanceof ApiError && error.status === 401) onRevalidate?.();
+        return;
+      }
+      setMessage('Kayıt kontrol edilemedi. Tekrar deneyin.');
+      setMessageIsError(true);
+    } finally {
+      endMutationOperation(owner);
+    }
+  }
+
   async function retryMeetingWithoutEditor() {
     const input = meetingAttemptRef.current;
     if (input === null) return;
@@ -4098,7 +4254,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       await saveMeeting(input, { withoutEditor: true });
     } catch (caught) {
       if (!sessionLifetime.current.active || accessLostRef.current || committedStaleRef.current
-        || !isDefinitiveMutationError(caught)) return;
+        || isVisitTimeAccessDenied(input, caught) || !isDefinitiveMutationError(caught)) return;
       setMessage(caught instanceof Error ? caught.message : 'Görüşme sonucu kaydedilemedi.');
       setMessageIsError(true);
       setFeedbackFocusRequest((value) => value + 1);
@@ -5241,6 +5397,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
             onClick={() => { if (!realtimeReloadPending) void reloadStaleTruth(); }}>
             {realtimeReloadPending ? 'Erişim kontrol ediliyor…' : 'Erişimi tekrar kontrol et'}
           </button>} />}
+      {preferenceReplayDenied && <p role="status">{preferenceUnconfirmed}</p>}
     </main>;
   }
   const { detail } = state;
@@ -5283,9 +5440,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const invalidationLocked = meetingEditorLocked || meetingWriteUncertain;
   const meetingSubmitGate = meetingSubmitGateFor(detail);
   const submitGatePresentation: SubmitGatePresentation | null = meetingSubmitGate ? {
-    message: meetingSubmitGate.message,
-    actionLabel: meetingSubmitGate.action?.label ?? null,
-    onAction: meetingSubmitGate.action
+    message: preferenceReplayDenied ? 'Kontrole göndermeden önce zaman tercihini doğrulayın.' : meetingSubmitGate.message,
+    actionLabel: preferenceReplayDenied ? null : meetingSubmitGate.action?.label ?? null,
+    onAction: !preferenceReplayDenied && meetingSubmitGate.action
       ? (trigger) => setMeetingOpenRequest({ returnFocus: trigger })
       : undefined,
   } : null;
@@ -5421,11 +5578,12 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       job={detail.job}
       details={detail.meetingDetails}
       user={user}
-      canEdit={editMeeting}
+      canEdit={editMeeting && !preferenceReplayDenied}
       hidden={editing}
       revisionCurrent={revisionCurrent}
       onRevisionAccessDenied={recheckRevisionAccess}
       revisionRetryRequired={revisionRetryVersion === detail.job.version}
+      timePreferenceStale={committedStale?.kind === 'committed'}
       mutationPending={meetingEditorLocked}
       retainedAttempt={meetingAttempt}
       onDraftChange={setMeetingDraftDirty}
@@ -5468,7 +5626,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     message={meetingOwnsReadinessError ? '' : message}
     messageIsError={messageIsError}
     messageIsConfirmed={message === committedChildReceipt && committedChildTone === 'confirmed'}
-    messageIsInfo={message === committedChildReceipt && committedChildTone === 'info'}
+    messageIsInfo={message === supersededPreference || (message === committedChildReceipt && committedChildTone === 'info')}
     feedbackRef={feedbackRef}
     realtimeStale={realtimeStaleReason !== null}
     revisionCurrent={revisionCurrent}
@@ -5504,13 +5662,23 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     ) : undefined}
     suggestionStale={suggestionStale}
     committedStaleNotice={meetingOwnsConflict ? undefined : staleNotice}
-    meetingAttemptNotice={meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
+    meetingAttemptNotice={preferenceReplayDenied ? (
+      <PreferenceRecovery key={canonicalRevision} job={detail.job} actorId={user.id}
+        canRead={showMeetingResult && detail.job.assignedTo === user.id}
+        canEdit={showMeetingResult && editMeeting && detail.job.assignedTo === user.id}
+        expectedVersion={meetingAttempt?.expectedVersion ?? detail.job.version}
+        onSuperseded={continueWithoutReceipt}
+        onCheck={() => void checkPreferenceReceipt()}
+        busy={meetingEditorLocked || realtimeReloadPending || realtimeStaleReason !== null}
+        onRefresh={() => recheckCardAccess('detail')} onRetry={() => void retryMeetingWithoutEditor()} />
+    ) : meetingWriteUncertain && (!showMeetingResult || !editMeeting) ? (
       <div className="detail-feedback detail-feedback-stale meeting-result-unknown">
         <p role="status"><SignalGlyph name="exclamation" className="detail-feedback-icon" size={16} />
-          Görüşme kaydının sonucu doğrulanamadı. Diğer işlemlere devam etmek için özgün isteği tekrar deneyin.
+          Görüşmenin kaydedilip kaydedilmediğini doğrulayamadık.
         </p>
         <button className="secondary-button" type="button" disabled={meetingEditorLocked}
-          onClick={() => { void retryMeetingWithoutEditor(); }}>Özgün isteği tekrar dene</button>
+          onClick={() => { void retryMeetingWithoutEditor(); }}>{meetingAttempt?.draft || (meetingAttempt && 'timePreference' in meetingAttempt)
+            ? 'Aynı işlemi tekrar dene' : 'Özgün isteği tekrar dene'}</button>
       </div>
     ) : undefined}
     continuity={detail.kind !== 'SALE' && isManagementUser(user) ? <FollowUpBreadcrumb job={detail.job} /> : undefined}
@@ -5717,6 +5885,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     </div>}
     {detail.kind !== 'SALE' && isManagementUser(user) && <FollowUpChildrenPanel sourceId={jobId} onCountChange={setFollowUpChildrenCount} />}
     {dialog && <JobWorkflowDialog
+      submissionSummary={dialog.kind === 'submit' && detail.kind === 'SALES_MEETING' && viewMeeting
+        && detail.meetingDetails?.draft && detail.meetingDetails.supportsOptionalUnpairedNote
+        && pairCurrent && pairState.kind === 'none'
+        ? detail.meetingDetails.meetingSummary ?? undefined : undefined}
       meetingReview={decision ?? undefined}
       heldSlot={hasHeldSlot
         ? { release: releaseHeldSlot, expired: heldSlotExpired, change: setReleaseHeldSlot }
