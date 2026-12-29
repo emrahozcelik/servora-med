@@ -3636,6 +3636,20 @@ decision starts or terminates a routine. A new routine still needs its own
 authorized independent start. Phone intent remains draft-only.
 [Controlled contract](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-one-off-visits)
 
+### Controlled ENG-B.1 customer history and continuity · 2026-12-29
+
+[Customer visit history](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history)
+groups authorized cards by verified membership. A staff transfer changes visibility
+on the next read. It preserves historical membership and the original declaration.
+No inferred membership, manual takeover or extra confirmation is introduced.
+
+JOB-008 advances the selected current visit once. Moving it earlier keeps the card
+and cycle identities and supersedes the old slot. JOB-009 replacement preserves
+the original source and continuity class. A lost cancellation response can be
+checked explicitly with the same target, action ID and request content.
+JOB-010 continues to govern assignment and timing. A history row grants no
+permission to move or start a visit. The reader and writer remain opt-in.
+
 ## JOB-010 — Assignment acceptance window and delivery rescue
 
 - **Date:** 2026-11-20

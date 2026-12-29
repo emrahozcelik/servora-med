@@ -1,4 +1,4 @@
-import { createFollowUpPlanReader } from '../src/modules/job-cards/follow-up-plans.js';
+import { createFollowUpPlanReader, createVisitHistoryReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
 import { assertRoutineStartEvidence } from '../src/modules/job-cards/routine-start-command.js';
 import { assertRestoredVisitCycles, supportsCancellation } from '../src/modules/job-cards/visit-cycle.js';
@@ -1907,7 +1907,9 @@ esac
   }, 120_000); // Includes a real 60-second 049 expiry.
 
   it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore('previous'), 120_000);
-  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 120_000);
+  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 240_000);
+  it('ENG-B.1 visit history scopes active, ended and independent visits across transfer and restore',
+    () => checkLedgerRestore('history'), 120_000);
   it.each(oneOffCases)('ENG-B.1 D03-5 %s one-off HTTP and restore',
     scenario => checkLedgerRestore(scenario), 120_000);
   it.each(cancellationCases)('ENG-B.1 JOB-009 %s cancellation and restored evidence',
@@ -2055,6 +2057,33 @@ esac
           await onDatabase(target, undefined, checkIndependentStartIntegrity);
         }
       }
+      if (scenario === 'positive' || scenario === 'demo') {
+        const manual = scenario === 'positive';
+        const damage = manual ? [
+          "UPDATE job_card_activity_logs SET metadata=metadata-'engSource' WHERE metadata ? 'manualFollowUp'",
+          "UPDATE processed_actions SET response_body=jsonb_build_object('jobCardId',gen_random_uuid()) WHERE operation_key LIKE 'JOB_FOLLOW_UP_CREATE:%'",
+          "DELETE FROM processed_actions WHERE operation_key LIKE 'JOB_FOLLOW_UP_CREATE:%'",
+          "UPDATE processed_actions SET client_action_id=gen_random_uuid() WHERE operation_key LIKE 'JOB_FOLLOW_UP_CREATE:%'",
+        ] : [
+          "UPDATE job_card_lifecycle_intents SET request_hash=repeat('a',64) WHERE command='CANCEL' AND state='COMPLETED'",
+          "UPDATE job_card_notes SET note='Changed' WHERE related_activity_id IN (SELECT id FROM job_card_activity_logs WHERE metadata ? 'engOneOff')",
+          "UPDATE job_card_schedule_revisions SET scheduled_at=scheduled_at+interval '1 minute' WHERE revision_no=1 AND job_card_id IN (SELECT job_card_id FROM job_card_activity_logs WHERE metadata ? 'replacesJobCardId')",
+        ];
+        await onDatabase(restored, undefined, async c => {
+          for (const sql of damage) {
+            await c.query('BEGIN');
+            try {
+              await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+              await c.query('SET LOCAL session_replication_role=replica');
+              expect((await c.query(sql)).rowCount).toBeGreaterThan(0);
+              const invalid = await c.query('SELECT id FROM public.visit_origin_evidence WHERE NOT valid');
+              expect(invalid.rowCount, sql).toBeGreaterThan(0);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+                .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
+        });
+      }
       if (scenario === 'demo') {
         await onDatabase(restored, undefined, async c => {
           await c.query('BEGIN');
@@ -2100,6 +2129,19 @@ esac
             await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
             await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
             await assertRestoredVisitCycles(c, 'snapshot-v1');
+            await c.query('SAVEPOINT damaged');
+            await c.query('SET LOCAL session_replication_role=replica');
+            if (scenario === 'pending') {
+              expect((await c.query(`UPDATE job_card_notes SET note='Altered' WHERE related_activity_id IN
+                (SELECT id FROM job_card_activity_logs WHERE event_type='JOB_CANCELLED' AND metadata ? 'engCycle')`)).rowCount).toBe(1);
+              expect((await c.query('SELECT FROM public.visit_cycle_evidence WHERE NOT valid')).rowCount).toBeGreaterThan(0);
+            } else {
+              expect((await c.query('DELETE FROM visit_cycle_members')).rowCount).toBeGreaterThan(0);
+              expect((await c.query('DELETE FROM visit_cycles')).rowCount).toBeGreaterThan(0);
+            }
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+              .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            await c.query('ROLLBACK TO SAVEPOINT damaged');
             await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
             const changed = await c.query(`UPDATE processed_actions SET response_body=response_body-'visitCycle'
               WHERE operation_key LIKE 'JOB_CANCEL:%' AND response_body ? 'visitCycle'`);
@@ -2271,11 +2313,14 @@ esac
         await c.query('ALTER TABLE visit_cycles ENABLE TRIGGER USER');
       });
       await expect(assertRestoredVisitCycles(copy, 'snapshot-v1')).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
-      const { rows: [scope] } = await copy.query('SELECT organization_id, customer_id FROM visit_cycles LIMIT 1');
-      await expect(createFollowUpPlanReader(copy)(
-        { id: randomUUID(), organizationId: scope.organization_id, role: 'ADMIN' },
-        scope.customer_id, { limit: 25, offset: 0 },
-      )).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+      const { rows: [scope] } = await copy.query(`SELECT u.id, u.organization_id, c.customer_id
+        FROM visit_cycles c JOIN users u ON u.organization_id=c.organization_id
+        WHERE u.role='ADMIN' AND u.is_active LIMIT 1`);
+      for (const reader of [createFollowUpPlanReader(copy), createVisitHistoryReader(copy)]) {
+        await expect(reader({ id: scope.id, organizationId: scope.organization_id, role: 'ADMIN' },
+          scope.customer_id, { limit: 100, offset: 0 },
+        )).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+      }
     } finally {
       await runtime.end();
       for (const [target, pool] of copies) {

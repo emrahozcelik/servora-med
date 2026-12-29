@@ -37,6 +37,16 @@ Kurum ve kart kapsamı bileşik FK ile korunur. Döngünün güncel kartı aynı
 
 Yeni tek seferlik FOLLOW_UP iptalinde geçerli yeni tarihle atomik ikame veya gerekçeli tek işi iptal etme mümkündür. İkame tek seferlik sınıfı devralır; UUID ve END_CYCLE kanıtı oluşmaz. Mevcut END_CYCLE payload’ı tek iş iptali olarak sessizce yeniden yorumlanmaz. Kontrollü kurulumda V2 istemcisi gerekçeyle CANCEL_ONCE veya yeni tarihle RESCHEDULE gönderir. Karar işlem kimliğine girer. Bekleyen gönderim aynı işlemde kapanır. Eski istemci tek seferlik işi iptal edemez. İşaretsiz eski kayıtlarda JOB-009 korunur. [İptal kapısı](../../../server/src/modules/job-cards/follow-up-policy.ts#L179-L210). Eksik modern sınıf/üyelik veya çelişkili kaynak bütünlük hatasıdır; NULL üyelik tek başına tek seferlik, yeni kök veya legacy muafiyeti değildir. Eski istemci veya genel PATCH sınıfı değiştiremez.
 
+### Yetkili geçmiş okuması
+
+[Kontrollü müşteri geçmişi](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history)
+ziyaretleri kart bazında listeler. Yönetici kendi kurumundaki müşteri ziyaretlerini,
+personel yalnız kendisine atanmış kartları görür. Devirden sonraki ilk okumada
+yetki yeniden denetlenir. Bir sayfada güncel kartın görünmemesi döngünün bittiği
+anlamına gelmez. Bitişi doğrulayan kayıt `ENDED` durumudur. Eski, belirsiz kayıtlar
+ve tek seferlik işler döngüye eklenmez. Aynı müşteri için ayrı amaçla planlanan
+ziyaret mevcut döngünün saatini veya üyelerini değiştirmez.
+
 ### Üyelik kuralları
 
 - **Yeni bağımsız başlangıç.** Kontrollü yazımda yeni CUSTOMER_VISIT veya bağımsız FOLLOW_UP açık rutin başlangıç niyetiyle yaratılırken sunucu bu kartın yeni kök olmaya uygun olduğunu sürümlü oluşturma kanıtında belirtir. Öneri, UUID ve ilk üyeliği ilk döngü etkisi sırasında atomik oluşturmaktır. Dolayısıyla boş plan, PATCH veya submit kendi başına etkin döngü üretmez. İlk işlem D03-4 kabulüyse aynı transaction’da başlangıç ve bitiş kaydedilir. Yeni bağımsız FOLLOW_UP’ın ilk işlemi JOB-009 iptali de olabilir. Yeni kök işareti olmayan eski kart, tek seferlik iş veya legacy’den doğan çocuk aynı yoldan otomatik köke dönüştürülemez.
@@ -166,3 +176,23 @@ TEST_DATABASE_URL ile yeniden çalıştırılan db-auth-contract ve
 web-push-lifecycle dosyaları 15/15 geçti. Atlanan 53 testten 44'ü yukarıdaki
 PG17 kabulünde koşuldu. Dört CRM performans, dört yedekleme ve bir karma
 sürüm testi bu doğrulamanın dışında kaldı.
+
+### Yetkili geçmiş ve süreklilik · 29 Aralık 2026 · yerel doğrulama
+
+- İlk HTTP testi geçmiş uç noktasında 404 aldı. Son koşuda açık ve bitmiş
+  döngüler, bağımsız amaç, belirsiz geçmiş, sayfalama sırasında devir,
+  personel çıkışı ve geri yükleme aynı müşteri üzerinde doğrulandı.
+  Yanıtı kaybolan iptal ve saati değişen ikame için özgün makbuz korundu.
+- İzole PG17 platform ve katalog paketi 64/64 geçti. İlk koşuda 120 saniyede
+  zaman aşımına uğrayan üyelik testi, yalnız bu testin sınırı 240 saniyeye
+  çıkarılınca 199 saniyede tamamlandı. Yedi sunucu dosyasında 175/175,
+  dokuz web dosyasında 302/302, CRM ve bağımsız rutin dosyalarında 136/136 geçti.
+- Chrome’da yönetici iptal penceresi sentetik yanıt kaybı, kapatıp açma ve
+  klavyeyle doğrulama adımlarında aynı anahtar ve gövdeyi kullandı. 390×844,
+  320×800, 768×1024, 1024×900, 1440×960, 1280×900 (%200 metin), 320×225
+  ve 390×844 (azaltılmış hareket) görünümlerinde pencerenin yatay taşması
+  0 piksel, eylem düğmelerinin en düşük yüksekliği 44 pikseldi.
+- Ana dalın `0d957820` web okuyucusu ile güncel okuyucu, aynı kaydın
+  PG17 HTTP yanıtlarında yazar açık ve kapalıyken sınandı. Yayımlanmış eski
+  paket, sunucu geri dönüşü ve tüm uygulama üzerinden ENG-ACCEPT bu kontrolün
+  dışındadır. Üretim ayarları ve varsayılan etkinleştirme değişmedi.

@@ -1080,6 +1080,97 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     }
   });
 
+  it.each([false, true])('replays the exact one-off cancellation after losing the response (reopen %s)', async reopen => {
+    const job = makeJob({
+      status: 'ACCEPTED', engagementKind: 'FOLLOW_UP', oneOffFollowUp: true,
+      assignmentOffer: null,
+      changeRequest: makeChangeRequest({ reasonCode: 'CUSTOMER_CHANGED_MIND' }),
+    });
+    const attempts: unknown[] = [];
+    const committed = vi.fn().mockResolvedValue(undefined);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/cancel?')) {
+        attempts.push([String(input), JSON.parse(String(init?.body))]);
+        if (attempts.length === 1) throw new TypeError('Lost response');
+        return json({ ...job, status: 'CANCELLED', version: job.version + 1, changeRequest: null });
+      }
+      const url = withoutSaleCapability(String(input));
+      if (url.startsWith('/api/staff?')) return json(staffList);
+      if (url.startsWith('/api/job-cards?')) return json({ items: [], total: 0, limit: 20, offset: 0 });
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      root.render(
+        <ManagerRecoverySection
+          job={job}
+          user={managerUser}
+          onCommitted={committed}
+          onActionStart={vi.fn()}
+          onRefresh={vi.fn().mockResolvedValue(true)}
+          onUnknownOutcome={vi.fn()}
+          onReassigned={vi.fn()}
+          onChanged={vi.fn()}
+          loadStaffFn={vi.fn().mockResolvedValue(staffList)}
+        />,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+    });
+    await settle();
+
+    const cancelRadio = host.querySelector<HTMLInputElement>('input[value="CANCEL"]')!;
+    await act(async () => { cancelRadio.click(); });
+    await settle();
+
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('[data-manager-recovery-form="true"]')!.requestSubmit();
+    });
+    await settle();
+
+    // Never two active dialogs stacked at once: recovery form is hidden while ReasonDialog is active
+    expect(host.querySelector('[data-manager-recovery-form="true"]')).toBeNull();
+    const reasonDialog = host.querySelector('.reason-dialog');
+    expect(reasonDialog).not.toBeNull();
+
+    await act(async () => {
+      reasonDialog!.querySelector<HTMLInputElement>('[value="CANCEL_ONCE"]')!.click();
+      setNativeValue(reasonDialog!.querySelector('textarea')!, 'Müşteri talebi');
+    });
+    const submit = async () => {
+      await act(async () => { host.querySelector<HTMLButtonElement>('.reason-dialog button[type=submit]')!.click(); });
+      await settle();
+    };
+    await submit();
+    expect(attempts).toEqual([[expect.stringContaining('meetingContractVersion=2'), expect.objectContaining({
+      cancelReason: 'Müşteri talebi', clientActionId: expect.any(String), expectedVersion: job.version,
+      followUpContinuity: { decision: 'CANCEL_ONCE' },
+    })]]);
+    if (reopen) {
+      const close = Array.from(host.querySelectorAll<HTMLButtonElement>('.reason-dialog button'))
+        .find(button => button.textContent === 'Kapat')!;
+      await act(async () => { close.click(); });
+      await settle();
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-manager-recovery-trigger="true"]')!.click();
+      });
+      await settle();
+      expect(attempts).toHaveLength(1);
+      expect(host.querySelector<HTMLTextAreaElement>('.reason-dialog textarea')?.value).toBe('Müşteri talebi');
+      expect(host.querySelector('.reason-dialog')?.textContent).toContain('Yalnızca bu ziyareti iptal et');
+      expect(host.querySelector('.reason-dialog input[type="radio"]')).toBeNull();
+    }
+    expect(host.textContent).toContain('Sonucu doğrula');
+    expect(host.querySelector<HTMLTextAreaElement>('.reason-dialog textarea')!.readOnly).toBe(true);
+    await submit();
+    expect(attempts).toEqual([attempts[0], attempts[0]]);
+    expect(committed).toHaveBeenCalledTimes(1);
+  });
+
   it('MF-13: CANCEL hands off to ReasonDialog without stacking two active overlays, and cancelling returns to recovery drawer', async () => {
     const job = makeJob({
       status: 'ACCEPTED',

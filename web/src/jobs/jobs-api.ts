@@ -2268,7 +2268,8 @@ export const patchJobCard = async (id: string, input: PatchJobCardInput): Promis
  */
 function readMeetingDetails(id: string, meetingContractVersion?: 2) {
   // Older servers ignore the version and still gate the flat V1 contact fields.
-  return request(`${jobPath(id)}/meeting-details${query({ meetingContractVersion, includeMetContactCapability: 'true' })}`);
+  return request(`${jobPath(id)}/meeting-details${query({ meetingContractVersion,
+    includeMetContactCapability: 'true', ...(meetingContractVersion === 2 && { includeOneOffPlan: 'true' }) })}`);
 }
 
 export async function getMeetingDetails(id: string): Promise<MeetingDetails> {

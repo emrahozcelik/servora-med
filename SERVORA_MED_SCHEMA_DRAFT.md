@@ -516,6 +516,10 @@ the typed request, confirmed proposal, approved schedule and child creation.
 The immutable creation activity carries `engSource.kind = NON_ROUTINE`.
 Manual side visits carry `manualFollowUp`. Replacements retain the original
 source and record `replacesJobCardId`. The cancellation carries `engOneOff`.
+A manual marker requires an exact completed `JOB_FOLLOW_UP_CREATE:<source>`
+receipt for the same organization, actor, action ID and child. Cancellations
+bind the completed intent and request hash, actor, version, reserved time,
+reason note and receipt. A replacement must match its first schedule revision.
 The restore verifier checks the receipt, action, note and initial schedule
 against base tables. No cycle row, membership, backfill or release migration
 is required for these visits.
@@ -528,6 +532,9 @@ decision increments the version without adding a member. ENDED has exactly
 version members, no current card and a unique approval or cancellation
 activity. A manager termination links the request, resolution and receipt.
 JOB-009 links the authorized cancellation, reason, intent and receipt. The first approval can create an ended one-member cycle.
+A marked cancellation must retain its membership even if restored evidence
+views report success. The live and restore checks match the reason note and
+reserved instant to the cancelled card.
 Both deferred checks and restore verification compare GY successor times
 with revision 1 (FOLLOW_UP_CREATE), even after later schedule changes.
 GY has no prior proposal to preserve or shift. Both flags must be false.

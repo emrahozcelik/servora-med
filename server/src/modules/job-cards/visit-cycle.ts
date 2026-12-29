@@ -59,7 +59,17 @@ export async function readVisitSources(db: PoolClient | Pool, organizationId: st
       a.metadata ? 'engSource' AS marked,origin.valid AS authorized,
       m.cycle_id AS membership_id, e.*,
       EXISTS (SELECT 1 FROM job_card_activity_logs b WHERE b.organization_id=j.organization_id
-        AND b.job_card_id=j.id AND b.metadata ? 'engCycle') AS has_transition
+        AND b.job_card_id=j.id AND b.metadata ? 'engCycle') AS has_transition,
+      CASE WHEN a.metadata ? 'engSource' THEN false ELSE
+        a.metadata ? 'manualFollowUp' OR EXISTS (
+          SELECT FROM job_card_meeting_submission_resolutions r
+          WHERE r.organization_id=j.organization_id AND r.follow_up_job_card_id=j.id
+            AND r.decision_kind='NON_ROUTINE_FOLLOW_UP'
+        ) OR EXISTS (
+          SELECT FROM job_card_activity_logs x WHERE x.organization_id=j.organization_id
+            AND x.metadata ? 'engOneOff' AND (x.job_card_id=j.id OR
+              (x.job_card_id::text=a.metadata->>'replacesJobCardId' AND x.client_action_id=a.client_action_id))
+        ) END AS has_one_off
     FROM job_cards j
     LEFT JOIN job_card_activity_logs a ON a.organization_id=j.organization_id
       AND a.job_card_id=j.id AND a.event_type='JOB_CREATED'
@@ -81,7 +91,10 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   const first = rows[0];
   if (!first || job.type !== 'SALES_MEETING') invalid();
   if (first.membership_id !== first.cycle_id || (first.has_transition && !first.membership_id)) invalid();
-  if (!first.marked && !first.cycle_id && rows.length === 1) return { source: 'UNKNOWN_LEGACY' as const };
+  if (!first.marked && !first.cycle_id && rows.length === 1) {
+    if (first.authorized === false || first.has_one_off) invalid();
+    return { source: 'UNKNOWN_LEGACY' as const };
+  }
   const marker = first.marker;
   if (!first.authorized || !first.marked || !marker || marker.customerId !== job.customerId
     || marker.engagementKind !== job.engagementKind || rows.some(row => row.activity !== first.activity)) invalid();
@@ -89,7 +102,10 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   if (!first.cycle_id) {
     return { source: classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: null, cycle: null }) };
   }
-  if (rows.length !== first.version + (first.state === 'ENDED' ? 0 : 1) || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
+  // The pre-review ledger had only active cycles and no state column.
+  const state: unknown = first.state === undefined ? 'ACTIVE' : first.state;
+  if (state !== 'ACTIVE' && state !== 'ENDED') invalid();
+  if (rows.length !== first.version + (state === 'ENDED' ? 0 : 1) || rows.some((row, i) => !row.valid || row.position !== i)) invalid();
   const members = rows.map(row => ({
     cycleId: row.cycle_id, previousId: row.previous_id,
     creation: { id: row.job_card_id, activityId: row.creation_activity_id, version: 1 as const,
@@ -102,11 +118,14 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
   const source = classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: first.cycle_id, cycle: {
     id: first.cycle_id, rootId: first.root_id, organizationId: first.organization_id,
     customerId: first.customer_id, version: first.version, members,
-    ...(first.state === 'ENDED'
+    ...(state === 'ENDED'
       ? { state: 'ENDED' as const, currentId: null, currentStatus: null, endActivityId: first.end_activity_id }
       : { state: 'ACTIVE' as const, currentId: first.current_id, currentStatus: rows.at(-1)!.status, endActivityId: null }),
   } });
-  return { source, target: source === 'ACTIVE_MEMBER' ? { id: first.cycle_id as string, version: Number(first.version) } : undefined };
+  const current = source === 'ACTIVE_MEMBER';
+  const id: string = first.cycle_id;
+  return { source, target: current ? { id, version: Number(first.version) } : undefined,
+    cycle: { id, state, current } };
 }
 
 async function planContinuation(client: PoolClient, job: JobCard, first: boolean) {
@@ -266,7 +285,13 @@ async function assertRestoredCancellations(db: Pick<PoolClient, 'query'>) {
           AND initial.source='FOLLOW_UP_CREATE'
           AND initial.scheduled_at=(x.metadata#>>'{followUpContinuity,scheduledAt}')::timestamptz)
     END
-  ) IS NOT TRUE LIMIT 1`);
+  ) IS NOT TRUE
+  UNION ALL
+  SELECT 1 FROM job_card_activity_logs a
+    WHERE a.event_type='JOB_CANCELLED' AND a.metadata ? 'engCycle'
+      AND NOT EXISTS (SELECT FROM cancellations j
+        WHERE j.organization_id=a.organization_id AND j.id=a.job_card_id)
+  LIMIT 1`);
   if (bad.rowCount) invalid();
 }
 
@@ -274,12 +299,13 @@ async function assertRestoredCancellations(db: Pick<PoolClient, 'query'>) {
 // from the archived facts, independently of the installed views and live time.
 async function assertRestoredOneOffs(db: Pick<PoolClient, 'query'>) {
   const bad = await db.query(`WITH origins AS (
-    SELECT j.id, j.organization_id, j.customer_id, j.source_job_card_id, j.status,
+    SELECT j.id, j.organization_id, j.customer_id, j.source_job_card_id, j.engagement_kind, j.status,
       j.cancelled_at, j.cancelled_by, j.cancel_reason, j.follow_up_cycle_end_reason,
-      a.actor_id, a.client_action_id, a.metadata->>'replacesJobCardId' AS replaces
+      a.actor_id, a.client_action_id, a.metadata, j.created_by, a.metadata->>'replacesJobCardId' AS replaces
     FROM job_cards j JOIN job_card_activity_logs a ON a.organization_id=j.organization_id
       AND a.job_card_id=j.id AND a.event_type='JOB_CREATED'
-    WHERE a.metadata#>>'{engSource,kind}'='NON_ROUTINE' AND j.engagement_kind='FOLLOW_UP'
+    WHERE (a.metadata#>>'{engSource,kind}'='NON_ROUTINE' AND j.engagement_kind='FOLLOW_UP')
+      OR a.metadata ? 'manualFollowUp'
   ), cancellations AS (
     SELECT x.job_card_id, x.actor_id, x.client_action_id, x.metadata, x.old_value, x.new_value,
       i.expected_version, i.reserved_at, n.note, p.response_body AS receipt
@@ -295,6 +321,21 @@ async function assertRestoredOneOffs(db: Pick<PoolClient, 'query'>) {
     WHERE x.event_type='JOB_CANCELLED' AND x.metadata ? 'engOneOff'
   )
   SELECT 1 WHERE EXISTS (
+    SELECT FROM origins j WHERE (
+      j.engagement_kind='FOLLOW_UP' AND j.source_job_card_id IS NOT NULL AND j.metadata->>'sourceJobCardId'=j.source_job_card_id::text
+      AND j.actor_id=j.created_by AND j.metadata->'engSource'=jsonb_build_object('version',1,
+        'kind','NON_ROUTINE','customerId',j.customer_id,'engagementKind','FOLLOW_UP')
+      AND NOT EXISTS (SELECT FROM visit_cycle_members m WHERE m.job_card_id=j.id)
+      AND CASE WHEN j.metadata ? 'manualFollowUp' THEN
+        j.metadata->'manualFollowUp'='true'::jsonb AND NOT (j.metadata ? 'replacesJobCardId') AND EXISTS (
+          SELECT FROM processed_actions p WHERE p.organization_id=j.organization_id AND p.user_id=j.actor_id
+            AND p.client_action_id=j.client_action_id AND p.operation_key='JOB_FOLLOW_UP_CREATE:'||j.source_job_card_id::text
+            AND p.status='completed' AND p.status_code=200 AND p.response_body=jsonb_build_object('jobCardId',j.id))
+        WHEN j.replaces IS NOT NULL THEN EXISTS (SELECT FROM cancellations x WHERE x.job_card_id::text=j.replaces)
+        ELSE EXISTS (SELECT FROM job_card_meeting_submission_resolutions r
+          WHERE r.follow_up_job_card_id=j.id AND r.decision_kind='NON_ROUTINE_FOLLOW_UP') END
+    ) IS NOT TRUE
+  ) OR EXISTS (
     SELECT FROM job_card_meeting_submission_resolutions r
     LEFT JOIN job_card_meeting_submissions s ON s.id=r.submission_id
     LEFT JOIN origins child ON child.id=r.follow_up_job_card_id

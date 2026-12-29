@@ -105,6 +105,23 @@ describe('meeting readiness contract', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('opts in to the completed one-off projection on the V2 reader', async () => {
+    const scheduledAt = '2099-05-06T09:00:00.000Z';
+    const approvedPlan = { decision: 'NON_ROUTINE_FOLLOW_UP', scheduledAt, assignedTo: 'staff',
+      proposedAt: scheduledAt, reviewedAt: scheduledAt, managerAdjusted: false,
+      systemRescheduled: false, preapprovalOperationalChange: false };
+    const fetch = vi.fn().mockResolvedValue(json({
+      jobCardId: job.id, contractVersion: 2, jobCardVersion: 7, classification: 'TYPED', detailFormat: 1,
+      legacy: { meetingSummary: 'Eğitim tamamlandı.', meetingAt: null, metContact: null, metContactId: null,
+        outcome: null, nextFollowUpAt: null }, declaration: savedDeclaration, approvedPlan,
+    }));
+    vi.stubGlobal('fetch', fetch);
+    expect((await getDeclaredMeeting(job.id, true)).approvedPlan).toEqual(approvedPlan);
+    const params = new URL(fetch.mock.calls[0][0], 'https://example.invalid').searchParams;
+    expect(params.get('meetingContractVersion')).toBe('2');
+    expect(params.get('includeOneOffPlan')).toBe('true');
+  });
+
   it('never displays a different card or an unrecognized declaration as the saved summary', async () => {
     const summary = {
       jobCardId: job.id, contractVersion: 2, jobCardVersion: 7, classification: 'TYPED', detailFormat: 1,

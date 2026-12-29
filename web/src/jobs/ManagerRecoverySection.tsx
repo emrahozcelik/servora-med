@@ -27,7 +27,7 @@ import {
 import { RecoveryRiskPanel } from './RecoveryRiskPanel';
 import type { RecoveryRiskRefreshView } from './recovery-risk-refresh';
 import { resolveRecoveryRiskPresentation } from './recovery-risk-presentation';
-import { ManagerRecoveryDrawer } from './ManagerRecoveryDrawer';
+import { ManagerRecoveryDrawer, type PendingCancellation } from './ManagerRecoveryDrawer';
 
 function isManagementUser(user: CurrentUser): boolean {
   return user.role === 'MANAGER' || user.role === 'ADMIN';
@@ -68,6 +68,11 @@ export function ManagerRecoverySection({
     'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'
   >;
 }) {
+  // Keep the unresolved attempt across drawer closes, only for this assignment snapshot.
+  const [unconfirmed, setUnconfirmed] = useState<PendingCancellation | null>(null);
+  const retry = unconfirmed?.id === job.id && unconfirmed.actor === user.id
+    && unconfirmed.organization === user.organizationId && unconfirmed.input.expectedVersion === job.version
+    ? unconfirmed : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [overlayHost, setOverlayHost] = useState<Element | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -325,6 +330,8 @@ export function ManagerRecoverySection({
 
       {drawerOpen && overlayHost && createPortal(
         <ManagerRecoveryDrawer
+          retry={retry}
+          setUnconfirmed={setUnconfirmed}
           open={drawerOpen}
           job={job}
           user={user}

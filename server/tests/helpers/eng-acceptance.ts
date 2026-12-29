@@ -1,7 +1,7 @@
 import { PostgresWebPushRepository } from '../../src/modules/web-push/repository.js';
 import { PostgresOverdueBreachScannerRepository } from '../../src/modules/job-cards/overdue-breach-scanner.js';
 import { PostgresCalendarReminderWorkerRepository } from '../../src/modules/calendar/reminder-worker.js';
-import { createFollowUpPlanReader } from '../../src/modules/job-cards/follow-up-plans.js';
+import { createFollowUpPlanReader, createVisitHistoryReader } from '../../src/modules/job-cards/follow-up-plans.js';
 import { assertRestoredVisitCycles, readVisitSource, visitOrigin } from '../../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './eng-cycle-fixture.js';
 import type { MeetingSourceReader, MeetingSourceEvidence } from '../../src/modules/job-cards/meeting-source.js';
@@ -92,7 +92,7 @@ async function effects(db: Pool | PoolClient, ledger = false) {
 
 export const cancellationCases = ['linked', 'sourceless', 'ending', 'pending', 'race', 'approve_first', 'cancel_first', 'replace_end'] as const;
 export const oneOffCases = ['training', 'demo', 'interest', 'fixed', 'positive', 'complete'] as const;
-export type LedgerScenario = typeof oneOffCases[number] | 'previous' | 'current' | 'independent' | typeof cancellationCases[number];
+export type LedgerScenario = typeof oneOffCases[number] | 'history' | 'previous' | 'current' | 'independent' | typeof cancellationCases[number];
 
 export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy' | 'confirmed' | 'approved') => Promise<Pool>,
   olderSchema?: 'preview' | 'draft-v1', transition?: {
@@ -191,15 +191,17 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         independentRoutineEnabled: ledger && enabled,
         routineStartV2Enabled: request.routineV2 === true,
         draftTimePreferenceEnabled: ledger && schema !== 'preview',
+        visitHistory: ledger ? createVisitHistoryReader(pool) : undefined,
         followUpPlans: ledger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
       const method = !request.payload ? 'GET' : (request.cardPatch || request.path.endsWith(patch)) ? 'PATCH' : 'POST';
-      if (oneOffCase || (job009 && /\/(cancel|approve|invalidate)$/.test(request.path))
+      const typedHttp = oneOffCase || scenario === 'history';
+      if (typedHttp || (job009 && /\/(cancel|approve|invalidate)$/.test(request.path))
         || scenario === 'independent' && /\/(routine-start(?:\/resolve)?|follow-up-plans|bring-forward)$/.test(request.path)) {
         const address = await app.listen({ host: '127.0.0.1', port: 0 });
-        const query = request.version ?? (oneOffCase && method === 'PATCH'
-          ? '?meetingContractVersion=2&meetingWriteCapability=true' : job009 || oneOffCase ? '?meetingContractVersion=2' : '');
+        const query = request.version ?? (typedHttp && method === 'PATCH'
+          ? '?meetingContractVersion=2&meetingWriteCapability=true' : job009 || typedHttp ? '?meetingContractVersion=2' : '');
         const response = await fetch(address + '/api/' + request.path + query, {
           method, headers: request.payload ? { 'content-type': 'application/json' } : {},
           body: JSON.stringify(request.payload),
@@ -223,6 +225,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const engagementKind = ['one-off', 'legacy-follow-up', 'follow-up-root'].includes(mode) ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
     const staff = activeId ? (await db.query('SELECT assigned_to FROM job_cards WHERE id=$1', [activeId])).rows[0].assigned_to
       : await user('STAFF');
+    if (ledger && mode === 'one-off' && !activeId) activeId = await createManualVisit(staff);
     const { rows: [job] } = activeId ? await db.query(`UPDATE job_cards SET status='IN_PROGRESS',
       started_at=now()-interval '2 hours',accepted_at=now()-interval '3 hours',accepted_by=assigned_to,version=3
       WHERE id=$1 RETURNING id,customer_id`, [activeId]) : await db.query(`INSERT INTO job_cards
@@ -234,7 +237,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       await db.query(`INSERT INTO job_card_activity_logs
         (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
         VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, job.id, staff,
-        marked ? visitOrigin(mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', job.customer_id, engagementKind) : {},
+        marked ? visitOrigin('ROUTINE_START', job.customer_id, engagementKind) : {},
         randomUUID()]);
     }
     if (!ledger) records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
@@ -246,6 +249,42 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const path = `job-cards/${job.id}/`;
     const details = { actor: staff, path: path + patch };
     return { job, staff, path, details };
+  }
+
+  async function createManualVisit(staff: string): Promise<string> {
+    const customerId = (await db.query("SELECT id FROM customers WHERE name='Customer'")).rows[0].id;
+    const create = await send({ actor: staff, path: 'job-cards/', version: '', payload: {
+      clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Clinic session', assignedTo: staff,
+      customerId, engagementKind: 'TRAINING',
+      scheduledAt: new Date(Date.now()+86400000).toISOString(),
+    } });
+    expect(create.status, JSON.stringify(create.body)).toBe(201);
+    const id = create.body.id;
+    const { details, path } = await startVisit('typed', id);
+    const saved = await ok({ ...details, payload: {
+      clientActionId: randomUUID(), expectedVersion: 3, meetingSummary: 'Training completed',
+      meetingAt: new Date(Date.now()-3600000).toISOString(),
+      draft: { occurrence: 'HELD', typedOutcome: 'NONCOMMERCIAL_COMPLETED', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' },
+    } });
+    const sent = await ok({ actor: staff, path: path+submit, payload: {
+      clientActionId: randomUUID(), expectedVersion: saved.jobCardVersion, note: 'Session completed',
+    } });
+    await ok({ actor: manager, path: path+'approve', payload: {
+      clientActionId: randomUUID(), expectedVersion: sent.version, meetingSubmissionId: sent.meetingSubmissionId,
+      meetingDecision: 'NON_ROUTINE_NO_FOLLOW_UP',
+    } });
+    return manualFollowUp(staff, path);
+  }
+
+  async function manualFollowUp(staff: string, path: string): Promise<string> {
+    const manual = await send({ actor: manager, path: path+'follow-ups', version: '', payload: {
+      clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Equipment questions', assignedTo: staff,
+      followUpInstructions: 'Check equipment', engagementKind: 'FOLLOW_UP',
+      scheduledAt: '2099-05-10T09:00:00.000Z', priority: 'normal',
+    } });
+    expect(manual.status, JSON.stringify(manual.body)).toBe(201);
+    expect(manual.body.oneOffFollowUp).toBe(true);
+    return manual.body.id;
   }
 
   async function prepare(first: string, second: string, paired = false, mode: VisitMode = 'typed',
@@ -289,7 +328,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
     }
     const sale = activeId && !paired ? null : await meetingFixture(db, organizationId)
-      .prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null, !!activeId);
+      .prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null, !!activeId || (ledger && mode === 'one-off'));
     const submission = { version: legacySource ? '' : undefined, actor: staff, path: path + submit, payload: {
       clientActionId: randomUUID(), expectedVersion: ready.jobCardVersion, note: 'Race submission', ...(sale ? { expectedSaleVersion: sale.version } : {}) } };
     const sent = [first, second].includes(submit) ? null : await ok(submission);
@@ -323,6 +362,117 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     request.payload!.delivery = { assignedTo, scheduledAt: new Date(Date.now() + 864000000).toISOString(),
       items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
         [sale.id])).rows };
+  }
+
+  if (restoreLedger && scenario === 'history') {
+    const open = await prepare('approve', 'approve');
+    const active = await ok(open.first);
+    const other = await ok((await prepare('approve', 'approve')).first);
+    await ok({ actor: manager, path: 'job-cards/'+other.followUpJobCardId+'/cancel', version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Clinic request',
+      followUpContinuity: { decision: 'END_CYCLE', endReason: 'NOT_INTERESTED' },
+    } });
+    const legacy = await startVisit('legacy');
+    const root = await startVisit('typed');
+    const customer = root.job.customer_id;
+    const path = 'job-cards/customers/'+customer+'/';
+    const read = { actor: manager, path: path+'visit-history', version: '' };
+    const plans = { ...read, path: path+'follow-up-plans' };
+    const list = async () => (await ok(read)).items as Array<{ id: string }>;
+    const initial = await list();
+    const member = (id: string) => initial.find(row => row.id === id);
+    expect(member(open.id)).toMatchObject({ source: 'HISTORICAL_MEMBER',
+      cycle: { id: active.visitCycle.id, state: 'ACTIVE', current: false } });
+    expect(member(active.followUpJobCardId)).toMatchObject({ source: 'ACTIVE_MEMBER',
+      cycle: { id: active.visitCycle.id, state: 'ACTIVE', current: true } });
+    expect(other.visitCycle.id).not.toBe(active.visitCycle.id);
+    for (const id of [other.id, other.followUpJobCardId]) {
+      expect(member(id)).toMatchObject({ source: 'HISTORICAL_MEMBER',
+        cycle: { id: other.visitCycle.id, state: 'ENDED', current: false } });
+    }
+    expect(member(root.job.id)).toMatchObject({ source: 'ROUTINE_ROOT', cycle: null });
+    expect(member(legacy.job.id)).toMatchObject({ source: 'UNKNOWN_LEGACY', cycle: null });
+    expect((await ok({ ...read, actor: admin })).items).toEqual(initial);
+    expect(await ok({ ...read, version: '?limit=1&offset=1' })).toEqual({
+      total: initial.length, items: initial.slice(1,2), limit: 1, offset: 1,
+    });
+    expect((await send({ ...read, version: '?limit=-1' })).status).toBe(400);
+    expect((await send({ ...read, path: read.path.replace(customer, 'invalid') })).status).toBe(400);
+    const stranger = await user('STAFF');
+    const hidden = await ok({ ...read, actor: stranger });
+    expect(hidden).toMatchObject({ total: 0, items: [] });
+    expect(await ok({ ...read, path: read.path.replace(customer, randomUUID()) })).toEqual(hidden);
+
+    // A separate purpose may be replaced, but cannot consume a routine or move its slot.
+    const side = await createManualVisit(stranger);
+    const replace = { actor: manager, path: 'job-cards/'+side+'/cancel', payload: {
+      clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Training postponed',
+      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-05-11T10:00:00.000Z' },
+    } };
+    const moved = await ok(replace);
+    expect(await ok(replace)).toEqual(moved);
+    const earlier = { actor: manager, path: 'job-cards/'+moved.followUpJobCardId+'/bring-forward', version: '',
+      payload: { clientActionId: randomUUID(), expectedVersion: 1, customerId: customer, expectedVisitCycle: null,
+        type: 'SALES_MEETING', engagementKind: 'FOLLOW_UP', scheduledAt: '2099-05-11T09:00:00.000Z' } };
+    const receipt = await ok(earlier);
+    expect(receipt).toMatchObject({ jobCardId: moved.followUpJobCardId, visitCycle: null,
+      previousScheduledAt: replace.payload.followUpContinuity.scheduledAt, scheduledAt: earlier.payload.scheduledAt });
+    expect(await ok(earlier)).toEqual(receipt);
+    expect(await ok(replace)).toEqual(moved);
+    const updated = await list();
+    expect(updated.filter(item => member(item.id))).toEqual(initial);
+    for (const id of [side, moved.followUpJobCardId]) {
+      expect(updated.find(row => row.id === id)).toMatchObject({ source: 'NON_ROUTINE', cycle: null, engagementKind: 'FOLLOW_UP' });
+    }
+
+    // A transfer commits on another connection between the count and the page.
+    const mine = { ...read, actor: open.details.actor };
+    const before = await ok(mine);
+    expect(before.total).toBe(2);
+    const next = await user('STAFF');
+    let changed = false;
+    const during = await send(mine, async (sql, client) => {
+      if (changed || !sql.includes('count(*)')) return;
+      expect((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only).toBe('on');
+      expect((await db.query('UPDATE job_cards SET assigned_to=$1,version=version+1 WHERE id=$2',
+        [next, active.followUpJobCardId])).rowCount).toBe(1);
+      changed = true;
+    });
+    expect(changed).toBe(true);
+    expect(during).toEqual({ status: 200, body: before });
+    const former = await ok(mine);
+    expect(former).toMatchObject({ total: 1, items: [{ id: open.id }] });
+    expect(JSON.stringify(former)).not.toContain(active.followUpJobCardId);
+    const recipient = await ok({ ...read, actor: next });
+    expect(recipient).toMatchObject({ total: 1, items: [{ id: active.followUpJobCardId, source: 'ACTIVE_MEMBER' }] });
+    expect(JSON.stringify(recipient)).not.toContain(open.id);
+    expect(recipient.items[0].cycle).toEqual({ id: active.visitCycle.id, current: true, state: 'ACTIVE' });
+    for (const change of ["role='STAFF'", 'is_active=false']) {
+      await db.query('UPDATE users SET '+change+' WHERE id=$1', [manager]);
+      for (const request of [read, plans]) expect((await send(request)).status).toBe(403);
+      await db.query("UPDATE users SET role='MANAGER',is_active=true WHERE id=$1", [manager]);
+    }
+    // Actual staff offboarding also invalidates the former actor's authenticated request.
+    const handoff = await prepare(transfer, withdraw);
+    const oldReader = { ...read, actor: handoff.details.actor };
+    expect((await ok(oldReader)).items).toMatchObject([{ id: handoff.id }]);
+    await ok(handoff.first);
+    expect((await send(oldReader)).status).toBe(403);
+    const transferred = (await db.query('SELECT assigned_to FROM job_cards WHERE id=$1', [handoff.id])).rows[0];
+    expect((await ok({ ...read, actor: transferred.assigned_to })).items).toMatchObject([{ id: handoff.id }]);
+    const snapshot = await effects(db, true);
+    const final = await ok(read);
+    expect((await send(read, undefined, false)).body).toEqual(final);
+    db = await restoreLedger('copy');
+    await assertRestoredVisitCycles(db, 'snapshot-v1');
+    await assertRestoredMeetingHistory(db);
+    expect(await ok(read)).toEqual(final);
+    expect(await ok(mine)).toEqual(former);
+    expect((await send(oldReader)).status).toBe(403);
+    expect(await ok(earlier)).toEqual(receipt);
+    expect(await ok(replace)).toEqual(moved);
+    expect(await effects(db, true)).toEqual(snapshot);
+    return;
   }
 
   if (restoreLedger && oneOffCase) {
@@ -400,6 +550,22 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const accepted = await ok(approve);
     expect(accepted.status).toBe('COMPLETED');
     expect(accepted.visitCycle).toBeUndefined();
+    if (scenario === 'fixed') {
+      const before = await effects(db, true);
+      const modern = { ...details, version: '?meetingContractVersion=2&includeOneOffPlan=true' };
+      for (const enabled of [true, false]) {
+        const old = await send(details, undefined, enabled);
+        const current = await send(modern, undefined, enabled);
+        expect(old.status).toBe(200);
+        expect(old.body.approvedPlan).toBeUndefined();
+        expect(old.body.declaration).toEqual(current.body.declaration);
+        expect(current.body.approvedPlan).toMatchObject({
+          decision: 'NON_ROUTINE_FOLLOW_UP', scheduledAt: fixed,
+        });
+        expect(old.body.managerReview).toBeUndefined();
+      }
+      expect(await effects(db, true)).toEqual(before);
+    }
     const children = async () => (await db.query(`SELECT j.id, j.status, j.version, j.scheduled_at,
       a.metadata#>>'{engSource,kind}' AS origin FROM job_cards j
       JOIN job_card_activity_logs a ON a.job_card_id=j.id AND a.event_type='JOB_CREATED'
@@ -408,14 +574,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(initial).toHaveLength(follow ? 1 : 0);
     if (scenario === 'positive') {
       // An explicitly created side visit keeps its own class even after a positive outcome.
-      const manual = await send({ actor: manager, path: path+'follow-ups', version: '', payload: {
-        clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Equipment questions', assignedTo: staff,
-        followUpInstructions: 'Check equipment', engagementKind: 'FOLLOW_UP',
-        scheduledAt: '2099-05-10T09:00:00.000Z', priority: 'normal',
-      } });
-      expect(manual.status, JSON.stringify(manual.body)).toBe(201);
-      expect(manual.body.oneOffFollowUp).toBe(true);
-      expect(await children()).toMatchObject([{ id: manual.body.id, origin: 'NON_ROUTINE' }]);
+      const manualId = await manualFollowUp(staff, path);
+      expect(await children()).toMatchObject([{ id: manualId, origin: 'NON_ROUTINE' }]);
     }
     if (follow) {
       const child = accepted.followUpJobCardId;
@@ -1900,9 +2060,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       ]);
     }
     // A far-future unmarked plan remains discoverable without creating membership.
-    const otherOrg = await createFollowUpPlanReader(db)(
-      { id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer, { limit: 25, offset: 0 });
-    expect(otherOrg).toEqual({ items: [], total: 0, limit: 25, offset: 0 });
+    for (const reader of [createFollowUpPlanReader(db), createVisitHistoryReader(db)]) {
+      await expect(reader({ id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer,
+        { limit: 25, offset: 0 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
     // Insert the tied pair in reverse UUID order. The smallest UUID is
     // unscheduled and must come last, independent of the endpoint's own order.
     const pageStaff = await user('STAFF');

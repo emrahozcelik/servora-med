@@ -269,6 +269,7 @@ export function createJobCardHandlers(service: JobCardService) {
         parseMeetingJobCardId(request.params.id),
         {
           includeMetContactCapability: includeMetContactCapability(request.query),
+          includeOneOffPlan: queryValue(request.query, 'includeOneOffPlan') === 'true',
           meetingContractVersion: queryValue(request.query, 'meetingContractVersion'),
         },
       ),

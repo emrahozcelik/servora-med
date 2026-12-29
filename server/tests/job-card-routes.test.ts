@@ -89,7 +89,7 @@ function serviceDouble() {
 
 async function createApp(authenticated = true, role: JobCardActor['role'] = 'STAFF',
   followUpPlans?: JobCardRoutesOptions['followUpPlans'],
-  timing: Pick<JobCardRoutesOptions, 'draftFollowUpTimeEnabled' | 'draftTimePreferenceEnabled' | 'bringForwardEnabled'> = {}) {
+  timing: Pick<JobCardRoutesOptions, 'draftFollowUpTimeEnabled' | 'draftTimePreferenceEnabled' | 'bringForwardEnabled' | 'visitHistory'> = {}) {
   const app = Fastify({ logger: false }); const service = serviceDouble();
   app.setErrorHandler((error, _request, reply) => { const response = toErrorResponse(error); reply.code(response.statusCode).send(response.body); });
   const authenticate = async (request: FastifyRequest, _reply: FastifyReply) => {
@@ -505,7 +505,7 @@ describe('JobCard routes', () => {
     expect(getResponse.statusCode).toBe(200);
     expect(patchResponse.statusCode).toBe(200);
     expect(service.getMeetingDetails).toHaveBeenCalledWith(
-      expect.anything(), jobCardId, { includeMetContactCapability: false },
+      expect.anything(), jobCardId, { includeMetContactCapability: false, includeOneOffPlan: false },
     );
     expect(service.patchMeetingDetails).toHaveBeenCalledWith(expect.anything(), jobCardId, {
       clientActionId: 'meeting-save-1', expectedVersion: 1,
@@ -525,8 +525,14 @@ describe('JobCard routes', () => {
     expect(optInGet.statusCode).toBe(200);
     expect(optInPatch.statusCode).toBe(200);
     expect(service.getMeetingDetails).toHaveBeenLastCalledWith(
-      expect.anything(), jobCardId, { includeMetContactCapability: true },
+      expect.anything(), jobCardId, { includeMetContactCapability: true, includeOneOffPlan: false },
     );
+    await app.inject({ method: 'GET',
+      url: `/api/job-cards/${jobCardId}/meeting-details?meetingContractVersion=2&includeOneOffPlan=true`,
+    });
+    expect(service.getMeetingDetails).toHaveBeenLastCalledWith(expect.anything(), jobCardId, {
+      meetingContractVersion: '2', includeMetContactCapability: false, includeOneOffPlan: true,
+    });
     expect(service.patchMeetingDetails).toHaveBeenLastCalledWith(
       expect.anything(), jobCardId,
       { clientActionId: 'meeting-save-optin', expectedVersion: 1, outcome: 'POSITIVE' },
@@ -604,6 +610,23 @@ describe('JobCard routes', () => {
     expect(service.previewDraftFollowUpTime).toHaveBeenCalledTimes(preview ? 1 : 0);
     if (preview) expect(service.previewDraftFollowUpTime).toHaveBeenCalledWith(actor, id, 1, writer);
     expect(service.saveDraftTimePreference).toHaveBeenCalledTimes(preview && writer ? 1 : 0);
+  });
+
+  it('gates customer visit history independently and never caches a scoped page', async () => {
+    const visitHistory = vi.fn().mockResolvedValue({ items: [], total: 0, limit: 1, offset: 2 });
+    const customer = '11111111-1111-4111-8111-111111111111';
+    const url = `/api/job-cards/customers/${customer}/visit-history?limit=1&offset=2`;
+    const disabled = await createApp(true, 'STAFF', vi.fn());
+    expect((await disabled.app.inject({ method: 'GET', url })).statusCode).toBe(404);
+    const anonymous = await createApp(false, 'STAFF', undefined, { visitHistory });
+    expect((await anonymous.app.inject({ method: 'GET', url })).statusCode).toBe(401);
+    const { app } = await createApp(true, 'STAFF', undefined, { visitHistory });
+    expect((await app.inject({ method: 'GET', url: url+'&role=ADMIN' })).statusCode).toBe(400);
+    expect(visitHistory).not.toHaveBeenCalled();
+    const result = await app.inject({ method: 'GET', url });
+    expect(result.statusCode).toBe(200);
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(visitHistory).toHaveBeenCalledWith(actor, customer, { limit: 1, offset: 2 });
   });
 
   it('authenticates before plan discovery and prevents caching the scoped page', async () => {

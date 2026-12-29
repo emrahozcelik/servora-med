@@ -3732,12 +3732,12 @@ export class JobCardService {
   async getMeetingDetails(
     actor: JobCardActor,
     jobCardId: string,
-    options?: { includeMetContactCapability?: boolean; meetingContractVersion?: unknown },
+    options?: { includeMetContactCapability?: boolean; includeOneOffPlan?: boolean; meetingContractVersion?: unknown },
   ): Promise<MeetingDetailsReaderResponse | MeetingDetailsV2Response> {
     if (options?.meetingContractVersion === '2' && this.repository.withMeetingSnapshot) {
       return this.repository.withMeetingSnapshot(async reader => {
         const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
-        return this.meetingDetailsV2(actor, job, reader);
+        return this.meetingDetailsV2(actor, job, reader, options.includeOneOffPlan);
       });
     }
     const job = await this.findReadableMeetingJob(actor, jobCardId);
@@ -3754,7 +3754,8 @@ export class JobCardService {
     );
   }
 
-  private async meetingDetailsV2(actor: JobCardActor, job: JobCard, snapshot?: MeetingSnapshotReader) {
+  private async meetingDetailsV2(actor: JobCardActor, job: JobCard, snapshot?: MeetingSnapshotReader,
+    includeOneOffPlan = false) {
     const reader = snapshot ?? this.repository;
     const jobCardId = job.id;
     const model = await reader.findMeetingReadModel(actor.organizationId, jobCardId);
@@ -3772,7 +3773,9 @@ export class JobCardService {
         && model.lastSubmitSubmissionResolved && model.lastSubmitSubmissionId) {
         const raw = await snapshot.resolvedSubmission(actor.organizationId, job.id, model.lastSubmitSubmissionId);
         if (raw?.submission.source === 'TYPED' && raw.resolution?.resolution_kind === 'APPROVE') {
-          response.approvedPlan = projectApprovedPlan(raw);
+          // Earlier V2 readers reject unknown decision enums. Keep the declaration and history intact.
+          const plan = projectApprovedPlan(raw);
+          if (includeOneOffPlan || plan.decision !== 'NON_ROUTINE_FOLLOW_UP') response.approvedPlan = plan;
         }
       }
     }

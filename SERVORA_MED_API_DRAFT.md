@@ -555,6 +555,34 @@ tracking-requirement endpoints in MVP.
 
 Staff-provided `assignedTo` filters never broaden server-enforced self scope.
 
+### ENG-B.1 controlled customer visit history
+
+`GET /api/job-cards/customers/:customerId/visit-history` requires authentication
+and an explicitly registered ledger reader. The default server leaves it unregistered.
+Both this reader and follow-up discovery check active organization membership and
+role in the same read-only snapshot as the page. Stale authority returns 403.
+Managers and admins see the organization's visits for the customer. Staff see
+only cards assigned to them. Missing and inaccessible customers both return
+an empty page. Count and paginate after applying those restrictions.
+
+The private, non-cacheable response contains `items`, `total`, `limit` (1–100,
+default 25) and `offset` (default 0). Include all statuses of `SALES_MEETING`,
+newest creation first, then ascending card UUID. Each row includes `id`, `version`,
+`title`, `status`, `engagementKind`, `assignedTo`, `assigneeName`, `scheduledAt`,
+`scheduledEndsAt`, `source` and `cycle`.
+
+| Verified source | cycle |
+| --- | --- |
+| ACTIVE_MEMBER | { id, state: ACTIVE, current: true } |
+| HISTORICAL_MEMBER | { id, state: ACTIVE or ENDED, current: false } |
+| ROUTINE_ROOT, NON_ROUTINE or UNKNOWN_LEGACY | null |
+
+Group visible members by the verified cycle ID. A page can omit a current card.
+Only `ENDED` proves termination. A `NON_ROUTINE` card with purpose `FOLLOW_UP`
+is a one-off. An unmarked legacy visit has no inferred membership. The reader
+exposes no hidden predecessor or tip IDs, cycle counters or mutation targets.
+Contradictory modern evidence fails the read with `MEETING_SOURCE_INTEGRITY_VIOLATION`.
+
 ### ENG-B.1 controlled follow-up discovery
 
 `GET /api/job-cards/customers/:customerId/follow-up-plans` requires authentication
@@ -1807,6 +1835,10 @@ type guard, meeting-result visibility); only then is the version or paging input
   `scheduledAt`, `assignedTo`, `preapprovalOperationalChange`, `managerAdjusted` and
   `systemRescheduled`. The committed time and assignee (C) remain historical even when
   the child is later rescheduled. A no-visit resolution has null time and assignee.
+  For `NON_ROUTINE_FOLLOW_UP` only, the V2 meeting-details request must include
+  `includeOneOffPlan=true` to receive this optional projection. Earlier readers
+  keep the original declaration and history without an unsupported decision.
+  The writer switch does not change this read contract.
   This projection carries no staff preference explanation, sale, delivery or receipt IDs.
 - `GET /:jobCardId/meeting-submissions?limit=&beforeVersion=` returns
   `{ items, nextBeforeVersion, writerCoverage }`, newest `submittedVersion` first. `limit` is

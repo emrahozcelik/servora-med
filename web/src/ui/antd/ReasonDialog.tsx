@@ -36,6 +36,7 @@ export type ReasonDialogProps = {
   pending: boolean;
   pendingLabel?: string;
   inputsDisabled?: boolean;
+  lockedReason?: string;
   destructive?: boolean;
   prelude?: ReactNode;
   validatePrelude?: () => string | null;
@@ -81,6 +82,7 @@ export function ReasonDialog({
   pending,
   pendingLabel = 'İşleniyor…',
   inputsDisabled = false,
+  lockedReason,
   destructive = false,
   prelude,
   validatePrelude,
@@ -111,7 +113,8 @@ export function ReasonDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const [reason, setReason] = useState('');
+  const [draftReason, setReason] = useState('');
+  const reason = lockedReason ?? draftReason;
   const [showNote, setShowNote] = useState(false);
   const [error, setError] = useState('');
 
@@ -276,6 +279,7 @@ export function ReasonDialog({
               id={reasonId}
               rows={4}
               value={reason}
+              readOnly={lockedReason !== undefined}
               disabled={pending || inputsDisabled}
               required={required}
               aria-invalid={shownError ? 'true' : undefined}

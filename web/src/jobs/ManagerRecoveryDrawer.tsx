@@ -48,6 +48,7 @@ import {
 } from './job-labels';
 import {
   deriveJobWorkflowPresentation,
+  followUpCycleEndReasonLabels,
   isFollowUpVisit,
 } from './job-workflow-presentation';
 import { plannedIntervalShape } from './job-schedule-integrity';
@@ -306,7 +307,29 @@ function submitButtonLabel(
 
 import { canReadOutcome, type ReviewText, OutcomeChoices, OutcomeContext, OutcomeFields, useOutcomeReview } from './OutcomeReview';
 
+export type PendingCancellation = {
+  id: string;
+  actor: string;
+  organization: string;
+  input: Parameters<typeof cancelJobCard>[1];
+};
+
+function cancellationSummary(continuity?: FollowUpCancelContinuity): string {
+  switch (continuity?.decision) {
+    case 'RESCHEDULE':
+      return `İptal et ve ${formatRecoveryInstant(continuity.scheduledAt)} için yeniden planla`;
+    case 'END_CYCLE':
+      return `İptal et ve takip döngüsünü sonlandır (${followUpCycleEndReasonLabels[continuity.endReason]})`;
+    case 'CANCEL_ONCE':
+      return 'Yalnızca bu ziyareti iptal et';
+    default:
+      return 'İşi iptal et';
+  }
+}
+
 export function ManagerRecoveryDrawer({
+  retry,
+  setUnconfirmed,
   open,
   job,
   user,
@@ -325,6 +348,8 @@ export function ManagerRecoveryDrawer({
   loadCandidatesFn = getRecoveryStaffCandidates,
   riskRefresh,
 }: {
+  retry: PendingCancellation | null;
+  setUnconfirmed: (attempt: PendingCancellation | null) => void;
   open: boolean;
   job: JobCard;
   user: CurrentUser;
@@ -583,7 +608,7 @@ export function ManagerRecoveryDrawer({
     // A recommendation must not compete with a pending outcome or PM decision.
     setReviewText(undefined);
     const mayRecover = job.meetingHeldDecisionAvailable || canReadOutcome(job);
-    setSelectedDecision(mayRecover ? null : nextPlan.defaultSelectedId);
+    setSelectedDecision(retry ? 'CANCEL' : mayRecover ? null : nextPlan.defaultSelectedId);
     setStaffLoad({ kind: 'loading' });
     candidateSeqRef.current += 1;
     keepStaffInteractedRef.current = false;
@@ -638,7 +663,7 @@ export function ManagerRecoveryDrawer({
     adoptionDecisionCheckRef.current = false;
     adoptFocusPendingRef.current = false;
     intentActionIdRef.current = null;
-    setPanel('recovery');
+    setPanel(retry ? 'cancel-confirm' : 'recovery');
     void runCanonicalRefresh('opening');
     return () => {
       // A read that settles after close, reopen or navigation must not decide
@@ -2027,12 +2052,15 @@ export function ManagerRecoveryDrawer({
     }
   }
 
+  // A lost response can follow a committed cancellation. Retry only the exact
+  // target and action, even when the original appointment has since passed.
+  const sendingCancel = useRef(false);
   const cancelConfirmationBlocked = formLocked || disabled || review.refreshing || !selectedDecisionEligible;
 
   async function runCancel(cancelReason: string) {
-    if (cancelConfirmationBlocked) return;
-    let continuity: FollowUpCancelContinuity | undefined;
-    if (cancelContinuity) {
+    if (cancelConfirmationBlocked || sendingCancel.current) return;
+    let continuity = retry?.input.followUpContinuity;
+    if (!retry && cancelContinuity) {
       const resolved = resolveCancelContinuity(cancelContinuity.draft);
       if ('error' in resolved) {
         setCancelContinuity({ ...cancelContinuity, inlineError: resolved.error });
@@ -2041,17 +2069,22 @@ export function ManagerRecoveryDrawer({
       continuity = resolved.continuity;
     }
 
+    sendingCancel.current = true;
     onActionStart();
     setPending(true);
     setSubmitError('');
+    let attempt = retry;
     try {
-      await cancelJobCard(reviewedJob.id, {
+      attempt ??= { id: reviewedJob.id, actor: user.id, organization: user.organizationId, input: {
         ...meetingCancelTarget(reviewedJob, meetingDetails),
         clientActionId: currentIntentKey(),
         expectedVersion: reviewedJob.version,
         cancelReason,
         ...(continuity ? { followUpContinuity: continuity } : {}),
-      });
+      } };
+      await cancelJobCard(attempt.id, attempt.input);
+      attempt = null;
+      setUnconfirmed(null);
       setPanel('closed');
       onClose();
       let receipt = 'İş iptal edildi.';
@@ -2063,8 +2096,14 @@ export function ManagerRecoveryDrawer({
       await onCommitted(receipt, 'info');
       onChanged();
     } catch (caught) {
+      if (attempt && isAmbiguousMutationError(caught)) {
+        setUnconfirmed(attempt);
+        return;
+      }
+      setUnconfirmed(null);
       handleMutationError(caught, 'İş iptal edilemedi.');
     } finally {
+      sendingCancel.current = false;
       setPending(false);
     }
   }
@@ -3844,14 +3883,17 @@ export function ManagerRecoveryDrawer({
 
       <ReasonDialog
         open={panel === 'cancel-confirm'}
-        title="İşi iptal et"
-        description={
+        title={retry ? 'İptal sonucunu doğrula' : 'İşi iptal et'}
+        description={retry ? 'İptal sonucu alınamadı. Aynı bilgilerle işlemin sonucunu doğrulayabilirsiniz.' :
           cancelContinuity?.draft.decision === 'RESCHEDULE'
             ? 'İptal edilen iş yeniden açılamaz; seçtiğiniz zamana yeni bir takip ziyareti oluşturulur. İptal nedenini iş geçmişine ekleyin.'
             : 'İptal edilen iş yeniden açılamaz.\nİptal nedenini iş geçmişine ekleyin.'
         }
         reasonLabel="İptal nedeni"
-        confirmLabel={
+        details={retry ? [cancellationSummary(retry.input.followUpContinuity)] : undefined}
+        lockedReason={retry?.input.cancelReason}
+        cancelLabel={retry ? 'Kapat' : undefined}
+        confirmLabel={retry ? 'Sonucu doğrula' :
           cancelContinuity?.draft.decision === 'RESCHEDULE'
             ? 'İptal et ve yeniden planla'
             : cancelContinuity?.draft.decision === 'END_CYCLE'
@@ -3859,12 +3901,12 @@ export function ManagerRecoveryDrawer({
               : 'İşi iptal et'
         }
         maxLength={2000}
-        required
+        required={!retry}
         destructive
         pending={pending}
-        pendingLabel="Kaydediliyor…"
+        pendingLabel={retry ? 'Doğrulanıyor…' : 'Kaydediliyor…'}
         prelude={
-          cancelContinuity ? (
+          !retry && cancelContinuity ? (
             <fieldset disabled={pending}>
               <FollowUpCancelContinuitySection
                 draft={cancelContinuity.draft}
@@ -3881,7 +3923,7 @@ export function ManagerRecoveryDrawer({
           ) : undefined
         }
         validatePrelude={
-          cancelContinuity
+          !retry && cancelContinuity
             ? () => {
                 const resolved = resolveCancelContinuity(cancelContinuity.draft);
                 if ('error' in resolved) {
@@ -3896,6 +3938,12 @@ export function ManagerRecoveryDrawer({
         externalError={panel === 'cancel-confirm' ? (stale ? STALE_MESSAGE : submitError) : null}
         returnFocusRef={triggerRef}
         onCancel={() => {
+          if (retry) {
+            setPanel('closed');
+            onClose();
+            onUnknownOutcome('İptal sonucu alınamadı. Güncel işi kontrol edin.');
+            return;
+          }
           setSubmitError('');
           setPanel('recovery');
         }}
