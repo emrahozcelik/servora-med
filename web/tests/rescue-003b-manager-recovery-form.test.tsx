@@ -1082,10 +1082,11 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
   });
 
   it.each(['refresh', 'realtime', 'uncommitted', '403', '404', 'read-403', 'read-404',
-    '401', '401-uncommitted', '401-other', '401-logout', '401-transfer', '401-offline', 'opening-401', 'bad-receipt',
+    '401', '401-uncommitted', '401-other', '401-logout', '401-transfer', '401-offline', 'opening-401', 'bad-receipt', 'wrong-organization',
     '401-stale', 'race-post-first', 'race-get-first', 'race-get-first-uncommitted', 'race-post-first-uncommitted',
     'race-get-first-logout', 'race-get-first-other', 'race-get-first-success',
-    'race-get-first-late-success', 'race-get-first-forbidden', 'race-get-first-missing'])(
+    'race-get-first-late-success', 'race-get-first-forbidden', 'race-get-first-missing',
+    'race-get-first-forbidden-success', 'race-get-first-missing-success'])(
     'keeps a lost replacement scoped to the authorized JobDetail after %s', async mode => {
       const job = makeJob({ status: 'ACCEPTED', engagementKind: 'FOLLOW_UP', oneOffFollowUp: true,
         changeRequest: makeChangeRequest({ reasonCode: 'CUSTOMER_CHANGED_MIND' }) });
@@ -1100,6 +1101,9 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
       let sessionDenied = false;
       let identityReads = 0;
       const racing = mode.startsWith('race-');
+      const changed = vi.fn();
+      const forbidden = mode.includes('-forbidden');
+      const missing = mode.includes('-missing');
       let releasePost: (() => void) | undefined;
       let releaseRead: (() => void) | undefined;
       let staleReturned = false;
@@ -1195,6 +1199,9 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
           }
           if (mode === '403' || mode === '404') return json({ code: 'FORBIDDEN', error: 'Private record' }, Number(mode));
           if (mode === 'bad-receipt' && attempts.length === 2) return json(cancelled);
+          if (mode === 'wrong-organization' && attempts.length === 2) {
+            return json({ ...cancelled, organizationId: 'org-2', followUpJobCardId: replacement });
+          }
           return json({ ...cancelled, followUpJobCardId: replacement });
         }
         if (path === '/api/job-cards/job-1') {
@@ -1202,8 +1209,8 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
           if (racing && attempts.length && !sessionDenied) {
             sessionDenied = true;
             await new Promise<void>(resolve => { releaseRead = resolve; });
-            if (mode.endsWith('forbidden')) return json({ code: 'FORBIDDEN' }, 403);
-            if (mode.endsWith('missing')) return json({ code: 'JOB_CARD_NOT_FOUND' }, 404);
+            if (forbidden) return json({ code: 'FORBIDDEN' }, 403);
+            if (missing) return json({ code: 'JOB_CARD_NOT_FOUND' }, 404);
             return json({ code: 'UNAUTHORIZED', error: 'Private record' }, 401);
           }
           if (mode === '401-stale' && identityReads && !staleReturned) {
@@ -1227,7 +1234,7 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
       }));
       await act(async () => {
         root.render(<RealtimeProvider eventSourceFactory={() => Object.assign(source, { close() {} })}>
-          <JobDetailScreen jobId={job.id} user={managerUser} onRevalidate={revalidate} onChanged={() => {}} />
+          <JobDetailScreen jobId={job.id} user={managerUser} onRevalidate={revalidate} onChanged={changed} />
         </RealtimeProvider>);
       });
       await settle();
@@ -1267,9 +1274,13 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
           const postFirst = mode.startsWith('race-post-first');
           await act(async () => { (postFirst ? releasePost : releaseRead)!(); });
           await settle();
-          if (mode.endsWith('forbidden') || mode.endsWith('missing')) {
+          if (forbidden || missing) {
+            const readsBeforeRelease = terminalReads;
             await act(async () => { releasePost!(); });
             await settle();
+            expect(terminalReads).toBe(readsBeforeRelease);
+            expect(changed).not.toHaveBeenCalled();
+            expect(host.textContent).not.toContain('Yeni takip ziyareti');
             expect(host.querySelector(trigger)).toBeNull();
             expect(host.querySelector('.reason-dialog')).toBeNull();
             expect(host.textContent).not.toContain(job.title);
@@ -1314,7 +1325,8 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
       await click(submit);
       expect(attempts).toEqual([attempts[0], attempts[0]]);
       if (mode.startsWith('401')) return returnFromSessionLoss();
-      if (mode === 'bad-receipt') {
+      if (mode === 'bad-receipt' || mode === 'wrong-organization') {
+        expect(changed).not.toHaveBeenCalled();
         expect(host.textContent).not.toContain('Yeni takip ziyareti');
         await click(submit);
         expect(attempts).toEqual([attempts[0], attempts[0], attempts[0]]);

@@ -2091,7 +2091,7 @@ export function ManagerRecoveryDrawer({
         ...(continuity ? { followUpContinuity: continuity } : {}),
       } };
       ownsResponse = beginCancellation?.(attempt);
-      await cancelJobCard(attempt.id, attempt.input, { requireCancellationReceipt: true });
+      await cancelJobCard(attempt.id, attempt.input, { expectedOrganizationId: attempt.organization });
       if (ownsResponse && !ownsResponse()) return;
       attempt = null;
       setUnconfirmed(null);

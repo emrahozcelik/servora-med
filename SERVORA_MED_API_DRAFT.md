@@ -2031,6 +2031,9 @@ On response loss, repeat the original cancellation only on explicit request.
 Keep the action ID, contract version, expected version, reason, continuity
 decision and any submission or cycle target unchanged. A committed replay
 returns the original replacement ID with the currently authorized card.
+Management recovery checks the card and organization IDs against the original
+request. A mismatch leaves the outcome unconfirmed. The organization ID stays
+local to the client and is never added to the cancellation command.
 The controlled reader checks current role and active membership in the same
 snapshot as the follow-up. A new cancellation also checks authority before
 reservation and with the actor locked at finalization. A refusal grants no

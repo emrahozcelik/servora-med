@@ -1129,7 +1129,20 @@ describe('JobCard workspace transport', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ ...job, status: 'CANCELLED',
       version: 8, followUpJobCardId: '158627ca-2ecc-4a0f-9bff-75a603dcd675', ...patch })));
     await expect(cancelJobCard(job.id, { clientActionId: 'key', expectedVersion: 7, cancelReason: 'Talep',
-      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-01-01T00:00:00Z' } }, { requireCancellationReceipt: true }))
+      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-01-01T00:00:00Z' } }, { expectedOrganizationId: job.organizationId }))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 0 });
+  });
+
+  it.each(['same UUID', 'wrong organization'])('rejects a replacement with %s', async mismatch => {
+    const id = '5161443a-cc37-43ee-b3d2-45ba51de283e';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({
+      ...job, id, status: 'CANCELLED', version: 8,
+      organizationId: mismatch === 'wrong organization' ? 'org-2' : job.organizationId,
+      followUpJobCardId: mismatch === 'same UUID' ? id : '158627ca-2ecc-4a0f-9bff-75a603dcd675',
+    })));
+    await expect(cancelJobCard(id, { clientActionId: 'key', expectedVersion: 7, cancelReason: 'Talep',
+      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-01-01T00:00:00Z' } },
+      { expectedOrganizationId: job.organizationId }))
       .rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 0 });
   });
 
@@ -1138,7 +1151,7 @@ describe('JobCard workspace transport', () => {
       workflowContext: { ...workflowContext, lifecycle: { ...workflowContext.lifecycle, invalidatedFromStatus: 'CANCELLED' } },
       followUpJobCardId: '158627ca-2ecc-4a0f-9bff-75a603dcd675' })));
     await expect(cancelJobCard(job.id, { clientActionId: 'key', expectedVersion: 7, cancelReason: 'Talep',
-      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-01-01T00:00:00Z' } }, { requireCancellationReceipt: true }))
+      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-01-01T00:00:00Z' } }, { expectedOrganizationId: job.organizationId }))
       .resolves.toMatchObject({ followUpJobCardId: '158627ca-2ecc-4a0f-9bff-75a603dcd675' });
   });
 
@@ -1149,7 +1162,7 @@ describe('JobCard workspace transport', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     const cancel = () => cancelJobCard(job.id, { clientActionId: 'key', expectedVersion: 7,
-      cancelReason: 'Talep', followUpContinuity }, { requireCancellationReceipt: true });
+      cancelReason: 'Talep', followUpContinuity }, { expectedOrganizationId: job.organizationId });
     const cancelled = { ...job, status: 'CANCELLED', version: 8 };
     for (const patch of [{ id: 'other' }, { version: 7 }, { status: 'NEW' },
       { followUpJobCardId: '158627ca-2ecc-4a0f-9bff-75a603dcd675' }]) {
