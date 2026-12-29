@@ -41,7 +41,14 @@ export function ManagerRecoverySection(props: Parameters<typeof ScopedManagerRec
   return <ScopedManagerRecovery key={JSON.stringify([user.organizationId, user.id, job.id])} {...props} />;
 }
 
+export type RecoveryCancellation = {
+  attempt: PendingCancellation | null;
+  setAttempt: (attempt: PendingCancellation | null) => void;
+  onSessionLost: () => void;
+};
+
 function ScopedManagerRecovery({
+  cancellation,
   job,
   user,
   disabled = false,
@@ -57,6 +64,7 @@ function ScopedManagerRecovery({
   loadCandidatesFn,
   riskRefresh,
 }: {
+  cancellation?: RecoveryCancellation;
   job: JobCard;
   user: CurrentUser;
   disabled?: boolean;
@@ -77,7 +85,8 @@ function ScopedManagerRecovery({
   >;
 }) {
   // The expected version belongs to the original command, even after a newer GET.
-  const [unconfirmed, setUnconfirmed] = useState<PendingCancellation | null>(null);
+  const [localAttempt, setLocalAttempt] = useState<PendingCancellation | null>(null);
+  const unconfirmed = cancellation ? cancellation.attempt : localAttempt;
   const retry = unconfirmed?.id === job.id && unconfirmed.actor === user.id
     && unconfirmed.organization === user.organizationId
     ? unconfirmed : null;
@@ -338,7 +347,8 @@ function ScopedManagerRecovery({
       {drawerOpen && overlayHost && createPortal(
         <ManagerRecoveryDrawer
           retry={retry}
-          setUnconfirmed={setUnconfirmed}
+          setUnconfirmed={cancellation?.setAttempt ?? setLocalAttempt}
+          onSessionLost={cancellation?.onSessionLost}
           open={drawerOpen}
           job={job}
           user={user}

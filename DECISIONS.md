@@ -3651,6 +3651,12 @@ A later cancelled card can still expose this check to the original authorized
 manager. Receiving the updated card does not prove which request succeeded.
 Changing the actor, organization or card clears the local attempt. An explicit
 retry may complete a still-valid original command if it never reached the server.
+A 401 during recovery masks the record and requests session revalidation.
+The same open job session may retain its unresolved cancellation in memory.
+Restoring access requires a matching active identity and a fresh authorized
+card read. Restoring access never sends the command. Sign-out or a change
+of identity discards the attempt. Management checks the replacement receipt
+before confirming success. The original plan time may have changed since then.
 JOB-010 continues to govern assignment and timing. A history row grants no
 permission to move or start a visit. The reader and writer remain opt-in.
 

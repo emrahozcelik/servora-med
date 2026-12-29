@@ -1121,6 +1121,27 @@ describe('JobCard workspace transport', () => {
     await expect(listActivity('job-1')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 
+  it.each([
+    { id: 'other' }, { version: 7 }, { status: 'NEW' }, { followUpJobCardId: null },
+    { followUpJobCardId: '  ' }, { followUpJobCardId: 'job-1' },
+    { status: 'INVALIDATED', version: 8 },
+  ])('rejects an unrelated or incomplete replacement receipt %o', async patch => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ ...job, status: 'CANCELLED',
+      version: 8, followUpJobCardId: 'replacement', ...patch })));
+    await expect(cancelJobCard(job.id, { clientActionId: 'key', expectedVersion: 7, cancelReason: 'Talep',
+      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-01-01T00:00:00Z' } }, { requireReplacementReceipt: true }))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE', status: 0 });
+  });
+
+  it('accepts a replacement receipt after subsequent invalidation of the cancelled card', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json({ ...job, status: 'INVALIDATED', version: 9,
+      workflowContext: { ...workflowContext, lifecycle: { ...workflowContext.lifecycle, invalidatedFromStatus: 'CANCELLED' } },
+      followUpJobCardId: 'replacement' })));
+    await expect(cancelJobCard(job.id, { clientActionId: 'key', expectedVersion: 7, cancelReason: 'Talep',
+      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-01-01T00:00:00Z' } }, { requireReplacementReceipt: true }))
+      .resolves.toMatchObject({ followUpJobCardId: 'replacement' });
+  });
+
   it('cancels the exact typed submission without sending query or approval fields in the body', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(json(job));
     vi.stubGlobal('fetch', fetchMock);

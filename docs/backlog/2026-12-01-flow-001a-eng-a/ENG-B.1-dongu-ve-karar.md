@@ -220,3 +220,15 @@ sürüm testi bu doğrulamanın dışında kaldı.
   tamamlandı. Ortak ön koşullar tek sayıldığında 64/64 test geçti. Seçili
   sunucu testleri 175/175, web testleri 504/504 geçti. Sunucu derlemesi, katı
   tür denetimi, web derlemesi ve 132 JavaScript parçasının boyut kontrolü geçti.
+
+### Oturum kaybında iptal doğrulaması · 29 Aralık 2026 · #855
+
+- İlk regresyon koşusunda 401 ve eksik ikame yanıtı dahil 13 örnek başarısız
+  oldu. Düzeltmeden sonra 18 web dosyasında 783/783 test, derleme ve paket
+  boyutu kontrolü geçti. Aynı kişi, farklı hesap veya kurum, oturum kapanışı,
+  bağlantı hatası, kaydedilmiş ve hiç kaydedilmemiş ilk istek ayrı sınandı.
+- Chrome’da yukarıdaki sekiz görünümde sentetik yanıt kaybı, güncel kart,
+  ikinci istekte 401, gizli kart, anlık bildirim, aynı kimlikle okuma ve
+  açık kullanıcı seçimiyle özgün isteği tekrarlama sınandı. Oturum kontrolü
+  iptal göndermedi. Asıl kart, sürüm, son durum ve ikame kimliği doğrulanmadan
+  yöneticiye başarı gösterilmedi. Gerçek kullanıcı oturumları ENG-ACCEPT’e ait.

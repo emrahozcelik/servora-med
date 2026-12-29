@@ -330,6 +330,7 @@ function cancellationSummary(continuity?: FollowUpCancelContinuity): string {
 export function ManagerRecoveryDrawer({
   retry,
   setUnconfirmed,
+  onSessionLost,
   open,
   job,
   user,
@@ -350,6 +351,7 @@ export function ManagerRecoveryDrawer({
 }: {
   retry: PendingCancellation | null;
   setUnconfirmed: (attempt: PendingCancellation | null) => void;
+  onSessionLost?: () => void;
   open: boolean;
   job: JobCard;
   user: CurrentUser;
@@ -2085,20 +2087,29 @@ export function ManagerRecoveryDrawer({
         cancelReason,
         ...(continuity ? { followUpContinuity: continuity } : {}),
       } };
-      await cancelJobCard(attempt.id, attempt.input);
+      await cancelJobCard(attempt.id, attempt.input, { requireReplacementReceipt: true });
       attempt = null;
       setUnconfirmed(null);
       setPanel('closed');
       onClose();
       let receipt = 'İş iptal edildi.';
       if (continuity?.decision === 'RESCHEDULE') {
-        receipt = `İş iptal edildi. Yeni takip ziyareti ${formatRecoveryInstant(continuity.scheduledAt)} için planlandı.`;
+        receipt = retry
+          ? 'İptal doğrulandı. Yeni takip ziyareti oluşturuldu.'
+          : `İş iptal edildi. Yeni takip ziyareti ${formatRecoveryInstant(continuity.scheduledAt)} için planlandı.`;
       } else if (continuity?.decision === 'END_CYCLE') {
         receipt = 'İş iptal edildi ve takip döngüsü sonlandırıldı.';
       }
       await onCommitted(receipt, 'info');
       onChanged();
     } catch (caught) {
+      if (attempt && caught instanceof ApiError && caught.status === 401) {
+        // The denial applies to this request only. A previous response may have been lost.
+        setPanel('closed');
+        onClose();
+        onSessionLost?.();
+        return;
+      }
       if (attempt && caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
         setUnconfirmed(null);
         setPanel('closed');

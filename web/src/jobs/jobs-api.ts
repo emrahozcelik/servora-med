@@ -3205,11 +3205,22 @@ export const cancelJobCard = async (
   { meetingContractVersion, ...input }: LifecycleInput & Partial<Pick<MeetingDecisionInput,
     'meetingContractVersion' | 'meetingSubmissionId' | 'expectedVisitCycle'>> & {
     cancelReason: string; followUpContinuity?: FollowUpCancelContinuity },
+  options?: { requireReplacementReceipt: boolean },
 ) => {
   const raw = await request(`${jobPath(id)}/cancel${query({ meetingContractVersion })}`, json('POST', input));
   const parsed = parseJobCard(raw);
   const v = raw as Record<string, unknown>;
-  // JOB-009: a rescheduled follow-up visit returns its replacement.
+  // Staff can lose access to a reassigned replacement. A management recovery
+  // receipt must still identify the original card and its distinct successor.
+  if (options?.requireReplacementReceipt && input.followUpContinuity?.decision === 'RESCHEDULE') {
+    const laterInvalidation = parsed.status === 'INVALIDATED'
+      && parsed.workflowContext.lifecycle.invalidatedFromStatus === 'CANCELLED'
+      && parsed.version >= input.expectedVersion + 2;
+    if (parsed.id !== id || parsed.version < input.expectedVersion + 1
+      || (parsed.status !== 'CANCELLED' && !laterInvalidation)
+      || typeof v.followUpJobCardId !== 'string' || !v.followUpJobCardId.trim()
+      || v.followUpJobCardId.trim() === id) invalid('replacement');
+  }
   return {
     ...parsed,
     followUpJobCardId: typeof v.followUpJobCardId === 'string' ? v.followUpJobCardId : null,

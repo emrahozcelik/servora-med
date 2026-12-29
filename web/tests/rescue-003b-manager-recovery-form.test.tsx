@@ -1081,7 +1081,8 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
     }
   });
 
-  it.each(['refresh', 'realtime', 'uncommitted', '403', '404', 'read-403', 'read-404'])(
+  it.each(['refresh', 'realtime', 'uncommitted', '403', '404', 'read-403', 'read-404',
+    '401', '401-uncommitted', '401-other', '401-logout', '401-transfer', '401-offline', 'opening-401', 'bad-receipt'])(
     'keeps a lost replacement scoped to the authorized JobDetail after %s', async mode => {
       const job = makeJob({ status: 'ACCEPTED', engagementKind: 'FOLLOW_UP', oneOffFollowUp: true,
         changeRequest: makeChangeRequest({ reasonCode: 'CUSTOMER_CHANGED_MIND' }) });
@@ -1092,21 +1093,92 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
       let effects = 0;
       let terminalReads = 0;
       const source = new EventTarget();
+      const revalidate = vi.fn();
+      let sessionDenied = false;
+      let identityReads = 0;
+      const returnFromSessionLoss = async () => {
+        expect(host.textContent).toContain('Oturum doğrulanamadı');
+        expect(revalidate).toHaveBeenCalled();
+        expect(host.textContent).not.toContain(job.title);
+        expect(host.textContent).not.toContain('Private record');
+        expect(host.querySelector('.reason-dialog')).toBeNull();
+        const count = attempts.length;
+        const reads = terminalReads;
+        await act(async () => {
+          source.dispatchEvent(new MessageEvent('servora.change', { data: JSON.stringify({
+            id: '2', type: 'job.updated', entity: { type: 'job-card', id: job.id },
+            resourceKeys: ['job-detail:'+job.id], occurredAt: '2026-11-12T10:00:01.000Z',
+          }) }));
+        });
+        await settle();
+        expect(terminalReads).toBe(reads);
+        expect(host.textContent).not.toContain(job.title);
+        const again = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent === 'Tekrar dene')!;
+        await act(async () => { again.click(); });
+        await settle();
+        expect(attempts).toHaveLength(count);
+        expect(identityReads).toBe(1);
+        if (mode === '401-offline') {
+          expect(host.textContent).not.toContain(job.title);
+          expect(terminalReads).toBe(reads);
+          await act(async () => { again.click(); });
+          await settle();
+        }
+        if (['401-other', '401-logout', '401-transfer'].includes(mode)) {
+          expect(terminalReads).toBe(reads);
+          expect(host.textContent).not.toContain(job.title);
+          expect(host.textContent).not.toContain('Klinik talebi');
+          expect(host.querySelector(trigger)).toBeNull();
+          // Even if the original identity returns later, the boundary cleared its request.
+          await act(async () => { again.click(); });
+          await settle();
+          expect(identityReads).toBe(2);
+          expect(host.textContent).toContain(job.title);
+          expect(host.querySelector(trigger)).toBeNull();
+          expect(attempts).toHaveLength(count);
+          return;
+        }
+        await click(trigger);
+        expect(host.querySelector<HTMLTextAreaElement>('.reason-dialog textarea')?.value).toBe('Klinik talebi');
+        if (!committed) expect(host.textContent).toContain('kaydedilmemişse');
+        expect(attempts).toHaveLength(count);
+        await click(submit);
+        expect(attempts).toHaveLength(count + 1);
+        for (const attempt of attempts) expect(attempt).toEqual(attempts[0]);
+        expect(effects).toBe(1);
+        expect(host.textContent).toContain('Yeni takip ziyareti');
+      };
       vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = withoutSaleCapability(String(input));
         const path = url.split('?')[0];
+        if (path === '/api/auth/me') {
+          identityReads++;
+          if (identityReads === 1) {
+            if (mode === '401-offline') throw new TypeError('Offline');
+            if (mode === '401-logout') return json({ code: 'UNAUTHORIZED' }, 401);
+            if (mode === '401-transfer') return json({ user: { ...managerUser, organizationId: 'new-org' } });
+            if (mode === '401-other') return json({ user: { ...managerUser, id: 'someone-else' } });
+          }
+          return json({ user: managerUser });
+        }
         if (path === '/api/job-cards/job-1/cancel') {
           attempts.push([String(input), String(init?.body)]);
-          if (!committed && (mode !== 'uncommitted' || attempts.length > 1)) {
+          if (mode.startsWith('401') && attempts.length === 2) return json({ code: 'UNAUTHORIZED', error: 'Private record' }, 401);
+          if (!committed && (!mode.endsWith('uncommitted') || attempts.length > 1)) {
             effects++;
             committed = true;
           }
           if (attempts.length === 1) throw new TypeError('Lost response');
           if (mode === '403' || mode === '404') return json({ code: 'FORBIDDEN', error: 'Private record' }, Number(mode));
+          if (mode === 'bad-receipt' && attempts.length === 2) return json(cancelled);
           return json({ ...cancelled, followUpJobCardId: 'replacement-1' });
         }
         if (path === '/api/job-cards/job-1') {
           if (committed) terminalReads++;
+          if (mode === 'opening-401' && terminalReads === 2 && !sessionDenied) {
+            sessionDenied = true;
+            return json({ code: 'UNAUTHORIZED', error: 'Private record' }, 401);
+          }
           if (committed && mode.startsWith('read-')) {
             return json({ code: 'JOB_CARD_NOT_FOUND', error: 'Private record' }, Number(mode.slice(5)));
           }
@@ -1120,7 +1192,7 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
       }));
       await act(async () => {
         root.render(<RealtimeProvider eventSourceFactory={() => Object.assign(source, { close() {} })}>
-          <JobDetailScreen jobId={job.id} user={managerUser} onBack={() => {}} onChanged={() => {}} />
+          <JobDetailScreen jobId={job.id} user={managerUser} onRevalidate={revalidate} onChanged={() => {}} />
         </RealtimeProvider>);
       });
       await settle();
@@ -1167,6 +1239,10 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
         }
         await click(trigger);
       }
+      if (mode === 'opening-401') {
+        expect(sessionDenied).toBe(true);
+        return returnFromSessionLoss();
+      }
       if (committed) expect(terminalReads).toBeGreaterThan(0);
       if (mode === 'realtime') {
         await click('.reason-dialog button.secondary-button');
@@ -1178,6 +1254,12 @@ describe('RESCUE-003/B ManagerRecoverySection & JobDetail UI integration', () =>
       expect(host.querySelector<HTMLButtonElement>(submit)?.disabled).toBe(false);
       await click(submit);
       expect(attempts).toEqual([attempts[0], attempts[0]]);
+      if (mode.startsWith('401')) return returnFromSessionLoss();
+      if (mode === 'bad-receipt') {
+        expect(host.textContent).not.toContain('Yeni takip ziyareti');
+        await click(submit);
+        expect(attempts).toEqual([attempts[0], attempts[0], attempts[0]]);
+      }
       expect(effects).toBe(1);
       expect(host.querySelector('.reason-dialog')).toBeNull();
       if (mode === '403' || mode === '404') {
