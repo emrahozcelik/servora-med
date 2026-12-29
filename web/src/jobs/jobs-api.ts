@@ -2420,6 +2420,10 @@ export type VisitTimeInput = {
 };
 export type MeetingWrite = PatchMeetingDetailsInput | VisitTimeInput;
 
+export function isVisitTimeAccessDenied(input: MeetingWrite, error: unknown) {
+  return 'timePreference' in input && error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
 const visitTimePath = (id: string) => jobPath(id) + '/meeting-details/follow-up-time';
 export async function getVisitTime(id: string, version: number, assignedTo: string) {
   const v = object(await request(visitTimePath(id) + query({ expectedVersion: version })));
@@ -2440,6 +2444,7 @@ export async function saveVisitTime(id: string, { timePreference, clientActionId
   if (v.jobCardId !== id || v.jobCardVersion !== expectedVersion + 1 || saved.savedVersion !== v.jobCardVersion
     || object(saved.suggestion).contextId !== timePreference.contextId || saved.selectedAt !== timePreference.selectedAt
     || saved.reason !== timePreference.reason || saved.explanation !== timePreference.explanation) invalid('preference');
+  return v.jobCardVersion;
 }
 
 export async function patchMeetingDetails(id: string, input: PatchMeetingDetailsInput): Promise<MeetingDetails> {

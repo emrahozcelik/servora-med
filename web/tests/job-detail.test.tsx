@@ -4487,6 +4487,66 @@ describe('Staff JobCard detail', () => {
       projection: { outcome: 'FOLLOW_UP_REQUIRED', unsuccessfulReason: null } };
   }
 
+  it.each([401, 403, 404, 503, 'disabled', 'lagging'] as const)('reconciles a visit preference after %s', async mode => {
+    const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
+    const fallback = mockDetailFetch(card);
+    const contextId = 'f'.repeat(64);
+    const selectedAt = '2099-04-10T09:00:00.000Z';
+    let posts = 0, reads = 0, version = card.version;
+    const time = { selectedAt, reason: null, explanation: null, savedVersion: card.version + 1 };
+    await renderRealtimeScreen(card, new FakeRealtimeEventSource(), vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      if (url.includes('/follow-up-time')) {
+        if (init?.method === 'POST') {
+          posts++;
+          expect(JSON.parse(String(init.body))).toMatchObject({ contextId, selectedAt, expectedVersion: card.version });
+          if (mode === 'lagging') return Response.json({ jobCardId: card.id, jobCardVersion: time.savedVersion,
+            preference: { ...time, suggestion: { contextId } } });
+          const status = mode === 'disabled' || mode === 503 ? 404 : mode;
+          return Response.json(mode === 'disabled' ? {} : { code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'FORBIDDEN' }, { status });
+        }
+        if (posts && mode !== 'lagging') return Response.json({}, { status: 404 });
+        return Response.json({ jobCardId: card.id, jobCardVersion: version, assignedTo: staffUser.id,
+          contextId, scheduledAt: selectedAt, lastPreference: version === time.savedVersion ? time : null });
+      }
+      if (detailUrlMatches(url, card.id)) {
+        reads++;
+        if (posts && typeof mode === 'number' && reads === 2) return Response.json({}, { status: mode });
+        if (mode === 'lagging' && reads >= 3) version = time.savedVersion;
+        return Response.json({ ...card, version, workflowContext: { ...card.workflowContext, submissionReadiness: {
+          evaluatedAt: '2026-07-17T12:00:00.000Z', ready: true, items: [], draftReadiness: readyDraft(version),
+        } } });
+      }
+      if (url.includes('/meeting-details')) return Response.json({
+        jobCardId: card.id, jobCardVersion: version, contractVersion: 2, classification: 'TYPED',
+        detailFormat: 1, legacy: meetingDetails, declaration: savedDeclaration, draftReadiness: readyDraft(version),
+      });
+      return fallback(input, init);
+    }));
+    const click = (label: string) => act(async () => {
+      buttonByName(host, label)!.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    await click('Farklı zaman seç');
+    await click('Tercihi kaydet');
+    expect(posts).toBe(1);
+    expect(reads).toBe(2);
+    expect(host.querySelector('#visit-preference')).toBeNull();
+    expect(host.textContent).not.toContain('Önerilen zaman ·');
+    expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
+    if (mode === 'lagging') {
+      await click('Güncel durumu yenile');
+      expect(host.textContent).toContain('Kayıtlı tercih · ' + new Date(selectedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
+      expect(buttonByName(host, 'Farklı zaman seç')?.disabled).toBe(false);
+    } else {
+      if (mode !== 'disabled') expect(host.textContent).not.toContain(card.title);
+      if (mode === 503) await click('Erişimi tekrar kontrol et');
+      if (mode === 503 || mode === 'disabled') expect(host.textContent).toContain(card.title);
+      expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
+    }
+    expect(posts).toBe(1);
+  });
+
   it.each(['legacy', 'optional', 'missing-sale', 'missing-source', 'replay'])('checks optional note capability and frozen submission (%s)', async mode => {
     const optional = mode !== 'legacy';
     const source = new FakeRealtimeEventSource();

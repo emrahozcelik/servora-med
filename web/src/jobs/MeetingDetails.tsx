@@ -10,6 +10,7 @@ import { ResponsiveFormDrawer } from '../ui/antd/ResponsiveFormDrawer';
 import { SignalGlyph } from '../ui/signal-icons';
 
 import './meeting-details.css';
+import { isVisitTimeAccessDenied } from './jobs-api';
 import type {
   JobCard, MeetingDetailField, MeetingDetails, MeetingDraft, MeetingHeldDeclaration, MeetingOutcome,
   MeetingWrite, PatchMeetingDetailsInput, UnsuccessfulVisitReasonCode,
@@ -196,6 +197,7 @@ type MeetingDetailsProps = {
   submissionError?: ApiError | null;
   onSave: (input: MeetingWrite) => Promise<MeetingDetails>;
   pageOwnsReceipt?: boolean;
+  timePreferenceStale?: boolean;
   retainedAttempt?: MeetingWrite | null;
   onDraftChange?: (dirty: boolean) => void;
   /**
@@ -223,7 +225,7 @@ export function MeetingDetailsSection(props: MeetingDetailsProps) {
 }
 
 function MeetingDetailsForm({
-  job, details, user, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt,
+  job, details, user, canEdit, hidden, mutationPending, submissionError, onSave, pageOwnsReceipt, timePreferenceStale,
   retainedAttempt, onDraftChange, openRequest, onOpenRequestHandled, conflictNotice,
   conflictNoticeShownByPage, revisionCurrent = true, onRevisionAccessDenied, revisionRetryRequired,
 }: MeetingDetailsProps) {
@@ -304,7 +306,7 @@ function MeetingDetailsForm({
   const dirty = Boolean(canEdit) && (hasDraftChanges(form.draft, form.saved)
     || Object.values(contactDraft).some((value) => value !== ''));
   const ready = job.workflowContext.submissionReadiness?.draftReadiness;
-  const offerTime = canEdit && details.draft && details.draftWritesEnabled && !dirty
+  const offerTime = !timePreferenceStale && canEdit && details.draft && details.draftWritesEnabled && !dirty
     && user.role === 'STAFF' && job.assignedTo === user.id && job.status === 'IN_PROGRESS'
     && (ready?.cell === 'G7' || ready?.cell === 'G14') && ready.preview?.plan && !ready.preview.plan.fixedAt;
   const editingTime = Boolean(offerTime) && editingVersion === job.version;
@@ -471,6 +473,13 @@ function MeetingDetailsForm({
       const conflict = code === 'VERSION_CONFLICT';
       if (definitive) resolveAttempt(undefined, conflict || code === 'VALIDATION_ERROR' || code === 'MEETING_SAVE_BUSY');
       else setLocalAmbiguous(true);
+      if (isVisitTimeAccessDenied(input, caught)) {
+        // A readable card may return with the same version but a different writer capability.
+        setEditingVersion(null);
+        setTimeRefresh(value => value + 1);
+        setError('');
+        return;
+      }
       if (definitive && caught instanceof ApiError && (caught.status === 403 || code === 'JOB_CARD_NOT_FOUND')) {
         resetDraft();
       }

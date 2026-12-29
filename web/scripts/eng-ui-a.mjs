@@ -299,6 +299,23 @@ try {
       const submit = page.getByRole('button', { name: 'Kontrole gönder', exact: true }).first();
       assert.ok(await submit.isDisabled());
       if (mode === 'desktop') {
+        // Disable writes while the preference editor is still open.
+        const changeTime = page.getByRole('button', { name: 'Farklı zaman seç' });
+        await changeTime.click();
+        const before = writes.length;
+        repo.draftWritesEnabled = false;
+        await page.getByRole('button', { name: 'Tercihi kaydet' }).click();
+        await page.getByText(/Görüşme kaydı salt okunur/).first().waitFor();
+        assert.equal(await page.locator('#visit-preference').count(), 0);
+        assert.equal(await changeTime.count(), 0);
+        assert.equal(writes.length, before + 1);
+        assert.equal(writes.at(-1).url, path + '/meeting-details/follow-up-time');
+        assert.equal(writes.at(-1).status, 404);
+        assert.equal((await db.query('SELECT 1 FROM draft_time_preferences WHERE job_card_id=$1', [card])).rowCount, 0);
+        assert.equal((await send(path)).json().version, 4);
+        repo.draftWritesEnabled = true;
+        await page.reload();
+        await confirm.waitFor();
         const prior = (await send(path)).json().workflowContext.submissionReadiness.draftReadiness.preview.confirmation;
         const changed = await send(patchUrl, 'PATCH', { clientActionId: randomUUID(), expectedVersion: 4,
           draft: { typedOutcome: 'DECISION_PENDING' } });
