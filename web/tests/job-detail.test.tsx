@@ -1722,20 +1722,22 @@ describe('Staff JobCard detail', () => {
   it('follows up when an invalidation arrives during the delivered-at post-mutation refresh', async () => {
     const source = new FakeRealtimeEventSource();
     const deliveredAt = '2026-07-18T10:30';
-    const accepted: JobCard = {
+    const savedAt = new Date(deliveredAt).toISOString();
+    const inProgress: JobCard = {
       ...job,
-      status: 'ACCEPTED',
-      version: job.version + 1,
-      workflowContext: staffContext('ACCEPTED', {
+      status: 'IN_PROGRESS',
+      version: job.version + 2,
+      workflowContext: staffContext('IN_PROGRESS', {
+        startedAt: '2026-07-17T09:00:00.000Z',
         acceptedAt: '2026-07-17T08:30:00.000Z',
         acceptedBy: { id: 's1', name: 'Ayşe Personel' },
       }, {
-        allowedActions: ['EDIT_JOB_FIELDS', 'EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES', 'ADD_NOTE'],
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES', 'ADD_NOTE'],
       }),
     };
     const newer: JobCard = {
-      ...accepted,
-      version: accepted.version + 1,
+      ...inProgress,
+      version: inProgress.version + 1,
       title: 'Teslim kaydı sonrası güncel teslim',
     };
     let resolvePatch: (value: Response) => void = () => {};
@@ -1750,18 +1752,18 @@ describe('Staff JobCard detail', () => {
         patchBodies.push(JSON.parse(String(init.body)));
         return patchGate;
       }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: [{ ...item, deliveredAt: jobCardRequests >= 3 ? '2026-07-18T10:30:00.000Z' : null }] });
+      if (url.endsWith('/delivery-items')) return Response.json({ items: [{ ...item, deliveredAt: jobCardRequests >= 3 ? savedAt : null }] });
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         jobCardRequests += 1;
-        if (jobCardRequests === 1) return Response.json(accepted);
+        if (jobCardRequests === 1) return Response.json(inProgress);
         if (jobCardRequests === 2) return refreshGetGate;
         return Response.json(newer);
       }
       throw new Error(`Unexpected request: ${url}`);
     });
-    await renderRealtimeScreen(accepted, source, fetch);
+    await renderRealtimeScreen(inProgress, source, fetch);
     const jobRequests = () => fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), 'job-1'));
     expect(jobRequests()).toHaveLength(1);
 
@@ -1782,7 +1784,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
     });
     await act(async () => {
-      resolvePatch(Response.json({ item: { ...item, deliveredAt: '2026-07-18T10:30:00.000Z' }, jobCardVersion: accepted.version + 1 }));
+      resolvePatch(Response.json({ item: { ...item, deliveredAt: savedAt }, jobCardVersion: inProgress.version + 1 }));
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -1793,7 +1795,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
     });
     await act(async () => {
-      resolveRefreshGet(Response.json(accepted));
+      resolveRefreshGet(Response.json(inProgress));
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -1802,7 +1804,12 @@ describe('Staff JobCard detail', () => {
     expect(host.textContent).toContain('Teslim kaydı sonrası güncel teslim');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
     expect(jobRequests()).toHaveLength(3);
-    expect(patchBodies).toHaveLength(1);
+    expect(patchBodies).toEqual([{ expectedVersion: inProgress.version, deliveredAt: savedAt }]);
+    const current = host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')!;
+    const label = new Date(savedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(current.closest('form')?.querySelector('.field-hint')?.textContent).toBe('Kaydedildi: ' + label);
+    expect(current.value).toBe(deliveredAt);
+    expect(current.disabled).toBe(false);
   });
 
   it('follows up when an invalidation arrives during the meeting-save refresh', async () => {

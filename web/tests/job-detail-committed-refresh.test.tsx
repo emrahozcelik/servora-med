@@ -1841,6 +1841,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
   });
 
   it.each(['committed', 'parent', 'child', 'conflict', 'lost', 'older', 'olderConflict', 'lagging'] as const)('single delivered-at save: %s', async mode => {
+    const localTime = '2026-11-20T12:00';
+    const savedAt = new Date(localTime).toISOString();
     const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
       recoveryTiming: { evaluatedAt: '2026-11-24T11:05:00.000Z', proposalStatus: 'VALID',
         scheduledStartPassed: false, scheduledEndPassed: false },
@@ -1856,6 +1858,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
         itemPatches += 1;
+        if (mode === 'lagging') expect(JSON.parse(String(init?.body))).toMatchObject({ deliveredAt: savedAt, expectedVersion: card.version });
         if (mode === 'parent' || mode === 'child') return Response.json({
           code: mode === 'parent' ? 'JOB_CARD_NOT_FOUND' : 'DELIVERY_ITEM_NOT_FOUND', error: 'Bulunamadı.',
         }, { status: 404 });
@@ -1863,14 +1866,14 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         if ((mode === 'conflict' || mode === 'olderConflict') && itemPatches === 1) return Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 });
         if (mode === 'conflict') expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + 1);
         return Response.json({
-          item: { ...pendingItem, deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...pendingItem, deliveredAt: savedAt },
           jobCardVersion: card.version + 1,
         });
       }
       if (url.endsWith('/delivery-items')) {
         if (detailGets > 1 && mode === 'child') return Response.json({ items: [] });
         const saved = itemPatches > 1 || (itemPatches && mode === 'lost') || (mode === 'lagging' && detailGets >= 3);
-        return Response.json({ items: [saved ? { ...pendingItem, deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItem] });
+        return Response.json({ items: [saved ? { ...pendingItem, deliveredAt: savedAt } : pendingItem] });
       }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
@@ -1890,7 +1893,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     const input = host.querySelector('#delivery-actual-at-i1') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
-        ?.set?.call(input, '2026-11-20T12:00');
+        ?.set?.call(input, localTime);
       input.dispatchEvent(new Event('input', { bubbles: true }));
       await Promise.resolve();
     });
@@ -1914,7 +1917,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     }
     if (mode === 'conflict' || mode === 'olderConflict') {
       expect(input.disabled).toBe(true);
-      expect(input.value).toBe('2026-11-20T12:00');
+      expect(input.value).toBe(localTime);
       await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); await settle(); });
       expect(input.disabled).toBe(false);
       expect(itemPatches).toBe(1);
@@ -1941,9 +1944,11 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       expect(detailGets).toBe(3);
       expect(itemPatches).toBe(1);
       expect(committedNotice(host)).toBeNull();
-      expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.value).toBeTruthy();
-      expect(host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')?.disabled).toBe(false);
-      expect(host.querySelector('.delivery-bulk-action')).toBeNull();
+      const current = host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')!;
+      const label = new Date(savedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+      expect(current.closest('form')?.querySelector('.field-hint')?.textContent).toBe('Kaydedildi: ' + label);
+      expect(current.value).toBe(localTime);
+      expect(current.disabled).toBe(false);
     }
   });
 
