@@ -7526,7 +7526,7 @@ describe('Staff JobCard detail', () => {
     await act(async () => {
       const input = document.getElementById('delivery-actual-at-i1') as HTMLInputElement;
       expect(input).not.toBeNull();
-      input.value = '2026-07-21T13:00';
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '2026-07-21T13:00');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       await Promise.resolve();
     });
@@ -7534,6 +7534,9 @@ describe('Staff JobCard detail', () => {
       buttonByName(host, 'Gerçekleşen teslim zamanını kaydet')?.click();
       await Promise.resolve();
     });
+    const writes = fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0][1]?.body)).deliveredAt).toBe(new Date('2026-07-21T13:00').toISOString());
     await act(async () => {
       resolveSave(new Response(JSON.stringify({ error: 'Kart güncellendi.', code: 'VERSION_CONFLICT' }), { status: 409 }));
       await Promise.resolve();
