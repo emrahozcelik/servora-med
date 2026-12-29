@@ -5256,6 +5256,17 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
 .job-history-list { margin: 1rem 0 0; padding: 0; border-top: 1px solid var(--rule); list-style: none; }
 .job-history-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.85rem 0.2rem; border-bottom: 1px solid var(--rule); }
 .job-history-row > div { min-width: 0; }
+.visit-history .job-history-row > div { display: grid; gap: 0.5rem; overflow-wrap: anywhere; }
+.visit-history .job-history-row :is(a, summary) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  max-width: 100%;
+  cursor: pointer;
+}
+.visit-history .job-history-row summary { display: list-item; padding-block: 0.65rem; }
+.visit-history .job-history-row time { white-space: normal; }
+.visit-history details > div { margin-block-start: 0.75rem; }
 .job-history-row a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 0.2rem; overflow-wrap: anywhere; }
 .job-history-row p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8rem; }
 .job-history-row time { flex: 0 0 auto; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }

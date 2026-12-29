@@ -583,6 +583,12 @@ is a one-off. An unmarked legacy visit has no inferred membership. The reader
 exposes no hidden predecessor or tip IDs, cycle counters or mutation targets.
 Contradictory modern evidence fails the read with `MEETING_SOURCE_INTEGRITY_VIOLATION`.
 
+The customer screen requests six visits per page and groups only the returned
+cards. It links directly to visible cards, marks past members and offers no
+cycle commands here. It clears links and totals while changing pages and on
+access loss. An unregistered route hides this optional section. An integrity
+failure offers a fresh read without inferring a routine from general job history.
+
 ### ENG-B.1 controlled follow-up discovery
 
 `GET /api/job-cards/customers/:customerId/follow-up-plans` requires authentication
