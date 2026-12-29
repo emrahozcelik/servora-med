@@ -5,7 +5,7 @@ import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { AppError } from '../../errors/index.js';
 import type { JobCard } from './types.js';
 import { classifyMeetingSource, type Visit } from './meeting-source.js';
-import type { StartVisitCycle } from './meeting-resolution.js';
+import type { CyclePlan, StartVisitCycle } from './meeting-resolution.js';
 
 function invalid(): never {
   throw new AppError('MEETING_SOURCE_INTEGRITY_VIOLATION', 500, 'Görüşme kaynağı doğrulanamadı.');
@@ -27,7 +27,7 @@ export async function supportsRoutineReview(db: Pick<PoolClient, 'query'>) {
 }
 
 // Only the server creation command may supply this part of JOB_CREATED.
-export function visitOrigin(kind: 'ROUTINE_START' | 'NON_ROUTINE' | 'APPROVAL_CHILD',
+export function visitOrigin(kind: 'ROUTINE_START' | 'NON_ROUTINE' | 'APPROVAL_CHILD' | 'REPLACEMENT',
   customerId: string | null, engagementKind: JobCard['engagementKind']) {
   return { engSource: { version: 1, kind, customerId, engagementKind } };
 }
@@ -88,7 +88,8 @@ function resolveVisitSource(job: Visit, rows: QueryResultRow[]) {
     creation: { id: row.job_card_id, activityId: row.creation_activity_id, version: 1 as const,
       organizationId: row.organization_id, customerId: row.customer_id, type: 'SALES_MEETING' as const,
       engagementKind: row.engagement_kind, sourceJobCardId: row.source_job_card_id, kind: row.entry_kind },
-    transition: row.previous_id ? { kind: 'APPROVE' as const, activityId: row.resolution_activity_id,
+    transition: row.previous_id ? { kind: row.entry_kind === 'REPLACEMENT' ? 'CANCEL' as const : 'APPROVE' as const,
+      activityId: row.resolution_activity_id,
       from: row.previous_id, to: row.job_card_id } : null,
   }));
   const source = classifyMeetingSource(job, { origin: 'MARKED', creation, cycleId: first.cycle_id, cycle: {
@@ -124,6 +125,33 @@ const writeVisitCycle: StartVisitCycle = async (client, input) => {
   [organizationId, previous, childId, resolutionId]);
   if (rows.length !== 1) invalid();
   const proof = rows[0]!;
+  await appendSuccessor(client, organizationId, previous, childId, plan, proof, resolutionId);
+};
+
+async function supportsCancellation(client: PoolClient) {
+  if (!await supportsRoutineReview(client)) return false;
+  const { rows: [row] } = await client.query(`SELECT EXISTS (
+    SELECT FROM pg_attribute WHERE attrelid=to_regclass('visit_cycle_evidence')
+      AND attname='cancellation_activity_id' AND NOT attisdropped
+  ) AS enabled`);
+  return row.enabled === true;
+}
+
+async function replaceVisit(client: PoolClient, job: JobCard, plan: CyclePlan, activityId: string, childId: string) {
+  const { rows } = await client.query(`SELECT j.customer_id,a.id AS parent,b.id AS child,c.id AS resolution_activity_id
+    FROM job_cards j
+    JOIN job_card_activity_logs a ON a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+    JOIN job_card_activity_logs c ON c.job_card_id=j.id AND c.event_type='JOB_CANCELLED' AND c.id=$3
+    JOIN job_card_activity_logs b ON b.job_card_id=$4 AND b.event_type='JOB_CREATED'
+      AND b.organization_id=j.organization_id AND b.metadata->>'replacesJobCardId'=j.id::text
+    WHERE j.organization_id=$1 AND j.id=$2 AND j.status='CANCELLED'`,
+  [job.organizationId, job.id, activityId, childId]);
+  if (rows.length !== 1) invalid();
+  await appendSuccessor(client, job.organizationId, job.id, childId, plan, rows[0]!, null);
+}
+
+async function appendSuccessor(client: PoolClient, organizationId: string, previous: string, childId: string,
+  plan: CyclePlan, proof: QueryResultRow, resolutionId: string | null) {
   const scope = [organizationId, plan.id, proof.customer_id];
   if (plan.from === 0) {
     await client.query(`INSERT INTO visit_cycles
@@ -138,13 +166,16 @@ const writeVisitCycle: StartVisitCycle = async (client, input) => {
     [...scope, previous, plan.from, childId]);
     if (result.rowCount !== 1) invalid();
   }
+  // Pre-JOB-009 installations still support the existing approval INSERT.
+  const evidenceColumn = resolutionId ? 'resolution_id' : 'cancellation_activity_id';
   await client.query(`INSERT INTO visit_cycle_members
-    (organization_id,cycle_id,customer_id,job_card_id,position,entry_kind,creation_activity_id,previous_id,resolution_id)
-    VALUES ($1,$2,$3,$4,$5,'APPROVAL_CHILD',$6,$7,$8)`,
-  [...scope, childId, plan.to, proof.child, previous, resolutionId]);
-};
+    (organization_id,cycle_id,customer_id,job_card_id,position,entry_kind,creation_activity_id,previous_id,${evidenceColumn})
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+  [...scope, childId, plan.to, resolutionId ? 'APPROVAL_CHILD' : 'REPLACEMENT', proof.child, previous,
+    resolutionId ?? proof.resolution_activity_id]);
+}
 
-async function endVisitCycle(client: PoolClient, job: JobCard, plan: import('./meeting-resolution.js').CyclePlan,
+async function endVisitCycle(client: PoolClient, job: JobCard, plan: CyclePlan,
   activityId: string) {
   const scope = [job.organizationId, plan.id, job.customerId, job.id, activityId];
   if (plan.from === 0) {
@@ -164,7 +195,8 @@ async function endVisitCycle(client: PoolClient, job: JobCard, plan: import('./m
   }
 }
 
-export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle, end: endVisitCycle };
+export const visitCycleWriter = { plan: planContinuation, write: writeVisitCycle, end: endVisitCycle,
+  supportsCancellation, replace: replaceVisit };
 
 // pg_restore installs constraint triggers after COPY. Validate the entire
 // graph, including orphan evidence that reading only the active tips misses.

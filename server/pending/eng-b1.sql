@@ -1,5 +1,5 @@
 -- Controlled ENG-B.1 installation on 088. Not part of the V11 release.
--- No legacy backfill. Continuation and explicit manager-approved end only.
+-- No legacy backfill. Approval and explicit JOB-009 transitions only.
 CREATE TABLE visit_cycles (
   organization_id uuid NOT NULL,
   id uuid PRIMARY KEY,
@@ -32,6 +32,7 @@ CREATE TABLE visit_cycle_members (
   previous_id uuid,
   entry_kind text NOT NULL,
   creation_activity_id uuid NOT NULL,
+  cancellation_activity_id uuid UNIQUE REFERENCES job_card_activity_logs(id),
   resolution_id uuid UNIQUE REFERENCES job_card_meeting_submission_resolutions(id),
   PRIMARY KEY (organization_id,job_card_id),
   UNIQUE (organization_id,cycle_id,job_card_id),
@@ -44,8 +45,9 @@ CREATE TABLE visit_cycle_members (
     REFERENCES job_card_activity_logs(organization_id,job_card_id,id),
   FOREIGN KEY (organization_id,cycle_id,previous_id)
     REFERENCES visit_cycle_members(organization_id,cycle_id,job_card_id) DEFERRABLE INITIALLY DEFERRED,
-  CHECK ((entry_kind='ROUTINE_START' AND position=0 AND previous_id IS NULL AND resolution_id IS NULL)
-      OR (entry_kind='APPROVAL_CHILD' AND position>0 AND previous_id IS NOT NULL AND resolution_id IS NOT NULL))
+  CHECK ((entry_kind='ROUTINE_START' AND position=0 AND previous_id IS NULL AND resolution_id IS NULL AND cancellation_activity_id IS NULL)
+      OR (entry_kind='APPROVAL_CHILD' AND position>0 AND previous_id IS NOT NULL AND resolution_id IS NOT NULL AND cancellation_activity_id IS NULL)
+      OR (entry_kind='REPLACEMENT' AND position>0 AND previous_id IS NOT NULL AND resolution_id IS NULL AND cancellation_activity_id IS NOT NULL))
 );
 ALTER TABLE visit_cycles
   ADD FOREIGN KEY (organization_id,id,root_id)
@@ -53,16 +55,77 @@ ALTER TABLE visit_cycles
   ADD FOREIGN KEY (organization_id,id,current_id)
     REFERENCES visit_cycle_members(organization_id,cycle_id,job_card_id) DEFERRABLE INITIALLY DEFERRED;
 
+-- Validate a single JOB-009 transition only when a chain uses one.
+-- SECURITY INVOKER keeps the caller's ordinary table permissions. A fixed
+-- search path also keeps this query out of the approval-only view plan.
+CREATE FUNCTION valid_visit_cancellation(cancel_activity uuid, prior_card uuid,
+  successor_card uuid, creation_activity uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $$
+  SELECT EXISTS (
+  SELECT 1
+  FROM job_card_activity_logs x
+  JOIN job_cards old ON old.organization_id=x.organization_id AND old.id=x.job_card_id
+  JOIN visit_cycle_members prior ON prior.organization_id=x.organization_id AND prior.job_card_id=x.job_card_id
+  JOIN processed_actions pa ON pa.organization_id=x.organization_id AND pa.user_id=x.actor_id
+    AND pa.client_action_id=x.client_action_id AND pa.operation_key='JOB_CANCEL:'||x.job_card_id::text
+  JOIN job_card_lifecycle_intents intent ON intent.organization_id=x.organization_id
+    AND intent.job_card_id=x.job_card_id AND intent.user_id=x.actor_id
+    AND intent.client_action_id=x.client_action_id AND intent.operation_key=pa.operation_key
+  WHERE x.id=cancel_activity AND x.job_card_id=prior_card
+    AND x.event_type='JOB_CANCELLED' AND old.engagement_kind='FOLLOW_UP'
+    AND old.status IN ('CANCELLED','INVALIDATED') AND old.cancelled_by=x.actor_id
+    AND old.cancelled_at IS NOT NULL AND length(btrim(old.cancel_reason))>0
+    AND pa.status='completed' AND pa.status_code=200 AND intent.command='CANCEL'
+    AND intent.state='COMPLETED' AND intent.request_hash=pa.request_hash
+    AND x.old_value->'version'=to_jsonb(intent.expected_version)
+    AND x.new_value=jsonb_build_object('version',intent.expected_version+1,'status','CANCELLED')
+    AND x.metadata->'engCycle'=jsonb_build_object('id',prior.cycle_id,'from',prior.position,'to',prior.position+1)
+    AND pa.response_body->>'jobCardId'=x.job_card_id::text
+    AND pa.response_body->'visitCycle'=jsonb_build_object('id',prior.cycle_id,'version',prior.position+1)
+    AND CASE WHEN x.old_value->>'status'='WAITING_APPROVAL' THEN EXISTS (
+      SELECT 1 FROM job_card_meeting_submission_resolutions cr
+      WHERE cr.resolution_activity_id=x.id AND cr.resolution_kind='CANCEL'
+        AND cr.job_card_id=x.job_card_id AND cr.resolution_receipt_id=pa.id AND cr.resolution_intent_id=intent.id
+        AND cr.submission_id::text=pa.response_body->>'meetingSubmissionId'
+        AND cr.id::text=pa.response_body->>'meetingResolutionId')
+      ELSE NOT (pa.response_body ?| ARRAY['meetingSubmissionId','meetingResolutionId']) END
+    AND CASE WHEN successor_card IS NULL THEN
+      creation_activity IS NULL AND old.follow_up_cycle_end_reason IS NOT NULL
+      AND x.metadata->'followUpContinuity'=jsonb_build_object(
+        'decision','END_CYCLE','endReason',old.follow_up_cycle_end_reason)
+      AND NOT (pa.response_body ? 'followUpJobCardId')
+    ELSE
+      old.follow_up_cycle_end_reason IS NULL AND x.metadata#>>'{followUpContinuity,decision}'='RESCHEDULE'
+      AND pa.response_body->>'followUpJobCardId'=successor_card::text
+      AND EXISTS (
+        SELECT 1 FROM job_cards child
+        JOIN job_card_activity_logs created ON created.job_card_id=child.id AND created.id=creation_activity
+        JOIN job_card_schedule_revisions initial ON initial.organization_id=child.organization_id
+          AND initial.job_card_id=child.id AND initial.revision_no=1 AND initial.source='FOLLOW_UP_CREATE'
+        WHERE child.organization_id=x.organization_id AND child.id=successor_card
+          AND created.actor_id=x.actor_id AND created.client_action_id=x.client_action_id
+          AND created.metadata->>'replacesJobCardId'=prior_card::text
+          AND child.source_job_card_id IS NOT DISTINCT FROM old.source_job_card_id
+          AND created.metadata->'sourceJobCardId'=coalesce(to_jsonb(old.source_job_card_id),'null'::jsonb)
+          AND initial.scheduled_at=(x.metadata#>>'{followUpContinuity,scheduledAt}')::timestamptz)
+    END
+  )
+$$;
+
 -- One verifier for deferred writes and restored data. Bind both sides to
 -- the actual closure and JOB_CREATED, independently of mutable scheduling.
 CREATE VIEW visit_cycle_evidence WITH (security_invoker=true) AS
 SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,c.state,c.end_activity_id,
-  j.status,j.engagement_kind,j.source_job_card_id,r.resolution_activity_id,
+  j.status,j.engagement_kind,j.source_job_card_id,coalesce(r.resolution_activity_id,m.cancellation_activity_id) AS resolution_activity_id,
   (a.event_type='JOB_CREATED' AND a.actor_id=j.created_by AND a.client_action_id IS NOT NULL
     AND a.metadata->'engSource'=jsonb_build_object('version',1,'kind',m.entry_kind,
       'customerId',j.customer_id,'engagementKind',j.engagement_kind)
     AND CASE WHEN m.position=0 THEN m.job_card_id=c.root_id AND j.source_job_card_id IS NULL
       AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
+    WHEN m.entry_kind='REPLACEMENT' THEN
+      j.engagement_kind='FOLLOW_UP' AND p.position=m.position-1 AND p.cycle_id=m.cycle_id
+      AND (m.position<>1 OR m.cancellation_activity_id=c.founding_activity_id)
+      AND valid_visit_cancellation(m.cancellation_activity_id,m.previous_id,j.id,a.id)
     ELSE j.source_job_card_id=m.previous_id AND j.engagement_kind='FOLLOW_UP'
       AND p.position=m.position-1 AND r.organization_id=m.organization_id
       AND r.job_card_id=m.previous_id AND r.follow_up_job_card_id=m.job_card_id
@@ -89,9 +152,14 @@ SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,c.state,c.en
       AND receipt.response_body->>'followUpJobCardId'=m.job_card_id::text
       AND receipt.response_body->>'meetingResolutionId'=r.id::text
       AND b.metadata->'engCycle'=jsonb_build_object('id',c.id,'from',m.position-1,'to',m.position)
-    END AND CASE WHEN c.state='ENDED' THEN
-      m.position<c.version AND j.status IN ('COMPLETED','INVALIDATED')
-      AND (m.position<>c.version-1 OR (
+    END AND CASE
+    WHEN m.position=c.version AND c.state='ACTIVE' THEN j.id=c.current_id
+      AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
+    WHEN m.position=c.version-1 AND c.state='ENDED' THEN
+      CASE WHEN closure.event_type='JOB_CANCELLED' THEN
+        valid_visit_cancellation(c.end_activity_id,j.id,NULL,NULL)
+        AND (m.position<>0 OR c.founding_activity_id=c.end_activity_id)
+      ELSE j.status IN ('COMPLETED','INVALIDATED') AND
         terminal.organization_id=c.organization_id AND terminal.job_card_id=m.job_card_id
         AND terminal.resolution_kind='APPROVE' AND terminal.decision_kind='ROUTINE_END_ACCEPTED'
         AND terminal.resolver_role IN ('MANAGER','ADMIN') AND terminal.follow_up_job_card_id IS NULL
@@ -106,10 +174,14 @@ SELECT m.*, c.root_id,c.current_id,c.version,c.founding_activity_id,c.state,c.en
         AND final_receipt.response_body->'visitCycle'=jsonb_build_object('id',c.id,'version',c.version)
         AND final_receipt.response_body->>'meetingResolutionId'=terminal.id::text
         AND final_receipt.response_body->>'meetingSubmissionId'=declaration.id::text
-        AND final_receipt.response_body->>'followUpJobCardId' IS NULL))
-    WHEN m.position=c.version THEN j.id=c.current_id
-      AND j.status IN ('NEW','ACCEPTED','IN_PROGRESS','WAITING_APPROVAL','REVISION_REQUESTED')
-    ELSE m.position<c.version AND j.status IN ('COMPLETED','INVALIDATED') AND j.id<>c.current_id END
+        AND final_receipt.response_body->>'followUpJobCardId' IS NULL
+      END
+    ELSE m.position<c.version AND j.id IS DISTINCT FROM c.current_id AND EXISTS (
+      SELECT 1 FROM visit_cycle_members successor WHERE successor.cycle_id=m.cycle_id
+        AND successor.previous_id=j.id AND successor.position=m.position+1
+        AND CASE WHEN successor.entry_kind='REPLACEMENT' THEN j.status IN ('CANCELLED','INVALIDATED')
+                 ELSE j.status IN ('COMPLETED','INVALIDATED') END)
+    END
   ) IS TRUE AS valid
 FROM visit_cycle_members m
 JOIN visit_cycles c ON c.id=m.cycle_id AND c.organization_id=m.organization_id
@@ -138,7 +210,13 @@ BEGIN
   ELSE
     SELECT cycle_id INTO target FROM visit_cycle_members
       WHERE organization_id=NEW.organization_id AND job_card_id=NEW.id;
-    IF NOT FOUND THEN RETURN NULL; END IF;
+    IF NOT FOUND THEN
+      IF NEW.status='CANCELLED' AND NEW.engagement_kind='FOLLOW_UP' AND EXISTS (
+        SELECT 1 FROM job_card_activity_logs a WHERE a.organization_id=NEW.organization_id
+          AND a.job_card_id=NEW.id AND a.event_type='JOB_CREATED' AND a.metadata ? 'engSource')
+      THEN RAISE EXCEPTION 'Missing cancellation membership' USING ERRCODE='23514'; END IF;
+      RETURN NULL;
+    END IF;
   END IF;
   IF EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE cycle_id=target AND NOT valid)
     OR NOT EXISTS (SELECT 1 FROM visit_cycle_evidence WHERE cycle_id=target AND position=version-(state='ENDED')::int)
@@ -194,10 +272,13 @@ SELECT a.id, (
   AND NOT EXISTS (SELECT 1 FROM job_card_activity_logs other
     WHERE other.organization_id=a.organization_id AND other.job_card_id=a.job_card_id
       AND other.event_type='JOB_CREATED' AND other.id<>a.id)
-  AND CASE a.metadata#>>'{engSource,kind}'
-    WHEN 'ROUTINE_START' THEN j.source_job_card_id IS NULL AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
-    WHEN 'NON_ROUTINE' THEN true
-    WHEN 'APPROVAL_CHILD' THEN EXISTS (
+  AND CASE
+    WHEN a.metadata#>>'{engSource,kind}'='ROUTINE_START' THEN j.source_job_card_id IS NULL
+      AND j.engagement_kind IN ('CUSTOMER_VISIT','FOLLOW_UP')
+      AND (j.engagement_kind<>'FOLLOW_UP' OR j.cancelled_at IS NULL OR EXISTS (
+        SELECT 1 FROM visit_cycle_members root WHERE root.creation_activity_id=a.id AND root.position=0))
+    WHEN a.metadata#>>'{engSource,kind}'='NON_ROUTINE' THEN true
+    WHEN a.metadata#>>'{engSource,kind}' IN ('APPROVAL_CHILD','REPLACEMENT') THEN EXISTS (
       SELECT 1 FROM visit_cycle_evidence WHERE creation_activity_id=a.id AND valid)
     ELSE false END
 ) IS TRUE AS valid

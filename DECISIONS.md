@@ -3599,6 +3599,27 @@ still be visited.
   only set by this command on a cancelled follow-up visit.
 - No change to approval, revision, invalidation, reports or calendar display.
 
+### Controlled ENG-B.1 routine cancellation · 2026-12-29
+
+This implements [the JOB-009 extension](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B.1-dongu-ve-karar.md#4-atomik-devam-veya-sonlandırma)
+and supersedes the JOB-008 implementation note that routine replacement is pending.
+JOB-010 still determines who may cancel. No additional manager confirmation applies.
+
+- On a verified FOLLOW_UP root, the first cancellation creates membership at
+  position zero. An ordinary CUSTOMER_VISIT cancelled before membership receives
+  no cycle. Only the current member may advance an existing cycle.
+- RESCHEDULE preserves the operational source, including null. The replacement
+  references the cancelled predecessor and the same cycle. END_CYCLE records the
+  reason and removes the current member pointer. Each command advances exactly
+  one version. Direct invalidation of an active tip remains forbidden.
+- The completed JOB-009 intent, receipt and cancellation activity prove the
+  transition. Close any pending submission in the same transaction. The paired
+  sale, other routines and past membership stay intact. Replay uses the original
+  request identity. See the [HTTP contract](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-routine-cancellation).
+- Only the isolated candidate ledger supports this extension. Preserve unmarked
+  legacy JOB-009 behavior. One-off follow-ups remain outside this routine path.
+  No activation, historical backfill or production migration is included.
+
 ## JOB-010 — Assignment acceptance window and delivery rescue
 
 - **Date:** 2026-11-20

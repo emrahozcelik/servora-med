@@ -1096,11 +1096,12 @@ export const JOB_CARD_REVISION_FIELDS = [
 ] as const satisfies readonly (keyof JobCardRevisionInput)[];
 
 export type JobCardCancelInput = MeetingTarget & JobCardLifecycleBaseInput & {
+  expectedVisitCycle?: VisitCycleRef;
   cancelReason: string;
   followUpContinuity?: unknown;
 };
 export const JOB_CARD_CANCEL_FIELDS = [
-  'meetingSubmissionId',
+  'meetingSubmissionId', 'expectedVisitCycle',
   'clientActionId', 'expectedVersion', 'cancelReason', 'followUpContinuity',
 ] as const satisfies readonly (keyof JobCardCancelInput)[];
 

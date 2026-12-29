@@ -522,7 +522,7 @@ async function stageDecision(tx: JobCardTransaction, actor: JobCardActor, job: J
     && command !== 'WITHDRAW_FROM_APPROVAL' && command !== 'CANCEL') return;
   if (!tx.stageMeetingResolution && (target || decision)) throw validation('meetingSubmissionId');
   await tx.stageMeetingResolution?.({
-    actor, job, sale, kind: command, target, decision,
+    actor, job, sale, kind: command, target, decision, cancelContinuity: definition.cancelContinuity,
     expectedVisitCycle: definition.expectedVisitCycle, v2: definition.meetingContractVersion === '2',
     reason: definition.revisionReason ?? definition.cancelReason ?? definition.note,
     correctionDueAt: storedCorrectionDueAt?.toISOString() ?? null, scheduledAt: definition.approveFollowUp?.scheduledAt,
@@ -7032,8 +7032,12 @@ export class JobCardService {
 
   async cancel(actor: JobCardActor, jobCardId: string, input: CancelInput, presentation?: LifecyclePresentation) {
     parseMeetingContractVersion(presentation?.meetingContractVersion);
+    if (input.expectedVisitCycle !== undefined && presentation?.meetingContractVersion !== '2') {
+      throw validation('expectedVisitCycle');
+    }
     return this.runLifecycle(actor, jobCardId, this.lifecycleInput(input), {
       meetingSubmissionId: meetingTarget(input),
+      expectedVisitCycle: input.expectedVisitCycle === undefined ? undefined : parseCycleRef(input.expectedVisitCycle),
       meetingContractVersion: presentation?.meetingContractVersion,
       command: 'CANCEL', operationKey: 'JOB_CANCEL', target: 'CANCELLED', event: 'JOB_CANCELLED',
       note: null, revisionReason: null,
@@ -8225,7 +8229,8 @@ export class JobCardService {
         // stale-view command instead of 404-ing on a missing assignee row or
         // silently proceeding on locks taken for a previous owner.
         if (lockedJobSnapshot !== null
-          && (job.assignedTo !== lockedJobSnapshot.assignedTo
+          && (job.customerId !== lockedJobSnapshot.customerId || job.contactId !== lockedJobSnapshot.contactId
+            || job.assignedTo !== lockedJobSnapshot.assignedTo
             || job.followUpProposedAssignee !== lockedJobSnapshot.followUpProposedAssignee)) {
           throw new AppError('VERSION_CONFLICT', 409, 'JobCard başka bir işlem tarafından güncellendi.');
         }
@@ -8797,7 +8802,8 @@ export class JobCardService {
           const userIds: Array<string | null | undefined> = [
             ...(mayWriteTransitionNote || tx.meetingSource ? [actor.id] : []),
           ];
-          if (mayReschedule || mayScheduleFollowUp || mayReclaimReleasedSlot) {
+          if (mayReschedule || mayScheduleFollowUp || mayReclaimReleasedSlot
+            || (tx.meetingSource && definition.command === 'CANCEL')) {
             // One unlocked snapshot decides which users to lock; the finalize
             // transaction re-checks it under the JobCard lock.
             const jobSnapshot = await tx.getJob(actor.organizationId, jobCardId);
@@ -8837,9 +8843,17 @@ export class JobCardService {
         // and a single visit approval of the same customer can then never form
         // a `customers -> job_cards` / `job_cards -> customers` cycle. The
         // later reads stay, but they are no longer the ordering authority.
-        lockReferences: async (tx) => this.lockApprovalReferences(
-          tx, actor, definition, lockedJobSnapshot?.customerId ?? null,
-        ),
+        lockReferences: async (tx) => {
+          const snapshot = lockedJobSnapshot;
+          if (definition.command === 'CANCEL' && snapshot?.type === 'SALES_MEETING' && snapshot.customerId) {
+            await tx.getCustomerForUpdate(actor.organizationId, snapshot.customerId);
+            if (definition.cancelContinuity?.decision === 'RESCHEDULE' && snapshot.contactId) {
+              const contact = await tx.getContactForUpdate(actor.organizationId, snapshot.contactId);
+              if (!contact || contact.customerId !== snapshot.customerId) throw validation('contactId');
+            }
+          }
+          await this.lockApprovalReferences(tx, actor, definition, snapshot?.customerId ?? null);
+        },
       },
     );
     if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
@@ -8871,7 +8885,7 @@ export class JobCardService {
       visibleLink(receipt.linkedSaleJobCardId),
       visibleLink(receipt.deliveryJobCardId),
     ]);
-    const v2 = presentation?.meetingContractVersion === '2' && receipt.meetingSubmissionId;
+    const v2 = presentation?.meetingContractVersion === '2' && (receipt.meetingSubmissionId || receipt.visitCycle);
     if (v2) {
       const current = await this.repository.getAssignee(actor.organizationId, actor.id);
       if (!current?.isActive || current.role !== actor.role) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
@@ -8880,7 +8894,7 @@ export class JobCardService {
     const meetingSaleId = v2 && await visibleLink(receipt.meetingSaleId ?? null);
     return {
       ...detail,
-      ...(v2 ? { meetingSubmissionId: v2 } : {}),
+      ...(v2 && receipt.meetingSubmissionId ? { meetingSubmissionId: receipt.meetingSubmissionId } : {}),
       ...(v2 && receipt.visitCycle ? { visitCycle: receipt.visitCycle } : {}),
       ...(v2 && receipt.meetingResolutionId ? { meetingResolutionId: receipt.meetingResolutionId } : {}),
       ...(meetingSaleId ? { meetingSaleId } : {}),

@@ -1976,6 +1976,27 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
 - The decision is part of the idempotent request identity; a cancel without it keeps its
   previous request hash.
 
+### ENG-B.1 controlled routine cancellation
+
+The isolated ledger uses the existing `POST /api/job-cards/:id/cancel` and
+the two explicit JOB-009 choices above. JOB-010 permissions still apply.
+With `?meetingContractVersion=2`, include `expectedVisitCycle: { id, version }`
+for an active member. Omit it on the first effect of a marked FOLLOW_UP root.
+A typed open submission also requires its exact `meetingSubmissionId`. A stale
+or incompatible target returns 409 without advancing the cycle. A cycle
+reference outside V2 fails input validation.
+
+For a lossless older JOB-009 request, the server resolves the active membership
+under lock using the expected card version. Only client-supplied targets enter
+the request identity. An old writer without ledger support cannot cancel a
+marked follow-up. Unmarked legacy requests keep their existing behavior.
+
+The original receipt records the resulting cycle ID and version. Authorized
+V2 responses expose them as `visitCycle`. RESCHEDULE also returns the visible
+`followUpJobCardId`. END_CYCLE creates no child. Only the closure of an open
+submission produces a `meetingResolutionId`. Cancellation leaves a linked
+sale untouched. No new route or default writer activation is required.
+
 ### Past-meeting recovery (PM PR-1)
 
 Behind `PAST_MEETING_RECOVERY_ENABLED` (default `false`). When disabled, `POST

@@ -3714,11 +3714,21 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
   get resolutionReceipt() {
     const evidence = this.pendingResolution?.evidence;
     const plan = this.pendingResolution?.plan;
-    return evidence && { meetingSubmissionId: evidence.submissionId, meetingResolutionId: evidence.resolutionId,
+    return (evidence || plan) && {
+      ...(evidence && { meetingSubmissionId: evidence.submissionId, meetingResolutionId: evidence.resolutionId }),
       ...(plan && { visitCycle: { id: plan.id, version: plan.to } }) };
   }
 
   async stageMeetingResolution(request: ResolutionRequest) {
+    if (!this.meetingSource && request.kind === 'CANCEL' && request.job.type === 'SALES_MEETING'
+      && request.job.engagementKind === 'FOLLOW_UP') {
+      // A writer rolled back before ledger support cannot cancel a marked
+      // root as legacy, even before the first membership exists.
+      const marked = await this.client.query(`SELECT 1 FROM job_card_activity_logs
+        WHERE organization_id=$1 AND job_card_id=$2 AND event_type='JOB_CREATED'
+          AND metadata ? 'engSource'`, [request.actor.organizationId, request.job.id]);
+      if (marked.rowCount) throw new AppError('VERSION_CONFLICT', 409, 'Takip döngüsü doğrulanamadı.');
+    }
     if (!this.meetingSource && request.job.type === 'SALES_MEETING' && request.job.status === 'WAITING_APPROVAL') {
       // A caller without the verified writer must never bypass a marked cycle
       // by dropping the target. Pre-087 rows have no slot.
@@ -3728,7 +3738,7 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
       if (marked.rowCount) throw new AppError('INVALID_TRANSITION', 409, 'Açık gönderim kararı gerekli.');
     }
     if (!this.meetingSource || request.job.type !== 'SALES_MEETING') {
-      if (request.target || request.decision) throw new AppError('VERSION_CONFLICT', 409, 'Görüşme hedefi geçersiz.');
+      if (request.target || request.decision || request.expectedVisitCycle) throw new AppError('VERSION_CONFLICT', 409, 'Görüşme hedefi geçersiz.');
       return;
     }
     const sender = await this.getAssignee(request.actor.organizationId, request.actor.id);
@@ -3989,12 +3999,15 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
     const pending = this.pendingResolution;
     const resolution = pending && pending.request.job.id === input.jobCardId
       && input.event === RESOLUTION_EVENT[pending.request.kind] ? pending : undefined;
-    if (resolution) input = { ...input, metadata: { ...input.metadata as object, engHistory: resolution.evidence,
+    if (resolution) input = { ...input, metadata: { ...input.metadata as object, ...(resolution.evidence && { engHistory: resolution.evidence }),
       ...(resolution.plan && { engCycle: resolution.plan }) } };
-    if (pending?.plan && input.event === 'JOB_CREATED'
-      && (input.metadata as {sourceJobCardId?: string} | undefined)?.sourceJobCardId === pending.request.job.id) {
-      input = { ...input, metadata: { ...input.metadata as object,
-        ...visitOrigin('APPROVAL_CHILD', pending.request.job.customerId, 'FOLLOW_UP') } };
+    if (pending?.plan && input.event === 'JOB_CREATED') {
+      const metadata = input.metadata as { sourceJobCardId?: string; replacesJobCardId?: string } | undefined;
+      const parent = pending.cancellation ? metadata?.replacesJobCardId : metadata?.sourceJobCardId;
+      if (parent === pending.request.job.id) {
+        input = { ...input, metadata: { ...metadata,
+          ...visitOrigin(pending.cancellation ? 'REPLACEMENT' : 'APPROVAL_CHILD', pending.request.job.customerId, 'FOLLOW_UP') } };
+      }
     }
     const result = await this.client.query<{ id: string; created_at: Date }>(
       `INSERT INTO job_card_activity_logs

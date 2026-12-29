@@ -82,8 +82,15 @@ otomatik veya tarihli devamı ve ayrı bitiş talebini kabul ya da reddetmesi
 [API sözleşmesinde](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-manager-review)
 tanımlıdır. [Kabul senaryoları](../../../server/tests/helpers/eng-acceptance.ts)
 aynı müşteride bağımsız döngüleri, eş satışları, çakışan yönetici kararlarını,
-ilk kararda bitişi ve geri yüklemeden sonra tekrarı kapsar. JOB-009 ikame ve
-iptal yolu, rapor geçişi, arayüz ve genel aktivasyon ayrı çalışmalardır.
+ilk kararda bitişi ve geri yüklemeden sonra tekrarı kapsar.
+
+**29 Aralık 2026 · JOB-009.** [Kontrollü iptal komutu](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-routine-cancellation)
+işaretli bağımsız FOLLOW_UP kökünde veya aktif uçta çalışır. İkame üyeliği
+önceki kartı ve JOB_CANCELLED işlemini saklar. Bağlı satış ve diğer döngüler
+korunur. Bekleyen gönderim varsa aynı işlemde kapanır. Önceki şemada bu yol
+kapalı kalır. [Karar kaydı](../../../DECISIONS.md#controlled-eng-b1-routine-cancellation--2026-12-29)
+JOB-010 yetkisini korur. Tek seferlik işler, rapor geçişi, arayüz ve genel
+aktivasyon ayrı çalışmalardır.
 
 ## 4. Atomik devam veya sonlandırma
 
