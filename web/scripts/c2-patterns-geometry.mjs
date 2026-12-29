@@ -496,9 +496,16 @@ try {
   for (const viewport of viewports) {
     for (const role of ['STAFF', 'MANAGER']) {
       const context = await openSurface(`/customers/${customerId}`, role, viewport, 'short-title');
-      const file = await capture(context, 'visit-history', '.visit-history a');
-      const link = context.page.locator('.visit-history').getByRole('link', { name: 'A', exact: true });
-      const box = await link.boundingBox();
+      // Older customer screens predate the optional visit reader. Record the
+      // absent section in before mode without relaxing the after assertion.
+      const ready = phase === 'before' ? '#general-title' : '.visit-history a';
+      const file = await capture(context, 'visit-history', ready);
+      const section = context.page.locator('.visit-history');
+      const link = section.getByRole('link', { name: 'A', exact: true });
+      const box = phase === 'before' && !(await link.isVisible()) ? null : await link.boundingBox();
+      writeFileSync(resolve(out, `${file}-target.json`), JSON.stringify({
+        sectionVisible: await section.isVisible(), box,
+      }, null, 2));
       if (phase === 'after') {
         check(`${file} short title target`, box && box.width >= 44 && box.height >= 44, JSON.stringify(box));
       }
