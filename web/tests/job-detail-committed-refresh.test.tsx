@@ -1958,6 +1958,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
   ])('preserves the click instant and skips unchanged single saves after %s at %s', async (mode, minute) => {
       const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
         workflowContext: staffContext('IN_PROGRESS', {}, { allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'] }) };
+      const precise = new Date(Date.parse(minute) + 27_456).toISOString();
       const writes: string[] = [];
       const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = withoutSaleCapability(String(input));
@@ -1968,7 +1969,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
           return Response.json({ item: { ...item, id: 'i1', deliveredAt: time }, jobCardVersion: card.version + writes.length });
         }
         if (url.endsWith('/delivery-items')) return Response.json({ items: [
-          { ...item, id: 'i1', deliveredAt: writes.at(-1) ?? null }, { ...item, id: 'i2', deliveredAt: minute },
+          { ...item, id: 'i1', deliveredAt: writes.at(-1) ?? null }, { ...item, id: 'i2', deliveredAt: precise },
         ] });
         if (url.includes('/notes?')) return Response.json(emptyPage);
         if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
@@ -1981,6 +1982,20 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       try {
         vi.setSystemTime(Date.parse(minute) + 37_000);
+        const saved = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!.form!;
+        const savedSubmit = saved.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        await act(async () => buttonByName(saved, 'Şimdi')!.click());
+        expect(savedSubmit.disabled).toBe(true);
+        if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Berlin') {
+          const occurrences = saved.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+          const original = minute.includes('T01:') ? 1 : 0;
+          await act(async () => occurrences[1 - original].click());
+          expect(savedSubmit.disabled).toBe(false);
+          await act(async () => occurrences[original].click());
+          expect(savedSubmit.disabled).toBe(true);
+        }
+        await act(async () => saved.requestSubmit());
+        expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
         await act(async () => {
           if (mode === 'single') buttonByName(field().form!, 'Şimdi')!.click();
           else buttonByName(host, 'Boş kalemlere şimdiki saati uygula')!.click();

@@ -5260,7 +5260,7 @@ html:has(.authenticated-shell--mobile-in-flow) .new-job-menu-panel--sheet {
 .visit-history .job-history-row :is(a, summary) {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   max-width: 100%;
   cursor: pointer;
 }
