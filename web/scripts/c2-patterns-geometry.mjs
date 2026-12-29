@@ -611,8 +611,14 @@ try {
 
   for (const viewport of viewports) {
     const context = await openSurface(`/staff/${staffId}`, 'MANAGER', viewport);
-    if (phase === 'after') await context.page.locator('.staff-profile-edit-disclosure > summary').click();
-    const file = await capture(context, 'staff-profile', 'form input[name="title"]');
+    const titleField = 'form input[name="title"]';
+    const editSummary = '.staff-profile-edit-disclosure > summary';
+    // Baselines can have an inline form or the newer collapsed disclosure.
+    if (phase === 'before') await context.page.locator(`${titleField}:visible, ${editSummary}`).first().waitFor();
+    if (phase === 'after' || !(await context.page.locator(titleField).isVisible())) {
+      await context.page.locator(editSummary).click();
+    }
+    const file = await capture(context, 'staff-profile', titleField);
     const text = await context.page.locator('main').innerText();
     if (phase === 'after') {
       check(`${file} has no legacy hierarchy return label`, !text.includes('Listeye dön'), '');
