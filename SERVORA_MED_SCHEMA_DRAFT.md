@@ -520,6 +520,8 @@ A manual marker requires an exact completed `JOB_FOLLOW_UP_CREATE:<source>`
 receipt for the same organization, actor, action ID and child. Cancellations
 bind the completed intent and request hash, actor, version, reserved time,
 reason note and receipt. A replacement must match its first schedule revision.
+A one-off cancellation requires the JSON boolean `engOneOff: true` and no
+`engCycle` key, including in base-table verification after restore.
 The restore verifier checks the receipt, action, note and initial schedule
 against base tables. No cycle row, membership, backfill or release migration
 is required for these visits.

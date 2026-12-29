@@ -2055,7 +2055,10 @@ export function ManagerRecoveryDrawer({
   // A lost response can follow a committed cancellation. Retry only the exact
   // target and action, even when the original appointment has since passed.
   const sendingCancel = useRef(false);
-  const cancelConfirmationBlocked = formLocked || disabled || review.refreshing || !selectedDecisionEligible;
+  // Eligibility and version changes prevent new decisions. An explicit replay
+  // still requires a successful canonical read, and can send only the frozen input.
+  const cancelConfirmationBlocked = disabled || review.refreshing || pending || canonicalBlocked
+    || (!retry && (blocked || !selectedDecisionEligible));
 
   async function runCancel(cancelReason: string) {
     if (cancelConfirmationBlocked || sendingCancel.current) return;
@@ -2096,6 +2099,13 @@ export function ManagerRecoveryDrawer({
       await onCommitted(receipt, 'info');
       onChanged();
     } catch (caught) {
+      if (attempt && caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
+        setUnconfirmed(null);
+        setPanel('closed');
+        onClose();
+        onUnknownOutcome('İptal sonucu görüntülenemiyor. Güncel işi kontrol edin.');
+        return;
+      }
       if (attempt && isAmbiguousMutationError(caught)) {
         setUnconfirmed(attempt);
         return;
@@ -3884,7 +3894,9 @@ export function ManagerRecoveryDrawer({
       <ReasonDialog
         open={panel === 'cancel-confirm'}
         title={retry ? 'İptal sonucunu doğrula' : 'İşi iptal et'}
-        description={retry ? 'İptal sonucu alınamadı. Aynı bilgilerle işlemin sonucunu doğrulayabilirsiniz.' :
+        description={retry ? (job.status === 'CANCELLED'
+          ? 'İş iptal edilmiş. Gönderdiğiniz isteğin sonucunu kontrol edebilirsiniz.'
+          : 'İptal yanıtı alınamadı. Sonucu doğruladığınızda iptal kaydedilmemişse aynı bilgilerle tamamlanır.') :
           cancelContinuity?.draft.decision === 'RESCHEDULE'
             ? 'İptal edilen iş yeniden açılamaz; seçtiğiniz zamana yeni bir takip ziyareti oluşturulur. İptal nedenini iş geçmişine ekleyin.'
             : 'İptal edilen iş yeniden açılamaz.\nİptal nedenini iş geçmişine ekleyin.'
@@ -3935,13 +3947,13 @@ export function ManagerRecoveryDrawer({
             : undefined
         }
         confirmDisabled={cancelConfirmationBlocked}
-        externalError={panel === 'cancel-confirm' ? (stale ? STALE_MESSAGE : submitError) : null}
+        externalError={panel === 'cancel-confirm' ? (stale && !retry ? STALE_MESSAGE : submitError) : null}
         returnFocusRef={triggerRef}
         onCancel={() => {
           if (retry) {
             setPanel('closed');
             onClose();
-            onUnknownOutcome('İptal sonucu alınamadı. Güncel işi kontrol edin.');
+            if (job.status !== 'CANCELLED') onUnknownOutcome('İptal sonucu alınamadı. Güncel işi kontrol edin.');
             return;
           }
           setSubmitError('');

@@ -357,7 +357,8 @@ async function assertRestoredOneOffs(db: Pick<PoolClient, 'query'>) {
     LEFT JOIN origins child ON child.replaces=j.id::text
     LEFT JOIN job_card_schedule_revisions initial ON initial.job_card_id=child.id AND initial.revision_no=1
     WHERE (j.cancelled_at IS NOT NULL OR j.status='CANCELLED' OR x.job_card_id IS NOT NULL OR child.id IS NOT NULL)
-      AND (j.status IN ('CANCELLED','INVALIDATED') AND j.cancelled_by=x.actor_id AND j.cancelled_at=x.reserved_at
+      AND (x.metadata->'engOneOff'='true'::jsonb AND NOT (x.metadata ? 'engCycle')
+        AND j.status IN ('CANCELLED','INVALIDATED') AND j.cancelled_by=x.actor_id AND j.cancelled_at=x.reserved_at
         AND j.cancel_reason=x.note AND j.follow_up_cycle_end_reason IS NULL
         AND x.old_value->'version'=to_jsonb(x.expected_version)
         AND x.new_value=jsonb_build_object('status','CANCELLED','version',x.expected_version+1)

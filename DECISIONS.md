@@ -3647,6 +3647,10 @@ JOB-008 advances the selected current visit once. Moving it earlier keeps the ca
 and cycle identities and supersedes the old slot. JOB-009 replacement preserves
 the original source and continuity class. A lost cancellation response can be
 checked explicitly with the same target, action ID and request content.
+A later cancelled card can still expose this check to the original authorized
+manager. Receiving the updated card does not prove which request succeeded.
+Changing the actor, organization or card clears the local attempt. An explicit
+retry may complete a still-valid original command if it never reached the server.
 JOB-010 continues to govern assignment and timing. A history row grants no
 permission to move or start a visit. The reader and writer remain opt-in.
 

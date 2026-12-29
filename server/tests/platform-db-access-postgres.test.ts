@@ -2086,6 +2086,22 @@ esac
       }
       if (scenario === 'demo') {
         await onDatabase(restored, undefined, async c => {
+          // Restored views may be stale. Change one marker on a single cancellation
+          // and demand independent rejection even with both views frozen as valid.
+          for (const mutation of ["jsonb_set(metadata,'{engOneOff}','false')", "jsonb_set(metadata,'{engCycle}','null')"]) {
+            await c.query('BEGIN');
+            try {
+              await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+              await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
+              await assertRestoredVisitCycles(c, 'snapshot-v1');
+              await c.query('SET LOCAL session_replication_role=replica');
+              expect((await c.query(`UPDATE job_card_activity_logs SET metadata=${mutation}
+                WHERE event_type='JOB_CANCELLED' AND metadata ? 'engOneOff'
+                  AND metadata#>>'{followUpContinuity,decision}'='RESCHEDULE'`)).rowCount).toBe(1);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+                .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
           await c.query('BEGIN');
           try {
             await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');

@@ -2027,6 +2027,15 @@ future `scheduledAt` to replace it. Include the open `meetingSubmissionId`
 when cancelling a pending typed submission. Old clients and `END_CYCLE`
 cannot cancel a verified one-off. The unmarked legacy contract is unchanged.
 
+On response loss, repeat the original cancellation only on explicit request.
+Keep the action ID, contract version, expected version, reason, continuity
+decision and any submission or cycle target unchanged. A committed replay
+returns the original replacement ID with the currently authorized card.
+The controlled reader checks current role and active membership in the same
+snapshot as the follow-up. A new cancellation also checks authority before
+reservation and with the actor locked at finalization. A refusal grants no
+access to the receipt. Never infer a successful replay from card status alone.
+
 ### ENG-B.1 controlled routine cancellation
 
 The isolated ledger uses the existing `POST /api/job-cards/:id/cancel` and

@@ -409,8 +409,19 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Training postponed',
       followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-05-11T10:00:00.000Z' },
     } };
+    // No receipt exists yet. A stale authenticated manager cannot turn an
+    // explicit retry into a first cancellation after losing authority.
+    await db.query("UPDATE users SET role='STAFF' WHERE id=$1", [manager]);
+    const beforeDenied = await effects(db, true);
+    expect((await send(replace)).status).toBe(403);
+    expect(await effects(db, true)).toEqual(beforeDenied);
+    await db.query("UPDATE users SET role='MANAGER' WHERE id=$1", [manager]);
     const moved = await ok(replace);
+    const afterCancel = await effects(db, true);
+    expect(await ok({ actor: manager, path: 'job-cards/'+side, version: '' }))
+      .toMatchObject({ id: side, version: 2, status: 'CANCELLED' });
     expect(await ok(replace)).toEqual(moved);
+    expect(await effects(db, true)).toEqual(afterCancel);
     const earlier = { actor: manager, path: 'job-cards/'+moved.followUpJobCardId+'/bring-forward', version: '',
       payload: { clientActionId: randomUUID(), expectedVersion: 1, customerId: customer, expectedVisitCycle: null,
         type: 'SALES_MEETING', engagementKind: 'FOLLOW_UP', scheduledAt: '2099-05-11T09:00:00.000Z' } };
@@ -427,6 +438,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
 
     // A transfer commits on another connection between the count and the page.
     const mine = { ...read, actor: open.details.actor };
+    const card = (actor: string, id: string) => ({ actor, path: 'job-cards/'+id, version: '' });
+    const submitted = (actor: string) => ({ actor, version: '',
+      path: 'job-cards/'+open.id+'/meeting-submissions/'+open.sent.meetingSubmissionId });
+    const original = await ok(submitted(mine.actor));
+    expect(original).toMatchObject({ submittedBy: mine.actor, assignedToAtSubmit: mine.actor,
+      meetingSummary: 'Race fixture' });
+    const reviewed = await ok(submitted(manager));
     const before = await ok(mine);
     expect(before.total).toBe(2);
     const next = await user('STAFF');
@@ -447,9 +465,37 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     expect(recipient).toMatchObject({ total: 1, items: [{ id: active.followUpJobCardId, source: 'ACTIVE_MEMBER' }] });
     expect(JSON.stringify(recipient)).not.toContain(open.id);
     expect(recipient.items[0].cycle).toEqual({ id: active.visitCycle.id, current: true, state: 'ACTIVE' });
+    const checkAccess = async () => {
+      expect(await ok(submitted(mine.actor))).toEqual(original);
+      expect(await ok(submitted(manager))).toEqual(reviewed);
+      expect((await db.query('SELECT staff_completed_by FROM job_cards WHERE id=$1', [open.id]))
+        .rows[0].staff_completed_by).toBe(mine.actor);
+      expect((await ok(card(mine.actor, open.id))).assignedTo).toBe(mine.actor);
+      expect((await ok(card(manager, open.id))).assignedTo).toBe(mine.actor);
+      const child = await ok(card(next, active.followUpJobCardId));
+      expect(child).toMatchObject({ assignedTo: next, followUpContext: {
+        sourceAccess: 'RESTRICTED', sourceJobCardId: open.id, sourceJobPath: null,
+      } });
+      expect(child.followUpContext.sourceSummary).not.toHaveProperty('meetingSummary');
+      for (const hiddenId of [side, moved.followUpJobCardId, other.id]) {
+        expect(JSON.stringify(child)).not.toContain(hiddenId);
+      }
+      for (const request of [card(next, open.id), submitted(next), card(mine.actor, active.followUpJobCardId),
+        card(next, side), card(next, moved.followUpJobCardId), card(next, other.id)]) {
+        const denied = await send(request);
+        expect(denied.status, request.path).toBe(404);
+        expect(denied.body).not.toHaveProperty('followUpContext');
+        expect(denied.body).not.toHaveProperty('meetingSummary');
+      }
+    };
+    await checkAccess();
     for (const change of ["role='STAFF'", 'is_active=false']) {
       await db.query('UPDATE users SET '+change+' WHERE id=$1', [manager]);
-      for (const request of [read, plans]) expect((await send(request)).status).toBe(403);
+      for (const request of [read, plans, card(manager, side), replace]) {
+        const denied = await send(request);
+        expect(denied.status, request.path).toBe(403);
+        expect(denied.body).not.toHaveProperty('followUpJobCardId');
+      }
       await db.query("UPDATE users SET role='MANAGER',is_active=true WHERE id=$1", [manager]);
     }
     // Actual staff offboarding also invalidates the former actor's authenticated request.
@@ -468,6 +514,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     await assertRestoredMeetingHistory(db);
     expect(await ok(read)).toEqual(final);
     expect(await ok(mine)).toEqual(former);
+    await checkAccess();
     expect((await send(oldReader)).status).toBe(403);
     expect(await ok(earlier)).toEqual(receipt);
     expect(await ok(replace)).toEqual(moved);

@@ -196,3 +196,27 @@ sürüm testi bu doğrulamanın dışında kaldı.
   PG17 HTTP yanıtlarında yazar açık ve kapalıyken sınandı. Yayımlanmış eski
   paket, sunucu geri dönüşü ve tüm uygulama üzerinden ENG-ACCEPT bu kontrolün
   dışındadır. Üretim ayarları ve varsayılan etkinleştirme değişmedi.
+
+### Kayıp iptal yanıtı ve devir · 29 Aralık 2026 · yerel doğrulama
+
+- İlk testte güncel iş okunduğunda iptal sonucunu doğrulama eylemi kayboldu.
+  Artık yönetici aynı iş detayında pencereyi kapatıp açınca, iş iptal edilmiş
+  görünse bile özgün isteğini doğrulayabilir. Kendiliğinden tekrar yoktur.
+  İlk istek kaydedilmediyse doğrulamanın işi tamamlayabileceği açıklanır.
+- Sentetik kullanıcılarla gerçek Fastify ve PG17 üzerinde, rolü değişen
+  yöneticinin eski isteğinin makbuz alabildiği görüldü. Düzeltmeden sonra
+  ilk kayıt ve tekrar yetkisizken 403 döndü. Yetki geri geldiğinde ilk kayıt
+  aynı anahtarla tamamlandı. Başarılı tekrar ilk ikameyi korudu, ek etki
+  oluşturmadı. Devir ve geri yükleme sonrasında özgün gerçekleştiren ile yeni
+  atanan ayrıldı. Yeni personel diğer amaç kartlarını ve özgün sonucu okuyamadı.
+- İki kanıt görünümü geçici kopyada sabitlendi. Tek seferlik iptal işaretini
+  yanlış değere çevirme ve boş döngü anahtarı ekleme ayrı ayrı reddedildi.
+- Chrome’da yukarıdaki sekiz görünümde hem iptal hem ikame sınandı. İş detayı
+  sentetik güncel okuma veya anlık bildirimle bir sürüm ilerledi. Klavyeyle
+  doğrulama aynı istek içeriğini ve ikame saatini korudu. Yatay taşma olmadı,
+  düğmeler en az 44 piksel yükseklikteydi. Ayrı oturumlarla uygulama kabulü,
+  yayımlanmış eski istemci ve sunucu geri dönüşü ayrıca doğrulanacak.
+- Toplu koşu kesilince PG17 platform ve katalog paketi dört grupta tekrar
+  tamamlandı. Ortak ön koşullar tek sayıldığında 64/64 test geçti. Seçili
+  sunucu testleri 175/175, web testleri 504/504 geçti. Sunucu derlemesi, katı
+  tür denetimi, web derlemesi ve 132 JavaScript parçasının boyut kontrolü geçti.

@@ -826,6 +826,11 @@ function decodeJobCardMutationReceipt(value: unknown): DecodedLifecycleReceipt {
     followUpJobCardId, linkedSaleJobCardId, deliveryJobCardId, submitLocationComparison };
 }
 
+function assertCurrentVisitActor(actor: JobCardActor, current: JobCardAssignee | null | undefined) {
+  if (!current?.isActive || current.id !== actor.id || current.organizationId !== actor.organizationId
+    || current.role !== actor.role) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+}
+
 function assertStaffStartActor(actor: JobCardActor) {
   if (actor.role !== 'STAFF') {
     throw new AppError('FORBIDDEN', 403, 'Bu işlem için yetkiniz bulunmuyor.');
@@ -3721,6 +3726,11 @@ export class JobCardService {
       const job = await reader.findJobCardDetail(actor.organizationId, jobCardId);
       if (!job || (actor.role === 'STAFF' && job.assignedTo !== actor.id)) {
         throw new AppError('JOB_CARD_NOT_FOUND', 404, 'JobCard bulunamadı.');
+      }
+      // A non-pending one-off has no submission or cycle. Its replay still
+      // needs current authority, in the very snapshot that supplies the card.
+      if (this.repository.withMeetingSnapshot && job.engagementKind === 'FOLLOW_UP') {
+        assertCurrentVisitActor(actor, await reader.getAssignee(actor.organizationId, actor.id));
       }
       return this.presentDetail(reader, actor, job, evaluatedAt, undefined, options);
     };
@@ -7220,6 +7230,9 @@ export class JobCardService {
     await this.preflightMeeting(tx, actor, job, definition, reservedAt);
     if (definition.command === 'START') assertPlannedIntervalForStart(job);
     if (definition.command === 'CANCEL') {
+      if (this.repository.withMeetingSnapshot && job.engagementKind === 'FOLLOW_UP') {
+        assertCurrentVisitActor(actor, await tx.getAssignee(actor.organizationId, actor.id));
+      }
       assertFollowUpCancelContinuity(job, definition.cancelContinuity ?? null, reservedAt);
     }
     // OVR-5b §3.1: the correction-deadline bound is checked against the
@@ -8283,6 +8296,9 @@ export class JobCardService {
           );
         }
         if (definition.command === 'CANCEL') {
+          if (this.repository.withMeetingSnapshot && job.engagementKind === 'FOLLOW_UP') {
+            assertCurrentVisitActor(actor, lockedAssignees.get(actor.id));
+          }
           assertFollowUpCancelContinuity(job, definition.cancelContinuity ?? null, requestTime);
         }
         // JOB-012: a schedule-conflict answer may carry one alternative time.
