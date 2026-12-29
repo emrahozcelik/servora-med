@@ -156,7 +156,8 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     // Discovery is separate from authorization. Disabled writers still serve history.
     if (outcomes) reply.header('x-job-outcome-review','1');
     const card = await h.detail(request);
-    if (timeReceipts) reply.header('x-job-time-receipt', '1');
+    // An absent header means an older server with unknown reader support.
+    reply.header('x-job-time-receipt', timeReceipts ? '1' : '0');
     // A manager's own commands cannot distinguish a historical offer after
     // rollback from one that still governs the assignee's acceptance.
     if (card.type === 'PRODUCT_DELIVERY' && card.status === 'NEW'

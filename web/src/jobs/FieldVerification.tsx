@@ -508,6 +508,7 @@ export function FieldVerification({ value, disabled, customer }: {
           {feedback('callback-description')}
         </>}
         <div hidden={!draft.contactId} className="callback-fields">
+          {!summary.lines.length && <p className="form-help">Görüşmeyi doğrulayamadıysanız Vazgeç ile geri dönün.</p>}
           {!summary.lines.length && <label className="callback-check">
             <input required type="checkbox" id="callback-in-person" aria-invalid={invalid('callback-in-person')}
               aria-describedby={description('callback-in-person')} checked={draft.confirmedInPerson}

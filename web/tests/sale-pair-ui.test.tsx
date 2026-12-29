@@ -1030,12 +1030,25 @@ describe('SALE-002 S2 pair UI', () => {
     expect(host.querySelector('[data-sale-pair="sale"]')).toBeNull();
   });
 
-  it('turns a redirected sale approval into the exact next action', async () => {
-    const visit = visitCard({ status: 'WAITING_APPROVAL', commands: [] });
+  it.each([200, 401, 403, 404, 503, 'completed', 'waiting'] as const)('turns a redirected sale approval into the exact next action (parent %s)', async status => {
+    const visit = visitCard({ status: status === 'waiting' ? 'IN_PROGRESS' : 'WAITING_APPROVAL', commands: [] });
     const sale = saleCard({ status: 'WAITING_APPROVAL', commands: ['APPROVE', 'REQUEST_REVISION', 'CANCEL'] });
-    await render(sale.id, manager, {
+    let rejected = false;
+    const mock = await render(sale.id, manager, {
       visit, sale,
-      onLifecycle: (path) => (path.endsWith('/approve')
+      onRead: path => {
+        if (status === 'completed' || status === 'waiting') {
+          if (rejected && path.endsWith('/sale-details')) {
+            return Response.json(saleDetailsFor({ visit: { ...visit, status: status === 'waiting' ? 'WAITING_APPROVAL' : 'COMPLETED' }, sale }));
+          }
+          return;
+        }
+        if (!rejected || status === 200 || path !== '/api/job-cards/' + sale.id) return;
+        return Response.json({ code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'UNAVAILABLE', error: 'Kart okunamadı.' }, { status });
+      },
+      onLifecycle: (path) => {
+        if (path.startsWith('/api/job-cards/')) rejected = true;
+        return path.endsWith('/approve')
         ? Response.json({
             code: 'SALE_APPROVE_VIA_VISIT_REQUIRED',
             error: 'Satış kaydı bağlı ziyaret üzerinden onaylanır.',
@@ -1044,7 +1057,8 @@ describe('SALE-002 S2 pair UI', () => {
               allowedSaleCommand: 'APPROVE',
             },
           }, { status: 409 })
-        : null),
+        : null;
+      },
     });
 
     await act(async () => { buttonByName(host, 'Kontrolü tamamla ve işi kapat')!.click(); await flush(); });
@@ -1054,6 +1068,21 @@ describe('SALE-002 S2 pair UI', () => {
     });
 
     const guidance = host.querySelector('[data-sale-pair="guidance"]');
+    expect(mock.posts.filter(post => post.path.startsWith('/api/job-cards/'))).toHaveLength(1);
+    if (status === 'completed') {
+      expect(guidance).toBeNull();
+      return;
+    }
+    if (typeof status === 'number' && [401, 403, 404].includes(status)) {
+      expect(guidance).toBeNull();
+      expect(host.textContent).not.toContain(sale.title);
+      expect(host.querySelector('[role="dialog"]')).toBeNull();
+      return;
+    }
+    if (status === 503) {
+      expect(guidance).toBeNull();
+      return;
+    }
     expect(guidance).not.toBeNull();
     expect(guidance?.getAttribute('role')).toBe('alert');
     expect(guidance?.textContent).toContain('bağlı ziyaret kaydıyla birlikte verilir');
@@ -1062,21 +1091,44 @@ describe('SALE-002 S2 pair UI', () => {
     expect(host.textContent).not.toContain('İşlem tamamlanamadı');
   });
 
-  it('turns a pair state conflict into the named next step on the visit card', async () => {
+  it.each([200, 401, 403, 404, 503, 'accepted', 'restricted', 'none'] as const)('turns a pair state conflict into the named next step on the visit card (parent %s)', async status => {
     const visit = visitCard({
       status: 'IN_PROGRESS', commands: ['SUBMIT_FOR_APPROVAL', 'CANCEL'],
       lifecycle: { startedAt: '2026-11-23T09:05:00.000Z' },
     });
     const sale = saleCard({ status: 'NEW', commands: ['ACCEPT_ASSIGNMENT', 'CANCEL'], readiness: null });
+    let rejected = false;
     const mock = await render(visit.id, staff, {
       visit, sale,
-      onLifecycle: (path) => (path.endsWith('/submit-for-approval')
+      onRead: path => {
+        if (status === 'none') {
+          if (rejected && path.endsWith('/sale-create-context')) {
+            return Response.json(saleCreateContextFor({ visit, sale: null }));
+          }
+          return;
+        }
+        if (status === 'accepted' || status === 'restricted') {
+          if (rejected && path.endsWith('/sale-create-context')) {
+            return Response.json(saleCreateContextFor({ visit, sale: { ...sale, status: 'ACCEPTED' },
+              activeSale: status === 'restricted' ? 'restricted' : 'full' }));
+          }
+          if (rejected && path === '/api/job-cards/' + sale.id) return withReview({ ...sale, status: 'ACCEPTED' });
+          return;
+        }
+        if (!rejected || status === 200 || path !== '/api/job-cards/' + visit.id) return;
+        return Response.json({ code: status === 404 ? 'JOB_CARD_NOT_FOUND' : 'UNAVAILABLE', error: 'Kart okunamadı.' }, { status });
+      },
+      onLifecycle: (path) => {
+        if (path.startsWith('/api/job-cards/')) rejected = true;
+        return path.endsWith('/submit-for-approval')
         ? Response.json({
             code: 'SALE_PAIR_STATE_CONFLICT',
             error: 'Bağlı satış kaydı kabul edilmeden gönderilemez.',
-            details: { allowedSaleCommand: 'ACCEPT_ASSIGNMENT', saleId: 'sale-1' },
+            details: status === 'none' ? { reason: 'NO_COORDINATED_PAIR' }
+              : { allowedSaleCommand: 'ACCEPT_ASSIGNMENT', saleId: 'sale-1' },
           }, { status: 409 })
-        : null),
+        : null;
+      },
     });
 
     await act(async () => { buttonByName(host, 'Kontrole gönder')!.click(); await flush(); });
@@ -1088,6 +1140,22 @@ describe('SALE-002 S2 pair UI', () => {
 
     expect(mock.posts.some((post) => post.path.endsWith('/submit-for-approval'))).toBe(true);
     const guidance = host.querySelector('[data-sale-pair="guidance"]');
+    expect(mock.posts.filter(post => post.path.startsWith('/api/job-cards/'))).toHaveLength(1);
+    if (status === 'none') {
+      expect(guidance?.textContent).toContain('Satış bağlantısı artık geçerli değil. İşlem yapılmadı.');
+      expect(guidance?.querySelector('a')).toBeNull();
+      return;
+    }
+    if (status === 'accepted' || status === 'restricted' || status === 503) {
+      expect(guidance).toBeNull();
+      return;
+    }
+    if ([401, 403, 404].includes(status)) {
+      expect(guidance).toBeNull();
+      expect(host.textContent).not.toContain(visit.title);
+      expect(host.querySelector('[role="dialog"]')).toBeNull();
+      return;
+    }
     expect(guidance).not.toBeNull();
     expect(guidance?.textContent).toContain('“Satış kaydını kabul et”');
     expect(guidance?.querySelector('a[href="/jobs/sale-1"]')?.textContent).toBe('Satış kaydını aç');

@@ -421,16 +421,24 @@ async function run(browser, { k, engine, id, manager, saleId, saleVersion }) {
       await retry.press('Enter');
       await page.waitForFunction(() => document.activeElement?.id === 'callback-add');
       await close();
-      // Aged hold renders a separate explicit release and a required reason.
+      // Keep must not appear until the current field verification has been read.
+      const delayedHold = gate();
+      const readingHold = gate();
       await page.route('**/field-verification?*', async route => {
         const result = await route.fetch();
         const body = await result.json();
+        readingHold.resolve(true);
+        await delayedHold.promise;
         body.review.plan = { generation: 1, kind: 'FOLLOW_UP_HOLD', state: 'EXPIRED', startsAt: body.review.actual };
         await route.fulfill({ response: result, json: body });
       }, { times: 1 });
       await open();
+      await readingHold.promise;
+      assert.equal(await dialog.getByRole('button', { name: 'Ayrılan saati koru' }).count(), 0);
+      delayedHold.resolve(true);
       await dialog.getByText(/Ayrılan takip randevusunun süresi doldu/).waitFor();
-      await dialog.getByRole('checkbox', { name: /Süresi dolan/ }).check();
+      assert.equal(await dialog.getByRole('button', { name: 'Ayrılan saati koru' }).count(), 0);
+      await dialog.getByRole('button', { name: 'Süresi dolan saati bırak' }).click();
       assert(await dialog.getByLabel(/Ayrılan saati bırakma gerekçesi/).evaluate(el => el.required));
       await photo('expired');
       await close();

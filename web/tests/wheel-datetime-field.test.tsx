@@ -150,6 +150,24 @@ describe('desktop native input', () => {
 });
 
 describe('compact wheel sheet', () => {
+  it('closes a disabled picker without changing the draft and focuses the available form', async () => {
+    resizeTo(390);
+    const draw = (disabled: boolean) => act(async () => {
+      root.render(<form tabIndex={-1}><WheelDateTimeField mode="datetime" id="delivery"
+        value="2026-11-26T10:30" disabled={disabled} onChange={onChange} /></form>);
+    });
+    await draw(false);
+    await click(trigger());
+    expect(dialog()).not.toBeNull();
+    await draw(true);
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('form'));
+    expect(onChange).not.toHaveBeenCalled();
+    await draw(false);
+    expect(dialog()).toBeNull();
+    expect(trigger().textContent).toContain('10:30');
+  });
+
   it('follows the 64rem shell media query instead of the viewport pixel width', async () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1100 });
     stubMatchMedia({ narrow: true });

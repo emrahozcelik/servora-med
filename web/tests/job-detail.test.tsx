@@ -1722,20 +1722,22 @@ describe('Staff JobCard detail', () => {
   it('follows up when an invalidation arrives during the delivered-at post-mutation refresh', async () => {
     const source = new FakeRealtimeEventSource();
     const deliveredAt = '2026-07-18T10:30';
-    const accepted: JobCard = {
+    const savedAt = new Date(deliveredAt).toISOString();
+    const inProgress: JobCard = {
       ...job,
-      status: 'ACCEPTED',
-      version: job.version + 1,
-      workflowContext: staffContext('ACCEPTED', {
+      status: 'IN_PROGRESS',
+      version: job.version + 2,
+      workflowContext: staffContext('IN_PROGRESS', {
+        startedAt: '2026-07-17T09:00:00.000Z',
         acceptedAt: '2026-07-17T08:30:00.000Z',
         acceptedBy: { id: 's1', name: 'Ayşe Personel' },
       }, {
-        allowedActions: ['EDIT_JOB_FIELDS', 'EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES', 'ADD_NOTE'],
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES', 'ADD_NOTE'],
       }),
     };
     const newer: JobCard = {
-      ...accepted,
-      version: accepted.version + 1,
+      ...inProgress,
+      version: inProgress.version + 1,
       title: 'Teslim kaydı sonrası güncel teslim',
     };
     let resolvePatch: (value: Response) => void = () => {};
@@ -1750,18 +1752,18 @@ describe('Staff JobCard detail', () => {
         patchBodies.push(JSON.parse(String(init.body)));
         return patchGate;
       }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: [{ ...item, deliveredAt: null }] });
+      if (url.endsWith('/delivery-items')) return Response.json({ items: [{ ...item, deliveredAt: jobCardRequests >= 3 ? savedAt : null }] });
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         jobCardRequests += 1;
-        if (jobCardRequests === 1) return Response.json(accepted);
+        if (jobCardRequests === 1) return Response.json(inProgress);
         if (jobCardRequests === 2) return refreshGetGate;
         return Response.json(newer);
       }
       throw new Error(`Unexpected request: ${url}`);
     });
-    await renderRealtimeScreen(accepted, source, fetch);
+    await renderRealtimeScreen(inProgress, source, fetch);
     const jobRequests = () => fetch.mock.calls.filter(([input]) => detailUrlMatches(String(input), 'job-1'));
     expect(jobRequests()).toHaveLength(1);
 
@@ -1782,7 +1784,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
     });
     await act(async () => {
-      resolvePatch(Response.json({ item: { ...item, deliveredAt: '2026-07-18T10:30:00.000Z' }, jobCardVersion: accepted.version + 1 }));
+      resolvePatch(Response.json({ item: { ...item, deliveredAt: savedAt }, jobCardVersion: inProgress.version + 1 }));
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -1793,7 +1795,7 @@ describe('Staff JobCard detail', () => {
       await Promise.resolve();
     });
     await act(async () => {
-      resolveRefreshGet(Response.json(accepted));
+      resolveRefreshGet(Response.json(inProgress));
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -1802,6 +1804,12 @@ describe('Staff JobCard detail', () => {
     expect(host.textContent).toContain('Teslim kaydı sonrası güncel teslim');
     expect(host.textContent).not.toContain('Bu iş başka bir oturumda güncellendi');
     expect(jobRequests()).toHaveLength(3);
+    expect(patchBodies).toEqual([{ expectedVersion: inProgress.version, deliveredAt: savedAt }]);
+    const current = host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')!;
+    const label = new Date(savedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(current.closest('form')?.querySelector('.field-hint')?.textContent).toBe('Kaydedildi: ' + label);
+    expect(current.value).toBe(deliveredAt);
+    expect(current.disabled).toBe(false);
   });
 
   it('follows up when an invalidation arrives during the meeting-save refresh', async () => {
@@ -1947,14 +1955,15 @@ describe('Staff JobCard detail', () => {
     expect(jobRequests()).toHaveLength(2);
   });
 
-  it('automatically reconciles a pending update and announces the newer record after a delivery save fails', async () => {
+  it.each(['manual', 'realtime'])('automatically reconciles a pending update and announces the newer record after a delivery response is lost · %s', async mode => {
     const source = new FakeRealtimeEventSource();
     const deliveredAt = '2026-07-18T10:30';
-    const accepted: JobCard = {
+    const active: JobCard = {
       ...job,
-      status: 'ACCEPTED',
+      status: 'IN_PROGRESS',
       version: job.version + 1,
-      workflowContext: staffContext('ACCEPTED', {
+      workflowContext: staffContext('IN_PROGRESS', {
+        startedAt: '2026-07-17T08:45:00.000Z',
         acceptedAt: '2026-07-17T08:30:00.000Z',
         acceptedBy: { id: 's1', name: 'Ayşe Personel' },
       }, {
@@ -1976,13 +1985,14 @@ describe('Staff JobCard detail', () => {
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, 'job-1')) {
         detailReads += 1;
-        return Response.json(detailReads === 1 ? accepted : {
-          ...accepted, version: accepted.version + 1, title: 'Güncel teslim başlığı',
+        if (detailReads === 3) return Response.json({}, { status: 503 });
+        return Response.json(detailReads === 1 ? active : {
+          ...active, version: active.version + 1, title: 'Güncel teslim başlığı',
         });
       }
       throw new Error(`Unexpected request: ${url}`);
     });
-    await renderRealtimeScreen(accepted, source, fetch);
+    await renderRealtimeScreen(active, source, fetch);
 
     await act(async () => {
       const input = host.querySelector('#delivery-actual-at-i1') as HTMLInputElement;
@@ -2006,15 +2016,27 @@ describe('Staff JobCard detail', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(host.querySelector('.delivery-actual-time-form [role="alert"]')?.textContent)
-      .toContain('Sunucuya ulaşılamadı');
+    // A newer record does not tell us whether our PATCH committed.
+    const notice = host.querySelector('[data-job-detail-committed-refresh="true"]');
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(notice?.textContent).toContain('Güncel bilgiler yüklendi. Teslim zamanının sonucu doğrulanamadı.');
+    expect(host.querySelector<HTMLButtonElement>('.delivery-actual-time-form button[type=submit]')?.disabled).toBe(true);
     expect(detailReads).toBe(2);
     expect(patchBodies).toHaveLength(1);
     expect(host.querySelector('[data-job-detail-realtime-stale]')).toBeNull();
 
     expect(host.textContent).toContain('Güncel teslim başlığı');
-    expect(host.querySelector('[data-job-detail-realtime-refreshed="true"]')?.textContent ?? '')
-      .toContain('Güncel bilgiler yüklendi.');
+    expect(host.querySelector('[data-job-detail-realtime-refreshed="true"]')).toBeNull();
+    await act(async () => {
+      if (mode === 'manual') notice!.querySelector('button')!.click();
+      else source.emitJobUpdate('2');
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(detailReads).toBe(3);
+    expect(host.textContent).not.toContain('Güncel bilgiler yüklendi.');
+    expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
+    expect(host.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
+    expect(patchBodies).toHaveLength(1);
   });
 
   it('defers a pending update while the meeting write requires an exact retry', async () => {
@@ -4488,7 +4510,7 @@ describe('Staff JobCard detail', () => {
   }
 
   it.each([401, 403, 404, 503, 'writer-off', 'route-off', 'not-committed',
-    'advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-waiting', 'legacy-denied',
+    'advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-waiting', 'legacy-no-route', 'legacy-fixed', 'legacy-denied',
     'waiting', 'fixed', 'missing', 'unavailable', 'mismatch', 'receipt401', 'receipt403', 'receipt404'] as const)(
     'preserves an uncertain visit preference when replay is denied (%s)', async mode => {
       const card = { ...inProgressMeeting(), assignedTo: staffUser.id };
@@ -4498,9 +4520,10 @@ describe('Staff JobCard detail', () => {
       const time = { selectedAt, reason: null, explanation: null, savedVersion: card.version + 1 };
       const bodies: string[] = [];
       const denied = String(mode).startsWith('receipt');
-      const editable = ['advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-denied'].includes(String(mode));
+      const editable = ['advanced-empty', 'late', 'older-read', 'legacy', 'preview', 'legacy-fixed', 'legacy-denied'].includes(String(mode));
       const legacy = String(mode).startsWith('legacy') || mode === 'preview';
-      const capability = legacy ? {} : { headers: { 'x-job-time-receipt': '1' } };
+      const capability = legacy && mode !== 'preview' ? {}
+        : { headers: { 'x-job-time-receipt': mode === 'preview' ? '0' : '1' } };
       const moved = legacy || editable || denied || ['waiting', 'fixed', 'missing', 'unavailable', 'mismatch'].includes(String(mode));
       let restored = false, reads = 0, checks = 0, rejectedPreviews = 0;
       await renderRealtimeScreen(card, new FakeRealtimeEventSource(), vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -4513,9 +4536,10 @@ describe('Staff JobCard detail', () => {
           expect(init?.method ?? 'GET').toBe('GET');
           const { clientActionId } = JSON.parse(bodies[0]);
           expect(url).toBe('/api/job-cards/' + card.id + '/meeting-details/follow-up-time/receipts/' + clientActionId);
+          if (mode === 'legacy-no-route') return Response.json({}, { status: 404 });
           if (denied && checks === 1) return Response.json({}, { status: Number(String(mode).slice(-3)) });
           if (mode === 'unavailable' && checks === 1) return Response.json({}, { status: 503 });
-          return Response.json({ clientActionId, jobCardId: card.id, ...(mode === 'missing' ? {} : { jobCardVersion: version }),
+          return Response.json({ clientActionId, jobCardId: card.id, ...(legacy || mode === 'missing' ? {} : { jobCardVersion: version }),
             preference: mode === 'missing' || mode === 'advanced-empty' || (mode === 'late' && checks === 1) ? null
             : { ...time, contextId: mode === 'mismatch' ? 'a'.repeat(64) : contextId } });
         }
@@ -4534,7 +4558,7 @@ describe('Staff JobCard detail', () => {
               preference: { ...time, suggestion: { contextId } } });
           }
           if (restored && mode === 'legacy-denied') return Response.json({}, { status: 403 });
-          if (restored && mode === 'fixed') {
+          if (restored && (mode === 'fixed' || mode === 'legacy-fixed')) {
             rejectedPreviews++;
             return Response.json({ code: 'FOLLOW_UP_PROPOSAL_INVALID' }, { status: 409 });
           }
@@ -4590,13 +4614,34 @@ describe('Staff JobCard detail', () => {
       expect(bodies).toHaveLength(2);
       expect(host.textContent).not.toContain('Takip zamanı tercihi kaydedildi.');
       if (moved) {
+        if (mode === 'legacy-waiting' || mode === 'legacy-fixed' || mode === 'legacy-no-route') {
+          expect(checks).toBe(0);
+          expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
+          expect(buttonByName(host, 'Kaydı kontrol et')?.disabled).toBe(false);
+          expect(buttonByName(host, 'Güncel planla devam et')?.disabled).toBe(false);
+          expect(buttonByName(host, 'Güncel durumu yenile')?.disabled).toBe(false);
+          await click('Kaydı kontrol et');
+          if (mode === 'legacy-no-route') {
+            expect(host.textContent).not.toContain(card.title);
+            expect(buttonByName(host, 'Güncel planla devam et')).toBeNull();
+            await click('Erişimi tekrar kontrol et');
+            await click('Güncel planla devam et');
+            expect(host.textContent).toContain('Önceki tercih doğrulanamadı.');
+          } else {
+            expect(host.textContent).toContain('Önceki zaman tercihiniz kaydedilmiş.');
+          }
+          expect(checks).toBe(1);
+          expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
+          expect(bodies).toEqual([original, original]);
+          return;
+        }
         if (legacy) {
           expect(buttonByName(host, 'Kaydı kontrol et')).toBeNull();
           expect(checks).toBe(0);
-          if (mode === 'legacy-waiting' || mode === 'legacy-denied') {
+          if (mode === 'legacy-denied') {
             expect(buttonByName(host, 'Aynı işlemi tekrar dene')).toBeNull();
             expect(buttonByName(host, 'Farklı zaman seç')).toBeNull();
-            expect(host.textContent?.includes('Önceki tercih doğrulanamadı.')).toBe(mode === 'legacy-waiting');
+            expect(host.textContent).not.toContain('Önceki tercih doğrulanamadı.');
             expect(bodies).toHaveLength(2);
             return;
           }

@@ -63,7 +63,8 @@ export function parseReview(value: unknown) {
 }
 type View = ReturnType<typeof parseReview>;
 export type OutcomeReviewProps = {
-  onHold?: (version: number | null) => void;
+  holdRevision?: number;
+  onHold?: (version: number | null, state?: 'ELAPSED' | 'EXPIRED') => void;
   onEditingChange?: (editing: boolean) => void;
   job: JobCard;
   disabled: boolean;
@@ -84,7 +85,7 @@ export function canReadOutcome(job: JobCard) {
 }
 
 export function useOutcomeReview(
-  job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold'], requireAcceptanceRead = false,
+  job: JobCard, enabled: boolean, onHold?: OutcomeReviewProps['onHold'], requireAcceptanceRead = false, holdRevision = 0,
 ) {
   // Keep the previous view mounted during a refresh. A settled 404 has no view.
   const [loaded, setView] = useState<{ key: string; version: number; revision: number; view?: View }>();
@@ -93,7 +94,7 @@ export function useOutcomeReview(
   const [revision, reload] = useState(0);
   const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
   // Early reporting can withdraw an offer without incrementing the job version.
-  const readKey = JSON.stringify([path, job.assignmentOffer?.id, job.assignmentOffer?.state]);
+  const readKey = JSON.stringify([path, job.assignmentOffer?.id, job.assignmentOffer?.state, holdRevision]);
   const relevant = enabled && canReadOutcome(job);
   const requireReviewRead = hasWithdrawnDeliveryOffer(job) || requireAcceptanceRead;
   useEffect(() => {
@@ -123,7 +124,10 @@ export function useOutcomeReview(
           return;
         }
         setView({ ...read, view: v });
-        onHold?.(v.plan === 'FOLLOW_UP_HOLD' ? v.jobVersion : null);
+        if (v.plan !== 'FOLLOW_UP_HOLD') onHold?.(null);
+        else if (v.slotState === 'EXPIRED') onHold?.(v.jobVersion, 'EXPIRED');
+        else if (v.actions.includes('EXPIRE_HOLD')) onHold?.(v.jobVersion, 'ELAPSED');
+        else onHold?.(v.jobVersion);
       })
       .catch((error) => {
         if (!current) return;

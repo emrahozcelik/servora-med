@@ -247,11 +247,12 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     fetch: ReturnType<typeof vi.fn>,
     user: CurrentUser = staffUser,
     onRevalidate?: () => void,
+    onChanged: () => void = () => {},
   ) {
     vi.stubGlobal('fetch', fetch);
     await act(async () => {
       root.render(<RealtimeProvider eventSourceFactory={() => source}>
-        <JobDetailScreen onRevalidate={onRevalidate} jobId={card.id} user={user} onBack={() => {}} onChanged={() => {}} />
+        <JobDetailScreen onRevalidate={onRevalidate} jobId={card.id} user={user} onBack={() => {}} onChanged={onChanged} />
       </RealtimeProvider>);
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1839,8 +1840,13 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     expect(detailGets()).toBe(3);
   });
 
-  it('single delivered-at save: committed with a failed read shows the action receipt', async () => {
-    const card = deliveryJob();
+  it.each(['committed', 'parent', 'child', 'conflict', 'lost', 'older', 'olderConflict', 'lagging'] as const)('single delivered-at save: %s', async mode => {
+    const localTime = '2026-11-20T12:00';
+    const savedAt = new Date(localTime).toISOString();
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      recoveryTiming: { evaluatedAt: '2026-11-24T11:05:00.000Z', proposalStatus: 'VALID',
+        scheduledStartPassed: false, scheduledEndPassed: false },
+      workflowContext: staffContext('IN_PROGRESS', {}, { allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'] }) };
     const pendingItem: DeliveryItem = {
       ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null,
     };
@@ -1852,17 +1858,32 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
         itemPatches += 1;
+        if (mode === 'lagging') expect(JSON.parse(String(init?.body))).toMatchObject({ deliveredAt: savedAt, expectedVersion: card.version });
+        if (mode === 'parent' || mode === 'child') return Response.json({
+          code: mode === 'parent' ? 'JOB_CARD_NOT_FOUND' : 'DELIVERY_ITEM_NOT_FOUND', error: 'Bulunamadı.',
+        }, { status: 404 });
+        if (mode === 'lost' || mode === 'older') throw new TypeError('network');
+        if ((mode === 'conflict' || mode === 'olderConflict') && itemPatches === 1) return Response.json({ code: 'VERSION_CONFLICT' }, { status: 409 });
+        if (mode === 'conflict') expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + 1);
         return Response.json({
-          item: { ...pendingItem, deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...pendingItem, deliveredAt: savedAt },
           jobCardVersion: card.version + 1,
         });
       }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: [pendingItem] });
+      if (url.endsWith('/delivery-items')) {
+        if (detailGets > 1 && mode === 'child') return Response.json({ items: [] });
+        const saved = itemPatches > 1 || (itemPatches && mode === 'lost') || (mode === 'lagging' && detailGets >= 3);
+        return Response.json({ items: [saved ? { ...pendingItem, deliveredAt: savedAt } : pendingItem] });
+      }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
-        if (detailGets === 2) return Response.json({ error: 'Sunucu hatası.' }, { status: 500 });
+        if (mode === 'lagging' && detailGets === 2) return Response.json(card);
+        if (detailGets === 2 && (mode === 'committed' || mode === 'conflict')) return Response.json({}, { status: 503 });
+        if (detailGets === 2 && mode.startsWith('older')) return Response.json({ ...card, recoveryTiming: {
+          ...card.recoveryTiming, evaluatedAt: '2026-11-24T10:00:00.000Z' } });
+        if (detailGets > 1) return Response.json({ ...card, version: card.version + 1 });
         return Response.json(card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
@@ -1872,7 +1893,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     const input = host.querySelector('#delivery-actual-at-i1') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
-        ?.set?.call(input, '2026-11-20T12:00');
+        ?.set?.call(input, localTime);
       input.dispatchEvent(new Event('input', { bubbles: true }));
       await Promise.resolve();
     });
@@ -1882,16 +1903,73 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
 
     expect(itemPatches).toBe(1);
+    if (mode === 'parent') {
+      expect(host.textContent).not.toContain(card.title);
+      expect(host.textContent).not.toContain('İmplant Seti');
+      expect(host.querySelector('form.delivery-actual-time-form')).toBeNull();
+      return;
+    }
+    expect(detailGets).toBe(2);
+    if (mode === 'child') {
+      expect(host.textContent).toContain(card.title);
+      expect(host.textContent).not.toContain('İmplant Seti');
+      return;
+    }
+    if (mode === 'conflict' || mode === 'olderConflict') {
+      expect(input.disabled).toBe(true);
+      expect(input.value).toBe(localTime);
+      await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); await settle(); });
+      expect(input.disabled).toBe(false);
+      expect(itemPatches).toBe(1);
+      await act(async () => { input.closest('form')!.requestSubmit(); await settle(); });
+      expect(itemPatches).toBe(2);
+      expect(host.textContent).toContain('Gerçekleşen teslim zamanı kaydedildi.');
+      return;
+    }
     const notice = committedNotice(host);
+    if (mode === 'lost' || mode === 'older') {
+      expect(notice?.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
+      expect(input.disabled).toBe(true);
+      expect(host.textContent).not.toContain('kaydedilemedi');
+      return;
+    }
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain('Gerçekleşen teslim zamanı kaydedildi.');
     expect(notice?.textContent).toContain('Güncel kayıt henüz yüklenemedi.');
     expect(host.textContent).not.toContain('Gerçekleşen teslim zamanı kaydedilemedi.');
     expect(document.activeElement).toBe(notice);
+    if (mode === 'lagging') {
+      expect(input.disabled).toBe(true);
+      await act(async () => { buttonByName(host, 'Güncel durumu yenile')!.click(); await settle(); });
+      expect(detailGets).toBe(3);
+      expect(itemPatches).toBe(1);
+      expect(committedNotice(host)).toBeNull();
+      const current = host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')!;
+      const label = new Date(savedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+      expect(current.closest('form')?.querySelector('.field-hint')?.textContent).toBe('Kaydedildi: ' + label);
+      expect(current.value).toBe(localTime);
+      expect(current.disabled).toBe(false);
+    }
   });
 
+  function expectBatchTime(id: 'i1' | 'i2', saved: boolean) {
+    const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-' + id)!;
+    const form = field.closest('form')!;
+    expect(form.getAttribute('aria-label')).toBe(id === 'i1' ? 'İmplant Seti' : 'Abutment Seti');
+    const expected = '2026-11-20T12:00:00.000Z';
+    const label = new Date(expected).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(form.querySelector('.field-hint')?.textContent)
+      .toBe(saved ? 'Kaydedildi: ' + label : 'Teslim zamanı kaydedilmedi');
+    if (saved) expect(new Date(field.value).toISOString()).toBe(expected);
+    else expect(field.value).toBe('');
+    expect(field.disabled).toBe(false);
+  }
+
   it('batch delivered-at save: all items saved with a failed read shows the batch receipt', async () => {
-    const card = deliveryJob();
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      workflowContext: staffContext('IN_PROGRESS', { startedAt: '2026-11-20T09:00:00.000Z' }, {
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
+      }) };
     const pendingItems: DeliveryItem[] = [
       { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
       { ...item, id: 'i2', productNameSnapshot: 'Abutment Seti', deliveredAt: null },
@@ -1905,6 +1983,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.includes('/delivery-items/i') && method === 'PATCH') {
         itemPatches += 1;
         const target = pendingItems[itemPatches - 1]!;
+        expect(url.endsWith('/delivery-items/' + target.id)).toBe(true);
+        expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + itemPatches - 1);
         return Response.json({
           item: { ...target, deliveredAt: '2026-11-20T12:00:00.000Z' },
           jobCardVersion: card.version + itemPatches,
@@ -1916,53 +1996,6 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
         if (detailGets === 2) return Response.json({ error: 'Sunucu hatası.' }, { status: 500 });
-        return Response.json({ ...card, version: card.version + 2 });
-      }
-      throw new Error(`Unexpected request: ${method} ${url}`);
-    });
-    await renderScreen(card, new FakeRealtimeEventSource(), fetch);
-
-    await act(async () => {
-      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
-      await settle();
-    });
-
-    expect(itemPatches).toBe(2);
-    const notice = committedNotice(host);
-    expect(notice).not.toBeNull();
-    expect(notice?.textContent).toContain('2 kalem için gerçekleşen teslim zamanı kaydedildi.');
-    expect(notice?.textContent).toContain('Güncel kayıt henüz yüklenemedi.');
-    expect(host.textContent).not.toContain('kalem kaydedilemedi');
-  });
-
-  it('batch delivered-at save: a definitive per-item error keeps the partial count message', async () => {
-    const card = deliveryJob();
-    const pendingItems: DeliveryItem[] = [
-      { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
-      { ...item, id: 'i2', productNameSnapshot: 'Abutment Seti', deliveredAt: null },
-    ];
-    let itemPatches = 0;
-    let detailGets = 0;
-    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = withoutSaleCapability(String(input));
-      const method = init?.method ?? 'GET';
-      if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
-      if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
-        itemPatches += 1;
-        return Response.json({
-          item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
-          jobCardVersion: card.version + 1,
-        });
-      }
-      if (url.endsWith('/delivery-items/i2') && method === 'PATCH') {
-        itemPatches += 1;
-        return Response.json({ error: 'İş başka bir işlemle güncellendi.', code: 'VERSION_CONFLICT' }, { status: 409 });
-      }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: pendingItems });
-      if (url.includes('/notes?')) return Response.json(emptyPage);
-      if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
-      if (detailUrlMatches(url, card.id)) {
-        detailGets += 1;
         return Response.json(card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
@@ -1976,14 +2009,21 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
 
     expect(itemPatches).toBe(2);
     expect(detailGets).toBe(2);
-    expect(committedNotice(host)).toBeNull();
-    expect(host.textContent).toContain('1/2 kalem kaydedildi; sonraki adımda hata oluştu:');
-    expect(host.textContent).toContain('İş başka bir işlemle güncellendi.');
-    expect(host.textContent).not.toContain('doğrulanamadı');
+    const notice = committedNotice(host);
+    expect(notice).not.toBeNull();
+    expect(notice?.textContent).toContain('2 kalem için gerçekleşen teslim zamanı kaydedildi.');
+    expect(notice?.textContent).toContain('Güncel kayıt henüz yüklenemedi.');
+    expect(host.textContent).not.toContain('kalem kaydedilemedi');
   });
 
-  it('batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async () => {
-    const card = deliveryJob();
+  it.each([200, 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown', 'drain403', 'drain404', 'offline', 'firstDrain', 'olderFirst', 'olderPartial', 'parentDenied', 'missingItem'] as const)('parent %s after batch delivered-at save: a definitive per-item error keeps the partial count message', async status => {
+    const source = new FakeRealtimeEventSource();
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      recoveryTiming: { evaluatedAt: '2026-11-24T11:05:00.000Z', proposalStatus: 'VALID',
+        scheduledStartPassed: false, scheduledEndPassed: false },
+      workflowContext: staffContext('IN_PROGRESS', {}, {
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
+      }) };
     const pendingItems: DeliveryItem[] = [
       { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
       { ...item, id: 'i2', productNameSnapshot: 'Abutment Seti', deliveredAt: null },
@@ -1996,6 +2036,172 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
         itemPatches += 1;
+        if (status === 'firstUnknown' || status === 'firstDrain' || status === 'olderFirst') throw new TypeError('network');
+        return Response.json({
+          item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
+          jobCardVersion: card.version + 1,
+        });
+      }
+      if (url.endsWith('/delivery-items/i2') && method === 'PATCH') {
+        itemPatches += 1;
+        if (status === 'parentDenied' || status === 'missingItem') return Response.json({
+          code: status === 'parentDenied' ? 'JOB_CARD_NOT_FOUND' : 'DELIVERY_ITEM_NOT_FOUND', error: 'Bulunamadı.',
+        }, { status: 404 });
+        return Response.json({ error: 'İş başka bir işlemle güncellendi.', code: 'VERSION_CONFLICT' }, { status: 409 });
+      }
+      if (url.endsWith('/delivery-items') && detailGets === 2 && ['child403', 'child404', 'retry'].includes(String(status))) {
+        return Response.json({}, { status: 404 });
+      }
+      if (url.endsWith('/delivery-items')) {
+        const saved = { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' };
+        if (status === 'missingItem' && detailGets > 1) return Response.json({ items: [saved] });
+        return Response.json({ items: ((status === 'olderPartial' && detailGets >= 4) || (status === 200 && detailGets >= 2))
+          ? [saved, pendingItems[1]] : pendingItems });
+      }
+      if (url.includes('/notes?')) return Response.json(emptyPage);
+      if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
+      if (detailUrlMatches(url, card.id)) {
+        detailGets += 1;
+        if (detailGets > 1 && status === 'parentDenied') return Response.json({}, { status: 503 });
+        if (detailGets > 1 && status === 'missingItem' || detailGets >= 4 && status === 'olderPartial') {
+          return Response.json({ ...card, version: card.version + 1 });
+        }
+        if (status === 'olderFirst' || status === 'olderPartial') {
+          return Response.json(detailGets === 2 ? { ...card, recoveryTiming: {
+            ...card.recoveryTiming, evaluatedAt: '2026-11-24T10:00:00.000Z' } } : card);
+        }
+        if (detailGets === 2 && status === 'offline') return Response.json({}, { status: 503 });
+        if (detailGets === 2 && ['firstDrain', 'drain403', 'drain404'].includes(String(status))) {
+          source.emitJobUpdate('1');
+        }
+        if (detailGets === 3 && typeof status === 'string') {
+          return Response.json({}, { status: status === 'retry' ? 503 : status === 'child403' || status === 'drain403' ? 403 : 404 });
+        }
+        if (detailGets === 2 && status === 'firstUnknown') return Response.json({}, { status: 403 });
+        if (detailGets > 1 && typeof status === 'number' && status !== 200) return Response.json({}, { status });
+        return Response.json(itemPatches === 2 ? { ...card, version: card.version + 1 } : card);
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+    const changed = vi.fn();
+    await renderScreen(card, source, fetch, staffUser, undefined, changed);
+    if (status === 'offline') {
+      await act(async () => {
+        const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '2026-11-20T12:00');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+
+    await act(async () => {
+      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
+      await settle();
+    });
+
+    if (status === 'parentDenied' || status === 'missingItem') {
+      expect(itemPatches).toBe(2);
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(host.textContent).toContain('1/2 kalem kaydedildi');
+      expect(host.textContent).not.toContain('Abutment Seti');
+      if (status === 'parentDenied') {
+        expect(detailGets).toBe(1);
+        expect(host.textContent).not.toContain(card.title);
+        expect(host.textContent).not.toContain('İmplant Seti');
+        expect(host.querySelector('.delivery-actual-time-form')).toBeNull();
+      } else {
+        expect(detailGets).toBe(2);
+        expect(host.textContent).toContain(card.title);
+        expect(host.textContent).toContain('İmplant Seti');
+      }
+      return;
+    }
+    if (status === 'olderFirst' || status === 'olderPartial') {
+      const bulk = host.querySelector<HTMLButtonElement>('.delivery-bulk-action')!;
+      expect(detailGets).toBe(2);
+      expect(bulk.disabled).toBe(true);
+      expect(host.textContent).toContain(status === 'olderFirst' ? 'sonucu doğrulanamadı' : '1/2 kalem kaydedildi');
+      await act(async () => {
+        buttonByName(host, status === 'olderFirst' ? 'Güncel durumu yenile' : 'Tekrar dene')!.click();
+        await settle();
+      });
+      expect(detailGets).toBe(3);
+      if (status === 'olderPartial') {
+        expect(bulk.disabled).toBe(true);
+        await act(async () => { buttonByName(host, 'Tekrar dene')!.click(); await settle(); });
+        expect(detailGets).toBe(4);
+        expectBatchTime('i1', true);
+        expectBatchTime('i2', false);
+      }
+      expect(bulk.disabled).toBe(false);
+      expect(itemPatches).toBe(status === 'olderFirst' ? 1 : 2);
+      return;
+    }
+    if (status === 'offline') {
+      expect(host.textContent).toContain('1/2 kalem kaydedildi');
+      expect(host.textContent).toContain('Güncel bilgiler yüklenemedi.');
+      expect(host.textContent).not.toContain('En güncel durum gösteriliyor.');
+      expect(buttonByName(host, 'Tekrar dene')).toBeTruthy();
+      const bulk = host.querySelector<HTMLButtonElement>('.delivery-bulk-action')!;
+      expect(bulk.disabled).toBe(true);
+      const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!;
+      const form = field.closest('form')!;
+      expect(field.value).toBe('2026-11-20T12:00');
+      expect(field.disabled).toBe(true);
+      expect(buttonByName(form, 'Şimdi')?.disabled).toBe(true);
+      expect(form.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
+      await act(async () => { bulk.click(); form.requestSubmit(); await settle(); });
+      expect(itemPatches).toBe(2);
+      await act(async () => { source.emitJobUpdate('2'); await settle(); });
+    }
+    if (status === 'firstUnknown' || status === 'firstDrain') {
+      expect(itemPatches).toBe(1);
+      expect(host.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
+      expect(host.textContent).not.toContain('/2 kalem');
+      return;
+    }
+    expect(itemPatches).toBe(2);
+    expect(detailGets).toBe(typeof status === 'string' ? 3 : 2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    if (status !== 200) {
+      expect(host.textContent).toContain('1/2 kalem kaydedildi. Sonraki kalem kaydedilemedi.');
+      expect(host.textContent).not.toContain('İmplant Seti');
+      expect(host.textContent).not.toContain('Abutment Seti');
+      expect(host.textContent).not.toContain(card.title);
+      expect(host.querySelector('.delivery-bulk-action')).toBeNull();
+      if (status === 'retry') {
+        await act(async () => { buttonByName(host, 'Erişimi tekrar kontrol et')!.click(); await settle(); });
+        expect(detailGets).toBe(4);
+        expect(host.textContent).toContain('1/2 kalem kaydedildi.');
+        expect(itemPatches).toBe(2);
+        expect(changed).toHaveBeenCalledTimes(1);
+      }
+      return;
+    }
+    expect(committedNotice(host)).toBeNull();
+    expect(host.textContent).toContain('1/2 kalem kaydedildi; sonraki adımda hata oluştu:');
+    expect(host.textContent).toContain('İş başka bir işlemle güncellendi.');
+    expect(host.textContent).not.toContain('doğrulanamadı');
+  });
+
+  it.each([200, 'bothSaved', 'lagging', 401, 403, 404, 'child403', 'child404', 'retry', 'firstUnknown', 'drain403', 'drain404', 'offline', 'firstDrain'] as const)('parent %s after batch delivered-at save: an ambiguous per-item error reports an unknown outcome without a retry', async status => {
+    const source = new FakeRealtimeEventSource();
+    const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+      workflowContext: staffContext('IN_PROGRESS', {}, {
+        allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
+      }) };
+    const pendingItems: DeliveryItem[] = [
+      { ...item, id: 'i1', productNameSnapshot: 'İmplant Seti', deliveredAt: null },
+      { ...item, id: 'i2', productNameSnapshot: 'Abutment Seti', deliveredAt: null },
+    ];
+    let itemPatches = 0;
+    let detailGets = 0;
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = withoutSaleCapability(String(input));
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
+      if (url.endsWith('/delivery-items/i1') && method === 'PATCH') {
+        itemPatches += 1;
+        if (status === 'firstUnknown' || status === 'firstDrain') throw new TypeError('network');
         return Response.json({
           item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
           jobCardVersion: card.version + 1,
@@ -2005,16 +2211,37 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         itemPatches += 1;
         throw new TypeError('network');
       }
-      if (url.endsWith('/delivery-items')) return Response.json({ items: pendingItems });
+      if (url.endsWith('/delivery-items') && detailGets === 2 && ['child403', 'child404', 'retry'].includes(String(status))) {
+        return Response.json({}, { status: 404 });
+      }
+      if (url.endsWith('/delivery-items')) {
+        const items = ((status === 200 || status === 'bothSaved') && detailGets >= 2) || (status === 'lagging' && detailGets >= 4)
+          ? [{ ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
+            status === 'bothSaved' && detailGets >= 3 ? { ...pendingItems[1], deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItems[1]]
+          : pendingItems;
+        return Response.json({ items });
+      }
       if (url.includes('/notes?')) return Response.json(emptyPage);
       if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
       if (detailUrlMatches(url, card.id)) {
         detailGets += 1;
-        return Response.json(card);
+        if (status === 'lagging') return Response.json(detailGets < 4 ? card : { ...card, version: card.version + 1 });
+        if (detailGets === 2 && status === 'offline') return Response.json({}, { status: 503 });
+        if (detailGets === 2 && ['firstDrain', 'drain403', 'drain404'].includes(String(status))) {
+          source.emitJobUpdate('1');
+        }
+        if (detailGets === 3 && typeof status === 'string' && status !== 'bothSaved') {
+          return Response.json({}, { status: status === 'retry' ? 503 : status === 'child403' || status === 'drain403' ? 403 : 404 });
+        }
+        if (detailGets === 2 && status === 'firstUnknown') return Response.json({}, { status: 403 });
+        if (detailGets > 1 && typeof status === 'number' && status !== 200) return Response.json({}, { status });
+        const savedCount = status === 'bothSaved' && detailGets >= 3 ? 2 : 1;
+        return Response.json(itemPatches === 2 ? { ...card, version: card.version + savedCount } : card);
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
-    await renderScreen(card, new FakeRealtimeEventSource(), fetch);
+    const changed = vi.fn();
+    await renderScreen(card, source, fetch, staffUser, undefined, changed);
 
     await act(async () => {
       buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
@@ -2023,8 +2250,47 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
 
     // The ambiguous attempt is never retried automatically, and the unknown
     // outcome locks the batch surface until a successful reload.
+    if (status === 'lagging') {
+      const bulk = host.querySelector<HTMLButtonElement>('.delivery-bulk-action')!;
+      for (const count of [2, 3]) {
+        expect(detailGets).toBe(count);
+        expect(bulk.disabled).toBe(true);
+        await act(async () => { buttonByName(host, 'Güncel durumu yenile')!.click(); await settle(); });
+      }
+      expect(detailGets).toBe(4);
+      expect(bulk.disabled).toBe(false);
+      expect(itemPatches).toBe(2);
+      expectBatchTime('i1', true);
+      expectBatchTime('i2', false);
+      return;
+    }
+    if (status === 'offline') {
+      await act(async () => { source.emitJobUpdate('2'); await settle(); });
+    }
+    if (status === 'firstUnknown' || status === 'firstDrain') {
+      expect(itemPatches).toBe(1);
+      expect(host.textContent).toContain('Teslim zamanının sonucu doğrulanamadı.');
+      expect(host.textContent).not.toContain('/2 kalem');
+      return;
+    }
     expect(itemPatches).toBe(2);
-    expect(detailGets).toBe(2);
+    expect(detailGets).toBe(typeof status === 'string' && status !== 'bothSaved' ? 3 : 2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    if (status !== 200 && status !== 'bothSaved') {
+      expect(host.textContent).toContain('1/2 kalem kaydedildi. Sonraki kalemin sonucu doğrulanamadı.');
+      expect(host.textContent).not.toContain('İmplant Seti');
+      expect(host.textContent).not.toContain('Abutment Seti');
+      expect(host.textContent).not.toContain(card.title);
+      expect(host.querySelector('.delivery-bulk-action')).toBeNull();
+      if (status === 'retry') {
+        await act(async () => { buttonByName(host, 'Erişimi tekrar kontrol et')!.click(); await settle(); });
+        expect(detailGets).toBe(4);
+        expect(host.textContent).toContain('1/2 kalem kaydedildi.');
+        expect(itemPatches).toBe(2);
+        expect(changed).toHaveBeenCalledTimes(1);
+      }
+      return;
+    }
     const notice = committedNotice(host);
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain(
@@ -2043,12 +2309,18 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       await settle();
     });
 
-    // An unknown outcome is not a success receipt: the reload clears it and
-    // the canonical record is the only truth.
+    // The newly read rows and the previous attempt have different meanings.
+    expectBatchTime('i1', true);
+    expectBatchTime('i2', status === 'bothSaved');
+    const history = host.querySelector('[data-job-detail-section="feedback"]');
+    expect(history?.textContent).toBe('Önceki işlemde 1/2 kalem kaydedildi. Sonraki kalemin sonucu doğrulanamadı.');
+    expect(history?.classList.contains('detail-feedback-info')).toBe(true);
     expect(committedNotice(host)).toBeNull();
     expect(host.textContent).not.toContain('için gerçekleşen teslim zamanı kaydedildi.');
     expect(itemPatches).toBe(2);
-    expect((host.querySelector('.delivery-bulk-action') as HTMLButtonElement).disabled).toBe(false);
+    const action = host.querySelector<HTMLButtonElement>('.delivery-bulk-action');
+    if (status === 'bothSaved') expect(action).toBeNull();
+    else expect(action?.disabled).toBe(false);
   });
 
   it('styles the notice with warning tokens, rem type and a 44px-class action', () => {

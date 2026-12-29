@@ -91,6 +91,18 @@ export const SALE_PAIR_REDIRECT_CODES = [
 
 export type SalePairRedirectCode = (typeof SALE_PAIR_REDIRECT_CODES)[number];
 
+// A redirect is valid against the newly read source, even when its status
+// changed while the sale command was in flight.
+export function redirectMatchesVisit(code: SalePairRedirectCode, status: JobCardStatus): boolean {
+  switch (code) {
+    case 'SALE_SUBMIT_VIA_VISIT_REQUIRED': return status === 'IN_PROGRESS' || status === 'REVISION_REQUESTED';
+    case 'SALE_RESUME_VIA_VISIT_REQUIRED': return status === 'REVISION_REQUESTED';
+    case 'SALE_APPROVE_VIA_VISIT_REQUIRED':
+    case 'SALE_REVISION_VIA_VISIT_REQUIRED':
+    case 'SALE_WITHDRAW_VIA_VISIT_REQUIRED': return status === 'WAITING_APPROVAL';
+  }
+}
+
 export type SalePairRedirect = {
   code: SalePairRedirectCode;
   visitId: string | null;
@@ -287,8 +299,7 @@ export function pairConflictGuidance(
 ): SalePairGuidance {
   if (conflict.reason === 'NO_COORDINATED_PAIR') {
     return {
-      message: 'Bağlı satış çifti bu işlem için artık geçerli değil. '
-        + 'Kayıt en güncel hâliyle gösteriliyor; işlemi yeniden başlatın.',
+      message: 'Satış bağlantısı artık geçerli değil. İşlem yapılmadı.',
       targetId: null,
       targetLabel: null,
     };

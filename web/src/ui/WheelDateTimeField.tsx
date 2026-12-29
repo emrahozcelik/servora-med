@@ -353,8 +353,10 @@ export function WheelDateTimeField({
   // Leaving compact mode swaps the trigger for the native input; a sheet left
   // open across that switch must not reappear on the way back.
   useEffect(() => {
-    if (!compact) setOpen(false);
-  }, [compact]);
+    if (!open || (compact && !disabled)) return;
+    setOpen(false);
+    if (disabled) restoreFocus(triggerRef, triggerRef.current?.closest<HTMLElement>('form[tabindex="-1"]'));
+  }, [compact, disabled, open]);
 
   // The clipped carrier owns native validation, so its `invalid` event is the
   // only signal a compact form gets. Suppress the browser's off-screen bubble,
@@ -458,7 +460,7 @@ export function WheelDateTimeField({
       {validationError && (
         <p id={errorId} className="field-error" role="alert">{validationError}</p>
       )}
-      {open && (
+      {open && !disabled && (
         <WheelSheet
           mode={mode}
           title={labelText}
