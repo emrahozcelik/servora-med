@@ -43,7 +43,7 @@ import {
   type FormEvent, type ReactNode, type Ref,
 } from 'react';
 
-import { ApiError, type CurrentUser } from './services/api';
+import { ApiError, getCurrentUser, type CurrentUser } from './services/api';
 import type { AssigneeSyncHint } from './services/messaging-api';
 import { markNotificationsReadByEntity } from './services/notifications-api';
 import {
@@ -115,14 +115,14 @@ import {
   RevisionLoopPanel,
   TerminalJobBanner,
 } from './jobs/JobWorkflowPanels';
-import { useMeetingDecision } from './jobs/MeetingDecision';
+import { meetingCancelTarget, useMeetingDecision } from './jobs/MeetingDecision';
 import {
   DeclineReviewContext,
   JobWorkflowDialog,
   type JobWorkflowDialogKind,
 } from './jobs/JobWorkflowDialog';
 import {
-  EMPTY_FOLLOW_UP_CANCEL_CONTINUITY,
+  EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, resolveCancelContinuity,
   type FollowUpCancelContinuityDraft,
 } from './jobs/FollowUpCancelContinuitySection';
 import {
@@ -148,7 +148,7 @@ import {
 import { EarlyStartAuthorizationSection } from './jobs/EarlyStartAuthorization';
 import { ChangeRequestSection } from './jobs/ChangeRequests';
 import { AssignmentTransferAction, type RenderAssignmentTransfer } from './jobs/AssignmentTransferForm';
-import { ManagerRecoverySection } from './jobs/ManagerRecoverySection';
+import { ManagerRecoverySection, type RecoveryCancellation } from './jobs/ManagerRecoverySection';
 import { formatRecoveryInstant } from './jobs/assignment-transfer-helpers';
 import { isOlderRecoverySnapshot } from './jobs/manager-recovery-policy';
 import {
@@ -1970,33 +1970,7 @@ async function loadJobDetail(jobId: string) {
   return detail;
 }
 
-/**
- * JOB-009: turn the cancel continuity draft into the request field, or the
- * inline message that keeps the dialog open. The server re-validates.
- */
-export function resolveCancelContinuity(
-  draft: FollowUpCancelContinuityDraft,
-  now: Date = new Date(),
-): { continuity: FollowUpCancelContinuity } | { error: string } {
-  if (draft.decision === null) {
-    return { error: 'Yeniden planlamayı ya da döngüyü sonlandırmayı seçin.' };
-  }
-  if (draft.decision === 'END_CYCLE') {
-    if (draft.endReason === '') return { error: 'Sonlandırma nedenini seçin.' };
-    return { continuity: { decision: 'END_CYCLE', endReason: draft.endReason } };
-  }
-  if (!draft.scheduledLocal.trim()) return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
-  let scheduledAt: string;
-  try {
-    scheduledAt = localDateTimeToIso(draft.scheduledLocal);
-  } catch {
-    return { error: 'Yeni ziyaret tarihi ve saatini seçin.' };
-  }
-  if (Date.parse(scheduledAt) <= now.valueOf()) {
-    return { error: 'Yeni ziyaret zamanı gelecekte olmalıdır.' };
-  }
-  return { continuity: { decision: 'RESCHEDULE', scheduledAt } };
-}
+export { resolveCancelContinuity };
 
 async function executeLifecycleCommand(
   jobId: string,
@@ -2303,6 +2277,62 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   const committedReceiptPendingRef = useRef(false);
   /** A terminal 403/404 ended the screen; no continuation may re-settle it. */
   const accessLostRef = useRef(false);
+  // The component key includes actor, role, organization and card. A 401
+  // unmounts the drawer but does not settle an earlier ambiguous cancellation.
+  const [recoveryAttempt, showRecoveryAttempt] = useState<RecoveryCancellation['attempt']>(null);
+  const recoverySession = useRef<'active' | 'masked' | 'checking'>('active');
+
+  // A realtime GET can start and finish before the cancellation POST settles.
+  // Capture ownership synchronously, independently of React render timing.
+  const recoveryOwner = useRef<{
+    attempt: NonNullable<RecoveryCancellation['attempt']>;
+    minimumVersion: number;
+  } | null>(null);
+
+  function beginRecoveryCancellation(attempt: NonNullable<RecoveryCancellation['attempt']>) {
+    const token = sessionLifetime.current.token;
+    const owner = {
+      attempt,
+      minimumVersion: Math.max(attempt.input.expectedVersion, latestCanonicalDetail.current?.job.version ?? 0,
+        recoveryOwner.current?.minimumVersion ?? 0),
+    };
+    recoveryOwner.current = owner;
+    return () => recoveryOwner.current === owner && isOperationCurrent(token, attempt.id)
+      && recoverySession.current === 'active';
+  }
+
+  function setRecoveryAttempt(attempt: RecoveryCancellation['attempt']) {
+    if (!attempt) recoveryOwner.current = null;
+    showRecoveryAttempt(attempt);
+  }
+
+  async function retrySessionRead() {
+    if (recoverySession.current === 'checking') return;
+    if (recoverySession.current === 'masked') {
+      recoverySession.current = 'checking';
+      try {
+        const identity = await getCurrentUser();
+        if (!sessionLifetime.current.active) return;
+        if (!identity?.isActive || identity.mustChangePassword || identity.id !== user.id
+          || identity.organizationId !== user.organizationId || identity.role !== user.role) {
+          setRecoveryAttempt(null);
+          onRevalidate?.();
+          return;
+        }
+        recoverySession.current = 'active';
+      } catch {
+        // A network failure is not evidence that this is still the same user.
+        return;
+      } finally {
+        if (recoverySession.current === 'checking') recoverySession.current = 'masked';
+      }
+    }
+    setReloadKey(value => value + 1);
+  }
+
+  function loseRecoverySession() {
+    enterTerminalAccessLostState('', true);
+  }
   /** The terminal error screen takes focus when its trigger unmounted. */
   const terminalStateRef = useRef<HTMLElement>(null);
   const [pastMeetingDrawerOpen, setPastMeetingDrawerOpen] = useState(false);
@@ -2551,6 +2581,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }, []);
 
   function commitCanonicalDetail(detail: LoadedJobDetail, generationAtStart: number): boolean {
+    if (recoverySession.current !== 'active') return false;
+    const recovery = recoveryOwner.current;
+    if (recovery && (detail.job.id !== jobId || detail.job.organizationId !== user.organizationId
+      || detail.job.version < recovery.minimumVersion)) return false;
     if (detail.job.version < minimumDeliveryVersion.current) return false;
     const current = latestCanonicalDetail.current;
     if (current !== null && isOlderRecoverySnapshot(detail.job, current.job)) {
@@ -2581,6 +2615,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (minimumPreferenceVersion.current > 0 || (meetingAttemptRef.current && 'timePreference' in meetingAttemptRef.current)) {
       minimumPreferenceVersion.current = detail.job.version;
     }
+    if (recovery) recovery.minimumVersion = detail.job.version;
     latestCanonicalDetail.current = detail;
     accessLostRef.current = false;
     setState({ kind: 'ready', detail });
@@ -2938,6 +2973,13 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
   }
 
   function enterTerminalAccessLostState(errorMessage: string, sessionExpired = false) {
+    if (!sessionExpired) setRecoveryAttempt(null);
+    else if (recoveryOwner.current) {
+      // Never accept a late POST result, even after revalidating the same identity.
+      sessionLifetime.current.token = nextSessionToken();
+      recoverySession.current = 'masked';
+      showRecoveryAttempt(recoveryOwner.current.attempt);
+    }
     accessLostRef.current = true;
     setElapsedApprovalVersion(null);
     retainMeetingAttempt(null);
@@ -3285,6 +3327,11 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
           failOpening(error);
         } else if (state.kind === 'ready' && error instanceof ApiError
           && [401, 403, 404].includes(error.status)) {
+          if (error.status === 401 && recoveryOwner.current) {
+            loseRecoverySession();
+            return false;
+          }
+          setRecoveryAttempt(null);
           const attempt = meetingAttemptRef.current;
           if (attempt && 'timePreference' in attempt) {
             // Keep the card masked. Retrying access must only issue reads.
@@ -3321,6 +3368,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
   }
   async function requestRealtimeDrain(mode: 'background' | 'explicit' = 'explicit'): Promise<boolean> {
+    if (recoverySession.current !== 'active') return false;
     function needsRead() {
       return hasPendingRealtimeInvalidation()
         && (!shouldDeferRecordHydration(mode)
@@ -3691,6 +3739,9 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
         if (extra?.delivery) commandInput = { ...commandInput, delivery: extra.delivery };
         if (command === 'APPROVE' && extra?.fieldVerification) {
           commandInput = { ...commandInput, fieldVerification: extra.fieldVerification };
+        }
+        if (command === 'CANCEL' && state.detail.kind === 'SALES_MEETING') {
+          commandInput = { ...commandInput, ...meetingCancelTarget(state.detail.job, state.detail.meetingDetails) };
         }
         if (extra?.followUpContinuity) {
           commandInput = { ...commandInput, followUpContinuity: extra.followUpContinuity };
@@ -5005,7 +5056,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
       dialogTriggerRef.current = trigger;
       dialogFocusRestoreEnabledRef.current = true;
       setCancelContinuity(state.kind === 'ready' && isFollowUpVisit(state.detail.job)
-        ? { draft: EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, inlineError: null }
+        ? { draft: { ...EMPTY_FOLLOW_UP_CANCEL_CONTINUITY, oneOff: state.detail.job.oneOffFollowUp }, inlineError: null }
         : null);
       setDialog({ kind: 'cancel', presentation: transition });
       return;
@@ -5502,7 +5553,7 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     if (state.sessionExpired) return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}>
       <PageHeader fallbackTitle="İş detayı" />
       {deliveryReceipt && <p role="status">{deliveryReceipt}</p>}
-      <SessionReadError headingLevel={2} onRevalidate={onRevalidate} onRetry={() => setReloadKey(value => value + 1)} />
+      <SessionReadError headingLevel={2} onRevalidate={onRevalidate} onRetry={retrySessionRead} />
     </main>;
     return <main className="job-detail" ref={terminalStateRef} tabIndex={-1}><PageHeader fallbackTitle="İş detayı" />
       {deliveryReceipt && <p role="status">{deliveryReceipt}</p>}
@@ -5856,6 +5907,10 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     managerRecovery={
       isManagementUser(user) ? (
         <ManagerRecoverySection
+          cancellation={{
+            attempt: recoveryAttempt, setAttempt: setRecoveryAttempt,
+            begin: beginRecoveryCancellation, onSessionLost: loseRecoverySession,
+          }}
           job={detail.job}
           user={user}
           disabled={pending || uncertain || invalidationMutationLocked || saleCorrectionLocked

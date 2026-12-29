@@ -13,7 +13,7 @@ import {
   type InterventionTrackingEndpoint,
 } from './handlers.js';
 import { uuidString, validation } from './validation.js';
-import type { FollowUpPlanReader } from './follow-up-plans.js';
+import type { createVisitHistoryReader, FollowUpPlanReader } from './follow-up-plans.js';
 import { jobCardActor, securedJobCardRoutes } from './http-access.js';
 import type { OutcomeService } from './outcome-service.js';
 import type { JobCardService } from './service.js';
@@ -22,6 +22,7 @@ export type JobCardRoutesOptions = {
   service: JobCardService;
   outcomes?: OutcomeService;
   followUpPlans?: FollowUpPlanReader;
+  visitHistory?: ReturnType<typeof createVisitHistoryReader>;
   bringForwardEnabled?: boolean;
   independentRoutineEnabled?: boolean;
   routineStartV2Enabled?: boolean;
@@ -51,6 +52,15 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
       options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body, v2));
     app.post<{ Params: { customerId: string } }>(path + '/resolve', { preHandler: options.authenticate }, request =>
       options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body, v2, 'resolve'));
+  }
+  const history = options.visitHistory;
+  if (history) {
+    app.get<{ Params: { customerId: string } }>('/customers/:customerId/visit-history',
+      { preHandler: options.authenticate }, async (request, reply) => {
+        reply.header('cache-control', 'private, no-store');
+        const customerId = uuidString(request.params.customerId, 'customerId');
+        return history(jobCardActor(request), customerId, page(request.query, 25));
+      });
   }
   if (plans) {
     app.get<{ Params: { customerId: string } }>('/customers/:customerId/follow-up-plans',

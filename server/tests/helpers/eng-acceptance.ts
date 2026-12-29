@@ -1,7 +1,7 @@
 import { PostgresWebPushRepository } from '../../src/modules/web-push/repository.js';
 import { PostgresOverdueBreachScannerRepository } from '../../src/modules/job-cards/overdue-breach-scanner.js';
 import { PostgresCalendarReminderWorkerRepository } from '../../src/modules/calendar/reminder-worker.js';
-import { createFollowUpPlanReader } from '../../src/modules/job-cards/follow-up-plans.js';
+import { createFollowUpPlanReader, createVisitHistoryReader } from '../../src/modules/job-cards/follow-up-plans.js';
 import { assertRestoredVisitCycles, readVisitSource, visitOrigin } from '../../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './eng-cycle-fixture.js';
 import type { MeetingSourceReader, MeetingSourceEvidence } from '../../src/modules/job-cards/meeting-source.js';
@@ -90,13 +90,19 @@ async function effects(db: Pool | PoolClient, ledger = false) {
       ${table === 'job_card_lifecycle_intents' ? "WHERE state='COMPLETED'" : ''}) AS ${table}`).join(','))).rows[0];
 }
 
+export const cancellationCases = ['linked', 'sourceless', 'ending', 'pending', 'race', 'approve_first', 'cancel_first', 'replace_end'] as const;
+export const oneOffCases = ['training', 'demo', 'interest', 'fixed', 'positive', 'complete'] as const;
+export type LedgerScenario = typeof oneOffCases[number] | 'history' | 'previous' | 'current' | 'independent' | typeof cancellationCases[number];
+
 export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy' | 'confirmed' | 'approved') => Promise<Pool>,
   olderSchema?: 'preview' | 'draft-v1', transition?: {
     days: 7 | 14;
     promote(): Promise<void>;
     damage(check: () => Promise<void>): Promise<void>;
-  }, scenario: 'previous' | 'current' | 'independent' | 'missing' | 'unguarded' = 'current') {
+  }, scenario: LedgerScenario | 'missing' | 'unguarded' = 'current') {
   const ledger = !!restoreLedger || !!olderSchema || scenario === 'missing' || scenario === 'unguarded';
+  const oneOffCase = oneOffCases.some(name => name === scenario);
+  const job009 = cancellationCases.some(name => name === scenario);
   const schema = olderSchema ?? 'snapshot-v1';
   const organizationId = (await db.query('SELECT id FROM organizations')).rows[0].id;
   async function user(role: string): Promise<string> {
@@ -185,13 +191,18 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         independentRoutineEnabled: ledger && enabled,
         routineStartV2Enabled: request.routineV2 === true,
         draftTimePreferenceEnabled: ledger && schema !== 'preview',
+        visitHistory: ledger ? createVisitHistoryReader(pool) : undefined,
         followUpPlans: ledger ? createFollowUpPlanReader(pool) : undefined });
     }
     try {
       const method = !request.payload ? 'GET' : (request.cardPatch || request.path.endsWith(patch)) ? 'PATCH' : 'POST';
-      if (scenario === 'independent' && /\/(routine-start(?:\/resolve)?|follow-up-plans|bring-forward)$/.test(request.path)) {
+      const typedHttp = oneOffCase || scenario === 'history';
+      if (typedHttp || (job009 && /\/(cancel|approve|invalidate)$/.test(request.path))
+        || scenario === 'independent' && /\/(routine-start(?:\/resolve)?|follow-up-plans|bring-forward)$/.test(request.path)) {
         const address = await app.listen({ host: '127.0.0.1', port: 0 });
-        const response = await fetch(address + '/api/' + request.path, {
+        const query = request.version ?? (typedHttp && method === 'PATCH'
+          ? '?meetingContractVersion=2&meetingWriteCapability=true' : job009 || typedHttp ? '?meetingContractVersion=2' : '');
+        const response = await fetch(address + '/api/' + request.path + query, {
           method, headers: request.payload ? { 'content-type': 'application/json' } : {},
           body: JSON.stringify(request.payload),
         });
@@ -214,6 +225,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const engagementKind = ['one-off', 'legacy-follow-up', 'follow-up-root'].includes(mode) ? 'FOLLOW_UP' : 'CUSTOMER_VISIT';
     const staff = activeId ? (await db.query('SELECT assigned_to FROM job_cards WHERE id=$1', [activeId])).rows[0].assigned_to
       : await user('STAFF');
+    if (ledger && mode === 'one-off' && !activeId) activeId = await createManualVisit(staff);
     const { rows: [job] } = activeId ? await db.query(`UPDATE job_cards SET status='IN_PROGRESS',
       started_at=now()-interval '2 hours',accepted_at=now()-interval '3 hours',accepted_by=assigned_to,version=3
       WHERE id=$1 RETURNING id,customer_id`, [activeId]) : await db.query(`INSERT INTO job_cards
@@ -225,7 +237,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       await db.query(`INSERT INTO job_card_activity_logs
         (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
         VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`, [organizationId, job.id, staff,
-        marked ? visitOrigin(mode === 'one-off' ? 'NON_ROUTINE' : 'ROUTINE_START', job.customer_id, engagementKind) : {},
+        marked ? visitOrigin('ROUTINE_START', job.customer_id, engagementKind) : {},
         randomUUID()]);
     }
     if (!ledger) records.set(job.id, marked ? { origin: 'MARKED', cycleId: null, cycle: null, creation: {
@@ -237,6 +249,42 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const path = `job-cards/${job.id}/`;
     const details = { actor: staff, path: path + patch };
     return { job, staff, path, details };
+  }
+
+  async function createManualVisit(staff: string): Promise<string> {
+    const customerId = (await db.query("SELECT id FROM customers WHERE name='Customer'")).rows[0].id;
+    const create = await send({ actor: staff, path: 'job-cards/', version: '', payload: {
+      clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Clinic session', assignedTo: staff,
+      customerId, engagementKind: 'TRAINING',
+      scheduledAt: new Date(Date.now()+86400000).toISOString(),
+    } });
+    expect(create.status, JSON.stringify(create.body)).toBe(201);
+    const id = create.body.id;
+    const { details, path } = await startVisit('typed', id);
+    const saved = await ok({ ...details, payload: {
+      clientActionId: randomUUID(), expectedVersion: 3, meetingSummary: 'Training completed',
+      meetingAt: new Date(Date.now()-3600000).toISOString(),
+      draft: { occurrence: 'HELD', typedOutcome: 'NONCOMMERCIAL_COMPLETED', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' },
+    } });
+    const sent = await ok({ actor: staff, path: path+submit, payload: {
+      clientActionId: randomUUID(), expectedVersion: saved.jobCardVersion, note: 'Session completed',
+    } });
+    await ok({ actor: manager, path: path+'approve', payload: {
+      clientActionId: randomUUID(), expectedVersion: sent.version, meetingSubmissionId: sent.meetingSubmissionId,
+      meetingDecision: 'NON_ROUTINE_NO_FOLLOW_UP',
+    } });
+    return manualFollowUp(staff, path);
+  }
+
+  async function manualFollowUp(staff: string, path: string): Promise<string> {
+    const manual = await send({ actor: manager, path: path+'follow-ups', version: '', payload: {
+      clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Equipment questions', assignedTo: staff,
+      followUpInstructions: 'Check equipment', engagementKind: 'FOLLOW_UP',
+      scheduledAt: '2099-05-10T09:00:00.000Z', priority: 'normal',
+    } });
+    expect(manual.status, JSON.stringify(manual.body)).toBe(201);
+    expect(manual.body.oneOffFollowUp).toBe(true);
+    return manual.body.id;
   }
 
   async function prepare(first: string, second: string, paired = false, mode: VisitMode = 'typed',
@@ -279,7 +327,8 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       return ok({ ...details, payload: { expectedVersion: read.jobCardVersion,
         clientActionId: randomUUID(), draft: { confirmEffect: read.draftReadiness.preview.confirmation } } });
     }
-    const sale = activeId ? null : await meetingFixture(db, organizationId).prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null);
+    const sale = activeId && !paired ? null : await meetingFixture(db, organizationId)
+      .prepareSale(job, ready.jobCardVersion, paired ? 'IN_PROGRESS' : null, !!activeId || (ledger && mode === 'one-off'));
     const submission = { version: legacySource ? '' : undefined, actor: staff, path: path + submit, payload: {
       clientActionId: randomUUID(), expectedVersion: ready.jobCardVersion, note: 'Race submission', ...(sale ? { expectedSaleVersion: sale.version } : {}) } };
     const sent = [first, second].includes(submit) ? null : await ok(submission);
@@ -313,6 +362,508 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     request.payload!.delivery = { assignedTo, scheduledAt: new Date(Date.now() + 864000000).toISOString(),
       items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
         [sale.id])).rows };
+  }
+
+  if (restoreLedger && scenario === 'history') {
+    const open = await prepare('approve', 'approve');
+    const active = await ok(open.first);
+    const other = await ok((await prepare('approve', 'approve')).first);
+    await ok({ actor: manager, path: 'job-cards/'+other.followUpJobCardId+'/cancel', version: '', payload: {
+      clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Clinic request',
+      followUpContinuity: { decision: 'END_CYCLE', endReason: 'NOT_INTERESTED' },
+    } });
+    const legacy = await startVisit('legacy');
+    const root = await startVisit('typed');
+    const customer = root.job.customer_id;
+    const path = 'job-cards/customers/'+customer+'/';
+    const read = { actor: manager, path: path+'visit-history', version: '' };
+    const plans = { ...read, path: path+'follow-up-plans' };
+    const list = async () => (await ok(read)).items as Array<{ id: string }>;
+    const initial = await list();
+    const member = (id: string) => initial.find(row => row.id === id);
+    expect(member(open.id)).toMatchObject({ source: 'HISTORICAL_MEMBER',
+      cycle: { id: active.visitCycle.id, state: 'ACTIVE', current: false } });
+    expect(member(active.followUpJobCardId)).toMatchObject({ source: 'ACTIVE_MEMBER',
+      cycle: { id: active.visitCycle.id, state: 'ACTIVE', current: true } });
+    expect(other.visitCycle.id).not.toBe(active.visitCycle.id);
+    for (const id of [other.id, other.followUpJobCardId]) {
+      expect(member(id)).toMatchObject({ source: 'HISTORICAL_MEMBER',
+        cycle: { id: other.visitCycle.id, state: 'ENDED', current: false } });
+    }
+    expect(member(root.job.id)).toMatchObject({ source: 'ROUTINE_ROOT', cycle: null });
+    expect(member(legacy.job.id)).toMatchObject({ source: 'UNKNOWN_LEGACY', cycle: null });
+    expect((await ok({ ...read, actor: admin })).items).toEqual(initial);
+    expect(await ok({ ...read, version: '?limit=1&offset=1' })).toEqual({
+      total: initial.length, items: initial.slice(1,2), limit: 1, offset: 1,
+    });
+    expect((await send({ ...read, version: '?limit=-1' })).status).toBe(400);
+    expect((await send({ ...read, path: read.path.replace(customer, 'invalid') })).status).toBe(400);
+    const stranger = await user('STAFF');
+    const hidden = await ok({ ...read, actor: stranger });
+    expect(hidden).toMatchObject({ total: 0, items: [] });
+    expect(await ok({ ...read, path: read.path.replace(customer, randomUUID()) })).toEqual(hidden);
+
+    // A separate purpose may be replaced, but cannot consume a routine or move its slot.
+    const side = await createManualVisit(stranger);
+    const replace = { actor: manager, path: 'job-cards/'+side+'/cancel', payload: {
+      clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Training postponed',
+      followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-05-11T10:00:00.000Z' },
+    } };
+    // No receipt exists yet. A stale authenticated manager cannot turn an
+    // explicit retry into a first cancellation after losing authority.
+    await db.query("UPDATE users SET role='STAFF' WHERE id=$1", [manager]);
+    const beforeDenied = await effects(db, true);
+    expect((await send(replace)).status).toBe(403);
+    expect(await effects(db, true)).toEqual(beforeDenied);
+    await db.query("UPDATE users SET role='MANAGER' WHERE id=$1", [manager]);
+    const moved = await ok(replace);
+    const afterCancel = await effects(db, true);
+    expect(await ok({ actor: manager, path: 'job-cards/'+side, version: '' }))
+      .toMatchObject({ id: side, version: 2, status: 'CANCELLED' });
+    expect(await ok(replace)).toEqual(moved);
+    expect(await effects(db, true)).toEqual(afterCancel);
+    const earlier = { actor: manager, path: 'job-cards/'+moved.followUpJobCardId+'/bring-forward', version: '',
+      payload: { clientActionId: randomUUID(), expectedVersion: 1, customerId: customer, expectedVisitCycle: null,
+        type: 'SALES_MEETING', engagementKind: 'FOLLOW_UP', scheduledAt: '2099-05-11T09:00:00.000Z' } };
+    const receipt = await ok(earlier);
+    expect(receipt).toMatchObject({ jobCardId: moved.followUpJobCardId, visitCycle: null,
+      previousScheduledAt: replace.payload.followUpContinuity.scheduledAt, scheduledAt: earlier.payload.scheduledAt });
+    expect(await ok(earlier)).toEqual(receipt);
+    expect(await ok(replace)).toEqual(moved);
+    const updated = await list();
+    expect(updated.filter(item => member(item.id))).toEqual(initial);
+    for (const id of [side, moved.followUpJobCardId]) {
+      expect(updated.find(row => row.id === id)).toMatchObject({ source: 'NON_ROUTINE', cycle: null, engagementKind: 'FOLLOW_UP' });
+    }
+
+    // A transfer commits on another connection between the count and the page.
+    const mine = { ...read, actor: open.details.actor };
+    const card = (actor: string, id: string) => ({ actor, path: 'job-cards/'+id, version: '' });
+    const submitted = (actor: string) => ({ actor, version: '',
+      path: 'job-cards/'+open.id+'/meeting-submissions/'+open.sent.meetingSubmissionId });
+    const original = await ok(submitted(mine.actor));
+    expect(original).toMatchObject({ submittedBy: mine.actor, assignedToAtSubmit: mine.actor,
+      meetingSummary: 'Race fixture' });
+    const reviewed = await ok(submitted(manager));
+    const before = await ok(mine);
+    expect(before.total).toBe(2);
+    const next = await user('STAFF');
+    let changed = false;
+    const during = await send(mine, async (sql, client) => {
+      if (changed || !sql.includes('count(*)')) return;
+      expect((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only).toBe('on');
+      expect((await db.query('UPDATE job_cards SET assigned_to=$1,version=version+1 WHERE id=$2',
+        [next, active.followUpJobCardId])).rowCount).toBe(1);
+      changed = true;
+    });
+    expect(changed).toBe(true);
+    expect(during).toEqual({ status: 200, body: before });
+    const former = await ok(mine);
+    expect(former).toMatchObject({ total: 1, items: [{ id: open.id }] });
+    expect(JSON.stringify(former)).not.toContain(active.followUpJobCardId);
+    const recipient = await ok({ ...read, actor: next });
+    expect(recipient).toMatchObject({ total: 1, items: [{ id: active.followUpJobCardId, source: 'ACTIVE_MEMBER' }] });
+    expect(JSON.stringify(recipient)).not.toContain(open.id);
+    expect(recipient.items[0].cycle).toEqual({ id: active.visitCycle.id, current: true, state: 'ACTIVE' });
+    const checkAccess = async () => {
+      expect(await ok(submitted(mine.actor))).toEqual(original);
+      expect(await ok(submitted(manager))).toEqual(reviewed);
+      expect((await db.query('SELECT staff_completed_by FROM job_cards WHERE id=$1', [open.id]))
+        .rows[0].staff_completed_by).toBe(mine.actor);
+      expect((await ok(card(mine.actor, open.id))).assignedTo).toBe(mine.actor);
+      expect((await ok(card(manager, open.id))).assignedTo).toBe(mine.actor);
+      const child = await ok(card(next, active.followUpJobCardId));
+      expect(child).toMatchObject({ assignedTo: next, followUpContext: {
+        sourceAccess: 'RESTRICTED', sourceJobCardId: open.id, sourceJobPath: null,
+      } });
+      expect(child.followUpContext.sourceSummary).not.toHaveProperty('meetingSummary');
+      for (const hiddenId of [side, moved.followUpJobCardId, other.id]) {
+        expect(JSON.stringify(child)).not.toContain(hiddenId);
+      }
+      for (const request of [card(next, open.id), submitted(next), card(mine.actor, active.followUpJobCardId),
+        card(next, side), card(next, moved.followUpJobCardId), card(next, other.id)]) {
+        const denied = await send(request);
+        expect(denied.status, request.path).toBe(404);
+        expect(denied.body).not.toHaveProperty('followUpContext');
+        expect(denied.body).not.toHaveProperty('meetingSummary');
+      }
+    };
+    await checkAccess();
+    for (const change of ["role='STAFF'", 'is_active=false']) {
+      await db.query('UPDATE users SET '+change+' WHERE id=$1', [manager]);
+      for (const request of [read, plans, card(manager, side), replace]) {
+        const denied = await send(request);
+        expect(denied.status, request.path).toBe(403);
+        expect(denied.body).not.toHaveProperty('followUpJobCardId');
+      }
+      await db.query("UPDATE users SET role='MANAGER',is_active=true WHERE id=$1", [manager]);
+    }
+    // Actual staff offboarding also invalidates the former actor's authenticated request.
+    const handoff = await prepare(transfer, withdraw);
+    const oldReader = { ...read, actor: handoff.details.actor };
+    expect((await ok(oldReader)).items).toMatchObject([{ id: handoff.id }]);
+    await ok(handoff.first);
+    expect((await send(oldReader)).status).toBe(403);
+    const transferred = (await db.query('SELECT assigned_to FROM job_cards WHERE id=$1', [handoff.id])).rows[0];
+    expect((await ok({ ...read, actor: transferred.assigned_to })).items).toMatchObject([{ id: handoff.id }]);
+    const snapshot = await effects(db, true);
+    const final = await ok(read);
+    expect((await send(read, undefined, false)).body).toEqual(final);
+    db = await restoreLedger('copy');
+    await assertRestoredVisitCycles(db, 'snapshot-v1');
+    await assertRestoredMeetingHistory(db);
+    expect(await ok(read)).toEqual(final);
+    expect(await ok(mine)).toEqual(former);
+    await checkAccess();
+    expect((await send(oldReader)).status).toBe(403);
+    expect(await ok(earlier)).toEqual(receipt);
+    expect(await ok(replace)).toEqual(moved);
+    expect(await effects(db, true)).toEqual(snapshot);
+    return;
+  }
+
+  if (restoreLedger && oneOffCase) {
+    const staff = await user('STAFF');
+    const customerId = (await db.query("SELECT id FROM customers WHERE name='Customer'")).rows[0].id;
+    const create = await send({ actor: staff, path: 'job-cards/', version: '', payload: {
+      clientActionId: randomUUID(), type: 'SALES_MEETING', title: 'Clinic session', assignedTo: staff,
+      customerId, engagementKind: scenario === 'training' ? 'TRAINING' : 'PRODUCT_DEMO',
+      scheduledAt: new Date(Date.now()+86400000).toISOString(),
+    } });
+    expect(create.status, JSON.stringify(create.body)).toBe(201);
+    const id = create.body.id;
+    const { details, path } = await startVisit('typed', id);
+    const follow = scenario !== 'training' && scenario !== 'positive';
+    const fixed = scenario === 'fixed' ? '2099-05-06T09:00:00.000Z' : null;
+    const draft = { occurrence: 'HELD', typedOutcome: ['interest','positive'].includes(scenario)
+      ? 'INTERESTED' : 'NONCOMMERCIAL_COMPLETED',
+      followUpIntent: follow ? 'REQUEST_FOLLOW_UP' : 'NO_ADDITIONAL_FOLLOW_UP',
+      requestedChannel: follow ? 'ON_SITE' : null, customerConfirmedAt: fixed };
+    const save = async (expectedVersion: number, fields: object) => ok({ ...details, payload: {
+      clientActionId: randomUUID(), expectedVersion, meetingSummary: 'Equipment demonstration',
+      meetingAt: '2026-01-01T09:00:00.000Z', draft: fields,
+    } });
+    const phone = await save(3, { ...draft, followUpIntent: 'REQUEST_FOLLOW_UP',
+      requestedChannel: 'PHONE', customerConfirmedAt: null });
+    const submitVisit = (expectedVersion: number): Request => ({ actor: staff, path: path + submit,
+      payload: { clientActionId: randomUUID(), expectedVersion, note: 'Session completed' } });
+    expect((await send(submitVisit(phone.jobCardVersion))).status).toBe(400);
+    let saved = await save(phone.jobCardVersion, draft);
+    const read = await ok(details);
+    expect(read.draftReadiness.cell).toBe(follow ? scenario === 'interest' ? 'G14' : 'G7' : 'G0');
+    if (follow) {
+      const preview = read.draftReadiness.preview;
+      expect(preview.plan).toMatchObject({ fixedAt: fixed, flexibleDays: fixed ? null : scenario === 'interest' ? 14 : 7 });
+      expect((await send(submitVisit(saved.jobCardVersion))).status).toBe(400);
+      saved = await save(saved.jobCardVersion, { confirmEffect: preview.confirmation });
+    }
+    const submission = submitVisit(saved.jobCardVersion);
+    const sent = await ok(submission);
+    expect(sent.visitCycle).toBeUndefined();
+    let approve: Request = { actor: manager, path: path+'approve', payload: {
+      clientActionId: randomUUID(), expectedVersion: sent.version, meetingSubmissionId: sent.meetingSubmissionId,
+      meetingDecision: follow ? 'NON_ROUTINE_FOLLOW_UP' : 'NON_ROUTINE_NO_FOLLOW_UP',
+    } };
+    const baseline = await effects(db, true);
+    const wrong = { ...approve, payload: { ...approve.payload, clientActionId: randomUUID(), meetingDecision: 'ROUTINE_CONTINUE' } };
+    expect((await send(wrong)).status).toBe(409);
+    expect(await effects(db, true)).toEqual(baseline);
+    if (scenario === 'demo') {
+      let rolledBack = false;
+      const attempt = () => ({ ...approve, payload: { ...approve.payload, clientActionId: randomUUID() } });
+      const failed = await send(attempt(), async sql => {
+        if (sql.includes('INSERT INTO job_card_meeting_submission_resolutions')) {
+          rolledBack = true;
+          throw new AppError('VERSION_CONFLICT', 409, 'Injected resolution failure');
+        }
+      });
+      expect(rolledBack).toBe(true);
+      expect(failed.status).toBe(409);
+      expect(await effects(db, true)).toEqual(baseline);
+
+      // Both approval reservations must exist before either can open a child.
+      const peers = new Set<number>();
+      const barrier: Probe = async (sql, client) => {
+        if (sql !== 'COMMIT' || peers.size === 2) return;
+        peers.add((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
+        await waitFor(async () => peers.size === 2, 5000, 'concurrent one-off approvals');
+      };
+      const commands = [approve, { ...attempt(), actor: admin }];
+      const results = await Promise.all(commands.map(command => send(command, barrier)));
+      expect(peers.size).toBe(2);
+      expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+      approve = commands[results.findIndex(result => result.status === 200)]!;
+    }
+    const accepted = await ok(approve);
+    expect(accepted.status).toBe('COMPLETED');
+    expect(accepted.visitCycle).toBeUndefined();
+    if (scenario === 'fixed') {
+      const before = await effects(db, true);
+      const modern = { ...details, version: '?meetingContractVersion=2&includeOneOffPlan=true' };
+      for (const enabled of [true, false]) {
+        const old = await send(details, undefined, enabled);
+        const current = await send(modern, undefined, enabled);
+        expect(old.status).toBe(200);
+        expect(old.body.approvedPlan).toBeUndefined();
+        expect(old.body.declaration).toEqual(current.body.declaration);
+        expect(current.body.approvedPlan).toMatchObject({
+          decision: 'NON_ROUTINE_FOLLOW_UP', scheduledAt: fixed,
+        });
+        expect(old.body.managerReview).toBeUndefined();
+      }
+      expect(await effects(db, true)).toEqual(before);
+    }
+    const children = async () => (await db.query(`SELECT j.id, j.status, j.version, j.scheduled_at,
+      a.metadata#>>'{engSource,kind}' AS origin FROM job_cards j
+      JOIN job_card_activity_logs a ON a.job_card_id=j.id AND a.event_type='JOB_CREATED'
+      WHERE j.source_job_card_id=$1 ORDER BY j.created_at`, [id])).rows;
+    const initial = await children();
+    expect(initial).toHaveLength(follow ? 1 : 0);
+    if (scenario === 'positive') {
+      // An explicitly created side visit keeps its own class even after a positive outcome.
+      const manualId = await manualFollowUp(staff, path);
+      expect(await children()).toMatchObject([{ id: manualId, origin: 'NON_ROUTINE' }]);
+    }
+    if (follow) {
+      const child = accepted.followUpJobCardId;
+      expect(initial[0]).toMatchObject({ id: child, origin: 'NON_ROUTINE', status: 'ACCEPTED' });
+      if (fixed) expect(initial[0].scheduled_at.toISOString()).toBe(fixed);
+      const childRead = { actor: staff, path: 'job-cards/'+child, version: '' };
+      expect((await ok(childRead)).oneOffFollowUp).toBe(true);
+      if (scenario === 'complete' || scenario === 'interest') {
+        const next = await startVisit('typed', child);
+        const done = await ok({ ...next.details, payload: { clientActionId: randomUUID(), expectedVersion: 3,
+          meetingAt: new Date(Date.now() - 3600000).toISOString(), meetingSummary: 'Answered questions',
+          draft: { occurrence: 'HELD', typedOutcome: 'INTERESTED', followUpIntent: 'NO_ADDITIONAL_FOLLOW_UP' } } });
+        const submitted = await ok({ ...submitVisit(done.jobCardVersion), path: next.path+submit });
+        const close = scenario === 'complete' ? { path: next.path+'approve', choice: {
+          meetingDecision: 'NON_ROUTINE_NO_FOLLOW_UP',
+        } } : { path: next.path+'cancel', choice: {
+          cancelReason: 'Request withdrawn', followUpContinuity: { decision: 'CANCEL_ONCE' },
+        } };
+        const closed = await ok({ actor: manager, path: close.path, payload: {
+          clientActionId: randomUUID(), expectedVersion: submitted.version,
+          meetingSubmissionId: submitted.meetingSubmissionId, ...close.choice,
+        } });
+        expect(closed.status).toBe(scenario === 'complete' ? 'COMPLETED' : 'CANCELLED');
+        expect(closed.meetingResolutionId).toBeTruthy();
+        expect(closed.followUpJobCardId).toBeUndefined();
+        expect((await db.query('SELECT id FROM job_cards WHERE source_job_card_id=$1',[child])).rows).toEqual([]);
+      } else {
+        const cancel = (jobId: string, choice: object): Request => ({ actor: manager,
+          path: 'job-cards/'+jobId+'/cancel', payload: { clientActionId: randomUUID(), expectedVersion: initial.find(row => row.id === jobId)?.version ?? 1,
+            cancelReason: 'Customer request', followUpContinuity: choice } });
+        expect((await send(cancel(child, { decision: 'END_CYCLE', endReason: 'OTHER' }))).status).toBe(409);
+        const move = cancel(child, { decision: 'RESCHEDULE', scheduledAt: '2099-05-08T11:00:00.000Z' });
+        expect((await send({ ...move, version: '' })).status).toBe(409);
+        const moved = await ok({ ...move, payload: { ...move.payload, clientActionId: randomUUID() } });
+        expect(await children()).toMatchObject([{ id: child, status: 'CANCELLED' },
+          { id: moved.followUpJobCardId, origin: 'NON_ROUTINE', status: 'NEW' }]);
+        const stop = cancel(moved.followUpJobCardId, { decision: 'CANCEL_ONCE' });
+        expect((await ok(stop)).status).toBe('CANCELLED');
+        expect((await children()).every(row => row.status === 'CANCELLED')).toBe(true);
+        expect((await ok(stop)).status).toBe('CANCELLED');
+        expect((await send({ ...stop, payload: { ...stop.payload,
+          followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-06-10T10:00:00.000Z' } } })).status).toBe(409);
+      }
+    }
+    for (const table of ['visit_cycles', 'visit_cycle_members']) {
+      expect((await db.query('SELECT * FROM '+table)).rows).toEqual([]);
+    }
+    const after = await effects(db, true);
+    db = await restoreLedger('copy');
+    await assertRestoredVisitCycles(db, 'snapshot-v1');
+    await assertRestoredMeetingHistory(db);
+    expect((await ok(approve)).followUpJobCardId).toBe(accepted.followUpJobCardId);
+    expect(await effects(db, true)).toEqual(after);
+    return;
+  }
+
+  if (restoreLedger && job009) {
+    const sibling = await ok((await prepare('approve', 'approve')).first);
+    const chain = async (root: string) => (await db.query(
+      'SELECT * FROM visit_cycle_evidence WHERE root_id=$1 ORDER BY position', [root])).rows;
+    const untouched = await chain(sibling.id);
+    expect(untouched).toHaveLength(2);
+    const independent = scenario === 'sourceless';
+    const root = independent ? await startVisit('follow-up-root') : null;
+    const approved = independent ? null : await ok((await prepare('approve', 'approve')).first);
+    const rootId = approved?.id ?? root!.job.id;
+    const current = approved?.followUpJobCardId ?? rootId;
+    const command = (id: string, expectedVersion: number, end: boolean): Request => ({
+      actor: manager, path: 'job-cards/' + id + '/cancel', version: '', payload: {
+        clientActionId: randomUUID(), expectedVersion, cancelReason: 'Clinic request',
+        followUpContinuity: end ? { decision: 'END_CYCLE', endReason: 'NOT_INTERESTED' }
+          : { decision: 'RESCHEDULE', scheduledAt: '2099-05-05T09:00:00.000Z' },
+      },
+    });
+    const competing = ['race', 'approve_first', 'cancel_first', 'replace_end'].includes(scenario);
+    const pending = scenario === 'pending' || competing
+      ? await prepare('approve', 'cancel', scenario === 'pending', 'follow-up-root', current) : undefined;
+    const cancel = command(current, Number(pending?.second.payload?.expectedVersion ?? (independent ? 3 : 1)),
+      scenario === 'ending' || competing);
+    if (pending) {
+      cancel.version = '?meetingContractVersion=2';
+      Object.assign(cancel.payload!, { meetingSubmissionId: pending.sent.meetingSubmissionId, expectedVisitCycle: approved!.visitCycle });
+      Object.assign(pending.first.payload!, { expectedVisitCycle: approved!.visitCycle });
+    }
+    if (root) {
+      cancel.actor = root.staff;
+      const ordinary = await startVisit('typed');
+      const plain = command(ordinary.job.id, 3, true);
+      delete plain.payload!.followUpContinuity;
+      expect((await ok(plain)).status).toBe('CANCELLED');
+      expect(await chain(ordinary.job.id)).toEqual([]);
+    }
+    const outsider = await user('STAFF');
+    const before = await effects(db, true);
+    expect((await send({ ...cancel, legacyWriter: true,
+      payload: { ...cancel.payload, clientActionId: randomUUID() } })).status).toBe(409);
+    expect([403, 404]).toContain((await send({ ...cancel, actor: outsider })).status);
+    if (approved) {
+      for (const expectedVisitCycle of [sibling.visitCycle, { ...approved.visitCycle, version: 7 }]) {
+        expect(await send({ ...cancel, version: '?meetingContractVersion=2',
+          payload: { ...cancel.payload, expectedVisitCycle, clientActionId: randomUUID() } }))
+          .toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      }
+    }
+    if (pending) {
+      expect((await send({ ...cancel, payload: { ...cancel.payload, expectedVisitCycle: undefined,
+        clientActionId: randomUUID() } })).status).toBe(409);
+      expect((await send({ ...cancel, payload: { ...cancel.payload, meetingSubmissionId: randomUUID(),
+        clientActionId: randomUUID() } })).status).toBe(409);
+    }
+    expect(await effects(db, true)).toEqual(before);
+    if (competing) {
+      const invalidate: Request = { actor: admin, path: 'job-cards/' + current + '/invalidate',
+        payload: { clientActionId: randomUUID(), expectedVersion: cancel.payload!.expectedVersion,
+          meetingSubmissionId: pending!.sent.meetingSubmissionId, reasonCode: 'DUPLICATE', note: null } };
+      expect((await send(invalidate)).status).toBe(409);
+      expect(await effects(db, true)).toEqual(before);
+      const replace = { ...cancel, payload: { ...cancel.payload, clientActionId: randomUUID(),
+        followUpContinuity: { decision: 'RESCHEDULE', scheduledAt: '2099-05-05T09:00:00.000Z' } } };
+      // The fixture starts the current visit ahead of its scheduled day.
+      // Use a distinct date so duplicate prevention cannot decide this race.
+      Object.assign(pending!.first.payload!, { meetingDecision: 'ROUTINE_CONTINUE_RESCHEDULED', followUp: {
+        scheduledAt: '2099-05-07T09:00:00.000Z', type: 'SALES_MEETING',
+        assignedTo: pending!.details.actor, followUpInstructions: 'Next visit',
+      } });
+      const actions = [scenario === 'replace_end' ? replace : pending!.first, cancel];
+      const forced = scenario === 'approve_first' ? 0 : scenario === 'cancel_first' ? 1 : undefined;
+      // Hold both reservations after COMMIT. For ordered cases release the loser
+      // only after the winner has committed the job and resolution together.
+      let committedWinner = false;
+      const connections = new Set<number>();
+      const results = await Promise.all(actions.map(async (request, index) => {
+        const response = await send(request, async (sql, client) => {
+          if (sql !== 'COMMIT' || connections.size === 2) return;
+          connections.add((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
+          await waitFor(async () => connections.size === 2, 5000, 'concurrent JOB-009 reservations');
+          if (forced !== undefined && index !== forced) {
+            await waitFor(async () => committedWinner, 10000, 'first finalizer');
+          }
+        });
+        if (index === forced) committedWinner = true;
+        return response;
+      }));
+      if (forced !== undefined) expect(results[forced]!.status, results[forced]!.body.code).toBe(200);
+      expect(results.some(result => result.body.code === 'CUSTOMER_VISIT_DUPLICATE')).toBe(false);
+      expect(connections.size).toBe(2);
+      expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+      const winner = results[0]!.status === 200 ? 0 : 1;
+      const state = await chain(rootId);
+      expect(state).toHaveLength(winner === 0 ? 3 : 2);
+      expect(state.every(row => row.valid && row.version === 2)).toBe(true);
+      expect(state.at(-1).current_id).toBe(results[winner]!.body.followUpJobCardId ?? null);
+      expect(await chain(sibling.id)).toEqual(untouched);
+      const committed = await effects(db, true);
+      db = await restoreLedger('copy');
+      await assertRestoredVisitCycles(db, 'snapshot-v1');
+      await assertRestoredMeetingHistory(db);
+      expect(await ok(actions[winner]!)).toEqual(results[winner]!.body);
+      expect((await send(actions[1-winner]!)).status).toBe(409);
+      expect(await effects(db, true)).toEqual(committed);
+      return;
+    }
+    let rolledBack = false;
+    const failure = await send({ ...cancel, payload: { ...cancel.payload, clientActionId: randomUUID() } }, async sql => {
+      if (sql.startsWith(scenario === 'ending' ? 'UPDATE visit_cycles' : 'INSERT INTO visit_cycle_members') &&
+        (scenario !== 'sourceless' || sql.includes('cancellation_activity_id'))) {
+        rolledBack = true;
+        throw new AppError('VERSION_CONFLICT', 409, 'Injected cycle failure');
+      }
+    });
+    expect(rolledBack, JSON.stringify(failure)).toBe(true);
+    expect(failure.status).toBe(409);
+    expect(await effects(db, true)).toEqual(before);
+    const sale = async () => (await db.query(`SELECT j.*,
+      (SELECT to_jsonb(s) FROM job_card_sale_details s WHERE s.job_card_id=j.id) AS details,
+      (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM job_card_sale_items i WHERE i.job_card_id=j.id) AS items,
+      (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM job_card_activity_logs a WHERE a.job_card_id=j.id) AS activities
+      FROM job_cards j WHERE j.id=$1`, [pending!.sale.id])).rows;
+    const saleBefore = pending ? await sale() : null;
+    let duplicate: Awaited<ReturnType<typeof send>> | undefined;
+    const response = await send(cancel, async sql => {
+      if (scenario === 'pending' && sql === 'COMMIT' && !duplicate) duplicate = await send(cancel);
+    });
+    if (scenario === 'pending') expect(duplicate).toMatchObject({ status: 409, body: { code: 'ACTION_IN_PROGRESS' } });
+    expect(response.status).toBe(200);
+    const receipt = response.body;
+    expect(receipt.status).toBe('CANCELLED');
+    if (pending) {
+      expect(saleBefore).toMatchObject([{ status: 'WAITING_APPROVAL' }]);
+      expect(await sale()).toEqual(saleBefore);
+      expect(receipt.visitCycle).toEqual({ ...approved!.visitCycle, version: 2 });
+      expect((await db.query(`SELECT r.resolution_kind,r.sale_job_card_id,d.open_submission_id
+        FROM job_card_meeting_submission_resolutions r JOIN job_card_meeting_details d ON d.job_card_id=r.job_card_id
+        WHERE r.submission_id=$1`, [pending.sent.meetingSubmissionId])).rows)
+        .toEqual([{ resolution_kind: 'CANCEL', sale_job_card_id: null, open_submission_id: null }]);
+    }
+    const replacement = receipt.followUpJobCardId;
+    const version = independent ? 1 : 2;
+    const history = await chain(rootId);
+    expect(history).toHaveLength(version + (scenario === 'ending' ? 0 : 1));
+    expect(history.every(row => row.valid && row.version === version)).toBe(true);
+    if (approved) expect(history[0].cycle_id).toBe(approved.visitCycle.id);
+    if (scenario === 'ending') {
+      expect(replacement).toBeUndefined();
+      expect(history.at(-1)).toMatchObject({ current_id: null, state: 'ENDED', job_card_id: current });
+    } else {
+      expect(history.at(-1)).toMatchObject({ state: 'ACTIVE', current_id: replacement, job_card_id: replacement,
+        entry_kind: 'REPLACEMENT', previous_id: current, source_job_card_id: independent ? null : rootId });
+    }
+    expect(await chain(sibling.id)).toEqual(untouched);
+    // A second command acts on the replacement, never on the cancelled card.
+    // Replaying the first key must still identify its original child and cycle.
+    if (independent) {
+      const end = command(replacement, 1, true);
+      expect((await ok(end)).status).toBe('CANCELLED');
+      const ended = await chain(rootId);
+      expect(ended).toHaveLength(2);
+      expect(ended.every(row => row.valid && row.version === 2 && row.state === 'ENDED')).toBe(true);
+      expect(ended.at(-1)).toMatchObject({ job_card_id: replacement, current_id: null });
+      const freshRoot = await startVisit('follow-up-root');
+      expect((await ok(command(freshRoot.job.id, 3, true))).status).toBe('CANCELLED');
+      expect(await chain(freshRoot.job.id)).toMatchObject([
+        { state: 'ENDED', version: 1, current_id: null, valid: true },
+      ]);
+    }
+    const finalHistory = await chain(rootId);
+    const after = await effects(db, true);
+    expect(after).not.toEqual(before);
+    for (const restored of [false, true]) {
+      if (restored) db = await restoreLedger('copy');
+      await assertRestoredVisitCycles(db, 'snapshot-v1');
+      await assertRestoredMeetingHistory(db);
+      expect(await chain(rootId)).toEqual(finalHistory);
+      expect(await ok(cancel)).toEqual(receipt);
+      expect((await send({ ...cancel, payload: { ...cancel.payload, cancelReason: 'Different' } })).status).toBe(409);
+      const changed = command(current, Number(cancel.payload!.expectedVersion), scenario !== 'ending');
+      expect((await send({ ...cancel, payload: { ...cancel.payload,
+        followUpContinuity: changed.payload!.followUpContinuity } })).status).toBe(409);
+      expect(await effects(db, true)).toEqual(after);
+    }
+    return;
   }
 
   if (scenario === 'missing' || scenario === 'unguarded') {
@@ -1157,6 +1708,13 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     ]);
     const child = approved.followUpJobCardId;
     if (scenario === 'previous') {
+      const previous = await effects(db, true);
+      const cancel = { actor: manager, path: 'job-cards/' + child + '/cancel', version: '', payload: {
+        clientActionId: randomUUID(), expectedVersion: 1, cancelReason: 'Legacy installation',
+        followUpContinuity: { decision: 'END_CYCLE', endReason: 'NOT_INTERESTED' },
+      } };
+      expect(await send(cancel)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
+      expect(await effects(db, true)).toEqual(previous);
       db = await restoreLedger('copy');
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       expect(await chain()).toEqual(history);
@@ -1549,9 +2107,10 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       ]);
     }
     // A far-future unmarked plan remains discoverable without creating membership.
-    const otherOrg = await createFollowUpPlanReader(db)(
-      { id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer, { limit: 25, offset: 0 });
-    expect(otherOrg).toEqual({ items: [], total: 0, limit: 25, offset: 0 });
+    for (const reader of [createFollowUpPlanReader(db), createVisitHistoryReader(db)]) {
+      await expect(reader({ id: manager, organizationId: randomUUID(), role: 'MANAGER' }, customer,
+        { limit: 25, offset: 0 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
     // Insert the tied pair in reverse UUID order. The smallest UUID is
     // unscheduled and must come last, independent of the endpoint's own order.
     const pageStaff = await user('STAFF');
@@ -2925,16 +3484,24 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       return refreshedTime;
     }
 
-    // The same flexible G14 declaration is valid in shape. Neither a marked
-    // one-off nor an unmarked legacy source may obtain a routine slot.
+    // D03-5 rejects the routine choice on a one-off before it can produce
+    // a preview. Legacy may still preview G14. Neither can book a routine slot.
     for (const excluded of [oneOffVisit, legacyVisit]) {
-      const version = (await ok(excluded.details)).jobCardVersion;
-      const saved = await ok({ ...excluded.details, payload: {
+      let version = (await ok(excluded.details)).jobCardVersion;
+      const patch = { ...excluded.details, payload: {
         clientActionId: randomUUID(), expectedVersion: version, meetingAt, draft: interested,
-      } });
-      expect(saved.draftReadiness).toMatchObject({ cell: 'G14', preview: { plan: { targetForm: 'FLEXIBLE' } } });
+      } };
+      if (excluded === oneOffVisit) {
+        const before = await effects(db, true);
+        expect(await send(patch)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+        expect(await effects(db, true)).toEqual(before);
+      } else {
+        const saved = await ok(patch);
+        expect(saved.draftReadiness).toMatchObject({ cell: 'G14', preview: { plan: { targetForm: 'FLEXIBLE' } } });
+        version = saved.jobCardVersion;
+      }
       const denied = await send({ actor: excluded.details.actor, path: 'job-cards/' + excluded.id + timingPath,
-        version: '?expectedVersion=' + saved.jobCardVersion });
+        version: '?expectedVersion=' + version });
       expect(denied).toMatchObject({ status: 409, body: { code: 'FOLLOW_UP_PROPOSAL_INVALID' } });
       for (const key of ['scheduledAt', 'scheduledEndsAt', 'contextId']) expect(denied.body).not.toHaveProperty(key);
     }

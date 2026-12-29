@@ -3599,6 +3599,67 @@ still be visited.
   only set by this command on a cancelled follow-up visit.
 - No change to approval, revision, invalidation, reports or calendar display.
 
+### Controlled ENG-B.1 routine cancellation · 2026-12-29
+
+This implements [the JOB-009 extension](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B.1-dongu-ve-karar.md#4-atomik-devam-veya-sonlandırma)
+and supersedes the JOB-008 implementation note that routine replacement is pending.
+JOB-010 still determines who may cancel. No additional manager confirmation applies.
+
+- On a verified FOLLOW_UP root, the first cancellation creates membership at
+  position zero. An ordinary CUSTOMER_VISIT cancelled before membership receives
+  no cycle. Only the current member may advance an existing cycle.
+- RESCHEDULE preserves the operational source, including null. The replacement
+  references the cancelled predecessor and the same cycle. END_CYCLE records the
+  reason and removes the current member pointer. Each command advances exactly
+  one version. Direct invalidation of an active tip remains forbidden.
+- The completed JOB-009 intent, receipt and cancellation activity prove the
+  transition. Close any pending submission in the same transaction. The paired
+  sale, other routines and past membership stay intact. Replay uses the original
+  request identity. See the [HTTP contract](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-routine-cancellation).
+- Only the isolated candidate ledger supports this extension. Preserve unmarked
+  legacy JOB-009 behavior. One-off follow-ups remain outside this routine path.
+  No activation, historical backfill or production migration is included.
+
+### Controlled ENG-B.1 one-off visits · D03-5
+
+The [D03-5 decision](docs/backlog/2026-12-01-flow-001a-eng-a/ENG-B-D03-karar-paketi.md)
+supersedes the earlier pending-work note for the isolated ledger. Training
+and product demos may finish without a visit, including after a positive
+observation. An explicit on-site request with a confirmed proposal and
+management approval creates one visit. Use a promised time when present,
+otherwise target 14 days for interest and 7 days for a return visit.
+
+A one-off visit, including an explicitly created side visit, keeps its
+non-routine origin even after a positive outcome. A replacement retains
+the source and class. A reasoned cancellation closes only this job. Neither
+decision starts or terminates a routine. A new routine still needs its own
+authorized independent start. Phone intent remains draft-only.
+[Controlled contract](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-one-off-visits)
+
+### Controlled ENG-B.1 customer history and continuity · 2026-12-29
+
+[Customer visit history](SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history)
+groups authorized cards by verified membership. A staff transfer changes visibility
+on the next read. It preserves historical membership and the original declaration.
+No inferred membership, manual takeover or extra confirmation is introduced.
+
+JOB-008 advances the selected current visit once. Moving it earlier keeps the card
+and cycle identities and supersedes the old slot. JOB-009 replacement preserves
+the original source and continuity class. A lost cancellation response can be
+checked explicitly with the same target, action ID and request content.
+A later cancelled card can still expose this check to the original authorized
+manager. Receiving the updated card does not prove which request succeeded.
+Changing the actor, organization or card clears the local attempt. An explicit
+retry may complete a still-valid original command if it never reached the server.
+A 401 during recovery masks the record and requests session revalidation.
+The same open job session may retain its unresolved cancellation in memory.
+Restoring access requires a matching active identity and a fresh authorized
+card read. Restoring access never sends the command. Sign-out or a change
+of identity discards the attempt. Management checks the replacement receipt
+before confirming success. The original plan time may have changed since then.
+JOB-010 continues to govern assignment and timing. A history row grants no
+permission to move or start a visit. The reader and writer remain opt-in.
+
 ## JOB-010 — Assignment acceptance window and delivery rescue
 
 - **Date:** 2026-11-20

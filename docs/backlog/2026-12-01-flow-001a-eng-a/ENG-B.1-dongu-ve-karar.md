@@ -35,7 +35,17 @@ Kurum ve kart kapsamı bileşik FK ile korunur. Döngünün güncel kartı aynı
 | Tek seferlik takip / rutin dışı yan iş | Sürümlü rutin dışı kanıt. FOLLOW_UP amacı taşısa bile JOB-008 zorunlu rutin çocuk üretmez. Açık talep yalnız izinli tek seferlik aksiyona yol açabilir. |
 | UNKNOWN_LEGACY | Yeni nesil işaret yok, eski üyelik belirlenemiyor. Mevcut legacy JOB-008/009 sürer; çıktısı otomatik modern kök/üye sayılmaz. |
 
-Yeni tek seferlik FOLLOW_UP iptalinde geçerli yeni tarihle atomik ikame veya gerekçeli tek işi iptal etme mümkündür. İkame tek seferlik sınıfı devralır; UUID ve END_CYCLE kanıtı oluşmaz. Mevcut END_CYCLE payload’ı tek iş iptali olarak sessizce yeniden yorumlanmaz. Yeni iptal semantiği, hash ve istemci uyumluluğu tasarlanana kadar bu yazım açılmaz; saf legacy JOB-009 aynen kalır. [İptal kapısı](../../../server/src/modules/job-cards/follow-up-policy.ts#L179-L210). Eksik modern sınıf/üyelik veya çelişkili kaynak bütünlük hatasıdır; NULL üyelik tek başına tek seferlik, yeni kök veya legacy muafiyeti değildir. Eski istemci veya genel PATCH sınıfı değiştiremez.
+Yeni tek seferlik FOLLOW_UP iptalinde geçerli yeni tarihle atomik ikame veya gerekçeli tek işi iptal etme mümkündür. İkame tek seferlik sınıfı devralır; UUID ve END_CYCLE kanıtı oluşmaz. Mevcut END_CYCLE payload’ı tek iş iptali olarak sessizce yeniden yorumlanmaz. Kontrollü kurulumda V2 istemcisi gerekçeyle CANCEL_ONCE veya yeni tarihle RESCHEDULE gönderir. Karar işlem kimliğine girer. Bekleyen gönderim aynı işlemde kapanır. Eski istemci tek seferlik işi iptal edemez. İşaretsiz eski kayıtlarda JOB-009 korunur. [İptal kapısı](../../../server/src/modules/job-cards/follow-up-policy.ts#L179-L210). Eksik modern sınıf/üyelik veya çelişkili kaynak bütünlük hatasıdır; NULL üyelik tek başına tek seferlik, yeni kök veya legacy muafiyeti değildir. Eski istemci veya genel PATCH sınıfı değiştiremez.
+
+### Yetkili geçmiş okuması
+
+[Kontrollü müşteri geçmişi](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history)
+ziyaretleri kart bazında listeler. Yönetici kendi kurumundaki müşteri ziyaretlerini,
+personel yalnız kendisine atanmış kartları görür. Devirden sonraki ilk okumada
+yetki yeniden denetlenir. Bir sayfada güncel kartın görünmemesi döngünün bittiği
+anlamına gelmez. Bitişi doğrulayan kayıt `ENDED` durumudur. Eski, belirsiz kayıtlar
+ve tek seferlik işler döngüye eklenmez. Aynı müşteri için ayrı amaçla planlanan
+ziyaret mevcut döngünün saatini veya üyelerini değiştirmez.
 
 ### Üyelik kuralları
 
@@ -82,8 +92,15 @@ otomatik veya tarihli devamı ve ayrı bitiş talebini kabul ya da reddetmesi
 [API sözleşmesinde](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-manager-review)
 tanımlıdır. [Kabul senaryoları](../../../server/tests/helpers/eng-acceptance.ts)
 aynı müşteride bağımsız döngüleri, eş satışları, çakışan yönetici kararlarını,
-ilk kararda bitişi ve geri yüklemeden sonra tekrarı kapsar. JOB-009 ikame ve
-iptal yolu, rapor geçişi, arayüz ve genel aktivasyon ayrı çalışmalardır.
+ilk kararda bitişi ve geri yüklemeden sonra tekrarı kapsar.
+
+**29 Aralık 2026 · JOB-009.** [Kontrollü iptal komutu](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-routine-cancellation)
+işaretli bağımsız FOLLOW_UP kökünde veya aktif uçta çalışır. İkame üyeliği
+önceki kartı ve JOB_CANCELLED işlemini saklar. Bağlı satış ve diğer döngüler
+korunur. Bekleyen gönderim varsa aynı işlemde kapanır. Önceki şemada bu yol
+kapalı kalır. [Karar kaydı](../../../DECISIONS.md#controlled-eng-b1-routine-cancellation--2026-12-29)
+JOB-010 yetkisini korur. Tek seferlik işler, rapor geçişi, arayüz ve genel
+aktivasyon ayrı çalışmalardır.
 
 ## 4. Atomik devam veya sonlandırma
 
@@ -159,3 +176,75 @@ TEST_DATABASE_URL ile yeniden çalıştırılan db-auth-contract ve
 web-push-lifecycle dosyaları 15/15 geçti. Atlanan 53 testten 44'ü yukarıdaki
 PG17 kabulünde koşuldu. Dört CRM performans, dört yedekleme ve bir karma
 sürüm testi bu doğrulamanın dışında kaldı.
+
+### Yetkili geçmiş ve süreklilik · 29 Aralık 2026 · yerel doğrulama
+
+- İlk HTTP testi geçmiş uç noktasında 404 aldı. Son koşuda açık ve bitmiş
+  döngüler, bağımsız amaç, belirsiz geçmiş, sayfalama sırasında devir,
+  personel çıkışı ve geri yükleme aynı müşteri üzerinde doğrulandı.
+  Yanıtı kaybolan iptal ve saati değişen ikame için özgün makbuz korundu.
+- İzole PG17 platform ve katalog paketi 64/64 geçti. İlk koşuda 120 saniyede
+  zaman aşımına uğrayan üyelik testi, yalnız bu testin sınırı 240 saniyeye
+  çıkarılınca 199 saniyede tamamlandı. Yedi sunucu dosyasında 175/175,
+  dokuz web dosyasında 302/302, CRM ve bağımsız rutin dosyalarında 136/136 geçti.
+- Chrome’da yönetici iptal penceresi sentetik yanıt kaybı, kapatıp açma ve
+  klavyeyle doğrulama adımlarında aynı anahtar ve gövdeyi kullandı. 390×844,
+  320×800, 768×1024, 1024×900, 1440×960, 1280×900 (%200 metin), 320×225
+  ve 390×844 (azaltılmış hareket) görünümlerinde pencerenin yatay taşması
+  0 piksel, eylem düğmelerinin en düşük yüksekliği 44 pikseldi.
+- Ana dalın `0d957820` web okuyucusu ile güncel okuyucu, aynı kaydın
+  PG17 HTTP yanıtlarında yazar açık ve kapalıyken sınandı. Yayımlanmış eski
+  paket, sunucu geri dönüşü ve tüm uygulama üzerinden ENG-ACCEPT bu kontrolün
+  dışındadır. Üretim ayarları ve varsayılan etkinleştirme değişmedi.
+
+### Kayıp iptal yanıtı ve devir · 29 Aralık 2026 · yerel doğrulama
+
+- İlk testte güncel iş okunduğunda iptal sonucunu doğrulama eylemi kayboldu.
+  Artık yönetici aynı iş detayında pencereyi kapatıp açınca, iş iptal edilmiş
+  görünse bile özgün isteğini doğrulayabilir. Kendiliğinden tekrar yoktur.
+  İlk istek kaydedilmediyse doğrulamanın işi tamamlayabileceği açıklanır.
+- Sentetik kullanıcılarla gerçek Fastify ve PG17 üzerinde, rolü değişen
+  yöneticinin eski isteğinin makbuz alabildiği görüldü. Düzeltmeden sonra
+  ilk kayıt ve tekrar yetkisizken 403 döndü. Yetki geri geldiğinde ilk kayıt
+  aynı anahtarla tamamlandı. Başarılı tekrar ilk ikameyi korudu, ek etki
+  oluşturmadı. Devir ve geri yükleme sonrasında özgün gerçekleştiren ile yeni
+  atanan ayrıldı. Yeni personel diğer amaç kartlarını ve özgün sonucu okuyamadı.
+- İki kanıt görünümü geçici kopyada sabitlendi. Tek seferlik iptal işaretini
+  yanlış değere çevirme ve boş döngü anahtarı ekleme ayrı ayrı reddedildi.
+- Chrome’da yukarıdaki sekiz görünümde hem iptal hem ikame sınandı. İş detayı
+  sentetik güncel okuma veya anlık bildirimle bir sürüm ilerledi. Klavyeyle
+  doğrulama aynı istek içeriğini ve ikame saatini korudu. Yatay taşma olmadı,
+  düğmeler en az 44 piksel yükseklikteydi. Ayrı oturumlarla uygulama kabulü,
+  yayımlanmış eski istemci ve sunucu geri dönüşü ayrıca doğrulanacak.
+- Toplu koşu kesilince PG17 platform ve katalog paketi dört grupta tekrar
+  tamamlandı. Ortak ön koşullar tek sayıldığında 64/64 test geçti. Seçili
+  sunucu testleri 175/175, web testleri 504/504 geçti. Sunucu derlemesi, katı
+  tür denetimi, web derlemesi ve 132 JavaScript parçasının boyut kontrolü geçti.
+
+### Oturum kaybında iptal doğrulaması · 29 Aralık 2026 · #855
+
+- İlk regresyon koşusunda 401 ve eksik ikame yanıtı dahil 13 örnek başarısız
+  oldu. Düzeltmeden sonra 18 web dosyasında 783/783 test, derleme ve paket
+  boyutu kontrolü geçti. Aynı kişi, farklı hesap veya kurum, oturum kapanışı,
+  bağlantı hatası, kaydedilmiş ve hiç kaydedilmemiş ilk istek ayrı sınandı.
+- Chrome’da yukarıdaki sekiz görünümde sentetik yanıt kaybı, güncel kart,
+  ikinci istekte 401, gizli kart, anlık bildirim, aynı kimlikle okuma ve
+  açık kullanıcı seçimiyle özgün isteği tekrarlama sınandı. Oturum kontrolü
+  iptal göndermedi. Asıl kart, sürüm, son durum ve ikame kimliği doğrulanmadan
+  yöneticiye başarı gösterilmedi. Gerçek kullanıcı oturumları ENG-ACCEPT’e ait.
+
+### Eşzamanlı oturum kaybı · 29 Aralık 2026 · #855
+
+- Anlık olayla başlayan kart okuması ve iptal yanıtı ayrı ayrı bekletildi.
+  İki yanıt sırası, işlem kaydedilmeden bağlantının kesilmesi, farklı hesap,
+  çıkış, 403/404 ve kimlik doğrulandıktan sonra ulaşan eski başarı yanıtı
+  sınandı. Oturum kesilince geç yanıt ekranı açamadı. Yeniden okumada daha
+  önce görülen en yüksek kart sürümünün altı kabul edilmedi.
+- Yönetici doğrulamasında üç takip kararı için yanlış kart, durum, sürüm ve
+  kararla uyuşmayan ikame yanıtları reddedildi. İkame kimliği ayrı bir UUID
+  olmalıdır. Yetkisiz bağlantıları göstermeyen personel sözleşmesi korundu.
+- İlk 11 başarısız örnek düzeltmeden sonra geçti. Web testlerinde 19 dosyada
+  848/848, web derlemesi ve paket boyutu kontrolü başarılı. Chrome’da dört
+  görünümde önce okuma, dört görünümde önce iptal yanıtı serbest bırakıldı.
+  Sentetik oturum ve ağ yanıtlarıyla her seferinde aynı açık doğrulama isteği
+  korundu. Oturum kontrolü kendiliğinden iptal göndermedi.

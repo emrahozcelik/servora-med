@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { AppError } from '../../errors/index.js';
 import { isManagementRole } from '../auth/types.js';
 import { ACTIVE_JOB_CARD_STATUSES, type JobCard, type JobCardActor } from './types.js';
 import { assignmentOfferNeedsActionSql, latestAssignmentOfferLateralSql, withJobCardReadSnapshot } from './repository.js';
@@ -74,8 +75,51 @@ async function readFollowUpPlans(client: PoolClient, actor: JobCardActor, custom
   return { items, total: summary.total, limit: page.limit, offset: page.offset };
 }
 
+// The request can outlive a transfer, a role change or deactivation. Recheck
+// the actor and read both the page and its evidence in the same snapshot.
+function customerSnapshot<T>(pool: Pool, actor: JobCardActor, read: (client: PoolClient) => Promise<T>) {
+  return withJobCardReadSnapshot(pool, async client => {
+    const actorRow = await client.query(`SELECT 1 FROM users
+      WHERE organization_id=$1 AND id=$2 AND is_active AND role=$3`,
+    [actor.organizationId, actor.id, actor.role]);
+    if (actorRow.rowCount !== 1) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+    return read(client);
+  });
+}
+
 // Explicit installation only, alongside the controlled ledger schema.
 export function createFollowUpPlanReader(pool: Pool): FollowUpPlanReader {
-  return (actor, customerId, page, moveEnabled = false) => withJobCardReadSnapshot(pool,
+  return (actor, customerId, page, moveEnabled = false) => customerSnapshot(pool, actor,
     client => readFollowUpPlans(client, actor, customerId, page, moveEnabled));
+}
+
+type HistoryVisit = Omit<Plan, 'followUpInstructions' | 'started' | 'assignmentIntervention' | 'needsReview'>;
+
+export function createVisitHistoryReader(pool: Pool) {
+  return (actor: JobCardActor, customerId: string, page: Page) => customerSnapshot(pool, actor, async client => {
+    const scope = `FROM job_cards j WHERE j.organization_id=$1 AND j.customer_id=$2
+      AND j.type='SALES_MEETING' AND ($3::boolean OR j.assigned_to=$4)`;
+    const values = [actor.organizationId, customerId, isManagementRole(actor.role), actor.id];
+    const { rows: [summary] } = await client.query<{ total: number }>(
+      `SELECT count(*)::int AS total ${scope}`, values);
+    const { rows } = await client.query<HistoryVisit>(`
+      SELECT p.id, p.organization_id AS "organizationId", p.customer_id AS "customerId",
+        p.type, p.engagement_kind AS "engagementKind", p.source_job_card_id AS "sourceJobCardId",
+        p.title, p.status, p.version, p.assigned_to AS "assignedTo", u.name AS "assigneeName",
+        p.scheduled_at AS "scheduledAt", p.scheduled_ends_at AS "scheduledEndsAt"
+      FROM (SELECT j.* ${scope} ORDER BY j.created_at DESC, j.id LIMIT $5 OFFSET $6) p
+      JOIN users u ON u.organization_id=p.organization_id AND u.id=p.assigned_to
+      ORDER BY p.created_at DESC, p.id`, [...values, page.limit, page.offset]);
+    const evidence = await readVisitSources(client, actor.organizationId, rows);
+    const items = rows.map((job, index) => {
+      // Never expose the hidden predecessor, tip, membership count or a write target.
+      const { source, cycle } = evidence[index]!;
+      return {
+        id: job.id, title: job.title, status: job.status, version: job.version, engagementKind: job.engagementKind,
+        assignedTo: job.assignedTo, assigneeName: job.assigneeName,
+        scheduledAt: job.scheduledAt, scheduledEndsAt: job.scheduledEndsAt, source, cycle: cycle ?? null,
+      };
+    });
+    return { items, total: summary.total, limit: page.limit, offset: page.offset };
+  });
 }

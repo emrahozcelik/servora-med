@@ -68,7 +68,7 @@ export function ObservationFields({ job, draft, change }: FieldsProps) {
 }
 
 export function IntentFields({ job, draft, change }: FieldsProps) {
-  const routine = job.engagementKind === 'CUSTOMER_VISIT' || job.engagementKind === 'FOLLOW_UP';
+  const routine = job.engagementKind === 'CUSTOMER_VISIT' || (job.engagementKind === 'FOLLOW_UP' && !job.oneOffFollowUp);
   const requested = draft.followUpIntent === 'REQUEST_FOLLOW_UP';
   return <>
     <div className="field-group">
@@ -77,7 +77,8 @@ export function IntentFields({ job, draft, change }: FieldsProps) {
         aria-describedby={draft.followUpIntent ? 'meeting-intent-help' : undefined}
         onChange={e => change({ followUpIntent: (e.target.value || null) as MeetingDraft['followUpIntent'] })}>
         <option value="">Henüz karar vermedim</option>
-        {Object.entries(intentOptions).filter(([key]) => routine || !key.includes('ROUTINE'))
+        {Object.entries(intentOptions).filter(([key]) => job.oneOffFollowUp
+          ? key === 'NO_ADDITIONAL_FOLLOW_UP' : routine || !key.includes('ROUTINE'))
           .map(([key, label]) => <option value={key} key={key}>{label}</option>)}
       </select>
       {draft.followUpIntent && <p id="meeting-intent-help" className="field-status">{intents[draft.followUpIntent]}</p>}
@@ -143,6 +144,7 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty, timeP
   const format = (instant: string, timeZone?: string) => new Intl.DateTimeFormat('tr-TR',
     { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(instant));
   const plan = preview?.plan;
+  const once = job.engagementKind === 'TRAINING' || job.engagementKind === 'PRODUCT_DEMO';
   const chooseRoutine = readiness?.cell === 'T' && !!preview && draft.followUpIntent === null
     && readiness.fields.length === 1 && readiness.fields[0] === 'followUpIntent';
   const needsConfirmation = readiness?.blocker === 'CONFIRMATION_REQUIRED' && !readiness.confirmed
@@ -172,6 +174,7 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty, timeP
         && approved.reviewedAt !== approved.scheduledAt && <p>İncelenen öneri · {format(approved.reviewedAt)}</p>}
       {approved.decision === 'ROUTINE_END_ACCEPTED' && <p>Rutin ziyaret döngüsü sonlandırıldı.</p>}
       {approved.decision === 'ROUTINE_END_REJECTED' && <p>Sonlandırma talebi reddedildi. Rutin ziyaretler sürecek.</p>}
+      {approved.decision === 'NON_ROUTINE_FOLLOW_UP' && <p>Tek seferlik takip ziyareti açıldı.</p>}
       {approved.decision === 'NON_ROUTINE_NO_FOLLOW_UP' && <p>Görüşme takipsiz tamamlandı.</p>}
       {approved.managerAdjusted && <p>Yönetici planı değiştirdi.</p>}
       {approved.systemRescheduled && <p>Sistem uygun bir saate taşıdı.</p>}
@@ -182,18 +185,18 @@ export function SavedDeclaration({ job, details, onConfirm, locked, dirty, timeP
     </div>}
     {dirty ? <p role="status">Değişiklikler kaydedilince plan yeniden değerlendirilecek.</p> : <>
       {plan && preview && <div className="meeting-result-preview">
-        <h3>Önerilen takip</h3>
+        <h3>{once ? 'Tek seferlik takip' : 'Önerilen takip'}</h3>
         <p>{plan.fixedAt ? `Müşteriyle kesinleşen zaman: ${format(plan.fixedAt, plan.timezone)} (${plan.timezone}).`
           : `Yaklaşık ${plan.flexibleDays} gün sonra.`} Ziyaret yönetici onayında planlanacak.</p>
         <p>{job.assignee.name} · {plan.durationMinutes} dakika</p>
         {timePreference}
-        {readiness?.confirmed && <p>Rutin plan teyit edildi.</p>}
+        {readiness?.confirmed && <p>{once ? 'Tek seferlik takip teyit edildi.' : 'Rutin plan teyit edildi.'}</p>}
         {chooseRoutine && <p>Bu seçim rutin ziyaretleri sürdürür.</p>}
         {(needsConfirmation || chooseRoutine) && onConfirm && <button type="button" className="primary-button"
           disabled={locked} onClick={() => onConfirm({
             ...(chooseRoutine ? { followUpIntent: 'CONFIRM_ROUTINE_PLAN' } : {}),
             confirmEffect: preview.confirmation,
-          })}>{chooseRoutine ? 'Önerilen takiple devam et' : 'Rutin planı teyit et'}</button>}
+          })}>{chooseRoutine ? 'Önerilen takiple devam et' : once ? 'Tek seferlik takibi teyit et' : 'Rutin planı teyit et'}</button>}
       </div>}
       {readiness?.cell === 'GY' && <p>Rutin takibi yönetici değerlendirecek.</p>}
       {readiness?.cell === 'G0' && <p>Ek takip planlanmayacak.</p>}

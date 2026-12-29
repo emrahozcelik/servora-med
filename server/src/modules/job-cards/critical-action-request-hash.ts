@@ -220,7 +220,8 @@ export function lifecycleRequestHash(identity: LifecycleRequestIdentity): string
       ? {
         cancelContinuity: identity.cancelContinuity.decision === 'RESCHEDULE'
           ? { decision: 'RESCHEDULE', scheduledAt: identity.cancelContinuity.scheduledAt }
-          : { decision: 'END_CYCLE', endReason: identity.cancelContinuity.endReason },
+          : identity.cancelContinuity.decision === 'CANCEL_ONCE' ? { decision: 'CANCEL_ONCE' }
+            : { decision: 'END_CYCLE', endReason: identity.cancelContinuity.endReason },
       }
       : {}),
     ...(identity.assignmentReason

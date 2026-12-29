@@ -23,6 +23,7 @@ export const emptyDraft: Draft = {
 };
 type Context = {
   routineReview?: boolean;
+  oneOff?: boolean;
   meetingSource?: ReturnType<MeetingSource>;
   version: number; customerId: string | null; assignedTo: string | null;
   engagementKind?: string | null; retrospectiveRecordedAt?: string | null;
@@ -59,7 +60,9 @@ export function routineEffect(job: Context, d: Draft, meetingAt: string | null,
 export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft,
   timezone: string, now: Date, saved?: Confirmation | null) {
   const kind = job.engagementKind;
-  const routine = kind === 'CUSTOMER_VISIT' || kind === 'FOLLOW_UP';
+  const once = job.oneOff && job.meetingSource === 'NON_ROUTINE';
+  const session = once && (kind === 'TRAINING' || kind === 'PRODUCT_DEMO');
+  const routine = kind === 'CUSTOMER_VISIT' || (kind === 'FOLLOW_UP' && !once);
   const absent = d.occurrence === 'NOT_HELD';
   const follow = d.followUpIntent === 'REQUEST_FOLLOW_UP' || d.followUpIntent === 'CONFIRM_ROUTINE_PLAN';
   if (absent) {
@@ -73,7 +76,7 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
   if (d.typedOutcome === 'NONCOMMERCIAL_COMPLETED' && kind !== 'PRODUCT_DEMO' && kind !== 'TRAINING') {
     throw validation('typedOutcome');
   }
-  if (!routine && d.followUpIntent === 'CONFIRM_ROUTINE_PLAN') throw validation('followUpIntent');
+  if (!routine && kind !== 'FOLLOW_UP' && d.followUpIntent === 'CONFIRM_ROUTINE_PLAN') throw validation('followUpIntent');
   if (d.endRequestReason && d.followUpIntent !== 'REQUEST_ROUTINE_END') throw validation('endRequestReason');
   const other = d.typedOutcome === 'OTHER' || d.notHeldReason === 'OTHER';
   if (!other && d.otherExplanation) throw validation('otherExplanation');
@@ -102,7 +105,7 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
   if (d.customerConfirmedAt && Date.parse(d.customerConfirmedAt) < earliestFollowUpAllowedAt({
     requestAt: now, meetingAt: m.meetingAt ? new Date(m.meetingAt) : null,
   }).getTime()) fields.push('customerConfirmedAt');
-  if (routine && !job.assignedTo) fields.push('assignedTo');
+  if ((routine || (session && follow)) && !job.assignedTo) fields.push('assignedTo');
   const mapped: MeetingDetailsCandidate['outcome'] = absent
     ? 'FOLLOW_UP_REQUIRED' : legacy[d.typedOutcome as keyof typeof legacy] ?? null;
   const verifiedHeld = routine && d.occurrence === 'HELD'
@@ -112,7 +115,13 @@ export function evaluateDraft(job: Context, m: MeetingDetailsCandidate, d: Draft
     && (job.meetingSource === 'ROUTINE_ROOT' || job.meetingSource === 'ACTIVE_MEMBER');
   let cell: 'GY' | 'T' | 'G7' | 'G14' | 'G0' = 'T';
   if (!fields.length) {
-    if (review && (d.followUpIntent === 'NO_ADDITIONAL_FOLLOW_UP' || d.followUpIntent === 'REQUEST_ROUTINE_END')) cell = 'GY';
+    if (session && d.occurrence === 'HELD' && d.followUpIntent === 'REQUEST_FOLLOW_UP'
+      && d.requestedChannel === 'ON_SITE' && (d.typedOutcome === 'NONCOMMERCIAL_COMPLETED'
+        || d.typedOutcome === 'INTERESTED' || d.typedOutcome === 'DECISION_PENDING')) {
+      cell = d.typedOutcome === 'INTERESTED' ? 'G14' : 'G7';
+    } else if (once && d.followUpIntent === 'NO_ADDITIONAL_FOLLOW_UP'
+      && (session || kind === 'FOLLOW_UP')) cell = 'G0';
+    else if (review && (d.followUpIntent === 'NO_ADDITIONAL_FOLLOW_UP' || d.followUpIntent === 'REQUEST_ROUTINE_END')) cell = 'GY';
     else if (review && verifiedHeld && (d.typedOutcome === 'OTHER' || d.typedOutcome === 'NOT_INTERESTED')
       && d.followUpIntent === 'CONFIRM_ROUTINE_PLAN') cell = 'G7';
     else if (routine && follow && (absent || pending)) cell = 'G7';
@@ -151,6 +160,10 @@ export function prepareDraft(job: Context, current: StoredMeeting, candidate: Me
   const draft = current.draft
     ? { ...previous, ...changes }
     : { ...emptyDraft, notHeldReason: current.unsuccessfulReason ?? null, ...changes };
+  // An older one-off draft can be read and corrected, but cannot renew a routine choice.
+  if (job.oneOff && job.meetingSource === 'NON_ROUTINE' && draft.followUpIntent === 'CONFIRM_ROUTINE_PLAN') {
+    throw validation('followUpIntent');
+  }
   const changed = (Object.keys(emptyDraft) as (keyof Draft)[]).filter(k => previous[k] !== draft[k]);
   if (!current.draft && (!changed.length || !job.customerId || !job.engagementKind)) throw validation('draft');
   const state = evaluateDraft(job, candidate, draft, timezone, now, current.confirmation);

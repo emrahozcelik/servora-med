@@ -1,11 +1,11 @@
-import { createFollowUpPlanReader } from '../src/modules/job-cards/follow-up-plans.js';
+import { createFollowUpPlanReader, createVisitHistoryReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
 import { assertRoutineStartEvidence } from '../src/modules/job-cards/routine-start-command.js';
-import { assertRestoredVisitCycles } from '../src/modules/job-cards/visit-cycle.js';
+import { assertRestoredVisitCycles, supportsCancellation } from '../src/modules/job-cards/visit-cycle.js';
 import { startFixtureCycle } from './helpers/eng-cycle-fixture.js';
 import * as liveDuration from '../src/modules/job-cards/job-card-duration.js';
 import * as liveDraft from '../src/modules/job-cards/meeting-draft.js';
-import { exerciseAcceptance } from './helpers/eng-acceptance.js';
+import { oneOffCases, cancellationCases, exerciseAcceptance, type LedgerScenario } from './helpers/eng-acceptance.js';
 import { exerciseMeetingSubmissions } from './helpers/eng-submit.js';
 import type { MeetingSource } from '../src/modules/job-cards/meeting-submission.js';
 import { evaluateSubmission, validateSubmission } from '../src/modules/job-cards/submission-policy.js';
@@ -1778,7 +1778,17 @@ esac
       await configurePlatformAccess(c, { database, previousOwner: roles.owner, roles, expectedVersions,
         profile: { kind: 'v5b', guard: guardRole }, expectedIdentity: await platformDatabaseIdentity(c) });
       const script = previous ? './fixtures/eng-b1-836.sql' : '../pending/eng-b1.sql';
+      if (!previous) await c.query(`SET ROLE ${roles.owner}`);
       await c.query(await readFile(new URL(script, import.meta.url), 'utf8'));
+      if (!previous) {
+        const signature = 'valid_visit_cancellation(uuid,uuid,uuid,uuid)';
+        await c.query(`GRANT EXECUTE ON FUNCTION ${signature} TO ${roles.runtime}`);
+        const acl = await c.query(`SELECT pg_get_userbyid(proowner) AS owner,
+          has_function_privilege($1,oid,'EXECUTE') AS runtime,
+          has_function_privilege('public',oid,'EXECUTE') AS public FROM pg_proc WHERE oid=$2::regprocedure`,
+        [roles.runtime, signature]);
+        expect(acl.rows).toEqual([{ owner: roles.owner, runtime: true, public: false }]);
+      }
       await c.query(`GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences,submission_preference_manifest TO ${roles.runtime};
         GRANT SELECT, INSERT, DELETE ON submission_schema_retries TO ${roles.runtime};
         GRANT UPDATE(current_id,version${previous ? '' : ',state,end_activity_id'}) ON visit_cycles TO ${roles.runtime};
@@ -1897,7 +1907,13 @@ esac
   }, 120_000); // Includes a real 60-second 049 expiry.
 
   it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore('previous'), 120_000);
-  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 120_000);
+  it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 240_000);
+  it('ENG-B.1 visit history scopes active, ended and independent visits across transfer and restore',
+    () => checkLedgerRestore('history'), 120_000);
+  it.each(oneOffCases)('ENG-B.1 D03-5 %s one-off HTTP and restore',
+    scenario => checkLedgerRestore(scenario), 120_000);
+  it.each(cancellationCases)('ENG-B.1 JOB-009 %s cancellation and restored evidence',
+    scenario => checkLedgerRestore(scenario), 120_000);
   it('ENG-B.1 starts independent routines through management HTTP and restores both chains',
     () => checkLedgerRestore('independent'), 120_000);
 
@@ -2007,7 +2023,7 @@ esac
     await assertRestoredVisitCycles(c, 'snapshot-v1');
   }
 
-  async function checkLedgerRestore(scenario: 'previous' | 'current' | 'independent') {
+  async function checkLedgerRestore(scenario: LedgerScenario) {
     const database = engUpgrade + '_cycles_' + scenario;
     const restored = database + '_copy';
     await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
@@ -2040,6 +2056,117 @@ esac
         for (const target of [database, database + '_approved']) {
           await onDatabase(target, undefined, checkIndependentStartIntegrity);
         }
+      }
+      if (scenario === 'positive' || scenario === 'demo') {
+        const manual = scenario === 'positive';
+        const damage = manual ? [
+          "UPDATE job_card_activity_logs SET metadata=metadata-'engSource' WHERE metadata ? 'manualFollowUp'",
+          "UPDATE processed_actions SET response_body=jsonb_build_object('jobCardId',gen_random_uuid()) WHERE operation_key LIKE 'JOB_FOLLOW_UP_CREATE:%'",
+          "DELETE FROM processed_actions WHERE operation_key LIKE 'JOB_FOLLOW_UP_CREATE:%'",
+          "UPDATE processed_actions SET client_action_id=gen_random_uuid() WHERE operation_key LIKE 'JOB_FOLLOW_UP_CREATE:%'",
+        ] : [
+          "UPDATE job_card_lifecycle_intents SET request_hash=repeat('a',64) WHERE command='CANCEL' AND state='COMPLETED'",
+          "UPDATE job_card_notes SET note='Changed' WHERE related_activity_id IN (SELECT id FROM job_card_activity_logs WHERE metadata ? 'engOneOff')",
+          "UPDATE job_card_schedule_revisions SET scheduled_at=scheduled_at+interval '1 minute' WHERE revision_no=1 AND job_card_id IN (SELECT job_card_id FROM job_card_activity_logs WHERE metadata ? 'replacesJobCardId')",
+        ];
+        await onDatabase(restored, undefined, async c => {
+          for (const sql of damage) {
+            await c.query('BEGIN');
+            try {
+              await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+              await c.query('SET LOCAL session_replication_role=replica');
+              expect((await c.query(sql)).rowCount).toBeGreaterThan(0);
+              const invalid = await c.query('SELECT id FROM public.visit_origin_evidence WHERE NOT valid');
+              expect(invalid.rowCount, sql).toBeGreaterThan(0);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+                .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
+        });
+      }
+      if (scenario === 'demo') {
+        await onDatabase(restored, undefined, async c => {
+          // Restored views may be stale. Change one marker on a single cancellation
+          // and demand independent rejection even with both views frozen as valid.
+          for (const mutation of ["jsonb_set(metadata,'{engOneOff}','false')", "jsonb_set(metadata,'{engCycle}','null')"]) {
+            await c.query('BEGIN');
+            try {
+              await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+              await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
+              await assertRestoredVisitCycles(c, 'snapshot-v1');
+              await c.query('SET LOCAL session_replication_role=replica');
+              expect((await c.query(`UPDATE job_card_activity_logs SET metadata=${mutation}
+                WHERE event_type='JOB_CANCELLED' AND metadata ? 'engOneOff'
+                  AND metadata#>>'{followUpContinuity,decision}'='RESCHEDULE'`)).rowCount).toBe(1);
+              await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+                .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            } finally { await c.query('ROLLBACK'); }
+          }
+          await c.query('BEGIN');
+          try {
+            await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+            await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
+            const changed = await c.query(`UPDATE processed_actions SET response_body=response_body-'followUpJobCardId'
+              WHERE operation_key LIKE 'JOB_CANCEL:%' AND response_body ? 'followUpJobCardId'`);
+            expect(changed.rowCount).toBe(1);
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+              .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+          } finally { await c.query('ROLLBACK'); }
+        });
+      }
+      if (scenario === 'pending' || scenario === 'ending') {
+        const facts = ["cancel_reason=cancel_reason||'!'", "cancelled_at=cancelled_at+interval '1 second'",
+          'cancelled_by=assigned_to', "follow_up_cycle_end_reason='OTHER'"];
+        const validator = await copy.connect();
+        try {
+          expect(await supportsCancellation(validator)).toBe(true);
+          await onDatabase(restored, undefined, async owner => {
+            const fn = 'valid_visit_cancellation(uuid,uuid,uuid,uuid)';
+            await owner.query(`REVOKE EXECUTE ON FUNCTION ${fn} FROM ${roles.runtime}`);
+            try { expect(await supportsCancellation(validator)).toBe(false); }
+            finally { await owner.query(`GRANT EXECUTE ON FUNCTION ${fn} TO ${roles.runtime}`); }
+          });
+          await assertRestoredVisitCycles(validator, 'snapshot-v1');
+        } finally { validator.release(); }
+        for (const set of facts) {
+          const client = await copy.connect();
+          try {
+            await client.query('BEGIN');
+            await expect(client.query(`UPDATE job_cards SET ${set} WHERE id IN
+              (SELECT job_card_id FROM job_card_activity_logs WHERE event_type='JOB_CANCELLED' AND metadata ? 'engCycle')`))
+              .rejects.toMatchObject({ code: '23514', constraint: 'visit_cancellation_immutable' });
+          } finally { await client.query('ROLLBACK'); client.release(); }
+        }
+        // pg_restore loads rows before deferred triggers. Keep the FKs
+        // intact and break only the proof for this precise cancellation.
+        await onDatabase(restored, undefined, async c => {
+          await c.query('BEGIN');
+          try {
+            await c.query('CREATE TEMP TABLE visit_cycle_evidence AS SELECT * FROM public.visit_cycle_evidence');
+            await c.query('CREATE TEMP TABLE visit_origin_evidence AS SELECT * FROM public.visit_origin_evidence');
+            await assertRestoredVisitCycles(c, 'snapshot-v1');
+            await c.query('SAVEPOINT damaged');
+            await c.query('SET LOCAL session_replication_role=replica');
+            if (scenario === 'pending') {
+              expect((await c.query(`UPDATE job_card_notes SET note='Altered' WHERE related_activity_id IN
+                (SELECT id FROM job_card_activity_logs WHERE event_type='JOB_CANCELLED' AND metadata ? 'engCycle')`)).rowCount).toBe(1);
+              expect((await c.query('SELECT FROM public.visit_cycle_evidence WHERE NOT valid')).rowCount).toBeGreaterThan(0);
+            } else {
+              expect((await c.query('DELETE FROM visit_cycle_members')).rowCount).toBeGreaterThan(0);
+              expect((await c.query('DELETE FROM visit_cycles')).rowCount).toBeGreaterThan(0);
+            }
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+              .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+            await c.query('ROLLBACK TO SAVEPOINT damaged');
+            await c.query('ALTER TABLE processed_actions DISABLE TRIGGER USER');
+            const changed = await c.query(`UPDATE processed_actions SET response_body=response_body-'visitCycle'
+              WHERE operation_key LIKE 'JOB_CANCEL:%' AND response_body ? 'visitCycle'`);
+            expect(changed.rowCount).toBe(1);
+            await expect(assertRestoredVisitCycles(c, 'snapshot-v1')).rejects
+              .toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+          } finally { await c.query('ROLLBACK'); }
+          await assertRestoredVisitCycles(c, 'snapshot-v1');
+        });
       }
       if (scenario !== 'current') return;
       // A real activity FK alone cannot prove a terminal decision.
@@ -2202,11 +2329,14 @@ esac
         await c.query('ALTER TABLE visit_cycles ENABLE TRIGGER USER');
       });
       await expect(assertRestoredVisitCycles(copy, 'snapshot-v1')).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
-      const { rows: [scope] } = await copy.query('SELECT organization_id, customer_id FROM visit_cycles LIMIT 1');
-      await expect(createFollowUpPlanReader(copy)(
-        { id: randomUUID(), organizationId: scope.organization_id, role: 'ADMIN' },
-        scope.customer_id, { limit: 25, offset: 0 },
-      )).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+      const { rows: [scope] } = await copy.query(`SELECT u.id, u.organization_id, c.customer_id
+        FROM visit_cycles c JOIN users u ON u.organization_id=c.organization_id
+        WHERE u.role='ADMIN' AND u.is_active LIMIT 1`);
+      for (const reader of [createFollowUpPlanReader(copy), createVisitHistoryReader(copy)]) {
+        await expect(reader({ id: scope.id, organizationId: scope.organization_id, role: 'ADMIN' },
+          scope.customer_id, { limit: 100, offset: 0 },
+        )).rejects.toMatchObject({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION' });
+      }
     } finally {
       await runtime.end();
       for (const [target, pool] of copies) {

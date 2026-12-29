@@ -27,13 +27,29 @@ import {
 import { RecoveryRiskPanel } from './RecoveryRiskPanel';
 import type { RecoveryRiskRefreshView } from './recovery-risk-refresh';
 import { resolveRecoveryRiskPresentation } from './recovery-risk-presentation';
-import { ManagerRecoveryDrawer } from './ManagerRecoveryDrawer';
+import { ManagerRecoveryDrawer, type PendingCancellation } from './ManagerRecoveryDrawer';
 
 function isManagementUser(user: CurrentUser): boolean {
   return user.role === 'MANAGER' || user.role === 'ADMIN';
 }
 
-export function ManagerRecoverySection({
+// A new actor or card must never inherit an open dialog or a frozen request.
+// Refreshing this same card (including a committed cancellation) keeps both.
+export function ManagerRecoverySection(props: Parameters<typeof ScopedManagerRecovery>[0]) {
+  const { user, job } = props;
+  if (!user.isActive || !isManagementUser(user) || user.organizationId !== job.organizationId) return null;
+  return <ScopedManagerRecovery key={JSON.stringify([user.organizationId, user.id, job.id])} {...props} />;
+}
+
+export type RecoveryCancellation = {
+  attempt: PendingCancellation | null;
+  setAttempt: (attempt: PendingCancellation | null) => void;
+  begin: (attempt: PendingCancellation) => () => boolean;
+  onSessionLost: () => void;
+};
+
+function ScopedManagerRecovery({
+  cancellation,
   job,
   user,
   disabled = false,
@@ -49,6 +65,7 @@ export function ManagerRecoverySection({
   loadCandidatesFn,
   riskRefresh,
 }: {
+  cancellation?: RecoveryCancellation;
   job: JobCard;
   user: CurrentUser;
   disabled?: boolean;
@@ -68,6 +85,12 @@ export function ManagerRecoverySection({
     'stale' | 'refreshing' | 'trusted' | 'nextEvaluationAt' | 'retry'
   >;
 }) {
+  // The expected version belongs to the original command, even after a newer GET.
+  const [localAttempt, setLocalAttempt] = useState<PendingCancellation | null>(null);
+  const unconfirmed = cancellation ? cancellation.attempt : localAttempt;
+  const retry = unconfirmed?.id === job.id && unconfirmed.actor === user.id
+    && unconfirmed.organization === user.organizationId
+    ? unconfirmed : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [overlayHost, setOverlayHost] = useState<Element | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -86,11 +109,10 @@ export function ManagerRecoverySection({
   // intervention wash used by an actionable recovery branch.
   const riskOnlyHealthy = !hasRecoveryAction && riskPresentation?.level === 'NORMAL';
 
-  if (!isManagementUser(user)
-    || (!hasRecoveryAction && !hasRisk && !drawerOpen)) {
+  if (!retry && !hasRecoveryAction && !hasRisk && !drawerOpen) {
     return null;
   }
-  const heading = hasRecoveryAction ? 'Müdahale gereken durum' : 'Randevu riski';
+  const heading = retry ? 'İptal sonucu bekleniyor' : hasRecoveryAction ? 'Müdahale gereken durum' : 'Randevu riski';
 
   const offer = hasOffer ? job.assignmentOffer! : null;
   const request = hasChangeRequest ? job.changeRequest! : null;
@@ -126,7 +148,7 @@ export function ManagerRecoverySection({
         <h2 id="job-recovery-title" className="job-recovery-heading">
           {heading}
         </h2>
-        {appointmentFact && (
+        {!retry && appointmentFact && (
           <span
             className={appointmentFact.toneClass}
             data-recovery-appointment-timing={appointmentFact.status}
@@ -300,7 +322,7 @@ export function ManagerRecoverySection({
         )}
       </div>
 
-      {hasRecoveryAction && (
+      {(retry || hasRecoveryAction) && (
         <div className="review-buttons">
           <button
             ref={triggerRef}
@@ -318,13 +340,17 @@ export function ManagerRecoverySection({
               setDrawerOpen(true);
             }}
           >
-            Görevi çözüme ulaştır
+            {retry ? 'İptal sonucunu doğrula' : 'Görevi çözüme ulaştır'}
           </button>
         </div>
       )}
 
       {drawerOpen && overlayHost && createPortal(
         <ManagerRecoveryDrawer
+          retry={retry}
+          setUnconfirmed={cancellation?.setAttempt ?? setLocalAttempt}
+          beginCancellation={cancellation?.begin}
+          onSessionLost={cancellation?.onSessionLost}
           open={drawerOpen}
           job={job}
           user={user}

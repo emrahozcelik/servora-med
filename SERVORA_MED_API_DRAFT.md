@@ -555,6 +555,34 @@ tracking-requirement endpoints in MVP.
 
 Staff-provided `assignedTo` filters never broaden server-enforced self scope.
 
+### ENG-B.1 controlled customer visit history
+
+`GET /api/job-cards/customers/:customerId/visit-history` requires authentication
+and an explicitly registered ledger reader. The default server leaves it unregistered.
+Both this reader and follow-up discovery check active organization membership and
+role in the same read-only snapshot as the page. Stale authority returns 403.
+Managers and admins see the organization's visits for the customer. Staff see
+only cards assigned to them. Missing and inaccessible customers both return
+an empty page. Count and paginate after applying those restrictions.
+
+The private, non-cacheable response contains `items`, `total`, `limit` (1–100,
+default 25) and `offset` (default 0). Include all statuses of `SALES_MEETING`,
+newest creation first, then ascending card UUID. Each row includes `id`, `version`,
+`title`, `status`, `engagementKind`, `assignedTo`, `assigneeName`, `scheduledAt`,
+`scheduledEndsAt`, `source` and `cycle`.
+
+| Verified source | cycle |
+| --- | --- |
+| ACTIVE_MEMBER | { id, state: ACTIVE, current: true } |
+| HISTORICAL_MEMBER | { id, state: ACTIVE or ENDED, current: false } |
+| ROUTINE_ROOT, NON_ROUTINE or UNKNOWN_LEGACY | null |
+
+Group visible members by the verified cycle ID. A page can omit a current card.
+Only `ENDED` proves termination. A `NON_ROUTINE` card with purpose `FOLLOW_UP`
+is a one-off. An unmarked legacy visit has no inferred membership. The reader
+exposes no hidden predecessor or tip IDs, cycle counters or mutation targets.
+Contradictory modern evidence fails the read with `MEETING_SOURCE_INTEGRITY_VIOLATION`.
+
 ### ENG-B.1 controlled follow-up discovery
 
 `GET /api/job-cards/customers/:customerId/follow-up-plans` requires authentication
@@ -1807,6 +1835,10 @@ type guard, meeting-result visibility); only then is the version or paging input
   `scheduledAt`, `assignedTo`, `preapprovalOperationalChange`, `managerAdjusted` and
   `systemRescheduled`. The committed time and assignee (C) remain historical even when
   the child is later rescheduled. A no-visit resolution has null time and assignee.
+  For `NON_ROUTINE_FOLLOW_UP` only, the V2 meeting-details request must include
+  `includeOneOffPlan=true` to receive this optional projection. Earlier readers
+  keep the original declaration and history without an unsupported decision.
+  The writer switch does not change this read contract.
   This projection carries no staff preference explanation, sale, delivery or receipt IDs.
 - `GET /:jobCardId/meeting-submissions?limit=&beforeVersion=` returns
   `{ items, nextBeforeVersion, writerCoverage }`, newest `submittedVersion` first. `limit` is
@@ -1975,6 +2007,55 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
   (`field: followUpContinuity`).
 - The decision is part of the idempotent request identity; a cancel without it keeps its
   previous request hash.
+
+### ENG-B.1 controlled one-off visits
+
+Only the isolated ledger binding supports this contract. Training and demo
+declarations use `NO_ADDITIONAL_FOLLOW_UP` for G0. A manager approves the
+current submission with `NON_ROUTINE_NO_FOLLOW_UP`. A held session with
+`REQUEST_FOLLOW_UP`, `ON_SITE` and a confirmed G7/G14 plan uses
+`NON_ROUTINE_FOLLOW_UP`. The approved visit appears as `followUpJobCardId`.
+The initial schedule, approval and single child commit together. No cycle
+reference is accepted. A noncommercial observation has no synthetic V1 outcome.
+
+The authorized card detail includes `oneOffFollowUp: true` on a verified
+one-off FOLLOW_UP, including before the meeting result can be read.
+Cancel with `?meetingContractVersion=2`, the normal action ID, expected
+version, cancellation reason and `followUpContinuity`. Use
+`{ "decision": "CANCEL_ONCE" }` to close the job or `RESCHEDULE` with a
+future `scheduledAt` to replace it. Include the open `meetingSubmissionId`
+when cancelling a pending typed submission. Old clients and `END_CYCLE`
+cannot cancel a verified one-off. The unmarked legacy contract is unchanged.
+
+On response loss, repeat the original cancellation only on explicit request.
+Keep the action ID, contract version, expected version, reason, continuity
+decision and any submission or cycle target unchanged. A committed replay
+returns the original replacement ID with the currently authorized card.
+The controlled reader checks current role and active membership in the same
+snapshot as the follow-up. A new cancellation also checks authority before
+reservation and with the actor locked at finalization. A refusal grants no
+access to the receipt. Never infer a successful replay from card status alone.
+
+### ENG-B.1 controlled routine cancellation
+
+The isolated ledger uses the existing `POST /api/job-cards/:id/cancel` and
+the two explicit JOB-009 choices above. JOB-010 permissions still apply.
+With `?meetingContractVersion=2`, include `expectedVisitCycle: { id, version }`
+for an active member. Omit it on the first effect of a marked FOLLOW_UP root.
+A typed open submission also requires its exact `meetingSubmissionId`. A stale
+or incompatible target returns 409 without advancing the cycle. A cycle
+reference outside V2 fails input validation.
+
+For a lossless older JOB-009 request, the server resolves the active membership
+under lock using the expected card version. Only client-supplied targets enter
+the request identity. An old writer without ledger support cannot cancel a
+marked follow-up. Unmarked legacy requests keep their existing behavior.
+
+The original receipt records the resulting cycle ID and version. Authorized
+V2 responses expose them as `visitCycle`. RESCHEDULE also returns the visible
+`followUpJobCardId`. END_CYCLE creates no child. Only the closure of an open
+submission produces a `meetingResolutionId`. Cancellation leaves a linked
+sale untouched. No new route or default writer activation is required.
 
 ### Past-meeting recovery (PM PR-1)
 

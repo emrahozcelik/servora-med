@@ -59,6 +59,7 @@ export type FollowUpCycleEndReason = (typeof FOLLOW_UP_CYCLE_END_REASONS)[number
 /** JOB-009 continuity decision sent with the cancel of a follow-up visit. */
 export type FollowUpCancelContinuity =
   | { decision: 'RESCHEDULE'; scheduledAt: string }
+  | { decision: 'CANCEL_ONCE' }
   | { decision: 'END_CYCLE'; endReason: FollowUpCycleEndReason };
 export const MEETING_OUTCOMES = [
   'POSITIVE', 'FOLLOW_UP_REQUIRED', 'NO_DECISION', 'NOT_INTERESTED',
@@ -351,6 +352,7 @@ export type JobCard = {
   invalidationReasonCode?: JobCardInvalidationReasonCode | null;
   assignee: RelatedName;
   customer: RelatedName | null; contact: RelatedName | null; workflowContext: JobWorkflowContext;
+  oneOffFollowUp?: true;
   followUpContext: JobCardFollowUpContext | null;
   followUpProposal: FollowUpProposal | null;
   /**
@@ -750,7 +752,7 @@ export type MeetingDecisionInput = {
   meetingSubmissionId: string;
   expectedVisitCycle?: { id: string; version: number };
   meetingDecision?: 'ROUTINE_CONTINUE' | 'ROUTINE_CONTINUE_RESCHEDULED' | 'ROUTINE_END_ACCEPTED'
-    | 'ROUTINE_END_REJECTED' | 'NON_ROUTINE_NO_FOLLOW_UP';
+    | 'ROUTINE_END_REJECTED' | 'NON_ROUTINE_FOLLOW_UP' | 'NON_ROUTINE_NO_FOLLOW_UP';
   followUp?: ApproveFollowUpInput;
 };
 
@@ -765,6 +767,7 @@ export type ManagerReview = SubmittedMeeting & {
 };
 
 export type MeetingDetails = {
+  openTarget?: Pick<MeetingDecisionInput, 'meetingSubmissionId' | 'expectedVisitCycle'>;
   managerReview?: ManagerReview;
   approvedPlan?: {
     decision: MeetingDecisionInput['meetingDecision']; scheduledAt: string | null; assignedTo: string | null;
@@ -1861,6 +1864,7 @@ function parseJobCard(value: unknown): JobCard {
     assignee: jobAssignee(v.assignee), customer: nullableRelated(v.customer, 'customer'),
     contact: nullableRelated(v.contact, 'contact'),
     workflowContext: parseWorkflowContext(v.workflowContext, type, version),
+    ...(v.oneOffFollowUp === true && { oneOffFollowUp: true as const }),
     followUpContext: parseFollowUpContext(v.followUpContext),
     followUpProposal: 'followUpProposal' in v
       ? parseFollowUpProposal(v.followUpProposal)
@@ -2264,7 +2268,8 @@ export const patchJobCard = async (id: string, input: PatchJobCardInput): Promis
  */
 function readMeetingDetails(id: string, meetingContractVersion?: 2) {
   // Older servers ignore the version and still gate the flat V1 contact fields.
-  return request(`${jobPath(id)}/meeting-details${query({ meetingContractVersion, includeMetContactCapability: 'true' })}`);
+  return request(`${jobPath(id)}/meeting-details${query({ meetingContractVersion,
+    includeMetContactCapability: 'true', ...(meetingContractVersion === 2 && { includeOneOffPlan: 'true' }) })}`);
 }
 
 export async function getMeetingDetails(id: string): Promise<MeetingDetails> {
@@ -2384,7 +2389,7 @@ function parseManagerReview(v: Record<string, unknown>, details: MeetingDetails)
 function parseApprovedPlan(value: unknown) {
   const plan = object(value);
   const decision = oneOf(plan.decision, 'decision', ['ROUTINE_CONTINUE', 'ROUTINE_CONTINUE_RESCHEDULED',
-    'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED', 'NON_ROUTINE_NO_FOLLOW_UP'] as const);
+    'ROUTINE_END_ACCEPTED', 'ROUTINE_END_REJECTED', 'NON_ROUTINE_FOLLOW_UP', 'NON_ROUTINE_NO_FOLLOW_UP'] as const);
   const visit = decision !== 'ROUTINE_END_ACCEPTED' && decision !== 'NON_ROUTINE_NO_FOLLOW_UP';
   const scheduledAt = nullableCanonicalInstant(plan.scheduledAt, 'scheduledAt');
   const assignedTo = nullableString(plan.assignedTo, 'assignedTo');
@@ -2412,7 +2417,14 @@ export async function getDeclaredMeeting(id: string, allowCompletedLegacy = fals
   if (v.draftReadiness !== undefined) {
     parseDraftReadiness(v.draftReadiness, details.jobCardVersion, boolean(object(v.draftReadiness).ready, 'ready'));
   }
+  const open = v.history == null ? null : object(v.history).openSubmissionId;
+  const cycle = v.visitCycle == null ? null : object(v.visitCycle);
   return { ...details, draft: parseMeetingDraft(v.declaration),
+    ...(open != null && { openTarget: {
+      meetingSubmissionId: string(open, 'openSubmissionId'),
+      ...(cycle && { expectedVisitCycle: { id: string(cycle.id, 'cycle.id'),
+        version: positiveSafeInteger(cycle.version, 'cycle.version') } }),
+    } }),
     ...(v.approvedPlan !== undefined && { approvedPlan: parseApprovedPlan(v.approvedPlan) }),
     ...(v.managerReview !== undefined && { managerReview: parseManagerReview(v, details) }),
     ...(v.draftReadiness !== undefined && v.supportsOptionalUnpairedNote === true && { supportsOptionalUnpairedNote: true }),
@@ -3190,12 +3202,28 @@ export const withdrawJobCardFromApproval = (id: string, input: PairLifecycleInpu
 export const resumeJobCard = (id: string, input: PairLifecycleInput) => lifecycle(id, 'resume', input);
 export const cancelJobCard = async (
   id: string,
-  input: LifecycleInput & { cancelReason: string; followUpContinuity?: FollowUpCancelContinuity },
+  { meetingContractVersion, ...input }: LifecycleInput & Partial<Pick<MeetingDecisionInput,
+    'meetingContractVersion' | 'meetingSubmissionId' | 'expectedVisitCycle'>> & {
+    cancelReason: string; followUpContinuity?: FollowUpCancelContinuity },
+  options?: { requireCancellationReceipt: boolean },
 ) => {
-  const raw = await request(`${jobPath(id)}/cancel`, json('POST', input));
+  const raw = await request(`${jobPath(id)}/cancel${query({ meetingContractVersion })}`, json('POST', input));
   const parsed = parseJobCard(raw);
   const v = raw as Record<string, unknown>;
-  // JOB-009: a rescheduled follow-up visit returns its replacement.
+  // Staff can lose access to a reassigned replacement. A management recovery
+  // receipt must still identify the original card and its distinct successor.
+  if (options?.requireCancellationReceipt && input.followUpContinuity) {
+    const laterInvalidation = parsed.status === 'INVALIDATED'
+      && parsed.workflowContext.lifecycle.invalidatedFromStatus === 'CANCELLED'
+      && parsed.version >= input.expectedVersion + 2;
+    if (parsed.id !== id || !Number.isSafeInteger(parsed.version) || parsed.version < input.expectedVersion + 1
+      || (parsed.status !== 'CANCELLED' && !laterInvalidation)) invalid('cancellation');
+    const child = v.followUpJobCardId;
+    if (input.followUpContinuity.decision === 'RESCHEDULE') {
+      if (typeof child !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(child)
+        || child === id.toLowerCase()) invalid('replacement');
+    } else if (child != null) invalid('replacement');
+  }
   return {
     ...parsed,
     followUpJobCardId: typeof v.followUpJobCardId === 'string' ? v.followUpJobCardId : null,

@@ -306,7 +306,8 @@ function MeetingDetailsForm({
   const dirty = Boolean(canEdit) && (hasDraftChanges(form.draft, form.saved)
     || Object.values(contactDraft).some((value) => value !== ''));
   const ready = job.workflowContext.submissionReadiness?.draftReadiness;
-  const offerTime = !timePreferenceStale && canEdit && details.draft && details.draftWritesEnabled && !dirty
+  const offerTime = job.engagementKind !== 'PRODUCT_DEMO' && job.engagementKind !== 'TRAINING'
+    && !timePreferenceStale && canEdit && details.draft && details.draftWritesEnabled && !dirty
     && user.role === 'STAFF' && job.assignedTo === user.id && job.status === 'IN_PROGRESS'
     && (ready?.cell === 'G7' || ready?.cell === 'G14') && ready.preview?.plan && !ready.preview.plan.fixedAt;
   const editingTime = Boolean(offerTime) && editingVersion === job.version;
