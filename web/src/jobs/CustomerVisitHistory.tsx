@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { paths } from '../paths';
-import { useRealtimeInvalidation } from '../realtime/RealtimeProvider';
 import { ApiError, type CurrentUser } from '../services/api';
 import { EmptyState } from '../ui/antd/EmptyState';
 import { LoadingSkeleton } from '../ui/antd/LoadingSkeleton';
@@ -38,37 +37,41 @@ function VisitLink({ visit }: { visit: HistoryVisit }) {
 
 type Result = Awaited<ReturnType<typeof getVisitHistory>> | 'loading' | 'unavailable' | 'invalid' | 'error';
 
-export function CustomerVisitHistory({ customerId, user }: { customerId: string; user: CurrentUser }) {
+export function CustomerVisitHistory({ customerId, user, revision }: { customerId: string; user: CurrentUser; revision: number }) {
   const { role, id } = user;
   const [page, setPage] = useState({ offset: 0 });
-  const [result, setResult] = useState<Result>('loading');
+  const [response, setResponse] = useState<{ revision: number; result: Result }>();
+  const result = response?.revision === revision ? response.result : 'loading';
   // Avoid adding a transient section on servers without this optional reader.
   const [showLoading, setShowLoading] = useState(false);
   function load(offset: number) {
     setShowLoading(true);
-    setResult('loading');
+    setResponse(undefined);
     setPage({ offset });
   }
-  useRealtimeInvalidation(['customer-detail:' + customerId], () => load(page.offset));
   useEffect(() => {
     const abort = new AbortController();
     const delay = window.setTimeout(() => setShowLoading(true), 300);
+    const finish = (result: Result) => {
+      window.clearTimeout(delay);
+      setResponse({ revision, result });
+    };
     getVisitHistory(customerId, { id, role }, page.offset, abort.signal).then(data => {
       if (abort.signal.aborted) return;
       const last = lastListPageOffset(data.total);
       if (page.offset > last) return load(last);
-      setResult(data);
+      finish(data);
     }, error => {
       if (abort.signal.aborted) return;
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return setResult('unavailable');
-      setResult(error instanceof ApiError && ['MEETING_SOURCE_INTEGRITY_VIOLATION', 'INVALID_RESPONSE'].includes(error.code)
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return finish('unavailable');
+      finish(error instanceof ApiError && ['MEETING_SOURCE_INTEGRITY_VIOLATION', 'INVALID_RESPONSE'].includes(error.code)
         ? 'invalid' : 'error');
     });
     return () => {
       window.clearTimeout(delay);
       abort.abort();
     };
-  }, [customerId, id, role, page]);
+  }, [customerId, id, role, page, revision]);
   if (result === 'unavailable' || (result === 'loading' && !showLoading)) return null;
   return <section className="record-section visit-history" aria-labelledby="visit-history-title">
     <h2 id="visit-history-title">Ziyaret döngüleri</h2>

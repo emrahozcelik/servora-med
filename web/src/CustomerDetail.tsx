@@ -319,7 +319,8 @@ export function CustomerDetailView({ customer, user, staff, onRoutineCreated, vi
         {onRoutineCreated && <IndependentRoutine customer={customer} user={user}
           staff={staff.map(profile => profile.user)} onCreated={onRoutineCreated} refreshStaff={refreshStaff} />}
         {user.isActive && user.organizationId === customer.organizationId && <CustomerVisitHistory
-          key={[user.organizationId, user.id, user.role, customer.id, visitRevision].join(':')} user={user} customerId={customer.id} />}
+          key={[user.organizationId, user.id, user.role, customer.id].join(':')}
+          user={user} customerId={customer.id} revision={visitRevision} />}
         <CustomerHistory customer={customer} status={historyStatus} page={historyPage} loading={historyLoading} error={historyError}
           onStatusChange={onHistoryStatusChange} onPageChange={onHistoryPageChange} />
         {canDelete && <section className="record-section record-commands" aria-labelledby="customer-delete-title">
@@ -512,7 +513,12 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
   useEffect(() => { void load(); return () => { requestGate.current.next(); enrichmentScopeGate.current.next(); }; }, [customerId, user.role]);
   useEffect(() => { void loadHistory(historyStatus, 0); return () => { historyGate.current.next(); }; }, [customerId, historyStatus]);
   useEffect(() => { void loadSummary(); return () => { summaryGate.current.next(); }; }, [customerId]);
-  useRealtimeInvalidation([`customer-detail:${customerId}`], () => { void load('realtime'); void loadHistory(historyStatus, historyPage?.offset ?? 0); void loadSummary(); });
+  useRealtimeInvalidation([`customer-detail:${customerId}`], () => {
+    setVisitRevision(n => n + 1);
+    void load('realtime');
+    void loadHistory(historyStatus, historyPage?.offset ?? 0);
+    void loadSummary();
+  });
   useEffect(() => { if (error || editError) errorRef.current?.focus(); }, [error, editError]);
   if (denied) return <main className="customer-detail"><ResultState status="error" title="Müşteriye erişilemiyor"
     description="Bu müşteri için erişim doğrulanamadı." headingLevel={1}
