@@ -59,7 +59,7 @@ at 390 × 844 and 1440 × 900. Each engine and size covered five cases.
    without a staff draft and reload the canonical card. The separate
    management recovery drawer remains unchanged.
 
-## Held keys and choice focus
+## Held keys, pointer release and choice focus
 
 Run the [keyboard regression](../../../web/scripts/outcome-reply-keyboard.mjs)
 with `node scripts/outcome-reply-keyboard.mjs` from web. It mounts the
@@ -69,11 +69,20 @@ Chromium sent a synthetic POST when Enter repeated after retry on
 sent a POST when Enter repeated after verification. An Enter-only guard
 still allowed Space release to post in both engines.
 
-Seven checks per engine cover Enter on submit, Space with and without
+Nine checks per engine cover Enter on submit, Space with and without
 repeat, Enter on retry, choice removal, a disabled choice after a failed
-read and cancel during a pending read. Activation checks require zero
-writes until a fresh press and exactly one POST afterwards. The retry
-check also verifies that focus moves to the preview heading.
+read, cancellation during a pending read and two mouse releases. Start
+a mouse press on blocked submit during a pending read or after a 503.
+Follow the button as it moves and verify the hit target before release.
+All activation cases require zero writes until a fresh press, then exactly
+one POST to the expected endpoint with the original review identity and
+decision. Check again after the canonical read. The retry check also
+verifies that focus moves to the preview heading.
+
+The JobDetailScreen tests cover pending card reloads for staff and
+managers. A successful reload can remove the entire panel. In that case
+the card heading receives focus. A failed reload returns focus to retry.
+Focus moved elsewhere by the user stays there.
 
 The AppShell driver ran another 56 cases across the seven settings above
 and both engines. For delivery and meeting declarations it held Enter

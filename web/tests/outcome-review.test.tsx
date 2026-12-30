@@ -359,6 +359,34 @@ describe('Staff outcome reply revalidation', () => {
     return fetch;
   }
 
+  it.each([
+    ['PRODUCT_DELIVERY', 'REPORT_NOT_DELIVERED'],
+    ['SALES_MEETING', 'APPLY'],
+    ['SALES_MEETING', 'REPORT_NOT_DELIVERED'],
+  ] as const)('protects a reason-only %s reply for %s until cleared or cancelled', async (type, action) => {
+    const view = type === 'PRODUCT_DELIVERY' ? request : {
+      ...request, kind: 'CURRENT_CYCLE', lastAction: 'CONFIRM', actual: '2026-12-07T08:45:00Z', items: [],
+    };
+    await render(view, { ...job, type });
+    await act(async () => host.querySelector<HTMLInputElement>(`[data-outcome-choice="${action}"]`)!.click());
+    const protectedDraft = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const enterReason = async (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), value);
+      area().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(protectedDraft()).toBe(false);
+    await enterReason('   ');
+    expect(protectedDraft()).toBe(false);
+    await enterReason('Taslak');
+    expect(protectedDraft()).toBe(true);
+    await enterReason('');
+    expect(protectedDraft()).toBe(false);
+    await enterReason('Kapalıydı');
+    expect(protectedDraft()).toBe(true);
+    await click('Vazgeç');
+    expect(protectedDraft()).toBe(false);
+  });
+
   it('keeps the partial answer, blocks writes through retry and sends only on explicit confirmation', async () => {
     const fetch = await openReply();
     const posts = () => fetch.mock.calls.filter(([, init]) => init.method === 'POST');
@@ -426,6 +454,7 @@ describe('Staff outcome reply revalidation', () => {
     fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
     await refresh();
     expect(document.activeElement).toBe(retry());
+    expect(area().value).toBe('Taslak');
     await click('Vazgeç');
     expect(document.activeElement?.textContent).toBe('Sonuç seçeneklerini yeniden yükle');
     await refresh();
@@ -445,6 +474,34 @@ describe('Staff outcome reply revalidation', () => {
     expect(document.activeElement).toBe(closed());
     expect(closed()?.textContent).toContain('Yanıt gönderilmedi');
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([403, 200])('announces closure from the selected radio after %i', async status => {
+    const fetch = await openReply();
+    host.querySelector<HTMLInputElement>('[data-outcome-choice]:checked')!.focus();
+    fetch.mockResolvedValueOnce(Response.json({ ...request, proof: 'b'.repeat(64) }, { status }));
+    await refresh();
+    expect(area()).toBeNull();
+    expect(document.activeElement).toBe(closed());
+  });
+
+  it('keeps focus available when canceling during a card reload', async () => {
+    const reload = vi.fn(async () => {});
+    const fetch = await openReply(false, reload);
+    fetch.mockResolvedValueOnce(Response.json({ ...request, jobVersion: job.version + 1 }));
+    await refresh();
+    const pending = (value: boolean) => act(async () => root.render(
+      <RealtimeProvider>
+        <Harness job={job} disabled={false} jobReloadPending={value} onReloadJob={reload}
+          setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()} />
+      </RealtimeProvider>,
+    ));
+    await pending(true);
+    await click('Vazgeç');
+    expect(document.activeElement?.textContent).toBe('İş kartı yenileniyor…');
+    await pending(false);
+    expect(document.activeElement?.textContent).toBe('İş kartını yenile');
+    expect(document.activeElement?.tagName).toBe('BUTTON');
   });
 
   it('keeps the physical delivery confirmation and actual time through a failed refresh', async () => {

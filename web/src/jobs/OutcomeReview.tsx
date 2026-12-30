@@ -237,6 +237,7 @@ function isStaffReply(view: View | undefined, action: Action | undefined) {
 }
 
 type PanelProps = OutcomeReviewProps & {
+  headingRef?: React.RefObject<HTMLDivElement | null>;
   review: Review;
   directTrigger?: React.RefObject<HTMLButtonElement | null>;
 };
@@ -270,6 +271,9 @@ export function OutcomeReview(props: PanelProps) {
       if (target?.scrollIntoView) requestAnimationFrame(() => requestAnimationFrame(() => {
         if (document.activeElement === target) target.scrollIntoView({ block: 'center', behavior: 'instant' });
       }));
+    } else if (!previous.isConnected && previous.matches('[data-outcome-reload-options]')) {
+      // A review-only retry can remove the last control without reloading the card.
+      props.headingRef?.current?.focus();
     } else if (choice && previous.matches(':disabled')) {
       previous.closest('[data-outcome-review]')?.querySelector<HTMLButtonElement>('[data-outcome-retry]')?.focus();
     }
@@ -300,6 +304,13 @@ function OutcomePanel(props: PanelProps & {
   const { view, action } = review;
   const focusReload = useRef(false);
   const group = useRef<HTMLFieldSetElement>(null);
+  const pendingMessage = useRef<HTMLParagraphElement>(null);
+  const { headingRef } = props;
+  // A recovery action can replace this whole panel on a successful read.
+  useLayoutEffect(() => () => {
+    if (pendingMessage.current === document.activeElement) headingRef?.current?.focus();
+  }, [headingRef]);
+  const reloadButton = useRef<HTMLButtonElement>(null);
   const { onEditingChange } = props;
   useEffect(() => {
     if (!action) return;
@@ -310,17 +321,37 @@ function OutcomePanel(props: PanelProps & {
   // Access loss clears the view/selection in useOutcomeReview.
   const staffReply = isStaffReply(view, action);
   const reloadJob = review.jobChanged ? props.onReloadJob : undefined;
-  if ((review.failed || reloadJob) && !staffReply)
+  const blocked = review.failed || !!reloadJob;
+  useLayoutEffect(() => {
+    if (!focusReload.current) return;
+    const pending = pendingMessage.current;
+    if (pending && document.activeElement === pending) return;
+    const target = pending ?? reloadButton.current ?? group.current?.querySelector<HTMLInputElement>('input');
+    focusReload.current = !!pending;
+    if (target && !target.matches(':disabled')) target.focus();
+    else if (document.activeElement === document.body) props.headingRef?.current?.focus();
+  });
+  if (blocked && !staffReply && props.jobReloadPending) {
+    return <p role="status" tabIndex={-1} ref={pendingMessage}
+      onBlur={event => { if (event.relatedTarget) focusReload.current = false; }}>İş kartı yenileniyor…</p>;
+  }
+  if (blocked && !staffReply)
     return (
       <button
         type="button" className="secondary-button" disabled={props.disabled || props.jobReloadPending}
-        onClick={reloadJob ?? review.refresh}
+        data-outcome-reload-options={reloadJob ? undefined : ''}
+        onClick={reloadJob ? event => {
+          focusReload.current = event.currentTarget === document.activeElement;
+          void reloadJob();
+        } : review.refresh}
         ref={button => {
-          if (button && focusReload.current) {
-            focusReload.current = false;
-            button.focus();
-          }
-          return props.trackFocus(button);
+          if (!button) return;
+          reloadButton.current = button;
+          const capture = props.trackFocus(button);
+          return () => {
+            if (typeof capture === 'function') capture();
+            reloadButton.current = null;
+          };
         }}
       >
         {reloadJob ? 'İş kartını yenile' : 'Sonuç seçeneklerini yeniden yükle'}
@@ -407,7 +438,8 @@ function OutcomePanel(props: PanelProps & {
           cancel={() => {
             const checking = review.refreshing || props.jobReloadPending;
             props.setReplyVersion(staffReply && (checking || review.failed || reloadJob) ? 'cancelled' : null);
-            if (!checking || !staffReply) {
+            if (props.jobReloadPending && reloadJob) focusReload.current = true;
+            else if (!checking || !staffReply) {
               if (review.failed || reloadJob) focusReload.current = true;
               else group.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
             }
@@ -458,6 +490,7 @@ export function OutcomeFields({
   const [now, setNow] = useState(() => isoInstantToLocalDateTime(new Date().toISOString()));
   const [error, setError] = useState('');
   const lock = useRef(false);
+  const blockedPointer = useRef(false);
   const prefix = useId();
   const [busy, setPending] = useState(false);
   const titleRef = useRef<HTMLLegendElement>(null);
@@ -481,8 +514,9 @@ export function OutcomeFields({
   useEffect(() => {
     if (attempt) invalid.current?.focus();
   }, [attempt]);
-  // The recovery drawer retains reason and purpose. These other fields live only in this editor.
-  const localEdits = Object.values(times).some(Boolean) || deliveryResult !== 'UNKNOWN'
+  // Unlike the recovery drawer, the inline staff reply owns its only copy of the reason.
+  const unsavedReason = isStaffReply(view, action) && reason.trim() !== '';
+  const localEdits = unsavedReason || Object.values(times).some(Boolean) || deliveryResult !== 'UNKNOWN'
     || physical || contact || channel || plan;
   useUnsavedChanges(
     action && view && localEdits ? (busy ? 'saving' : 'dirty') : null,
@@ -775,7 +809,15 @@ export function OutcomeFields({
               event.preventDefault();
             }
           }}
-          onClick={() => void submit()}>
+          onPointerDown={event => {
+            if (event.isPrimary) blockedPointer.current = replyBlocked;
+          }}
+          onClick={event => {
+            // A release after a refresh still belongs to the original press.
+            // Keyboard and assistive activations do not have a click count.
+            if (event.detail > 0 && blockedPointer.current) return;
+            void submit();
+          }}>
           {busy ? 'Gönderiliyor…' : command}
         </button>
       </div>

@@ -6,6 +6,8 @@ import { createServer } from 'vite';
 async function check(browser, origin, scenario) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(15000);
+  const mouse = scenario.startsWith('mouse');
+  const afterFailure = scenario === 'retry' || scenario === 'mouse-retry';
   const writes = [];
   const errors = [];
   let reads = 0;
@@ -16,12 +18,12 @@ async function check(browser, origin, scenario) {
   await page.route('**/api/**', async route => {
     const req = route.request();
     if (req.method() !== 'GET') {
-      writes.push(req.method());
+      writes.push({ method: req.method(), url: req.url(), body: req.postDataJSON() });
       return route.fulfill({ json: { phase: 'AWAITING_MANAGER' } });
     }
     assert.equal(new URL(req.url()).pathname, '/api/job-cards/job/outcome-review');
     if (triggered && ++reads === 1) {
-      if (scenario === 'retry') return route.fulfill({ status: 503, json: {} });
+      if (afterFailure) return route.fulfill({ status: 503, json: {} });
       await pending;
       if (scenario === 'radio-failure') return route.fulfill({ status: 503, json: {} });
     }
@@ -63,26 +65,59 @@ async function check(browser, origin, scenario) {
       return;
     }
 
-    if (scenario === 'retry') await retry.focus();
-    else assert(await focused(send));
     const key = scenario.startsWith('space') ? 'Space' : 'Enter';
-    await page.keyboard.down(key);
-    release();
-    await page.locator('[data-outcome-submit]:not([aria-disabled])').waitFor();
-    // Repeat without keyup after a successful read. Native button activation
-    // must wait for a fresh press, even when submit already owned focus.
-    if (scenario !== 'space') await page.keyboard.down(key);
-    await page.keyboard.up(key);
+    if (afterFailure) await retry.waitFor();
+    if (mouse) {
+      const center = async () => {
+        await send.scrollIntoViewIfNeeded();
+        const box = await send.boundingBox();
+        assert(box);
+        const point = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.mouse.move(point[0], point[1], { steps: 4 });
+        assert(await send.evaluate((button, [x, y]) => button.contains(document.elementFromPoint(x, y)), point),
+          'pointer must be over submit');
+      };
+      await center();
+      await page.mouse.down();
+      if (afterFailure) await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      release();
+      await page.locator('[data-outcome-submit]:not([aria-disabled])').waitFor();
+      // Follow the same button when the retry message disappears.
+      await center();
+      await page.mouse.up();
+    } else {
+      if (scenario === 'retry') await retry.focus();
+      else assert(await focused(send));
+      await page.keyboard.down(key);
+      release();
+      await page.locator('[data-outcome-submit]:not([aria-disabled])').waitFor();
+      if (scenario !== 'space') await page.keyboard.down(key);
+      await page.keyboard.up(key);
+    }
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.deepEqual(writes, []);
-    assert.equal(reads, scenario === 'retry' ? 2 : 1);
+    assert.equal(reads, afterFailure ? 2 : 1);
     if (scenario === 'retry') {
       assert(await focused(page.locator('[data-outcome-fields] h3')));
       await send.focus();
     }
-    assert(await focused(send));
-    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST'), page.keyboard.press(key)]);
-    assert.deepEqual(writes, ['POST']);
+    if (!mouse) assert(await focused(send));
+    const reread = page.waitForResponse(r => r.request().method() === 'GET'
+      && new URL(r.url()).pathname === '/api/job-cards/job/outcome-review');
+    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST'),
+      mouse ? send.click() : page.keyboard.press(key)]);
+    await reread;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(reads, afterFailure ? 3 : 2);
+    assert.equal(writes.length, 1);
+    const { clientActionId, ...payload } = writes[0].body;
+    assert.match(clientActionId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    assert.equal(writes[0].method, 'POST');
+    assert.equal(writes[0].url, origin + '/api/job-cards/job/outcome-review?includeSaleCapability=true');
+    assert.deepEqual(payload, {
+      jobVersion: 3, reviewId: 'open', reviewVersion: 1, proof: 'a'.repeat(64),
+      action: 'REPORT_NOT_DELIVERED', deliveryResult: 'UNKNOWN', reason: 'Teslim edilmedi.',
+    });
   } finally {
     release();
     await page.close();
@@ -99,7 +134,7 @@ try {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
-      for (const scenario of ['submit', 'space', 'space-repeat', 'retry', 'radio-removed', 'radio-failure', 'cancel-pending']) {
+      for (const scenario of ['mouse', 'mouse-retry', 'submit', 'space', 'space-repeat', 'retry', 'radio-removed', 'radio-failure', 'cancel-pending']) {
         try {
           await check(browser, origin, scenario);
           console.log(engine.name(), scenario, 'passed');

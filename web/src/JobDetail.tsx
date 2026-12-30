@@ -1236,6 +1236,7 @@ export function JobDetailPanel({
   const withdrawnDelivery = hasWithdrawnDeliveryOffer(job);
   // The recovery drawer owns decisions for an open change request. Its
   // separate reoffer entry still needs a current read while the drawer is closed.
+  const headingRef = useRef<HTMLDivElement>(null);
   const review = useOutcomeReview(
     job, Boolean(outcomeReview) || withdrawnDelivery, outcomeReview?.onHold, staffAcceptance, outcomeReview?.holdRevision,
   );
@@ -1629,7 +1630,7 @@ export function JobDetailPanel({
           notes → timeline. Narrow keeps the responsibility panel and its primary
           commands directly below the strip; desktop keeps them in the work rail
           (DECISIONS.md UI-005). */}
-      <div data-job-detail-section="heading">
+      <div data-job-detail-section="heading" tabIndex={-1} ref={headingRef}>
         <PageHeader eyebrow={narrow ? undefined : typeLabel} fallbackTitle={job.title} />
         <div className="detail-heading-meta" data-job-detail-meta="true">
         {narrow && <span className="page-header-eyebrow">{typeLabel}</span>}
@@ -1679,7 +1680,7 @@ export function JobDetailPanel({
           mobile offer. Keep OutcomeReview mounted when the shell changes. */}
       {priorityOffer && responsibilitySection}
       {priorityOffer && narrowDecisionSection}
-      {outcomeReview && <OutcomeReview {...outcomeReview} key={job.id} job={job} review={review}
+      {outcomeReview && <OutcomeReview {...outcomeReview} key={job.id} job={job} review={review} headingRef={headingRef}
         directTrigger={directTrigger}/>}
       {!outcomeReview && withdrawnDelivery && review.failed && (
         <button type="button" className="secondary-button" onClick={review.refresh}>
