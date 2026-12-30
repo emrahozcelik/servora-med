@@ -2,7 +2,7 @@
 
 Use [the release order](ENG-yol-haritasi-ve-karar-kaydi.md#8-uygulama-sırası-ve-kabul)
 and [the FP scenarios](ENG-B-follow-up-planning.md#8-acceptance-scenarios--implementation-evidence-required).
-This is a working checklist for the candidate based on #855. V2 remains off.
+This is a working checklist for the candidate on main after #857. V2 remains off.
 Record each run against the exact commit and tree. Use PASS for a verified
 expectation, FAIL for a reproduced deviation, HOLD for a blocked prerequisite
 and NOT RUN for unexecuted cases. A fixture covers only its specific assertion.
@@ -28,7 +28,198 @@ and NOT RUN for unexecuted cases. A fixture covers only its specific assertion.
 | Delivery | Both occurrences remain distinct and unchanged saves send no request | Second occurrence previously shifted one hour. Both single and batch paths preserve the minute | PASS · [delivery regression](../../../web/tests/job-detail-committed-refresh.test.tsx) |
 | Cancellation | No false success after loss of authority or an unrelated receipt | Wrong organization rejected and explicit retry retains original payload | PASS · [drawer](../../../web/tests/rescue-003b-manager-recovery-form.test.tsx) and [transport](../../../web/tests/jobs-api.test.ts) |
 | Customer visits | Only authorized links, distinct roots, active and ended groups, legacy and one-off states | Browser fixtures for staff and manager, missing reader hidden on real sessions | PASS · [customer regressions](../../../web/tests/crm-detail-screen.test.tsx) |
-| Controlled reader | Same PG17 ledger, authentication, roles, effective grants and profile | Default reader absent. Positive browser responses are fixtures | HOLD · [reader contract](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history) |
+| Controlled reader | Same PG17 ledger, cookie authentication and role-scoped reads | Default endpoints absent. Two pages of exact IDs and links for staff and management | PASS · [local run](#controlled-v1-run) · [reader contract](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history) |
+| Test database access | Check the restricted runtime before and after the local restore | Role membership, meeting column grants, ledger privileges, function and trigger ownership, and three denied writes verified | PASS · [test profile](../../../web/scripts/eng-accept-access.mjs) |
+| Release profile | Verify the exact post-installation inventory and full effective V5b release ACL | V5b verified on 089 before the pending schema. The official verifier rejects the augmented inventory on the source and both restores with `PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH` | HOLD · No published binding for this test ledger |
+
+## Controlled V1 run
+
+Revision 4, 30 December 2026, [main 036b79e2](https://github.com/emrahozcelik/servora-med/commit/036b79e2ecc1f2d2082eed757c73ae00906ba732),
+tree `c585b20655b5220b53ecc6d3e189a46778283123`,
+[hosted CI #2442](https://github.com/emrahozcelik/servora-med/actions/runs/52679396912).
+That CI result covers the base only. The local candidate includes a
+[server change](../../../server/src/modules/job-cards/service.ts),
+[receipt regressions](../../../server/tests/bring-forward-replay.test.ts) and
+[separate creation regressions](../../../server/tests/job-card-crud-service.test.ts).
+The release profile, registration defaults and typed writer remain unchanged.
+
+Build server and web with Node 22. From a clean checkout without local .env
+files, run [the PG17 launcher](../../../web/scripts/eng-accept-pg17.sh) with
+`bash web/scripts/eng-accept-pg17.sh`. Put PostgreSQL 17 tools on PATH and
+set `JCID_BROWSER_EXECUTABLE` to Chrome. The launcher requires Linux,
+OpenSSL, installed dependencies and free loopback ports 55411, 55412 and 55419.
+It prints a private evidence directory and disposes of its temporary cluster.
+Keep logs, screenshot hashes and the runner diff together outside Git.
+
+- Verified 089 V5b before installing the pending ledger as schema owner in
+  PG17.12. Applied the ledger test grants from the platform suite. Checked
+  effective read, cancellation and membership restrictions as non-superuser
+  `eng_runtime`. The bootstrap account loads synthetic F4 data before the API starts.
+  The [access checks](../../../web/scripts/eng-accept-access.mjs) also inspect
+  column UPDATE, TRUNCATE, PUBLIC, cancellation execution and all seven
+  pending trigger bindings. Three non-mutating write attempts returned 42501.
+  The release inventory mismatch is expected in this test-only setup. It
+  prevents claiming release readiness even though scoped reads work.
+- [Browser and HTTP runner](../../../web/scripts/eng-accept-v1.mjs) uses
+  real login, cookie authentication and password checks. Default API paths
+  for the two reads, independent start and move returned 404. A test-only
+  binding serves both reads, C1 move and V1 cancellation. Only the new
+  fixture customer also has a direct V1 routine endpoint. Ordinary creation,
+  assignment acceptance and START use the default server on the same database.
+  Calendar and typed draft writes remain off. No identity headers
+  or fabricated response bodies. Failure injection drops a network request,
+  drops a response after commit and rejects a specific receipt in PG17.
+- Staff saw 3 plans and 4 visits, management 4 plans and 5 visits.
+  Unauthenticated reads returned 401. Missing and cross-organization
+  customers each returned 200 with a private, uncached empty page and zero
+  total. A mandatory password change blocked both reads and receipt replay. After V1 cancellation and replacement both saw the historical
+  root and one active member. Replays preserved the chain. The active member
+  moved from day 18 to 12 with both ledger entries valid.
+- [Scope checks](../../../web/scripts/eng-accept-scope.mjs) compare both history
+  pages with the authorized PG17 card IDs after fixture changes (9 staff,
+  11 management). They also
+  exercise customer switching with a delayed response and a contradictory
+  creation record. The duplicate is removed before the dump.
+- The original main returned the stored move receipt after manager demotion
+  or deactivation between authentication and replay. The fix reads active
+  identity, exact role, organization and card visibility in one current
+  repeatable-read snapshot. Both same-cookie retries returned 403 without
+  receipt fields or effects. Restoring authority allowed the original receipt.
+- [Planning checks](../../../web/scripts/eng-accept-planning.mjs) compare
+  three PG17 lateness reports using a future reporting clock. A separate
+  synthetic incident confirms the positive result. Real acceptance and START
+  requests use the database clock and the normal 30-minute tolerance.
+- FP-03 uses two marked FOLLOW_UP roots, each continued by a V1 cancellation
+  and replacement. Both active members have valid evidence and distinct cycle
+  IDs. Under JOB-008 the displayed title supplies the purpose when no
+  structured purpose exists. Each title exactly matches a different catalog
+  SKU and name. The verification joins the catalog in the test. V1 stores
+  no product foreign key on these follow-ups. Typed approval is outside this run.
+- AK-03 exposed an ordinary POST /api/job-cards/ creating a second FOLLOW_UP
+  at a different time (201). With the ledger installed, the ordinary writer
+  now checks [verified open routines](../../../server/src/modules/job-cards/routine-start.ts)
+  under the customer lock, including when the client uses the default API.
+  The same request returns 409 with an empty conflict list. The check reuses
+  JOB-008 normalization. It does not infer synonyms, infer legacy membership,
+  or change the no-ledger behavior. The legacy V1 routine fixture is isolated
+  from the product UI. No confirmation or reason field was added to that UI.
+- FP-13 also exercises a separate dump copy with the active tip pointing
+  back to the cancelled root. All triggers and constraints are installed at
+  read time. Both readers and the move reject the inconsistent member. The
+  12 table fingerprints stay unchanged. Recovery uses the clean restore.
+- Chrome 159, built AppShell, both roles, 320×800, 390×844, 768×1024,
+  1440×900, 200% root font size, reduced motion and 320×225 at DPR 4
+  (400% reflow equivalent). The first eligible action measured at least 142×47
+  CSS pixels. No document overflow. Native zoom remains untested.
+- Component evidence for revisions, explicit decisions and preference
+  semantics lives in [meeting details](../../../web/tests/meeting-details.test.tsx).
+  It does not establish a live V2 round trip.
+- [Ordinary creation checks](../../../server/tests/eng-routine-purpose-postgres.test.ts)
+  reproduced both external findings before the fix. The 836 ledger rejected
+  unrelated work and a current CUSTOMER_VISIT root admitted a duplicate.
+  Ordinary checks now read verified plans independently of writer capability.
+  Both roles, reversed order, distinct purposes and no-ledger compatibility
+  passed. The separate independent-start writer still requires the full guard.
+  The incoming CUSTOMER_VISIT decision is recorded in revision 9 below.
+- All 503 server test files ran through the six CI partitions plus platform
+  discovery. Initial results were 6,426 passed, 3 failed and 8 skipped.
+  The isolated platform retry passed 61/61. The history test now checks a
+  fixed Toronto gap and accounts for installed Nassau history. CRM performance,
+  old web reader and synthetic DR opt-ins passed. Combined by file after retries,
+  6,434 passed, 1 failed and 2 real R2 cases were skipped. See r4-summary.txt
+  and r4-cases.txt in the local revision 4 archive.
+- The dense 31-day intervention report exceeded 120 seconds even alone on
+  default PG17.12. A separate diagnostic using jit=off passed 11/11 with
+  the dense case at 9.269 seconds. The default result remains open. No
+  production setting changed. Server build and the controlled V1 run passed.
+  The previous unchanged web build passed 582 tests. Hosted CI is pending.
+
+### Revision 5 · local report verification · 30 December 2026
+
+The unmodified 036b79e2 report exceeded the 120 s dense test limit on
+isolated PostgreSQL 17.12 (120.023 s). The revised query narrows recovery
+checks to candidate openings and separates accepted proposals before
+checking their report scope. The shared evidence validator still sees
+duplicate openings. The added assertion requires one unverified offer
+and zero decisions for duplicate evidence.
+
+With default JIT and unchanged limits, 11/11 report tests passed. The
+310/3,100-card test took 16.472 s and 19.761 s on two fresh clusters.
+The 3,100-card EXPLAIN ANALYZE execution times were 3.073 s and 3.229 s.
+The revision 4 full inventory above remains historical. Revision 5 has
+targeted local coverage only. Combined acceptance and release remain open.
+
+### Revisions 7 and 8 · main after #857 · 30 December 2026
+
+[Main 415fc3cd](https://github.com/emrahozcelik/servora-med/commit/415fc3cde3de13de6e37c802d18263a5b7ebecd9)
+passed [hosted CI](https://github.com/emrahozcelik/servora-med/actions/runs/52777045156).
+Applying the remaining 15 files reproduced the R7 tree
+`0b1119d389e71c3dab5cc9d05ef5b75ddba45e8f`. R7 had 6,437 server passes
+and two real R2 skips, plus 5,198 web passes. Those results are historical.
+The fresh local builds and 132-chunk budget passed. PG17.12 passed 234/234
+in 13 files, including history, report, CRUD, routine and receipt regressions.
+The dense case completed in 16.60 s with default JIT. This supersedes the
+open report result above. Hosted CI and the release artifact cover main only.
+
+R8 adds the [FP-16 interaction matrix](../../../web/scripts/eng-accept-modes.mjs)
+and updates the runner and notes. Server and application sources match R7.
+The isolated V1 run uses Chrome 159, real staff and manager sessions and
+one accepted follow-up. Each role uses all seven modes. Every conflict
+returns 409 with the selected time retained, error focused and 20 table
+fingerprints unchanged. Correcting the time returns 200 with receipt focus,
+one revision, one version increment, no sibling change and one plan on reload.
+Staff retains the original acceptance. Manager sees the warning and removal
+message and the job returns to NEW with no acceptance. The next manager
+case begins with a fresh staff acceptance. The restored 12 tables match.
+The evidence archive contains logs, screenshots, source patch and tree ID.
+The 320×225 DPR 4 case measures reflow. See revision 9 for native Chrome zoom.
+
+### Revision 9 · AK-03 decision and Chrome 400% · 30 December 2026
+
+The owner confirmed that an ordinary CUSTOMER_VISIT at a different time must
+respect the same verified purpose as FOLLOW_UP. Allow another purpose, subject
+to existing scheduling checks. No extra confirmation, forced link or user
+input. The [service](../../../server/src/modules/job-cards/service.ts) checks
+the verified active member or routine root under the customer lock. Avoid
+inferring a purpose from an unverified legacy plan. No change to ledger-free
+installations, independent-start requirements or other work types.
+
+Three regressions first reproduced the unintended create in the service,
+836 schema fixture and current ledger. [PG17 scenarios](../../../server/tests/eng-routine-purpose-postgres.test.ts)
+cover each incoming kind, normalization, both roles and the three schema
+profiles. With the current ledger, both transactions wait on the same customer.
+If the independent start wins, the ordinary command gets CUSTOMER_VISIT_DUPLICATE.
+If the ordinary command wins, the independent review is stale. Both orders
+leave exactly one card for that purpose.
+
+[Chrome checks](../../../web/scripts/eng-accept-modes.mjs) use temporary
+profiles and the 400% option in Chrome Appearance. The native case starts at
+1280×900 DPR 1, verifies 320×225 DPR 4 with visual viewport scale 1 and
+rechecks after reload. The browser surface is captured without a CSS clip.
+For each move check the complete request, unique UUID, version and null cycle
+of the routine root. Only the manager API receives the exact conflicting
+card, assignee and interval. Both roles see the same plain-language error.
+Verify the visible time and action label after reload, alongside the API.
+The V1 move is covered. Typed, paired and legacy workflows need separate evidence.
+The targeted PG17 run passed 272/272 tests in 14 files including customer
+visit policy. R7 totals predate this service change.
+
+### E1 and AK-03 after R9 · 30 December 2026
+
+The [E1 decision](../2026-12-12-outcome-review-v3/decisions.md) must leave a
+known conflict with management. R9 could pass a duplicate independent purpose
+to staff and reject it only at APPLY. [Regression tests](../../../server/tests/outcome-review-postgres.test.ts)
+use the controlled ledger and a real prior-cycle request. A conflicting
+CONFIRM for a new visit now returns 409 without changing the pending review,
+version, receipt or event history. A distinct purpose can be submitted on the
+same review. An existing exact target still links without creating another card.
+
+The final check remains under lock. When a conflict first appears after
+CONFIRM, APPLY preserves the original offer, request and source plan. The
+failed intent is consumed and the manager can return the review. The
+[concurrency tests](../../../server/tests/eng-routine-purpose-postgres.test.ts)
+also verify a single winner receipt, exact replay and no extra effects from
+retrying either command. This local coverage does not certify a release.
 
 ## End-to-end acceptance
 
@@ -38,33 +229,33 @@ server test or a browser stub cannot close an end-to-end row.
 
 | Scenario | Expected | Observed | Status |
 | --- | --- | --- | --- |
-| FP-01a | Move the same job, preserve one reservation, retire prior reminders, lateness and adverse metrics | No scheduler run | NOT RUN |
-| FP-01b | Complete and approve, replay and refresh. One successor in the same cycle or zero after end. No resurrection | No full chain | NOT RUN |
-| FP-01c | Abort, conflict and lost response separately. Keep the plan or resolve by receipt | No combined run | NOT RUN |
-| FP-02 | Preserve supported kind and scope transitions. Offer separate work for incompatible intent | Pending | NOT RUN |
-| FP-03 | Explicitly select one authorized purpose without changing another | Pending | NOT RUN |
-| FP-04 | Keep unrelated delivery, training and product work independent | Pending | NOT RUN |
-| FP-05 | Distinguish self-service, another assignee and invalid offers | Read scope only | NOT RUN |
-| FP-06 | Cancel or change customer without mutation, draft or receipt leakage | Pending | NOT RUN |
-| FP-07 | Keep, change, explain OTHER, restore or invalidate suggested times | Pending | NOT RUN |
-| FP-08 | Distinguish preference from confirmed appointment even at equal times | Pending | NOT RUN |
-| FP-09 | Preserve preference and reason through late, past or occupied plan review | Pending | NOT RUN |
-| FP-10 | Create one child on approval only, with no repeated data entry | Pending | NOT RUN |
-| FP-11 | Race two keys. Replay the winning receipt and the original rejection for the losing key. Neither replay adds effects | Pending | NOT RUN |
-| FP-12 | Recheck start, reassignment, expiry and version without retargeting | Pending | NOT RUN |
-| FP-13 | Distinguish failed, empty and unactionable reads, Calendar off with Core checks, unknown legacy and corrupt modern data | Reader fixtures only | NOT RUN |
-| FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | Pending | NOT RUN |
-| FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | Pending | NOT RUN |
-| FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | Fixture geometry only | HOLD |
-| AK-03 | Bring forward a selected existing card or create separate work without a duplicate | Pending | NOT RUN |
-| AK-05 | Highlight changed fields, preserve drafts and reuse recorded context | Pending | NOT RUN |
-| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | Pending | NOT RUN |
-| Compatibility | Published old and new readers and writers in both directions. Read and finish open typed records during writer pause. Check PM/V3, reports, linked sales and restore | Published builds and controlled ledger required | HOLD |
+| FP-01a | Move the same job, preserve one reservation, retire prior reminders, lateness and adverse metrics | Day 20 → 15 on the same job. Old slot empty, one new slot. Stale reminder and lateness tick had no effects across 20 tables. Organization, manager and own reports counted 0 at the old date and 1 on the control date | PASS |
+| FP-01b | Complete and approve, replay and refresh. One successor in the same cycle or zero after end. No resurrection | Typed workflow outside this V1 run | HOLD |
+| FP-01c | Abort, conflict and lost response separately. Keep the plan or resolve by receipt | Cancel and occupied time kept all effects. Dropped success replayed the same body, key and receipt | PASS |
+| FP-02 | Preserve supported kind and scope transitions. Offer separate work for incompatible intent | TRAINING rejected with 400. Full alternative and approval path outstanding | HOLD |
+| FP-03 | Explicitly select one authorized purpose without changing another | Two authorized active cycles. Cross-cycle request rejected. Explicit browser selection moved the later plan 48 → 45. Day 46, its offer, revisions, notes, activity and cycle stayed identical | PASS |
+| FP-04 | Keep unrelated delivery, training and product work independent | Training in Chrome, delivery and demo over HTTP. One new card across retries. Exact decimal quantity and all unrelated job rows unchanged | PASS |
+| FP-05 | Distinguish self-service, another assignee and invalid offers | Owner succeeded, foreign assignee 404, expired offer 409. Demotion and deactivation denied the stored receipt with 403. Authorized retry unchanged | PASS |
+| FP-06 | Cancel or change customer without mutation, draft or receipt leakage | Cancel had no effects. A delayed read and a committed move with its response held across page navigation left no selection, draft or receipt on the other customer. Exact retry returned the original receipt | PASS |
+| FP-07 | Keep, change, explain OTHER, restore or invalidate suggested times | Typed workflow outside this V1 run | HOLD |
+| FP-08 | Distinguish preference from confirmed appointment even at equal times | Typed workflow outside this V1 run | HOLD |
+| FP-09 | Preserve preference and reason through late, past or occupied plan review | Typed workflow outside this V1 run | HOLD |
+| FP-10 | Create one child on approval only, with no repeated data entry | Typed workflow outside this V1 run | HOLD |
+| FP-11 | Race two keys. Preserve the winning receipt and reject stale retries without extra effects | Two overlapping PG transactions. Only the winning receipt persisted. The losing key was re-evaluated and returned 409 immediately and after a later update. Original winner receipt preserved | PASS |
+| FP-12 | Recheck start, reassignment, expiry and version without retargeting | Started 409, reassigned 404, expired 409. Staff draft preserved after conflict. Early START rejected, acceptance retained on move, stale START rejected, current START succeeded in the new window | PASS |
+| FP-13 | Distinguish failed, empty and unactionable reads, Calendar off with Core checks, unknown legacy and corrupt modern data | Read failure and retry, empty and expired lists, Calendar-off collision and legacy identity verified. Contradictory origin and inconsistent active member blocked both reads and move. Clean restore matched | PASS |
+| FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | Typed workflow outside this V1 run | HOLD |
+| FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | Late receipt fault rolled back across 20 tables. Restore matched 12 tables, default repository and scoped reads. Published client pending | HOLD |
+| FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | V1 routine root passed 16/16 for both roles with native Chrome 400% in addition to reflow. Other sources, typed and paired flows require separate evidence | HOLD |
+| AK-03 | Resolve same-purpose conflicts without duplicating an existing obligation | Local V1 passed for both incoming FOLLOW_UP and CUSTOMER_VISIT, both race orders, hidden plans and distinct-purpose replay. Published client compatibility remains open | HOLD |
+| AK-05 | Highlight changed fields, preserve drafts and reuse recorded context | Component coverage only. Live typed revision requires separate authorization | HOLD |
+| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | Component coverage only. Live typed review requires separate authorization | HOLD |
+| Compatibility | Published old and new readers and writers in both directions. Read and finish open typed records during writer pause. Check PM/V3, reports, linked sales and restore | PM, V3, reports and sales regressions passed, including d5ae4c7 V6 reads. Published ENG build pairs outstanding | HOLD |
 
 ## Remaining gates in order
 
-1. Review the exact PR head and hosted CI. Merge needs explicit authorization.
-   Verify resulting main CI and the exact release package digest after any merge.
+1. Recheck the candidate hash, independent review and hosted CI after any change.
+   Verify the official package digest before any protected rehearsal.
 2. Use isolated PG17 with real authenticated sessions and explicitly authorized
    controlled bindings. Capture before/after production CSS, 320×800, 390×844,
    768×1024, 1440×900, 200% text, calibrated 400% zoom and reduced motion.

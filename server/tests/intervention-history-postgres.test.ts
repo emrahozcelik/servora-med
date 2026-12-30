@@ -332,16 +332,26 @@ describe.skipIf(!databaseUrl)('RESCUE-005/C1 PostgreSQL intervention history', (
     });
   });
 
-  it('resolves local calendar bounds at Havana folds, Nassau gaps and the skipped Apia date', async () => {
+  it('resolves local calendar bounds at Havana folds, Toronto gaps, historical Nassau and the skipped Apia date', async () => {
     await withIntentSchema(databaseUrl, async pool => {
       const scope = await fixture(pool);
       const service = history(pool);
       // Havana repeated midnight on this recorded fall-back day.
       const havanaFold = '2025-11-02';
+      // Some tzdata builds use Toronto's pre-1970 rules for Nassau, others
+      // retain local history. Identify the installed offset away from the
+      // boundary. Always exercise the exact half-hour gap in Toronto itself.
+      const { rows: [nassau] } = await pool.query(`
+        SELECT extract(hour FROM timestamptz '1919-03-31 12:00Z' AT TIME ZONE 'America/Nassau')::int AS hour
+      `);
+      expect([7, 8]).toContain(nassau.hour);
       for (const [zone, day, startAt, endExclusiveAt] of [
         ['America/Havana', havanaFold, '2025-11-02T04:00:00.000000Z', '2025-11-03T05:00:00.000000Z'],
         ['America/Havana', '2026-03-08', '2026-03-08T05:00:00.000000Z', '2026-03-09T04:00:00.000000Z'],
-        ['America/Nassau', '1919-03-31', '1919-03-31T04:30:00.000000Z', '1919-04-01T04:00:00.000000Z'],
+        ['America/Toronto', '1919-03-31', '1919-03-31T04:30:00.000000Z', '1919-04-01T04:00:00.000000Z'],
+        ['America/Nassau', '1919-03-31',
+          nassau.hour === 8 ? '1919-03-31T04:30:00.000000Z' : '1919-03-31T05:00:00.000000Z',
+          nassau.hour === 8 ? '1919-04-01T04:00:00.000000Z' : '1919-04-01T05:00:00.000000Z'],
         ['Pacific/Apia', '2011-12-30', '2011-12-30T10:00:00.000000Z', '2011-12-30T10:00:00.000000Z'],
       ] as const) {
         await pool.query('UPDATE organizations SET timezone = $2 WHERE id = $1', [scope.organizationId, zone]);

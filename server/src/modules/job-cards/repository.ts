@@ -3,7 +3,7 @@ import { ROUTINE_START_OPERATION } from './routine-start-command.js';
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, preferenceReceipt, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
 import { readVisitSource, supportsOneOff, supportsRoutineReview, visitOrigin, visitCycleWriter } from './visit-cycle.js';
-import { reviewRoutineStart, type RoutineReview } from './routine-start.js';
+import { hasOpenRoutinePurpose, reviewRoutineStart, type RoutineReview } from './routine-start.js';
 import type { JobCardMutationReceipt } from './types.js';
 import { meetingSourceFrom, type MeetingSourceReader } from './meeting-source.js';
 import { RESOLUTION_EVENT } from './meeting-history-restore.js';
@@ -1482,6 +1482,7 @@ export interface JobCardTransaction
   };
   lockVisitForMove?(job: JobCard): ReturnType<typeof readVisitSource>;
   reviewRoutineStart?: RoutineReview;
+  hasOpenRoutinePurpose(actor: JobCardActor, customerId: string, title: string): Promise<boolean>;
   lockMeetingReferences(input: MeetingReferenceRequest): Promise<LockedMeetingReferences | null>;
   submissionPreference?: (job: JobCard, signature: string) => Promise<DraftTimePreference | null>;
   pendingMeetingSubmission?: PendingSubmission;
@@ -4246,6 +4247,10 @@ export class PostgresJobCardTransaction implements JobCardTransaction {
         WHERE organization_id = $1 AND id = $2`, [organizationId, userId]);
     const row = result.rows[0];
     return row ? { id: row.id, organizationId: row.organization_id, role: row.role, isActive: row.is_active } : null;
+  }
+
+  hasOpenRoutinePurpose(actor: JobCardActor, customerId: string, title: string) {
+    return hasOpenRoutinePurpose(this.client, actor, customerId, title);
   }
 
   async findCustomerVisitDuplicate(input: CustomerVisitDuplicateInput): Promise<CustomerVisitDuplicate | null> {

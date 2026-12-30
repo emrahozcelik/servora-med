@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { AppError } from '../../errors/index.js';
 import type { RealtimeEventPublisher } from '../realtime/event-bus.js';
 import type { RealtimeEventRecord } from '../realtime/types.js';
 import { PostgresAssignmentOfferExpiryRepository } from './assignment-offer-expiry-worker.js';
@@ -167,6 +168,15 @@ export class OutcomeService {
       if (input.action==='CONFIRM' && (kind==='PRIOR_CYCLE')!==(input.plan!==null)) conflict();
       if (input.action==='CONFIRM' && f.window?.target &&
           (input.plan!=='INDEPENDENT' || input.purpose!==f.window.target.title)) conflict();
+      // loadOutcomeFacts holds the customer lock. Check a proposed new
+      // visit before handing it to staff. An exact target is linked, not created.
+      if (input.action==='CONFIRM' && kind==='PRIOR_CYCLE' && input.plan==='INDEPENDENT' && !f.window?.target) {
+        if (!input.purpose || !f.window) conflict();
+        if (await tx.hasOpenRoutinePurpose(actor,f.customer,input.purpose)) {
+          throw new AppError('CUSTOMER_VISIT_DUPLICATE',409,
+            'Bu amaçla açık bir takip var. Mevcut planı inceleyin.',{ conflicts: [] });
+        }
+      }
       if (input.lines.length && kind!=='DELIVERY') conflict();
       if (input.deliveryResult && kind!=='DELIVERY') throw validation('deliveryResult');
       if (opening) {

@@ -331,7 +331,7 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
     });
   });
 
-  it('keeps the C2 decision when a regressed clock puts the offer opening after the report cutoff', async () => {
+  it.each(['with recovery', 'without recovery'])('keeps C2 across clock regression until a duplicate opening %s', async duplicateKind => {
     await withIntentSchema(databaseUrl, async pool => {
       const own = await tenant(pool, 'Regressed recovery clock');
       const job = await insertJob(pool, own);
@@ -367,6 +367,15 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
       expect(afterLogicalOpening.summary.decisions.totalDecisions).toBe(1);
       expect(afterLogicalOpening.summary.acceptance).toMatchObject({ totalOffers: 1, open: 1 });
       expect(afterLogicalOpening.detail?.items).toMatchObject([{ sourceId: offer, outcome: 'OPEN' }]);
+
+      // Even an opening excluded by the prefilter must invalidate the evidence.
+      if (duplicateKind === 'with recovery') await recordRecovery(pool, own, job, offer, source, observedAt);
+      else await addActivity(pool, own, job, 'JOB_ASSIGNMENT_OFFER_OPENED', { offerId: offer });
+      const duplicate = await report.list(own.manager, { metric: 'ACCEPTANCE' });
+      expect(duplicate.summary.decisions.totalDecisions).toBe(0);
+      expect(duplicate.summary.acceptance.unverifiedCandidates).toBe(1);
+      expect(duplicate.detail?.items).toHaveLength(1);
+      expect(duplicate.detail?.items).toMatchObject([{ sourceId: offer, outcome: 'UNVERIFIED' }]);
     });
   });
 
@@ -690,6 +699,41 @@ describe.skipIf(!databaseUrl)('RESCUE-006/A intervention operations report (Post
     });
   });
 
+
+  it('counts accepted proposals across 31 days only from the start through the evaluation instant', async () => {
+    await withIntentSchema(databaseUrl, async pool => {
+      const own = await tenant(pool, 'Proposal date boundaries');
+      const start = Date.parse('2026-11-02T00:00:00Z');
+      const times = [start - 1, start, now.getTime(), now.getTime() + 1];
+      for (let i = 0; i < 310; i++) times.push(start + (i % 31) * 86_400_000 + (i + 1) * 1000);
+      for (const time of times) {
+        const job = await insertJob(pool, own);
+        const accepted = new Date(time).toISOString();
+        const original = await insertOffer(pool, own, job, {
+          state: 'DECLINED', opened: new Date(time - 7200000).toISOString(),
+          closed: new Date(time - 3600000).toISOString(), closeReason: 'SCHEDULE_CONFLICT',
+          proposalAcceptedAt: accepted,
+        });
+        const successor = await insertOffer(pool, own, job, {
+          state: 'ACCEPTED', openedReason: 'PROPOSAL_ACCEPTED', opened: accepted, closed: accepted,
+        });
+        await addActivity(pool, own, job, 'JOB_ACCEPTED', {
+          via: 'TIME_PROPOSAL', proposalOfferId: original, offerId: successor, proposerId: own.staffId,
+        });
+      }
+      await pool.query('ANALYZE job_cards, job_card_assignment_offers, job_card_activity_logs');
+      const report = createReport(pool);
+      const page = await report.list(own.manager, {
+        fromDate: '2026-11-02', toDate: '2026-12-02', metric: 'ACCEPTANCE',
+      });
+      expect(page.summary.acceptance.proposalAccepted).toBe(312);
+      expect(page.detail?.total).toBe(312);
+      const firstDay = await report.list(own.manager, {
+        fromDate: '2026-11-02', toDate: '2026-11-02', metric: 'ACCEPTANCE',
+      });
+      expect(firstDay.summary.acceptance.proposalAccepted).toBe(11);
+    });
+  }, 120_000);
 
   it('uses one bounded read and profiles a dense 31-day tenant on PostgreSQL', async () => {
     await withIntentSchema(databaseUrl, async pool => {

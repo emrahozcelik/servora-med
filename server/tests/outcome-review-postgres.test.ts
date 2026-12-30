@@ -1,3 +1,7 @@
+import { effects } from './support/eng-accept-effects.js';
+import { readFile } from 'node:fs/promises';
+import { visitOrigin } from '../src/modules/job-cards/visit-cycle.js';
+import { JobCardService } from '../src/modules/job-cards/service.js';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -275,6 +279,94 @@ async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY',slotMinutes=200) {
 }
 
 describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
+  it.each(['known', 'late', 'distinct', 'existing'] as const)('E1 ledger independent create %s', async scenario => {
+    await withPmSchema('or_eng', async pool => {
+      const { rows: [{ schema }] } = await pool.query('SELECT current_schema() AS schema');
+      const sql = await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8');
+      await pool.query(sql.replaceAll('search_path=pg_catalog,public', 'search_path=pg_catalog,' + schema + ',public'));
+      const { staff, manager, customerId, active, id } = await meeting(pool, 'E1');
+      const ledger = new JobCardService(new PostgresJobCardRepository(pool, 'ledger'));
+      const openRoutine = async () => ledger.startIndependentRoutine(manager, customerId, {
+        purpose: 'Ölçü seti', assignedTo: staff.id, clientActionId: randomUUID(),
+        scheduledAt: ago(-7200).toISOString(), reviewId: (await ledger.reviewRoutineStart(manager, customerId)).reviewId,
+        reason: 'Separate product', confirmIndependent: true,
+      });
+      let existingId: string | undefined;
+      if (scenario === 'existing') {
+        const source = await ledger.detail(staff, id);
+        const existing = await seedVisitJob(pool, {
+          organizationId: staff.organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
+          scheduledAt: new Date(source.scheduledAt!), scheduledEndsAt: new Date(source.scheduledEndsAt!),
+        });
+        existingId = existing.id;
+        await pool.query('UPDATE job_cards SET title=$2 WHERE id=$1', [existing.id, 'Cihaz kurulumu']);
+        await pool.query(`INSERT INTO job_card_activity_logs
+          (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
+          VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`,
+        [staff.organizationId, existing.id, manager.id, visitOrigin('ROUTINE_START', customerId, 'CUSTOMER_VISIT'), randomUUID()]);
+        expect((await ledger.reviewRoutineStart(manager, customerId)).plans)
+          .toContainEqual(expect.objectContaining({ id: existing.id, source: 'ROUTINE_ROOT' }));
+      } else if (scenario !== 'late') await openRoutine();
+      await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+      await active.execute(staff, id, { ...command(await active.read(staff, id), 'DECLARE'),
+        meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Customer' });
+      const pending = await active.read(manager, id);
+      const confirm = (purpose: string) => active.execute(manager, id, {
+        ...command(pending, 'CONFIRM'), plan: 'INDEPENDENT', purpose,
+      });
+      if (scenario === 'known') {
+        const original = await effects(pool);
+        await expect(confirm('ÖLÇÜ   SETİ'.normalize('NFD'))).rejects.toMatchObject({
+          code: 'CUSTOMER_VISIT_DUPLICATE', statusCode: 409, details: { conflicts: [] },
+        });
+        expect(await effects(pool)).toEqual(original);
+        expect(await active.read(manager, id)).toMatchObject({
+          phase: 'AWAITING_MANAGER', reviewVersion: pending.reviewVersion, jobVersion: pending.jobVersion,
+          actions: expect.arrayContaining(['CONFIRM']),
+        });
+        expect((await active.read(staff, id)).actions).not.toContain('APPLY');
+      }
+      const purpose = scenario === 'late' ? 'ÖLÇÜ SETİ' : 'Cihaz kurulumu';
+      await confirm(purpose);
+      if (scenario === 'late') await openRoutine();
+      const apply = command(await active.read(staff, id), 'APPLY');
+      const applyOnce = () => active.execute(staff, id, apply);
+      const before = await effects(pool, true);
+      if (scenario === 'late') {
+        await expect(applyOnce()).rejects.toMatchObject({
+          message: expect.stringMatching(/yönetici/i),
+          code: 'CUSTOMER_VISIT_DUPLICATE', statusCode: 409, details: { conflicts: [] },
+        });
+        expect(await effects(pool, true)).toEqual(before);
+        expect((await pool.query('SELECT state FROM job_card_lifecycle_intents WHERE job_card_id=$1', [id])).rows)
+          .toEqual([{ state: 'FAILED' }]);
+        const failed = await effects(pool);
+        await expect(applyOnce()).rejects.toMatchObject({ statusCode: 409 });
+        expect(await effects(pool)).toEqual(failed);
+        const resolution = await active.read(manager, id);
+        expect(resolution.actions).toContain('RETURN');
+        await expect(active.execute(manager, id, command(resolution, 'RETURN'))).resolves.toMatchObject({ phase: 'RETURNED' });
+      } else {
+        const receipt = await applyOnce();
+        const after = await effects(pool);
+        expect(await applyOnce()).toEqual(receipt);
+        expect(await effects(pool)).toEqual(after);
+        if (existingId) {
+          expect((await pool.query(`SELECT target_job_id FROM job_outcome_plans
+            WHERE job_card_id=$1 AND kind='INDEPENDENT' AND state='LINKED'`, [id])).rows)
+            .toEqual([{ target_job_id: existingId }]);
+          expect(JSON.parse(after.job_cards)).toHaveLength(JSON.parse(before.job_cards).length);
+          return;
+        }
+        expect((await pool.query(`SELECT j.title,j.engagement_kind,o.state FROM job_outcome_plans p
+          JOIN job_cards j ON j.id=p.target_job_id JOIN job_card_assignment_offers o ON o.job_card_id=j.id
+          WHERE p.job_card_id=$1 AND p.kind='INDEPENDENT' AND p.state='LINKED'`, [id])).rows)
+          .toEqual([{ title: purpose, engagement_kind: 'CUSTOMER_VISIT', state: 'OPEN' }]);
+        expect(JSON.parse(after.job_cards)).toHaveLength(JSON.parse(before.job_cards).length + 1);
+      }
+    });
+  }, 30000);
+
   it.each(['S1','E1','HOLD','REPLACE','NO_FOLLOW_UP','INDEPENDENT','EXISTING','E1_AGED','E1_FLOOR','E1_EXPIRED','S1_EXPIRED','G','EARLY'] as const)('%s keeps the actual time, preserves prior facts and does not start a session',async scenario=>{
     const independent=scenario==='INDEPENDENT'||scenario==='EXISTING';
     const kind=scenario==='HOLD'||scenario==='REPLACE'||scenario==='NO_FOLLOW_UP'||independent||scenario==='E1_AGED'||scenario==='E1_FLOOR'||scenario==='E1_EXPIRED'?'E1':scenario==='S1_EXPIRED'?'S1':scenario;
