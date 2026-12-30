@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { MemoryRouter } from 'react-router-dom';
+import { RealtimeProvider } from '../src/realtime/RealtimeProvider';
 import { deliveryQuantityLabel } from '../src/jobs/job-labels';
 import { OutcomeQueue } from '../src/jobs/OutcomeQueue';
 import { act } from 'react';
@@ -321,4 +322,157 @@ it.each([401,403,404])('drops the open review and selection after access changes
   await show();
   expect(host.querySelector('textarea')).toBeNull();
   expect(host.textContent).toContain('Teslimat sonucunu personelden iste');
+});
+
+describe('Staff outcome reply revalidation', () => {
+  const request = {
+    ...base, reviewId: 'open', reviewVersion: 1, phase: 'AWAITING_STAFF',
+    actions: ['APPLY', 'REPORT_NOT_DELIVERED'],
+  };
+  const refresh = () => act(async () => { window.dispatchEvent(new Event('focus')); });
+  const send = () => host.querySelector<HTMLButtonElement>('[data-outcome-submit]')!;
+  const area = () => host.querySelector('textarea')!;
+  const retry = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Tekrar dene')!;
+
+  async function openReply(meeting = false) {
+    const view = meeting
+      ? { ...request, kind: 'NEVER_ACCEPTED', actions: ['DECLARE', 'REPORT_NOT_DELIVERED'], items: [] }
+      : request;
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json(view));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(
+      <RealtimeProvider>
+        <Harness job={meeting ? { ...job, type: 'SALES_MEETING' } : job} disabled={false}
+          setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()} />
+      </RealtimeProvider>,
+    ));
+    await click(meeting ? 'Görüşmeyi bildir' : 'Hayır veya emin değilim');
+    await act(async () => {
+      const select = host.querySelector('select')!;
+      select.value = meeting ? 'IN_PERSON' : 'PARTIAL';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), 'Taslak');
+      area().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return fetch;
+  }
+
+  it('keeps the partial answer, blocks writes through retry and sends only on explicit confirmation', async () => {
+    const fetch = await openReply();
+    const posts = () => fetch.mock.calls.filter(([, init]) => init.method === 'POST');
+    area().focus();
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await refresh();
+    expect(document.activeElement).toBe(area());
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('Taslağınız');
+    expect(send().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => send().click());
+    let resolve!: (response: Response) => void;
+    fetch.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+    retry().focus();
+    await click('Tekrar dene');
+    expect(document.activeElement).toBe(send());
+    expect(send().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => send().click());
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch.mock.calls[2][0]).toBe(fetch.mock.calls[0][0]);
+    expect(fetch.mock.calls[2][1].method ?? 'GET').toBe('GET');
+    expect(posts()).toHaveLength(0);
+    await act(async () => resolve(Response.json(request)));
+    expect(area().value).toBe('Taslak');
+    expect(host.querySelector('select')!.value).toBe('PARTIAL');
+    expect(send().hasAttribute('aria-disabled')).toBe(false);
+    expect(posts()).toHaveLength(0);
+    await act(async () => send().click());
+    expect(posts()).toHaveLength(1);
+    expect(JSON.parse(String(posts()[0][1].body))).toMatchObject({
+      action: 'REPORT_NOT_DELIVERED', deliveryResult: 'PARTIAL', reason: 'Taslak',
+    });
+  });
+
+  it('keeps the physical delivery confirmation and actual time through a failed refresh', async () => {
+    const fetch = await openReply();
+    await click('Evet, tamamını teslim ettim');
+    const time = () => host.querySelector<HTMLInputElement>('input[type=datetime-local]')!;
+    const physical = () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    await act(async () => {
+      physical().click();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(time(), '2026-12-07T08:45');
+      time().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await refresh();
+    expect(physical().checked).toBe(true);
+    await click('Tekrar dene');
+    expect(physical().checked).toBe(true);
+    expect(time().value).toBe('2026-12-07T08:45');
+    expect(fetch.mock.calls.every(([, init]) => !init.method || init.method === 'GET')).toBe(true);
+  });
+
+  it('preserves meeting fields and keyboard focus across network failure and automatic recovery', async () => {
+    const fetch = await openReply(true);
+    send().focus();
+    fetch.mockRejectedValueOnce(new TypeError('offline'));
+    await refresh();
+    expect(document.activeElement).toBe(send());
+    expect(send().getAttribute('aria-disabled')).toBe('true');
+    await refresh();
+    expect(document.activeElement).toBe(send());
+    expect(host.querySelector('select')!.value).toBe('IN_PERSON');
+    expect(area().value).toBe('Taslak');
+    expect(host.textContent).not.toContain('Tekrar dene');
+  });
+
+  it('focuses the available reload action after canceling a failed reply', async () => {
+    const fetch = await openReply();
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await refresh();
+    await click('Vazgeç');
+    expect(area()).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Sonuç seçeneklerini yeniden yükle');
+    expect(document.activeElement?.tagName).toBe('BUTTON');
+  });
+
+  it('keeps the draft locked through repeated failures and a mismatched job version', async () => {
+    const fetch = await openReply();
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 500 }));
+    await refresh();
+    fetch.mockResolvedValueOnce(Response.json({ ...request, jobVersion: job.version + 1 }));
+    await click('Tekrar dene');
+    expect(area().value).toBe('Taslak');
+    expect(send().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => send().click());
+    expect(fetch).toHaveBeenCalledTimes(3);
+    retry().focus();
+    await refresh();
+    expect(document.activeElement).toBe(send());
+    expect(send().hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it.each([401, 403, 404])('discards the draft on access loss (%i) during retry', async status => {
+    const fetch = await openReply();
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await refresh();
+    fetch.mockResolvedValueOnce(Response.json({}, { status }));
+    await click('Tekrar dene');
+    expect(area()).toBeNull();
+    await refresh();
+    expect(area()).toBeNull();
+    await click('Hayır veya emin değilim');
+    expect(area().value).toBe('');
+  });
+
+  it.each([{ reviewId: 'other' }, { reviewVersion: 2 }, { proof: 'b'.repeat(64) }, { actions: ['WITHDRAW'] }])(
+    'does not retain the old editor after a changed review %j', async change => {
+      const fetch = await openReply();
+      fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+      await refresh();
+      fetch.mockResolvedValueOnce(Response.json({ ...request, ...change }));
+      await click('Tekrar dene');
+      expect(area()).toBeNull();
+      expect(send()).toBeNull();
+      await refresh();
+      expect(area()).toBeNull();
+    },
+  );
 });

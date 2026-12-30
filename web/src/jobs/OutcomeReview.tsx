@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { hasWithdrawnDeliveryOffer } from './job-workflow-presentation';
 import { keepOutcomeFocusVisible } from './outcome-focus';
 import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
@@ -62,6 +62,8 @@ export function parseReview(value: unknown) {
   };
 }
 type View = ReturnType<typeof parseReview>;
+const viewKey = (v: View) => `${v.jobVersion}:${v.reviewId}:${v.reviewVersion}:${v.proof}`;
+
 export type OutcomeReviewProps = {
   holdRevision?: number;
   onHold?: (version: number | null, state?: 'ELAPSED' | 'EXPIRED') => void;
@@ -123,6 +125,10 @@ export function useOutcomeReview(
           setFailed(true);
           return;
         }
+        // Once a reply is superseded, do not reopen its selection if eligibility returns.
+        setSelection(previous => previous?.view.phase === 'AWAITING_STAFF'
+          && (viewKey(previous.view) !== viewKey(v) || !v.actions.includes(previous.action))
+          ? undefined : previous);
         setView({ ...read, view: v });
         if (v.plan !== 'FOLLOW_UP_HOLD') onHold?.(null);
         else if (v.slotState === 'EXPIRED') onHold?.(v.jobVersion, 'EXPIRED');
@@ -154,7 +160,6 @@ export function useOutcomeReview(
   // A canonical refresh returns a new parsed object even when the review did
   // not change. Compare the review identity, not the object reference, so an
   // open form and its draft survive a reconnect.
-  const viewKey = (v: View) => `${v.jobVersion}:${v.reviewId}:${v.reviewVersion}:${v.proof}`;
   const action = view && selection && viewKey(selection.view) === viewKey(view)
     ? selection.action : undefined;
   const choose = (next?: Action) => setSelection(view && next ? { view, action: next } : undefined);
@@ -220,6 +225,7 @@ export function OutcomeReview(
   const { review, directTrigger } = props;
   const name = useId();
   const { view, action } = review;
+  const focusReload = useRef(false);
   const group = useRef<HTMLFieldSetElement>(null);
   const { onEditingChange } = props;
   useEffect(() => {
@@ -227,9 +233,21 @@ export function OutcomeReview(
     onEditingChange?.(true);
     return () => onEditingChange?.(false);
   }, [action, onEditingChange]);
-  if (review.failed)
+  // Only a previously opened staff reply can stay editable on a failed read.
+  // Access loss clears the view/selection in useOutcomeReview.
+  const staffReply = view?.phase === 'AWAITING_STAFF'
+    && (action === 'APPLY' || action === 'DECLARE' || action === 'REPORT_NOT_DELIVERED');
+  if (review.failed && !staffReply)
     return (
-      <button type="button" className="secondary-button" disabled={props.disabled} onClick={review.refresh}>
+      <button
+        type="button" className="secondary-button" disabled={props.disabled} onClick={review.refresh}
+        ref={button => {
+          if (button && focusReload.current) {
+            focusReload.current = false;
+            button.focus();
+          }
+        }}
+      >
         Sonuç seçeneklerini yeniden yükle
       </button>
     );
@@ -287,7 +305,7 @@ export function OutcomeReview(
     <section ref={keepOutcomeFocusVisible} className="card outcome-panel" data-outcome-review="" aria-label={question}>
       <OutcomeContext view={view} delivery={delivery} assignee={props.job.assignee.name} />
       {view.actions.length > 0 && (
-        <fieldset ref={group} className="manager-recovery-decisions" disabled={props.disabled}>
+        <fieldset ref={group} className="manager-recovery-decisions" disabled={props.disabled || review.failed}>
           <legend>{question}</legend>
           <div className="manager-recovery-decision-list">
             <OutcomeChoices job={props.job} review={review} name={name} disabled={props.disabled} />
@@ -297,10 +315,12 @@ export function OutcomeReview(
       {action && (
         <OutcomeFields
           key={action + view.proof + view.reviewVersion}
+          replyBlocked={staffReply && (review.refreshing || review.failed)}
           {...props}
           review={review}
           cancel={() => {
-            group.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+            if (review.failed) focusReload.current = true;
+            else group.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
             review.choose();
           }}
         />
@@ -320,12 +340,14 @@ export function OutcomeFields({
   onUnknown,
   review,
   cancel,
+  replyBlocked = false,
   onConflict,
   savedText,
   onTextChange,
 }: OutcomeReviewProps & {
   review: Review;
   cancel: () => void;
+  replyBlocked?: boolean;
   onConflict?: () => void;
   savedText?: ReviewText;
   onTextChange?: (draft: ReviewText) => void;
@@ -347,6 +369,14 @@ export function OutcomeFields({
   const titleRef = useRef<HTMLLegendElement>(null);
   useEffect(() => {
     if (titleRef.current?.closest('[data-manager-recovery-form]')) titleRef.current.focus();
+  }, []);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const retryRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    // A background refresh can also remove the focused retry button.
+    return () => {
+      if (document.activeElement === button) submitRef.current?.focus();
+    };
   }, []);
   const invalid = useRef<HTMLParagraphElement>(null);
   const [attempt, setAttempt] = useState(0);
@@ -419,7 +449,7 @@ export function OutcomeFields({
     );
   }
   async function submit() {
-    if (disabled || lock.current || !action || !view || !view.actions.includes(action)) return;
+    if (disabled || replyBlocked || lock.current || !action || !view || !view.actions.includes(action)) return;
     setAttempt((n) => n + 1);
     if (!reason.trim()) return setError('Dayanağınızı veya gerekçenizi yazın.');
     if (lines && (!physical || !view.items.length))
@@ -610,11 +640,24 @@ export function OutcomeFields({
           {error}
         </p>
       )}
+      {replyBlocked && (review.failed ? (
+        <div>
+          <p className="field-error" role="alert">
+            Talep doğrulanamadı. Taslağınız korunuyor. Göndermeden önce talebi tekrar kontrol edin.
+          </p>
+          <button ref={retryRef} type="button" className="secondary-button" onClick={refresh}>
+            Tekrar dene
+          </button>
+        </div>
+      ) : (
+        <p className="form-help" role="status">Talep kontrol ediliyor…</p>
+      ))}
       <div className="form-actions">
         <button className="secondary-button" type="button" onClick={cancel}>
           Vazgeç
         </button>
-        <button className="primary-button" type="button" data-outcome-submit="" onClick={() => void submit()}>
+        <button ref={submitRef} className="primary-button" type="button" data-outcome-submit=""
+          aria-disabled={replyBlocked || undefined} onClick={() => void submit()}>
           {busy ? 'Gönderiliyor…' : command}
         </button>
       </div>
