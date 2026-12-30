@@ -334,7 +334,9 @@ describe('Staff outcome reply revalidation', () => {
   const area = () => host.querySelector('textarea')!;
   const retry = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Tekrar dene')!;
 
-  async function openReply(meeting = false) {
+  const preview = () => host.querySelector('[data-outcome-fields] h3');
+  const closed = () => host.querySelector('[role=status]');
+  async function openReply(meeting = false, onReloadJob?: () => Promise<void>) {
     const view = meeting
       ? { ...request, kind: 'NEVER_ACCEPTED', actions: ['DECLARE', 'REPORT_NOT_DELIVERED'], items: [] }
       : request;
@@ -342,7 +344,7 @@ describe('Staff outcome reply revalidation', () => {
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(
       <RealtimeProvider>
-        <Harness job={meeting ? { ...job, type: 'SALES_MEETING' } : job} disabled={false}
+        <Harness onReloadJob={onReloadJob} job={meeting ? { ...job, type: 'SALES_MEETING' } : job} disabled={false}
           setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()} />
       </RealtimeProvider>,
     ));
@@ -371,7 +373,7 @@ describe('Staff outcome reply revalidation', () => {
     fetch.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
     retry().focus();
     await click('Tekrar dene');
-    expect(document.activeElement).toBe(send());
+    expect(document.activeElement).toBe(preview());
     expect(send().getAttribute('aria-disabled')).toBe('true');
     await act(async () => send().click());
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -379,12 +381,14 @@ describe('Staff outcome reply revalidation', () => {
     expect(fetch.mock.calls[2][1].method ?? 'GET').toBe('GET');
     expect(posts()).toHaveLength(0);
     await act(async () => resolve(Response.json(request)));
+    expect(document.activeElement).toBe(preview());
     expect(area().value).toBe('Taslak');
     expect(host.querySelector('select')!.value).toBe('PARTIAL');
     expect(send().hasAttribute('aria-disabled')).toBe(false);
     expect(posts()).toHaveLength(0);
     await act(async () => send().click());
     expect(posts()).toHaveLength(1);
+    expect(closed()).toBeNull();
     expect(JSON.parse(String(posts()[0][1].body))).toMatchObject({
       action: 'REPORT_NOT_DELIVERED', deliveryResult: 'PARTIAL', reason: 'Taslak',
     });
@@ -433,20 +437,77 @@ describe('Staff outcome reply revalidation', () => {
     expect(document.activeElement?.tagName).toBe('BUTTON');
   });
 
-  it('keeps the draft locked through repeated failures and a mismatched job version', async () => {
+  it('recovers keyboard focus on a neutral heading even when the read is automatic', async () => {
     const fetch = await openReply();
     fetch.mockResolvedValueOnce(Response.json({}, { status: 500 }));
     await refresh();
-    fetch.mockResolvedValueOnce(Response.json({ ...request, jobVersion: job.version + 1 }));
-    await click('Tekrar dene');
-    expect(area().value).toBe('Taslak');
-    expect(send().getAttribute('aria-disabled')).toBe('true');
-    await act(async () => send().click());
-    expect(fetch).toHaveBeenCalledTimes(3);
     retry().focus();
     await refresh();
-    expect(document.activeElement).toBe(send());
+    expect(document.activeElement).toBe(preview());
     expect(send().hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('requires the canonical card after a newer version, even across a second failed read', async () => {
+    const reload = vi.fn(async () => {});
+    const fetch = await openReply(false, reload);
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 500 }));
+    await refresh();
+    const newer = { ...request, jobVersion: job.version + 1 };
+    fetch.mockResolvedValueOnce(Response.json(newer));
+    await click('Tekrar dene');
+    expect(retry()).toBeUndefined();
+    expect(host.textContent).toContain('bu taslak kapanacak');
+    expect(area().value).toBe('Taslak');
+    await click('İş kartını yenile');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await refresh();
+    await refresh(); // A late read matching the old version cannot unlock the form.
+    expect(send().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => send().click());
+    expect(fetch).toHaveBeenCalledTimes(5);
+    await click('İş kartını yenile');
+    expect(reload).toHaveBeenCalledTimes(2);
+    area().focus();
+    fetch.mockResolvedValueOnce(Response.json(newer));
+    await act(async () => root.render(
+      <RealtimeProvider>
+        <Harness job={{ ...job, version: newer.jobVersion }} disabled={false} onReloadJob={reload}
+          setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()} />
+      </RealtimeProvider>,
+    ));
+    expect(area()).toBeNull();
+    expect(closed()?.textContent).toContain('İş kartı güncellendi');
+    expect(document.activeElement).toBe(closed());
+    await click('Hayır veya emin değilim');
+    expect(area().value).toBe('');
+    expect(closed()).toBeNull();
+  });
+
+  it('also reloads the card for a newer version in the inline manager panel without a staff draft', async () => {
+    const reload = vi.fn(async () => {});
+    const fetch = vi.fn(async () => Response.json({ ...base, jobVersion: job.version + 1, actions: [] }));
+    vi.stubGlobal('fetch', fetch);
+    await act(async () => root.render(
+      <Harness job={{ ...job, status: 'ACCEPTED' }} disabled={false} onReloadJob={reload}
+        setBusy={vi.fn()} onCommitted={vi.fn()} onUnknown={vi.fn()} />,
+    ));
+    await click('İş kartını yenile');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(area()).toBeNull();
+  });
+
+  it('does not steal focus when a background review change closes the form', async () => {
+    const fetch = await openReply();
+    const outside = document.createElement('button');
+    host.appendChild(outside);
+    outside.focus();
+    fetch.mockResolvedValueOnce(Response.json({ ...request, actions: [], reviewId: null, phase: null }));
+    await refresh();
+    expect(closed()?.textContent).toContain('Önceki yanıt formu kapatıldı');
+    expect(document.activeElement).toBe(outside);
   });
 
   it.each([401, 403, 404])('discards the draft on access loss (%i) during retry', async status => {
@@ -468,9 +529,12 @@ describe('Staff outcome reply revalidation', () => {
       fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
       await refresh();
       fetch.mockResolvedValueOnce(Response.json({ ...request, ...change }));
+      retry().focus();
       await click('Tekrar dene');
       expect(area()).toBeNull();
       expect(send()).toBeNull();
+      expect(closed()?.textContent).toContain('Önceki yanıt formu kapatıldı');
+      expect(document.activeElement).toBe(closed());
       await refresh();
       expect(area()).toBeNull();
     },

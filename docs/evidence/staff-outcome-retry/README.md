@@ -2,9 +2,10 @@
 
 On base `036b79e2ecc1f2d2082eed757c73ae00906ba732`, a successful focus
 refresh preserved all eight phone drafts. A 503 followed by a successful
-read cleared all eight. The updated [editor](../../../web/src/jobs/OutcomeReview.tsx)
-was the only runtime change during capture (Git blob
-`f7861ca2995071ce02c187de6327755f51aa80c2`).
+read cleared all eight. The follow-up changes the [editor](../../../web/src/jobs/OutcomeReview.tsx)
+and [job detail](../../../web/src/JobDetail.tsx). The captured Git blobs are
+`e309e5d05dd08a69f775352ff9e08c5f1b11c4ff` and
+`2bc300f096cd47f3f7e0779b66052f501116a5af`, respectively.
 
 ## Screen and controls
 
@@ -38,6 +39,32 @@ to close after the simulated receipt.
   the handoff from retry. Independent review identified focus loss on cancel
   while the radio group was disabled. Both engines verified that cancel now
   focuses the available reload button on the phone.
+
+## Card changes and keyboard recovery
+
+The temporary AppShell driver ran 20 additional cases across both engines
+at 390 × 844 and 1440 × 900. Each engine and size covered five cases.
+
+1. Return a [newer card version](new-version.png) on retry for a delivery.
+   Fail the first explicit card read and verify the draft remains locked.
+   Succeed on the second attempt. The [updated card](reloaded.png) explains
+   the closure and a fresh choice starts with empty fields.
+2. Repeat the version change with a meeting declaration.
+3. Change only the review version on a partial answer. Check the
+   [closure notice](review-changed.png) and focus.
+4. Repeat Enter after a fast retry of a negative meeting reply. Verify
+   zero writes. Focus a visible control outside the reply and change the
+   review in the background. The outside control keeps focus.
+5. As a manager on an accepted card, return a newer outcome version
+   without a staff draft and reload the canonical card. The separate
+   management recovery drawer remains unchanged.
+
+The [keyboard regression](../../../web/scripts/outcome-reply-keyboard.mjs)
+runs with `node scripts/outcome-reply-keyboard.mjs` from web. It mounts the
+real editor and realtime provider with an intercepted API. On `db95029`,
+Chromium sent a synthetic POST on the second Enter keydown before keyup.
+Both engines now keep focus on the preview heading after retry. The test
+requires zero writes until an explicit confirmation, then exactly one POST.
 
 ## Reproduction and limits
 

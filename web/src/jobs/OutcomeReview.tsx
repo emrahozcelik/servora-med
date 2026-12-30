@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { hasWithdrawnDeliveryOffer } from './job-workflow-presentation';
 import { keepOutcomeFocusVisible } from './outcome-focus';
 import { samePathname, useUnsavedChanges } from '../navigation/unsaved-changes';
@@ -66,6 +66,8 @@ const viewKey = (v: View) => `${v.jobVersion}:${v.reviewId}:${v.reviewVersion}:$
 
 export type OutcomeReviewProps = {
   holdRevision?: number;
+  onReloadJob?: () => Promise<void>;
+  jobReloadPending?: boolean;
   onHold?: (version: number | null, state?: 'ELAPSED' | 'EXPIRED') => void;
   onEditingChange?: (editing: boolean) => void;
   job: JobCard;
@@ -93,6 +95,7 @@ export function useOutcomeReview(
   const [loaded, setView] = useState<{ key: string; version: number; revision: number; view?: View }>();
   const [selection, setSelection] = useState<{ view: View; action: Action }>();
   const [failed, setFailed] = useState(false);
+  const [newerJob, setNewerJob] = useState<{ id: string; version: number }>();
   const [revision, reload] = useState(0);
   const path = `/api/job-cards/${job.id}/outcome-review?includeSaleCapability=true`;
   // Early reporting can withdraw an offer without incrementing the job version.
@@ -104,6 +107,7 @@ export function useOutcomeReview(
     // Do not reset it on every realtime refresh; the read below sets the held
     // version (or clears it) from the canonical answer.
     if (!relevant) {
+      setNewerJob(undefined);
       setView(undefined);
       setSelection(undefined);
       setFailed(false);
@@ -122,6 +126,12 @@ export function useOutcomeReview(
       .then((v) => {
         if (!current) return;
         if (v.jobVersion !== job.version) {
+          // A review read cannot advance the canonical job. Remember the newest
+          // observed version even if a later focus read is slow or fails.
+          if (v.jobVersion > job.version) {
+            setNewerJob(old => old?.id === job.id && old.version >= v.jobVersion
+              ? old : { id: job.id, version: v.jobVersion });
+          }
           setFailed(true);
           return;
         }
@@ -139,6 +149,7 @@ export function useOutcomeReview(
         if (!current) return;
         // An access change must also invalidate the draft in an open drawer.
         if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+          setNewerJob(undefined);
           setView(error.status === 404 ? read : undefined);
           setSelection(undefined);
         }
@@ -163,7 +174,8 @@ export function useOutcomeReview(
   const action = view && selection && viewKey(selection.view) === viewKey(view)
     ? selection.action : undefined;
   const choose = (next?: Action) => setSelection(view && next ? { view, action: next } : undefined);
-  return { view, action, choose, path, failed: relevant && failed, refresh, refreshing };
+  const jobChanged = relevant && newerJob?.id === job.id && newerJob.version > job.version;
+  return { view, action, choose, path, failed: relevant && failed, refresh, refreshing, jobChanged };
 }
 type Review = ReturnType<typeof useOutcomeReview>;
 
@@ -177,7 +189,7 @@ export function OutcomeChoices({
   job: JobCard;
   review: Review;
   name: string;
-  onSelect?: () => void;
+  onSelect?: (action: Action) => void;
   disabled: boolean;
 }) {
   const { view, action, choose } = review;
@@ -201,7 +213,7 @@ export function OutcomeChoices({
               checked={action === a}
               disabled={disabled}
               onChange={() => {
-                onSelect?.();
+                onSelect?.(a);
                 choose(a);
               }}
             />
@@ -216,12 +228,48 @@ export function OutcomeChoices({
   );
 }
 
-export function OutcomeReview(
-  props: OutcomeReviewProps & {
-    review: Review;
-    directTrigger?: React.RefObject<HTMLButtonElement | null>;
-  },
-) {
+function isStaffReply(view: View | undefined, action: Action | undefined) {
+  return view?.phase === 'AWAITING_STAFF'
+    && (action === 'APPLY' || action === 'DECLARE' || action === 'REPORT_NOT_DELIVERED');
+}
+
+type PanelProps = OutcomeReviewProps & {
+  review: Review;
+  directTrigger?: React.RefObject<HTMLButtonElement | null>;
+};
+
+export function OutcomeReview(props: PanelProps) {
+  const [replyVersion, setReplyVersion] = useState<number | null>(null);
+  const notice = useRef<HTMLParagraphElement>(null);
+  const restoreFocus = useRef(false);
+  const trackEditor = useCallback((editor: HTMLFieldSetElement | null) => {
+    if (!editor) return;
+    return () => { restoreFocus.current = editor.contains(document.activeElement); };
+  }, []);
+  const closed = replyVersion !== null && !props.review.action;
+  useLayoutEffect(() => {
+    if (closed && restoreFocus.current && document.activeElement === document.body) notice.current?.focus();
+    restoreFocus.current = false;
+  }, [closed]);
+
+  return (
+    <>
+      {closed && (
+        <p className="detail-feedback" role="status" tabIndex={-1} ref={notice}>
+          {props.job.version !== replyVersion
+            ? 'İş kartı güncellendi. Önceki yanıt formu kapatıldı.'
+            : 'Sonuç talebi değişti veya artık erişilemiyor. Önceki yanıt formu kapatıldı.'}
+        </p>
+      )}
+      <OutcomePanel {...props} trackEditor={trackEditor} setReplyVersion={setReplyVersion} />
+    </>
+  );
+}
+
+function OutcomePanel(props: PanelProps & {
+  trackEditor: React.RefCallback<HTMLFieldSetElement>;
+  setReplyVersion: (version: number | null) => void;
+}) {
   const { review, directTrigger } = props;
   const name = useId();
   const { view, action } = review;
@@ -235,12 +283,13 @@ export function OutcomeReview(
   }, [action, onEditingChange]);
   // Only a previously opened staff reply can stay editable on a failed read.
   // Access loss clears the view/selection in useOutcomeReview.
-  const staffReply = view?.phase === 'AWAITING_STAFF'
-    && (action === 'APPLY' || action === 'DECLARE' || action === 'REPORT_NOT_DELIVERED');
-  if (review.failed && !staffReply)
+  const staffReply = isStaffReply(view, action);
+  const reloadJob = review.jobChanged ? props.onReloadJob : undefined;
+  if ((review.failed || reloadJob) && !staffReply)
     return (
       <button
-        type="button" className="secondary-button" disabled={props.disabled} onClick={review.refresh}
+        type="button" className="secondary-button" disabled={props.disabled || props.jobReloadPending}
+        onClick={reloadJob ?? review.refresh}
         ref={button => {
           if (button && focusReload.current) {
             focusReload.current = false;
@@ -248,7 +297,7 @@ export function OutcomeReview(
           }
         }}
       >
-        Sonuç seçeneklerini yeniden yükle
+        {reloadJob ? 'İş kartını yenile' : 'Sonuç seçeneklerini yeniden yükle'}
       </button>
     );
   if (!view || (!view.actions.length && !view.actual && !view.reviewId)) return null;
@@ -305,21 +354,32 @@ export function OutcomeReview(
     <section ref={keepOutcomeFocusVisible} className="card outcome-panel" data-outcome-review="" aria-label={question}>
       <OutcomeContext view={view} delivery={delivery} assignee={props.job.assignee.name} />
       {view.actions.length > 0 && (
-        <fieldset ref={group} className="manager-recovery-decisions" disabled={props.disabled || review.failed}>
+        <fieldset ref={group} className="manager-recovery-decisions" disabled={props.disabled || review.failed || !!reloadJob}>
           <legend>{question}</legend>
           <div className="manager-recovery-decision-list">
-            <OutcomeChoices job={props.job} review={review} name={name} disabled={props.disabled} />
+            <OutcomeChoices job={props.job} review={review} name={name} disabled={props.disabled}
+              onSelect={next => props.setReplyVersion(isStaffReply(view, next) ? props.job.version : null)} />
           </div>
         </fieldset>
       )}
       {action && (
         <OutcomeFields
           key={action + view.proof + view.reviewVersion}
-          replyBlocked={staffReply && (review.refreshing || review.failed)}
+          replyBlocked={staffReply && (review.refreshing || review.failed || !!reloadJob || !!props.jobReloadPending)}
+          editorRef={staffReply ? props.trackEditor : undefined}
           {...props}
           review={review}
+          onCommitted={message => {
+            props.setReplyVersion(null);
+            return props.onCommitted(message);
+          }}
+          onUnknown={message => {
+            props.setReplyVersion(null);
+            props.onUnknown(message);
+          }}
           cancel={() => {
-            if (review.failed) focusReload.current = true;
+            props.setReplyVersion(null);
+            if (review.failed || reloadJob) focusReload.current = true;
             else group.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
             review.choose();
           }}
@@ -341,6 +401,9 @@ export function OutcomeFields({
   review,
   cancel,
   replyBlocked = false,
+  onReloadJob,
+  jobReloadPending,
+  editorRef,
   onConflict,
   savedText,
   onTextChange,
@@ -348,6 +411,7 @@ export function OutcomeFields({
   review: Review;
   cancel: () => void;
   replyBlocked?: boolean;
+  editorRef?: React.RefCallback<HTMLFieldSetElement>;
   onConflict?: () => void;
   savedText?: ReviewText;
   onTextChange?: (draft: ReviewText) => void;
@@ -370,12 +434,12 @@ export function OutcomeFields({
   useEffect(() => {
     if (titleRef.current?.closest('[data-manager-recovery-form]')) titleRef.current.focus();
   }, []);
-  const submitRef = useRef<HTMLButtonElement>(null);
+  const previewRef = useRef<HTMLHeadingElement>(null);
   const retryRef = useCallback((button: HTMLButtonElement | null) => {
     if (!button) return;
     // A background refresh can also remove the focused retry button.
     return () => {
-      if (document.activeElement === button) submitRef.current?.focus();
+      if (document.activeElement === button) previewRef.current?.focus();
     };
   }, []);
   const invalid = useRef<HTMLParagraphElement>(null);
@@ -529,6 +593,7 @@ export function OutcomeFields({
     <fieldset
       className="manager-recovery-fieldset outcome-fields"
       disabled={disabled || busy}
+      ref={editorRef}
       data-outcome-fields={action}
     >
       <legend tabIndex={-1} ref={titleRef}>
@@ -621,7 +686,7 @@ export function OutcomeFields({
         className="manager-recovery-preview manager-recovery-preview--info"
         aria-label="İşlem sonucu önizlemesi"
       >
-        <h3>İşlem sonucu</h3>
+        <h3 ref={previewRef} tabIndex={-1}>İşlem sonucu</h3>
         <p>{preview}</p>
         {prior && plan && (
           <p>
@@ -640,7 +705,18 @@ export function OutcomeFields({
           {error}
         </p>
       )}
-      {replyBlocked && (review.failed ? (
+      {replyBlocked && (jobReloadPending ? (
+        <p className="form-help" role="status">İş kartı yenileniyor…</p>
+      ) : review.jobChanged && onReloadJob ? (
+        <div>
+          <p className="field-error" role="alert">
+            İş kartı değişti. Kartı yenilediğinizde bu taslak kapanacak. Yeni bilgileri inceleyip tekrar yanıtlayın.
+          </p>
+          <button ref={retryRef} type="button" className="secondary-button" onClick={onReloadJob}>
+            İş kartını yenile
+          </button>
+        </div>
+      ) : review.failed ? (
         <div>
           <p className="field-error" role="alert">
             Talep doğrulanamadı. Taslağınız korunuyor. Göndermeden önce talebi tekrar kontrol edin.
@@ -656,7 +732,7 @@ export function OutcomeFields({
         <button className="secondary-button" type="button" onClick={cancel}>
           Vazgeç
         </button>
-        <button ref={submitRef} className="primary-button" type="button" data-outcome-submit=""
+        <button className="primary-button" type="button" data-outcome-submit=""
           aria-disabled={replyBlocked || undefined} onClick={() => void submit()}>
           {busy ? 'Gönderiliyor…' : command}
         </button>

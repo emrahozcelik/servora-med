@@ -5980,6 +5980,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     }
     outcomeReview={(!isManagementUser(user) || !hasManagementRecoveryAction) ? {
       holdRevision,
+      onReloadJob: reloadStaleTruth,
+      jobReloadPending: realtimeReloadPending,
       onHold: updateHeldVersion,
       onEditingChange: setOutcomeEditing,
       disabled: invalidationLocked || pending || uncertain || committedStale !== null,
