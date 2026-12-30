@@ -43,10 +43,14 @@ async function readRoutinePlans(client: PoolClient, actor: JobCardActor, custome
       j.customer_id AS "customerId", j.type, j.engagement_kind AS "engagementKind", j.status,
       j.source_job_card_id AS "sourceJobCardId", j.title, j.version, j.assigned_to AS "assignedTo",
       j.scheduled_at AS "scheduledAt", j.scheduled_ends_at AS "scheduledEndsAt",
-      a.metadata#>>'{independentRoutine,purpose}' AS purpose
+      -- A verified marker-only cycle has no structured purpose. Use its
+      -- stored root title, never a generated or truncated approval title.
+      coalesce(a.metadata#>>'{independentRoutine,purpose}',root.title) AS purpose
     FROM job_cards j
     LEFT JOIN visit_cycle_members m ON m.organization_id=j.organization_id AND m.job_card_id=j.id
     LEFT JOIN visit_cycles c ON c.organization_id=m.organization_id AND c.id=m.cycle_id
+    LEFT JOIN job_cards root ON root.organization_id=c.organization_id AND root.id=c.root_id
+      AND root.customer_id=j.customer_id AND root.type='SALES_MEETING'
     LEFT JOIN job_card_activity_logs a ON a.organization_id=j.organization_id
       AND a.job_card_id=coalesce(c.root_id,j.id) AND a.event_type='JOB_CREATED'
     WHERE j.organization_id=$1 AND j.customer_id=$2 AND j.type='SALES_MEETING'

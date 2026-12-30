@@ -1707,6 +1707,38 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
         resolution_id: approved.meetingResolutionId, current_id: approved.followUpJobCardId },
     ]);
     const child = approved.followUpJobCardId;
+    // The approval writer prefixes the child title. A verified marker-only
+    // root still identifies the same purpose, even on the active-only ledger.
+    const assertRootPurpose = async () => {
+      const { rows: [tip] } = await db.query(`SELECT title,customer_id,assigned_to FROM job_cards
+        WHERE id=$1 AND source_job_card_id=$2`, [child, first.id]);
+      expect(tip.title).toBe('Takip: Race');
+      const actor = { organizationId, id: manager, role: 'MANAGER' as const };
+      const service = new JobCardService(new PostgresJobCardRepository(db));
+      const before = await effects(db, true);
+      for (const engagementKind of ['CUSTOMER_VISIT', 'FOLLOW_UP'] as const) {
+        await expect(service.create(actor, {
+          type: 'SALES_MEETING', engagementKind, customerId: tip.customer_id, title: ' RACE ',
+          assignedTo: tip.assigned_to, clientActionId: randomUUID(), priority: 'normal',
+          scheduledAt: '2099-02-15T10:00:00.000Z', description: null, contactId: null, dueDate: null,
+        })).rejects.toMatchObject({ statusCode: 409, code: 'CUSTOMER_VISIT_DUPLICATE', details: { conflicts: [] } });
+      }
+      if (scenario === 'current') {
+        const ledgerService = new JobCardService(new PostgresJobCardRepository(db, 'ledger'));
+        const review = await ledgerService.reviewRoutineStart(actor, tip.customer_id);
+        expect(review.plans).toContainEqual(expect.objectContaining({
+          id: child, source: 'ACTIVE_MEMBER', title: 'Takip: Race', purpose: 'Race',
+        }));
+        await expect(ledgerService.startIndependentRoutine(actor, tip.customer_id, {
+          purpose: ' RACE ', assignedTo: tip.assigned_to, reviewId: review.reviewId,
+          clientActionId: randomUUID(), scheduledAt: '2099-02-15T10:00:00.000Z',
+          reason: 'Check original purpose', confirmIndependent: true,
+        })).rejects.toMatchObject({ statusCode: 409, code: 'VERSION_CONFLICT', message: expect.stringContaining('Bu amaçla') });
+      }
+      expect(await ok(first.first)).toEqual(approved);
+      expect(await effects(db, true)).toEqual(before);
+    };
+    await assertRootPurpose();
     if (scenario === 'previous') {
       const previous = await effects(db, true);
       const cancel = { actor: manager, path: 'job-cards/' + child + '/cancel', version: '', payload: {
@@ -1718,6 +1750,7 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       db = await restoreLedger('copy');
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       expect(await chain()).toEqual(history);
+      await assertRootPurpose();
       const customer = (await db.query('SELECT customer_id FROM job_cards WHERE id=$1', [child])).rows[0].customer_id;
       const review = { actor: manager, path: 'job-cards/customers/' + customer + '/routine-start', version: '' };
       expect(await send(review)).toMatchObject({ status: 409, body: { code: 'VERSION_CONFLICT' } });
@@ -2331,6 +2364,11 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       await assertRestoredMeetingHistory(db);
       await assertRestoredVisitCycles(db, 'snapshot-v1');
       expect(await chain()).toEqual(allChains);
+      const currentReview = await new JobCardService(new PostgresJobCardRepository(db, 'ledger'))
+        .reviewRoutineStart({ organizationId, id: manager, role: 'MANAGER' }, customer);
+      expect(currentReview.plans).toContainEqual(expect.objectContaining({
+        id: advanced.followUpJobCardId, source: 'ACTIVE_MEMBER', purpose: 'Race',
+      }));
       const baseline = await effects(db, true);
       // A later successful approval must not replace the original failure with
       // a stale-version error or renew the failed intent, even after pg_restore.

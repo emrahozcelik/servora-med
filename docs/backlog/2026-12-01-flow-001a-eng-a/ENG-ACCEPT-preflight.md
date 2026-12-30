@@ -221,6 +221,22 @@ failed intent is consumed and the manager can return the review. The
 also verify a single winner receipt, exact replay and no extra effects from
 retrying either command. This local coverage does not certify a release.
 
+### AK-03 · approval descendants · #858
+
+For a verified active cycle, the recorded independent routine purpose takes
+precedence. If the verified root has only a ROUTINE_START marker, compare
+the stored title of that root within the same organization and customer.
+This is the title on file at review time. It does not reconstruct an earlier
+title or remove prefixes from child titles. Unmarked legacy jobs do not
+establish an ordinary cross-date conflict. No historical rows are rewritten.
+
+The [PG17 regression](../../../server/tests/helpers/eng-acceptance.ts) reproduced
+a duplicate after real approval on both the previous and current ledger.
+The root was named Race and the child was named Takip: Race. Both ordinary
+kinds now reject the normalized root purpose, and approval replay preserves
+the receipt. The current ledger also checks independent start and verifies
+the purpose after the second approval and restore.
+
 ## End-to-end acceptance
 
 For each open row add observed IDs or redacted before/after effects and a link
