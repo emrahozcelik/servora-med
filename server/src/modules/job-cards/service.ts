@@ -2120,6 +2120,13 @@ export class JobCardService {
     if (routine) {
       if (!transaction.reviewRoutineStart || !input.customerId) return routineUnavailable();
       validateStart(await transaction.reviewRoutineStart(actor, input.customerId), routine, this.now());
+    } else if (input.type === 'SALES_MEETING' && input.customerId
+      && (input.engagementKind === 'FOLLOW_UP' || input.engagementKind === 'CUSTOMER_VISIT')
+      && await transaction.hasOpenRoutinePurpose(actor, input.customerId, title)) {
+      throw new AppError('CUSTOMER_VISIT_DUPLICATE', 409,
+        replacingSlot
+          ? 'Bu amaçla açık bir takip var. Yöneticinizden gelecek ziyaret kararını yeniden incelemesini isteyin.'
+          : 'Bu amaçla açık bir takip var. Mevcut planı inceleyin.', { conflicts: [] });
     }
     // WORKING-DAY contract reconciliation: the organization-local Sunday is
     // a SYSTEM / AUTOMATIC scheduling constraint only. A human explicitly
@@ -4134,7 +4141,13 @@ export class JobCardService {
       if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
       if (result.kind === 'completed') this.publishRealtime(result.realtimeEvents);
       if (result.kind === 'replay') {
-        assertVisibleFollowUp(actor, await this.repository.findJobCard(actor.organizationId, jobCardId));
+        // Completed actions bypass the write locks. Recheck both sides of
+        // visibility in one current snapshot before releasing the receipt.
+        if (!this.repository.withMeetingSnapshot) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
+        await this.repository.withMeetingSnapshot(async reader => {
+          assertCurrentVisitActor(actor, await reader.getAssignee(actor.organizationId, actor.id));
+          assertVisibleFollowUp(actor, await reader.findJobCard(actor.organizationId, jobCardId));
+        });
       }
       return result.response;
     } catch (caught) {

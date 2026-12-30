@@ -41,6 +41,7 @@ class CrudMemoryRepository implements JobCardRepository {
   ];
   jobs: JobCard[] = [];
   activities: string[] = [];
+  openPurpose: string | null = null;
   assigneeLookupCount = 0;
   completed = new Map<string, unknown>();
   processing = new Set<string>();
@@ -127,6 +128,8 @@ class CrudMemoryRepository implements JobCardRepository {
       getCustomerForUpdate: async (org, id) => this.customers.find((item) => item.organizationId === org && item.id === id) ?? null,
       getContactForUpdate: async (org, id) => this.contacts.find((item) => item.organizationId === org && item.id === id) ?? null,
       getOrganizationTimezone: async () => 'Europe/Istanbul',
+      hasOpenRoutinePurpose: async (actor, customerId, title) => actor.organizationId === 'org-1'
+        && customerId === 'customer-1' && title === this.openPurpose,
       findCustomerVisitDuplicate: async () => null,
       listActiveOnSiteJobs: async () => [],
       listRecentOnSiteVisits: async () => [],
@@ -245,6 +248,8 @@ class CrudMemoryRepository implements JobCardRepository {
       getCustomerForUpdate: async (org, id) => this.customers.find((item) => item.organizationId === org && item.id === id) ?? null,
       getContactForUpdate: async (org, id) => this.contacts.find((item) => item.organizationId === org && item.id === id) ?? null,
       getOrganizationTimezone: async () => 'Europe/Istanbul',
+      hasOpenRoutinePurpose: async (actor, customerId, title) => actor.organizationId === 'org-1'
+        && customerId === 'customer-1' && title === this.openPurpose,
       findCustomerVisitDuplicate: async () => null,
       listActiveOnSiteJobs: async () => [],
       listRecentOnSiteVisits: async () => [],
@@ -493,6 +498,26 @@ describe('JobCardService create and reads', () => {
       },
     });
     expect(repository.activities).toEqual(['JOB_CREATED']);
+  });
+
+  it.each(['FOLLOW_UP', 'CUSTOMER_VISIT'] as const)('rejects ordinary %s duplicating an open routine without exposing a card or writing a receipt', async engagementKind => {
+    const repository = new CrudMemoryRepository();
+    repository.openPurpose = 'İmplant takibi';
+    const input = {
+      clientActionId: 'separate-follow-up', type: 'SALES_MEETING', title: repository.openPurpose,
+      description: null, customerId: 'customer-1', contactId: null, assignedTo: staff.id, priority: 'normal',
+      dueDate: null, scheduledAt: SCHEDULED_AT, scheduledEndsAt: '2026-07-20T11:30:00.000Z', engagementKind,
+    } as const;
+    const service = serviceOf(repository);
+    await expect(service.create(staff, input)).rejects.toMatchObject({
+      code: 'CUSTOMER_VISIT_DUPLICATE', statusCode: 409, details: { conflicts: [] },
+    });
+    expect(repository.jobs).toEqual([]);
+    expect(repository.activities).toEqual([]);
+    expect(repository.completed.size).toBe(0);
+    await service.create(staff, { ...input, clientActionId: 'training', engagementKind: 'TRAINING' });
+    await service.create(staff, { ...input, clientActionId: 'other-customer', customerId: 'customer-2' });
+    expect(repository.activities).toEqual(['JOB_CREATED', 'JOB_CREATED']);
   });
 
   it('creates a staff self-assigned Sales Meeting as ACCEPTED without an acceptance command', async () => {

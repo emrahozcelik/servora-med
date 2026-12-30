@@ -70,12 +70,11 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
      WHERE x.active
   ), live_job_ages AS (
     SELECT job_card_id, max(age_seconds) AS age_seconds FROM live_cases GROUP BY job_card_id
-  ), report_offers AS MATERIALIZED (
+  ), eligible_offers AS MATERIALIZED (
     SELECT o.id, o.organization_id, o.job_card_id, o.assignee_user_id, o.opened_at,
            o.opened_reason, o.opened_by, o.acceptance_due_at, o.state, o.closed_at,
            o.closed_by, j.type AS job_type, ${inRange('o.opened_at')} AS opened_in_range,
-           ${interventionOfferOutcomeSql} AS c1_outcome,
-           ${verifiedRecoveryEvidenceSql({ offer: 'o' })} AS evidence
+           ${interventionOfferOutcomeSql} AS c1_outcome
       FROM report_jobs j
       JOIN job_card_assignment_offers o ON o.organization_id = j.organization_id AND o.job_card_id = j.id
       LEFT JOIN reason_cases e ON e.source_kind = 'ASSIGNMENT_OFFER' AND e.source_id = o.id
@@ -88,17 +87,31 @@ export const INTERVENTION_OPERATIONS_REPORT_SQL = `
        -- Root decisions have their own observedAt cutoff below.
        AND (d.job_card_id IS NOT NULL OR (o.opened_at <= ${evaluatedAt}
          AND (${inRange('o.opened_at')} OR e.source_id IS NOT NULL OR q.id IS NOT NULL)))
-  ), proposal_sources AS (
+  ), verified_offers AS MATERIALIZED (
+    -- Only openings carrying recovery data can produce evidence. The shared
+    -- validator still counts every matching activity, including duplicates.
+    SELECT o.id, ${verifiedRecoveryEvidenceSql({ offer: 'o' })} AS evidence
+      FROM eligible_offers o
+      JOIN (
+        SELECT DISTINCT a.job_card_id, lower(a.metadata ->> 'offerId') AS offer_id
+          FROM job_card_activity_logs a
+         WHERE a.organization_id = $1::uuid
+           AND a.event_type = 'JOB_ASSIGNMENT_OFFER_OPENED' AND a.metadata ? 'recovery'
+      ) candidate ON candidate.job_card_id = o.job_card_id AND candidate.offer_id = o.id::text
+  ), report_offers AS MATERIALIZED (
+    SELECT o.*, v.evidence FROM eligible_offers o LEFT JOIN verified_offers v USING (id)
+  ), accepted_proposals AS MATERIALIZED (
     SELECT o.id AS source_id, o.job_card_id, j.type AS job_type,
            o.assignee_user_id, o.proposal_accepted_by, o.proposal_accepted_at,
            'ASSIGNMENT_OFFER'::text AS source_kind
       FROM report_jobs j
       JOIN job_card_assignment_offers o ON o.organization_id = j.organization_id AND o.job_card_id = j.id
-      CROSS JOIN resolved r
      WHERE o.proposal_accepted_at <= ${evaluatedAt}
-       AND (${inRange('o.proposal_accepted_at')}
+  ), proposal_sources AS (
+    SELECT o.* FROM accepted_proposals o CROSS JOIN resolved r
+     WHERE (${inRange('o.proposal_accepted_at')}
          OR EXISTS (SELECT 1 FROM decision_cases d
-                    WHERE d.source_kind = 'ASSIGNMENT_OFFER' AND d.source_id = o.id)
+                    WHERE d.source_kind = 'ASSIGNMENT_OFFER' AND d.source_id = o.source_id)
          OR EXISTS (SELECT 1 FROM reason_cases e
                      WHERE e.job_card_id = o.job_card_id AND e.opened_reason = 'PROPOSAL_ACCEPTED')
          OR EXISTS (SELECT 1 FROM live_queue q WHERE q.id = o.job_card_id AND q.offer_case))
