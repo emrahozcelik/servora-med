@@ -1,7 +1,5 @@
-import { effects } from './support/eng-accept-effects.js';
+import { ago, command, meeting, exerciseE1 } from './support/eng-e1.js';
 import { readFile } from 'node:fs/promises';
-import { visitOrigin } from '../src/modules/job-cards/visit-cycle.js';
-import { JobCardService } from '../src/modules/job-cards/service.js';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -33,12 +31,6 @@ async function checkCallbackArchive(pool: Pool) {
   const { rows: [row] } = await pool.query('SELECT current_schema() AS name');
   await assertRestoredCallbackApprovals(pool, row.name);
 }
-
-const ago = (minutes: number) => new Date(Date.now()-minutes*60000);
-const command = (v: Awaited<ReturnType<OutcomeService['read']>>,action:string) => ({
-  action,clientActionId:randomUUID(),jobVersion:v.jobVersion,reviewId:v.reviewId,
-  reviewVersion:v.reviewVersion,proof:v.proof,reason:'Verify physical delivery independently',
-});
 
 async function delivery(pool: Pool,scenario:'T1'|'T2'|'EXPIRED'|'EARLY',timezone?:string) {
   const org=await seedPmOrg(pool,undefined,timezone);
@@ -234,136 +226,16 @@ describe.skipIf(!databaseUrl)('Outcome review / real PostgreSQL',()=>{
   });
 });
 
-async function meeting(pool:Pool,kind:'S1'|'E1'|'G'|'EARLY',slotMinutes=200) {
-  const org=await seedPmOrg(pool);
-  const {organizationId,staff,manager,customerId}=org;
-  const initial=ago(600), reset=ago(20), start=ago(200), end=ago(170);
-  const {id}=await seedVisitJob(pool,{organizationId,assignedTo:staff.id,createdBy:manager.id,customerId,
-    status:kind==='G'?'ACCEPTED':'NEW',scheduledAt:start,scheduledEndsAt:end,
-    acceptedAt:kind==='G'?initial:null,revisionCreatedAt:initial});
-  await pool.query('UPDATE job_cards SET created_at=$2 WHERE id=$1',[id,initial]);
-  const scope=[organizationId,id,staff.id,manager.id];
-  const future=ago(-slotMinutes),futureEnd=new Date(future.getTime()+3600000);
-  if (kind==='E1') {
-    const parent=await seedVisitJob(pool,{organizationId,customerId,assignedTo:staff.id,createdBy:manager.id,
-      scheduledAt:ago(1000),scheduledEndsAt:ago(940),status:'ACCEPTED',acceptedAt:ago(1100)});
-    await pool.query(`UPDATE job_cards SET status='COMPLETED',started_at=$2,staff_completed_at=$3,staff_completed_by=assigned_to,
-      manager_approved_at=$4,manager_approved_by=created_by WHERE id=$1`,[parent.id,ago(1000),ago(940),ago(610)]);
-    await pool.query(`UPDATE job_cards SET engagement_kind='FOLLOW_UP',source_job_card_id=$2,
-      follow_up_instructions='Continue the previous visit' WHERE id=$1`,[id,parent.id]);
-    await pool.query("UPDATE job_card_assignment_history SET source='FOLLOW_UP_CREATE' WHERE job_card_id=$1",[id]);
-    await pool.query("UPDATE job_card_schedule_revisions SET source='FOLLOW_UP_CREATE' WHERE job_card_id=$1",[id]);
-    const request=await seedChangeRequest(pool,{organizationId,jobCardId:id,requestedBy:staff.id,requestedAt:ago(130),jobStatusAtRequest:'ACCEPTED'});
-    await pool.query("UPDATE job_card_change_requests SET reason_code='CUSTOMER_POSTPONED' WHERE id=$1",[request]);
-    await pool.query(`INSERT INTO job_card_activity_logs(organization_id,job_card_id,actor_id,event_type,old_value,new_value,created_at,metadata)
-      VALUES($1,$2,$3,'JOB_CREATED',NULL,$5,$6,$10),($1,$2,$4,'JOB_FIELDS_UPDATED',$7,$8,$9,NULL)`,
-      [...scope,{assignedTo:staff.id,version:1,status:'ACCEPTED',acceptedBy:staff.id,acceptedAt:initial,
-        engagementKind:'FOLLOW_UP'},initial,{status:'ACCEPTED',scheduledAt:start,scheduledEndsAt:end},
-        {status:'NEW',scheduledAt:future,scheduledEndsAt:futureEnd},reset,{sourceJobCardId:parent.id}]);
-    await pool.query(`INSERT INTO job_card_schedule_revisions(organization_id,job_card_id,revision_no,source,
-      scheduled_at,scheduled_ends_at,created_by,created_at,organization_timezone)
-      VALUES($1,$2,2,'RESCHEDULE',$3,$4,$5,$6,'Europe/Istanbul')`,[organizationId,id,future,futureEnd,manager.id,reset]);
-    await pool.query('UPDATE job_cards SET version=2,scheduled_at=$2,scheduled_ends_at=$3 WHERE id=$1',[id,future,futureEnd]);
-  }
-  if (kind!=='G') {
-    const decline=kind==='S1';
-    await pool.query(`INSERT INTO job_card_assignment_offers(organization_id,job_card_id,assignee_user_id,
-      opened_by,opened_reason,opened_at,acceptance_due_at,state,closed_at,closed_by,close_reason,close_text)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-      [...scope,kind==='E1'?'RESCHEDULE':'CREATE',kind==='E1'?reset:ago(500),decline?ago(260):ago(-80),
-        decline?'DECLINED':'OPEN',decline?ago(450):null,decline?staff.id:null,decline?'OTHER':null,decline?'Done':null]);
-  }
-  const {service}=buildPmService(pool,{now:new Date(Date.now()+5000)},{assignmentWindowEnabled:true});
-  const repo=new PostgresJobCardRepository(pool);
-  return {...org,id,active:new OutcomeService(pool, true,repo,service),service,disabled:new OutcomeService(pool, false,repo,service)};
-}
-
 describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
-  it.each(['known', 'late', 'distinct', 'existing'] as const)('E1 ledger independent create %s', async scenario => {
+  it.each((['current', '836'] as const).flatMap(profile =>
+    (['known', 'late', 'distinct', 'existing'] as const).map(scenario => ({ profile, scenario })),
+  ))('E1 ledger independent create $profile $scenario', async ({ profile, scenario }) => {
     await withPmSchema('or_eng', async pool => {
       const { rows: [{ schema }] } = await pool.query('SELECT current_schema() AS schema');
-      const sql = await readFile(new URL('../pending/eng-b1.sql', import.meta.url), 'utf8');
+      const file = profile === '836' ? './fixtures/eng-b1-836.sql' : '../pending/eng-b1.sql';
+      const sql = await readFile(new URL(file, import.meta.url), 'utf8');
       await pool.query(sql.replaceAll('search_path=pg_catalog,public', 'search_path=pg_catalog,' + schema + ',public'));
-      const { staff, manager, customerId, active, id } = await meeting(pool, 'E1');
-      const ledger = new JobCardService(new PostgresJobCardRepository(pool, 'ledger'));
-      const openRoutine = async () => ledger.startIndependentRoutine(manager, customerId, {
-        purpose: 'Ölçü seti', assignedTo: staff.id, clientActionId: randomUUID(),
-        scheduledAt: ago(-7200).toISOString(), reviewId: (await ledger.reviewRoutineStart(manager, customerId)).reviewId,
-        reason: 'Separate product', confirmIndependent: true,
-      });
-      let existingId: string | undefined;
-      if (scenario === 'existing') {
-        const source = await ledger.detail(staff, id);
-        const existing = await seedVisitJob(pool, {
-          organizationId: staff.organizationId, customerId, assignedTo: staff.id, createdBy: manager.id,
-          scheduledAt: new Date(source.scheduledAt!), scheduledEndsAt: new Date(source.scheduledEndsAt!),
-        });
-        existingId = existing.id;
-        await pool.query('UPDATE job_cards SET title=$2 WHERE id=$1', [existing.id, 'Cihaz kurulumu']);
-        await pool.query(`INSERT INTO job_card_activity_logs
-          (organization_id,job_card_id,actor_id,event_type,metadata,client_action_id)
-          VALUES ($1,$2,$3,'JOB_CREATED',$4,$5)`,
-        [staff.organizationId, existing.id, manager.id, visitOrigin('ROUTINE_START', customerId, 'CUSTOMER_VISIT'), randomUUID()]);
-        expect((await ledger.reviewRoutineStart(manager, customerId)).plans)
-          .toContainEqual(expect.objectContaining({ id: existing.id, source: 'ROUTINE_ROOT' }));
-      } else if (scenario !== 'late') await openRoutine();
-      await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
-      await active.execute(staff, id, { ...command(await active.read(staff, id), 'DECLARE'),
-        meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Customer' });
-      const pending = await active.read(manager, id);
-      const confirm = (purpose: string) => active.execute(manager, id, {
-        ...command(pending, 'CONFIRM'), plan: 'INDEPENDENT', purpose,
-      });
-      if (scenario === 'known') {
-        const original = await effects(pool);
-        await expect(confirm('ÖLÇÜ   SETİ'.normalize('NFD'))).rejects.toMatchObject({
-          code: 'CUSTOMER_VISIT_DUPLICATE', statusCode: 409, details: { conflicts: [] },
-        });
-        expect(await effects(pool)).toEqual(original);
-        expect(await active.read(manager, id)).toMatchObject({
-          phase: 'AWAITING_MANAGER', reviewVersion: pending.reviewVersion, jobVersion: pending.jobVersion,
-          actions: expect.arrayContaining(['CONFIRM']),
-        });
-        expect((await active.read(staff, id)).actions).not.toContain('APPLY');
-      }
-      const purpose = scenario === 'late' ? 'ÖLÇÜ SETİ' : 'Cihaz kurulumu';
-      await confirm(purpose);
-      if (scenario === 'late') await openRoutine();
-      const apply = command(await active.read(staff, id), 'APPLY');
-      const applyOnce = () => active.execute(staff, id, apply);
-      const before = await effects(pool, true);
-      if (scenario === 'late') {
-        await expect(applyOnce()).rejects.toMatchObject({
-          message: expect.stringMatching(/yönetici/i),
-          code: 'CUSTOMER_VISIT_DUPLICATE', statusCode: 409, details: { conflicts: [] },
-        });
-        expect(await effects(pool, true)).toEqual(before);
-        expect((await pool.query('SELECT state FROM job_card_lifecycle_intents WHERE job_card_id=$1', [id])).rows)
-          .toEqual([{ state: 'FAILED' }]);
-        const failed = await effects(pool);
-        await expect(applyOnce()).rejects.toMatchObject({ statusCode: 409 });
-        expect(await effects(pool)).toEqual(failed);
-        const resolution = await active.read(manager, id);
-        expect(resolution.actions).toContain('RETURN');
-        await expect(active.execute(manager, id, command(resolution, 'RETURN'))).resolves.toMatchObject({ phase: 'RETURNED' });
-      } else {
-        const receipt = await applyOnce();
-        const after = await effects(pool);
-        expect(await applyOnce()).toEqual(receipt);
-        expect(await effects(pool)).toEqual(after);
-        if (existingId) {
-          expect((await pool.query(`SELECT target_job_id FROM job_outcome_plans
-            WHERE job_card_id=$1 AND kind='INDEPENDENT' AND state='LINKED'`, [id])).rows)
-            .toEqual([{ target_job_id: existingId }]);
-          expect(JSON.parse(after.job_cards)).toHaveLength(JSON.parse(before.job_cards).length);
-          return;
-        }
-        expect((await pool.query(`SELECT j.title,j.engagement_kind,o.state FROM job_outcome_plans p
-          JOIN job_cards j ON j.id=p.target_job_id JOIN job_card_assignment_offers o ON o.job_card_id=j.id
-          WHERE p.job_card_id=$1 AND p.kind='INDEPENDENT' AND p.state='LINKED'`, [id])).rows)
-          .toEqual([{ title: purpose, engagement_kind: 'CUSTOMER_VISIT', state: 'OPEN' }]);
-        expect(JSON.parse(after.job_cards)).toHaveLength(JSON.parse(before.job_cards).length + 1);
-      }
+      await exerciseE1(pool, profile, scenario);
     });
   }, 30000);
 

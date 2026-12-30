@@ -1,3 +1,4 @@
+import { exerciseE1 } from './support/eng-e1.js';
 import { createFollowUpPlanReader, createVisitHistoryReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
 import { assertRoutineStartEvidence } from '../src/modules/job-cards/routine-start-command.js';
@@ -1906,6 +1907,26 @@ esac
     }
   }, 120_000); // Includes a real 60-second 049 expiry.
 
+  // A real approval requires the public preference schema. Give each
+  // conflict timing its own database and use the restricted runtime role.
+  it.each((['current', '836'] as const).flatMap(profile =>
+    (['known', 'late'] as const).map(scenario => ({ profile, scenario })),
+  ))('ENG E1 active child $profile $scenario', async ({ profile, scenario }) => {
+    const database = engUpgrade + '_e1_' + profile + '_' + scenario;
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    const runtime = new Pool({ connectionString: url(database, roles.runtime) });
+    try {
+      await installVisitLedger(database, profile === '836');
+      await exerciseE1(runtime, profile, scenario,
+        () => exerciseAcceptance(runtime, undefined, undefined, undefined, 'approval-child'));
+    } finally {
+      await runtime.end();
+      await cluster.query(`DROP DATABASE ${database}`);
+    }
+  }, 30_000);
+
+  it('ENG rejects duplicate root purpose after two approvals and restore',
+    () => checkLedgerRestore('descendants'), 120_000);
   it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore('previous'), 120_000);
   it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 240_000);
   it('ENG-B.1 visit history scopes active, ended and independent visits across transfer and restore',
