@@ -473,6 +473,9 @@ jobs:
           sudo bash ../ops/ci/use-azure-apt-mirror.sh
           bash ../ops/ci/prefetch-playwright-apt-deps.sh
           npx playwright install --with-deps chromium webkit
+      - name: Outcome reply keyboard and pointer regressions
+        timeout-minutes: 3
+        run: node scripts/outcome-reply-keyboard.mjs
       - run: npm run smoke:production-dist
       - name: UI-009 browser regressions
         timeout-minutes: 3

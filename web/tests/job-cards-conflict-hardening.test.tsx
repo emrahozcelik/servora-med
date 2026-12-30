@@ -264,6 +264,81 @@ describe('JobDetailScreen structured conflicts and held-slot continuity', () => 
       plannedContact: null, metContact: null, activeSale: null });
   }
 
+  it.each(['manager', 'staff', 'manager moves away', 'manager recovery', 'manager retry', 'manager review only'])('keeps focus through an outcome card reload for %s', async scenario => {
+    const staff = scenario === 'staff';
+    const job = makeJob({ type: 'PRODUCT_DELIVERY', engagementKind: null, status: 'NEW' });
+    let finish!: (response: Response) => void;
+    const refreshed = new Promise<Response>(resolve => { finish = resolve; });
+    let initial = true;
+    let newer = !staff;
+    let reviewFailed = false;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input).split('?')[0];
+      if (path === '/api/job-cards/job-1') {
+        if (!initial) return refreshed;
+        initial = false;
+        return json(job, 200, { 'x-job-outcome-review': '1' });
+      }
+      if (path === '/api/job-cards/job-1/outcome-review' && scenario === 'manager review only') {
+        if (!reviewFailed) {
+          reviewFailed = true;
+          return json({}, 503);
+        }
+        return json({ actions: [], jobVersion: 5, reviewId: null, reviewVersion: 0,
+          phase: null, proof: 'a'.repeat(64), kind: 'DELIVERY', items: [], reason: null });
+      }
+      if (path === '/api/job-cards/job-1/outcome-review') return json({
+        actions: newer ? [] : ['REPORT_NOT_DELIVERED'], jobVersion: newer ? 6 : 5,
+        reviewId: newer ? null : 'open', reviewVersion: 1, proof: 'a'.repeat(64),
+        phase: newer ? null : 'AWAITING_STAFF', kind: 'DELIVERY', items: [], reason: null,
+      });
+      return json({ items: [], total: 0, limit: 25, offset: 0 });
+    }));
+    await act(async () => root.render(<JobDetailScreen jobId="job-1"
+      user={staff ? staffUser : managerUser} onBack={() => {}} onChanged={() => {}} />));
+    await settle();
+    if (!newer) {
+      await act(async () => host.querySelector<HTMLInputElement>('[data-outcome-choice]')!.click());
+      newer = true;
+      await act(async () => { for (const notify of [...realtimeSubscribers]) notify(['outcome-reviews']); });
+      await settle();
+    }
+    const clickButton = async (label: string) => {
+      const button = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === label)!;
+      await act(async () => { button.focus(); button.click(); });
+      await settle();
+    };
+    if (scenario === 'manager review only') {
+      await clickButton('Sonuç seçeneklerini yeniden yükle');
+      expect(document.activeElement).toBe(host.querySelector('[data-job-detail-section="heading"]'));
+      return;
+    }
+    await clickButton('İş kartını yenile');
+    if (staff) await clickButton('Vazgeç');
+    expect(document.activeElement?.textContent).toBe('İş kartı yenileniyor…');
+    const outside = document.createElement('button');
+    host.appendChild(outside);
+    if (scenario === 'manager moves away') outside.focus();
+    if (scenario === 'manager retry') {
+      await act(async () => finish(json({ error: 'unavailable' }, 503)));
+      await settle();
+      const retry = Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'İş kartını yenile');
+      expect(retry?.disabled).toBe(false);
+      expect(document.activeElement).toBe(retry);
+      return;
+    }
+    const assignmentOffer = scenario === 'manager recovery' ? {
+      id: 'offer-1', state: 'EXPIRED', assignee: job.assignee, urgentReason: null,
+      openedAt: '2026-11-21T11:00:00.000Z', acceptanceDueAt: '2026-11-21T12:00:00.000Z',
+      closedAt: '2026-11-21T12:00:00.000Z', closeReason: null, closeText: null,
+      suggestedSolution: null, proposedScheduledAt: null, proposedScheduledEndsAt: null, proposalAcceptedAt: null,
+    } : null;
+    await act(async () => finish(json({ ...job, version: 6, assignmentOffer })));
+    await settle();
+    expect(document.activeElement).toBe(scenario === 'manager moves away'
+      ? outside : host.querySelector('[data-job-detail-section="heading"]'));
+  });
+
   async function openHeldSlotApproval(verification?: Promise<Response>, expired = false, elapsed = false) {
     let job = makeJob();
     const serverMessage = 'Ayrılan takip zamanı ve personeli doğrulayın. Geçmiş veya değişen randevu için yeni bir plan kararı gerekir.';

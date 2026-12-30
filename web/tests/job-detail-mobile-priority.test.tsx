@@ -225,7 +225,14 @@ describe('mobile job work priority (DECISIONS.md UI-005)', () => {
           actions: [], reason: null, proof: 'test', phase: active ? 'AWAITING_MANAGER' : null,
           kind: 'MEETING', items: [],
         }));
-      vi.stubGlobal('fetch', fetchReview);
+      // The independent schedule lookup can fire while the review is pending.
+      // It must neither consume a review response nor count as a review retry.
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/job-cards/available-slots' && init?.method === 'POST') {
+          return Promise.resolve(Response.json({ slots: [] }));
+        }
+        return fetchReview(input, init);
+      });
       await render(job, staff, { review: true });
       const expectWaiting = () => {
         expect(host.textContent).not.toMatch(/İşi kabul et|Görevi reddet|Atanan işi kabul/);
