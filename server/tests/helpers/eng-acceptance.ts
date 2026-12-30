@@ -92,15 +92,15 @@ async function effects(db: Pool | PoolClient, ledger = false) {
 
 export const cancellationCases = ['linked', 'sourceless', 'ending', 'pending', 'race', 'approve_first', 'cancel_first', 'replace_end'] as const;
 export const oneOffCases = ['training', 'demo', 'interest', 'fixed', 'positive', 'complete'] as const;
-export type LedgerScenario = typeof oneOffCases[number] | 'history' | 'previous' | 'current' | 'independent' | typeof cancellationCases[number];
+export type LedgerScenario = typeof oneOffCases[number] | 'history' | 'previous' | 'descendants' | 'current' | 'independent' | typeof cancellationCases[number];
 
 export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy' | 'confirmed' | 'approved') => Promise<Pool>,
   olderSchema?: 'preview' | 'draft-v1', transition?: {
     days: 7 | 14;
     promote(): Promise<void>;
     damage(check: () => Promise<void>): Promise<void>;
-  }, scenario: LedgerScenario | 'missing' | 'unguarded' = 'current') {
-  const ledger = !!restoreLedger || !!olderSchema || scenario === 'missing' || scenario === 'unguarded';
+  }, scenario: LedgerScenario | 'approval-child' | 'missing' | 'unguarded' = 'current') {
+  const ledger = scenario === 'approval-child' || !!restoreLedger || !!olderSchema || scenario === 'missing' || scenario === 'unguarded';
   const oneOffCase = oneOffCases.some(name => name === scenario);
   const job009 = cancellationCases.some(name => name === scenario);
   const schema = olderSchema ?? 'snapshot-v1';
@@ -362,6 +362,16 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     request.payload!.delivery = { assignedTo, scheduledAt: new Date(Date.now() + 864000000).toISOString(),
       items: (await db.query('SELECT product_id AS "productId", quantity::int AS quantity FROM job_card_sale_items WHERE job_card_id=$1',
         [sale.id])).rows };
+  }
+
+  if (scenario === 'approval-child') {
+    const root = await prepare('approve', 'approve', false, 'follow-up-root');
+    const approved = await ok(root.first);
+    const { rows } = await db.query(`SELECT j.title, e.current_id, e.valid
+      FROM visit_cycle_evidence e JOIN job_cards j ON j.id=e.job_card_id
+      WHERE e.previous_id=$1 AND e.job_card_id=$2`, [root.id, approved.followUpJobCardId]);
+    expect(rows).toEqual([{ title: 'Takip: Race', current_id: approved.followUpJobCardId, valid: true }]);
+    return;
   }
 
   if (restoreLedger && scenario === 'history') {
@@ -1709,25 +1719,29 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
     const child = approved.followUpJobCardId;
     // The approval writer prefixes the child title. A verified marker-only
     // root still identifies the same purpose, even on the active-only ledger.
-    const assertRootPurpose = async () => {
+    const assertRootPurpose = async (target = child, parent = first.id) => {
       const { rows: [tip] } = await db.query(`SELECT title,customer_id,assigned_to FROM job_cards
-        WHERE id=$1 AND source_job_card_id=$2`, [child, first.id]);
-      expect(tip.title).toBe('Takip: Race');
+        WHERE id=$1 AND source_job_card_id=$2`, [target, parent]);
+      expect(tip.title).toMatch(/^Takip: /);
+      if (target === child) expect(tip.title).toBe('Takip: Race');
       const actor = { organizationId, id: manager, role: 'MANAGER' as const };
       const service = new JobCardService(new PostgresJobCardRepository(db));
       const before = await effects(db, true);
-      for (const engagementKind of ['CUSTOMER_VISIT', 'FOLLOW_UP'] as const) {
-        await expect(service.create(actor, {
-          type: 'SALES_MEETING', engagementKind, customerId: tip.customer_id, title: ' RACE ',
-          assignedTo: tip.assigned_to, clientActionId: randomUUID(), priority: 'normal',
-          scheduledAt: '2099-02-15T10:00:00.000Z', description: null, contactId: null, dueDate: null,
-        })).rejects.toMatchObject({ statusCode: 409, code: 'CUSTOMER_VISIT_DUPLICATE', details: { conflicts: [] } });
+      const staff = { organizationId, id: tip.assigned_to, role: 'STAFF' as const };
+      for (const creator of [actor, staff]) {
+        for (const engagementKind of ['CUSTOMER_VISIT', 'FOLLOW_UP'] as const) {
+          await expect(service.create(creator, {
+            type: 'SALES_MEETING', engagementKind, customerId: tip.customer_id, title: ' RACE ',
+            assignedTo: tip.assigned_to, clientActionId: randomUUID(), priority: 'normal',
+            scheduledAt: '2099-02-15T10:00:00.000Z', description: null, contactId: null, dueDate: null,
+          })).rejects.toMatchObject({ statusCode: 409, code: 'CUSTOMER_VISIT_DUPLICATE', details: { conflicts: [] } });
+        }
       }
-      if (scenario === 'current') {
+      if (scenario !== 'previous') {
         const ledgerService = new JobCardService(new PostgresJobCardRepository(db, 'ledger'));
         const review = await ledgerService.reviewRoutineStart(actor, tip.customer_id);
         expect(review.plans).toContainEqual(expect.objectContaining({
-          id: child, source: 'ACTIVE_MEMBER', title: 'Takip: Race', purpose: 'Race',
+          id: target, source: 'ACTIVE_MEMBER', title: tip.title, purpose: 'Race',
         }));
         await expect(ledgerService.startIndependentRoutine(actor, tip.customer_id, {
           purpose: ' RACE ', assignedTo: tip.assigned_to, reviewId: review.reviewId,
@@ -1739,6 +1753,30 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       expect(await effects(db, true)).toEqual(before);
     };
     await assertRootPurpose();
+    if (scenario === 'descendants') {
+      // Keep a single active cycle: another Race root could mask a missed
+      // duplicate on the second generation of this specific chain.
+      const next = await prepare('approve', 'approve', false, 'follow-up-root', child, 'adjusted', 14);
+      next.first.payload!.expectedVisitCycle = approved.visitCycle;
+      const advanced = await ok(next.first);
+      const verify = async () => {
+        expect(await chain()).toMatchObject([
+          { valid: true, position: 0, job_card_id: first.id },
+          { valid: true, position: 1, job_card_id: child, previous_id: first.id },
+          { valid: true, position: 2, previous_id: child, job_card_id: advanced.followUpJobCardId,
+            current_id: advanced.followUpJobCardId, cycle_id: approved.visitCycle.id },
+        ]);
+        await assertRootPurpose(advanced.followUpJobCardId, child);
+        const beforeReplay = await effects(db, true);
+        expect(await ok(next.first)).toEqual(advanced);
+        expect(await effects(db, true)).toEqual(beforeReplay);
+      };
+      await verify();
+      db = await restoreLedger('copy');
+      await assertRestoredVisitCycles(db, 'snapshot-v1');
+      await verify();
+      return;
+    }
     if (scenario === 'previous') {
       const previous = await effects(db, true);
       const cancel = { actor: manager, path: 'job-cards/' + child + '/cancel', version: '', payload: {
