@@ -183,7 +183,7 @@ Bu kararlar ENG-1 şemasını genişletmez. İlgili dilimlerdeki kanıtlar ENG-A
 | 6a | ENG-UI-A · Personel | AK-05 kapsamında revizyonda değişen alanı öne çıkar, kayıtlı bağlamı yeniden sorma. Taslak kaydı, güncel öneri, teyit ve gönderim ayrı adımlardır. |
 | 6b | ENG-UI-B · Yönetici | AK-06 kapsamında özgün gönderimi, güncel öneriyi ve kesinleşen etkiyi ayır. Karar önceden seçilmez. Personel değişen planı görür. |
 | 6c | ENG-UI-C · Müşteri | Yetkiye göre açık işleri ve bağımsız rutin başlangıcını göster. Tek seferlik işleri ve belirsiz geçmişi aktif rutin sayma. |
-| 7 | ENG-ACCEPT | İzole PG17, gerçek Fastify/Vite ve personel/yönetici oturumlarıyla eski istemci, rapor, PM/V3 ve bağlı satış akışlarını doğrula. AK-03/05/06, yedi AppShell modu, aynı commit için CI ve bağımsız inceleme. |
+| 7 | [ENG-ACCEPT](ENG-ACCEPT-preflight.md) | İzole PG17, gerçek Fastify/Vite ve personel/yönetici oturumlarıyla eski istemci, rapor, PM/V3 ve bağlı satış akışlarını doğrula. AK-03/05/06, yedi AppShell modu, aynı commit için CI ve bağımsız inceleme. |
 | 8 | BR5 · İzole operasyon provası | ENG-ACCEPT sonrasında resmî ana dal paketiyle §6’daki kurtarma yollarını ve ilgili V5b adayını doğrula. |
 | 9 | ENG genel açılışı | Başlangıç ölçümü kabul edildikten, hedef sürüm ve etkin V5b yetkileri doğrulandıktan sonra genel form ve tarihçe yazıcısı için ürün sahibi ve operasyon onayı al. |
 

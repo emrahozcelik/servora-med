@@ -583,6 +583,12 @@ is a one-off. An unmarked legacy visit has no inferred membership. The reader
 exposes no hidden predecessor or tip IDs, cycle counters or mutation targets.
 Contradictory modern evidence fails the read with `MEETING_SOURCE_INTEGRITY_VIOLATION`.
 
+The customer screen requests six visits per page and groups only the returned
+cards. It links directly to visible cards, marks past members and offers no
+cycle commands here. It clears links and totals while changing pages and on
+access loss. An unregistered route hides this optional section. An integrity
+failure offers a fresh read without inferring a routine from general job history.
+
 ### ENG-B.1 controlled follow-up discovery
 
 `GET /api/job-cards/customers/:customerId/follow-up-plans` requires authentication
@@ -2031,6 +2037,9 @@ On response loss, repeat the original cancellation only on explicit request.
 Keep the action ID, contract version, expected version, reason, continuity
 decision and any submission or cycle target unchanged. A committed replay
 returns the original replacement ID with the currently authorized card.
+Management recovery checks the card and organization IDs against the original
+request. A mismatch leaves the outcome unconfirmed. The organization ID stays
+local to the client and is never added to the cancellation command.
 The controlled reader checks current role and active membership in the same
 snapshot as the follow-up. A new cancellation also checks authority before
 reservation and with the actor locked at finalization. A refusal grants no

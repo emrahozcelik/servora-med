@@ -2,8 +2,8 @@ import { ApiError, items, json, nullableString, number, object, request, string 
 import { DEFAULT_LIST_PAGE_SIZE } from '../ui/pagination';
 import { ACTIVE_JOB_CARD_STATUSES } from './jobs-api';
 import { hasValidPlannedIntervalForStart } from './job-schedule-integrity';
+import { sources } from './visit-fields';
 
-const sources = ['ACTIVE_MEMBER', 'ROUTINE_ROOT', 'NON_ROUTINE', 'UNKNOWN_LEGACY', 'HISTORICAL_MEMBER'] as const;
 const nextSteps = ['OPEN_JOB', 'REVIEW_TIMING', 'REVIEW_ASSIGNMENT', 'CONTACT_MANAGEMENT', 'REVIEW_EARLIER_TIME'] as const;
 
 function invalid(): never {

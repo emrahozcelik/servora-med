@@ -416,6 +416,7 @@ function deferred() {
 }
 
 describe('Customer detail · independent routine session', () => {
+  const visits = vi.fn();
   const customerRead = vi.fn(), customerSave = vi.fn(), staffRead = vi.fn(), planRead = vi.fn(), write = vi.fn(), resolve = vi.fn();
   const record = (version = 1) => Response.json({ ...customer, version, customerType: 'clinic',
     taxNumber: null, phone: null, email: null, city: null, district: null, address: null,
@@ -451,6 +452,7 @@ describe('Customer detail · independent routine session', () => {
     document.body.append(host);
     root = createRoot(host);
     stubMatchMedia();
+    visits.mockReset().mockImplementation(async () => failure(404, 'NOT_FOUND'));
     customerSave.mockReset();
     customerRead.mockReset().mockImplementation(async () => record());
     staffRead.mockReset().mockImplementation(async () => roster(person));
@@ -464,6 +466,7 @@ describe('Customer detail · independent routine session', () => {
       if (url === '/api/customers/' + customer.id) return init.method === 'PATCH' ? customerSave() : customerRead();
       if (url.includes('/operational-summary?')) return Response.json({ latestInteraction: null, nextPlannedWork: null,
         pendingReview: { waitingApprovalCount: 0, revisionRequestedCount: 0 }, latestMeetingOutcome: null, followUp: null });
+      if (url.includes('/visit-history?')) return visits();
       if (url.includes('/jobs?')) return Response.json({ items: [], limit: 20, offset: 0, total: 0 });
       throw new Error(url);
     });
@@ -474,6 +477,25 @@ describe('Customer detail · independent routine session', () => {
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  });
+
+  it('refreshes visits with the customer and discards a late page after revocation', async () => {
+    const stale = deferred();
+    const visible = () => Response.json({ items: [{
+      id: uuid(82), version: 1, title: 'Hassas ziyaret', status: 'COMPLETED', assignedTo: person.id,
+      assigneeName: person.name, engagementKind: 'FOLLOW_UP', scheduledAt: null, scheduledEndsAt: null,
+      source: 'NON_ROUTINE', cycle: null,
+    }], total: 1, limit: 6, offset: 0 });
+    visits.mockResolvedValueOnce(visible()).mockReturnValueOnce(stale.promise).mockResolvedValueOnce(failure(403));
+    await invalidate();
+    expect(host.textContent).toContain('Hassas ziyaret');
+    await invalidate();
+    expect(host.textContent).not.toContain('Hassas ziyaret');
+    await invalidate();
+    await act(async () => stale.resolve(visible()));
+    expect(element('#visit-history-title')).toBeNull();
+    expect(host.textContent).not.toContain('Hassas ziyaret');
+    expect(element('#routine-purpose')).toBeTruthy();
   });
 
   it.each(['ROUTINE_START_PAUSED', 'ROUTINE_PLAN_BUSY', 'CALENDAR_CONFLICT'])('retains the original request on %s before the writer commits', async reason => {

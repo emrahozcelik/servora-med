@@ -1952,22 +1952,143 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     }
   });
 
+  it.each([
+    ['single', '2026-10-25T00:30:00.000Z'], ['single', '2026-10-25T01:30:00.000Z'],
+    ['bulk', '2026-10-25T00:30:00.000Z'], ['bulk', '2026-10-25T01:30:00.000Z'],
+  ])('preserves the click instant and skips unchanged single saves after %s at %s', async (mode, minute) => {
+      const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
+        workflowContext: staffContext('IN_PROGRESS', {}, { allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'] }) };
+      const precise = new Date(Date.parse(minute) + 27_456).toISOString();
+      const writes: string[] = [];
+      const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = withoutSaleCapability(String(input));
+        if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
+        if (url.endsWith('/delivery-items/i1') && init?.method === 'PATCH') {
+          const time = JSON.parse(String(init.body)).deliveredAt;
+          writes.push(time);
+          return Response.json({ item: { ...item, id: 'i1', deliveredAt: time }, jobCardVersion: card.version + writes.length });
+        }
+        if (url.endsWith('/delivery-items')) return Response.json({ items: [
+          { ...item, id: 'i1', deliveredAt: writes.at(-1) ?? null }, { ...item, id: 'i2', deliveredAt: precise },
+        ] });
+        if (url.includes('/notes?')) return Response.json(emptyPage);
+        if (url.includes('/activity?')) return Response.json({ ...emptyPage, limit: 50 });
+        if (detailUrlMatches(url, card.id)) return Response.json({ ...card, version: card.version + writes.length });
+        throw new Error('Unexpected request: ' + url);
+      });
+      await renderScreen(card, new FakeRealtimeEventSource(), fetch);
+      const field = () => host.querySelector<HTMLInputElement>('#delivery-actual-at-i1')!;
+      const save = async () => act(async () => { field().form!.requestSubmit(); await settle(); });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(Date.parse(minute) + 37_000);
+        const saved = host.querySelector<HTMLInputElement>('#delivery-actual-at-i2')!.form!;
+        const savedSubmit = saved.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        await act(async () => buttonByName(saved, 'Şimdi')!.click());
+        expect(savedSubmit.disabled).toBe(true);
+        if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Berlin') {
+          const occurrences = saved.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+          const original = minute.includes('T01:') ? 1 : 0;
+          await act(async () => occurrences[1 - original].click());
+          expect(savedSubmit.disabled).toBe(false);
+          await act(async () => occurrences[original].click());
+          expect(savedSubmit.disabled).toBe(true);
+        }
+        await act(async () => saved.requestSubmit());
+        expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+        await act(async () => {
+          if (mode === 'single') buttonByName(field().form!, 'Şimdi')!.click();
+          else buttonByName(host, 'Boş kalemlere şimdiki saati uygula')!.click();
+          await settle();
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      if (mode === 'single') await save();
+      expect(writes).toEqual([minute]);
+      await save();
+      expect(writes).toEqual([minute]);
+      if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Berlin') {
+        const options = field().form!.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+        expect(options).toHaveLength(2);
+        const selected = minute.includes('T01:') ? 1 : 0;
+        expect(options[selected].getAttribute('aria-pressed')).toBe('true');
+        expect(options[0].textContent).not.toBe(options[1].textContent);
+        await act(async () => options[1 - selected].click());
+        expect(field().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+        await act(async () => options[selected].click());
+        await save();
+        expect(writes).toEqual([minute]);
+      }
+      const edit = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await edit('2026-10-25T08:15');
+      await save();
+      expect(writes).toEqual([minute, new Date('2026-10-25T08:15').toISOString()]);
+      if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Berlin') {
+        await edit('2026-03-29T02:30');
+        await save();
+        expect(writes).toHaveLength(2);
+        expect(field().form!.textContent).toContain('bu saat geçerli değil');
+        await edit('2026-10-25T02:30');
+        await save();
+        expect(writes).toHaveLength(2);
+        const options = field().form!.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
+        expect(options).toHaveLength(2);
+        await act(async () => options[minute.includes('T01:') ? 1 : 0].click());
+        await save();
+        expect(writes[2]).toBe(minute);
+      }
+    });
+
+  const batchDeliveredAt = '2026-11-20T12:00:00.000Z';
+
+  async function applyBatchTime(version: number, count: 1 | 2 = 2, minute = batchDeliveredAt) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(Date.parse(minute) + 37_000);
+      await act(async () => {
+        buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
+        await settle();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const patches = vi.mocked(globalThis.fetch).mock.calls.filter(([url, init]) =>
+      init?.method === 'PATCH' && String(url).includes('/delivery-items/'));
+    expect(patches).toHaveLength(count);
+    patches.forEach(([url, init], index) => {
+      expect(withoutSaleCapability(String(url)).endsWith('/delivery-items/i' + (index + 1))).toBe(true);
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        expectedVersion: version + index,
+        deliveredAt: minute,
+      });
+    });
+  }
+
   function expectBatchTime(id: 'i1' | 'i2', saved: boolean) {
     const field = host.querySelector<HTMLInputElement>('#delivery-actual-at-' + id)!;
     const form = field.closest('form')!;
     expect(form.getAttribute('aria-label')).toBe(id === 'i1' ? 'İmplant Seti' : 'Abutment Seti');
-    const expected = '2026-11-20T12:00:00.000Z';
-    const label = new Date(expected).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+    const label = new Date(batchDeliveredAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
     expect(form.querySelector('.field-hint')?.textContent)
       .toBe(saved ? 'Kaydedildi: ' + label : 'Teslim zamanı kaydedilmedi');
-    if (saved) expect(new Date(field.value).toISOString()).toBe(expected);
+    if (saved) expect(new Date(field.value).toISOString()).toBe(batchDeliveredAt);
     else expect(field.value).toBe('');
     expect(field.disabled).toBe(false);
   }
 
-  it('batch delivered-at save: all items saved with a failed read shows the batch receipt', async () => {
+  it.each([
+    batchDeliveredAt,
+    // Both instants display as 02:30 in Europe/Berlin when daylight saving ends.
+    '2026-10-25T00:30:00.000Z',
+    '2026-10-25T01:30:00.000Z',
+  ])('batch delivered-at save: all items saved with a failed read keep the receipt and click minute %s', async minute => {
     const card: JobCard = { ...deliveryJob(), status: 'IN_PROGRESS',
-      workflowContext: staffContext('IN_PROGRESS', { startedAt: '2026-11-20T09:00:00.000Z' }, {
+      workflowContext: staffContext('IN_PROGRESS', { startedAt: new Date(Date.parse(minute) - 3_600_000).toISOString() }, {
         allowedActions: ['EDIT_DELIVERY_ACTUAL_TIME', 'VIEW_NOTES'],
       }) };
     const pendingItems: DeliveryItem[] = [
@@ -1982,11 +2103,11 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       if (url.endsWith('/api/notifications/read-by-entity')) return Response.json({});
       if (url.includes('/delivery-items/i') && method === 'PATCH') {
         itemPatches += 1;
+        // The first acknowledgement arrives in the next minute.
+        if (itemPatches === 1) vi.setSystemTime(Date.parse(minute) + 61_000);
         const target = pendingItems[itemPatches - 1]!;
-        expect(url.endsWith('/delivery-items/' + target.id)).toBe(true);
-        expect(JSON.parse(String(init?.body)).expectedVersion).toBe(card.version + itemPatches - 1);
         return Response.json({
-          item: { ...target, deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...target, deliveredAt: minute },
           jobCardVersion: card.version + itemPatches,
         });
       }
@@ -2002,10 +2123,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     });
     await renderScreen(card, new FakeRealtimeEventSource(), fetch);
 
-    await act(async () => {
-      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
-      await settle();
-    });
+    await applyBatchTime(card.version, 2, minute);
 
     expect(itemPatches).toBe(2);
     expect(detailGets).toBe(2);
@@ -2038,7 +2156,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         itemPatches += 1;
         if (status === 'firstUnknown' || status === 'firstDrain' || status === 'olderFirst') throw new TypeError('network');
         return Response.json({
-          item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...pendingItems[0], deliveredAt: batchDeliveredAt },
           jobCardVersion: card.version + 1,
         });
       }
@@ -2053,7 +2171,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         return Response.json({}, { status: 404 });
       }
       if (url.endsWith('/delivery-items')) {
-        const saved = { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' };
+        const saved = { ...pendingItems[0], deliveredAt: batchDeliveredAt };
         if (status === 'missingItem' && detailGets > 1) return Response.json({ items: [saved] });
         return Response.json({ items: ((status === 'olderPartial' && detailGets >= 4) || (status === 200 && detailGets >= 2))
           ? [saved, pendingItems[1]] : pendingItems });
@@ -2093,10 +2211,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       });
     }
 
-    await act(async () => {
-      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
-      await settle();
-    });
+    await applyBatchTime(card.version, ['firstUnknown', 'firstDrain', 'olderFirst'].includes(String(status)) ? 1 : 2);
 
     if (status === 'parentDenied' || status === 'missingItem') {
       expect(itemPatches).toBe(2);
@@ -2203,7 +2318,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
         itemPatches += 1;
         if (status === 'firstUnknown' || status === 'firstDrain') throw new TypeError('network');
         return Response.json({
-          item: { ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
+          item: { ...pendingItems[0], deliveredAt: batchDeliveredAt },
           jobCardVersion: card.version + 1,
         });
       }
@@ -2216,8 +2331,8 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
       }
       if (url.endsWith('/delivery-items')) {
         const items = ((status === 200 || status === 'bothSaved') && detailGets >= 2) || (status === 'lagging' && detailGets >= 4)
-          ? [{ ...pendingItems[0], deliveredAt: '2026-11-20T12:00:00.000Z' },
-            status === 'bothSaved' && detailGets >= 3 ? { ...pendingItems[1], deliveredAt: '2026-11-20T12:00:00.000Z' } : pendingItems[1]]
+          ? [{ ...pendingItems[0], deliveredAt: batchDeliveredAt },
+            status === 'bothSaved' && detailGets >= 3 ? { ...pendingItems[1], deliveredAt: batchDeliveredAt } : pendingItems[1]]
           : pendingItems;
         return Response.json({ items });
       }
@@ -2243,10 +2358,7 @@ describe('JobDetail committed mutation with a failed canonical read', () => {
     const changed = vi.fn();
     await renderScreen(card, source, fetch, staffUser, undefined, changed);
 
-    await act(async () => {
-      buttonByName(host, 'Boş kalemlere şimdiki saati uygula')?.click();
-      await settle();
-    });
+    await applyBatchTime(card.version, status === 'firstUnknown' || status === 'firstDrain' ? 1 : 2);
 
     // The ambiguous attempt is never retried automatically, and the unknown
     // outcome locks the batch surface until a successful reload.

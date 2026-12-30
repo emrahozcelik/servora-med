@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CustomerEnrichmentForm } from './CustomerEnrichmentForm';
 import { addContact, contactFieldsFromFormData, ContactCreateForm, ContactListView } from './ContactManagement';
+import { CustomerVisitHistory } from './jobs/CustomerVisitHistory';
 import { CustomerFollowUps, IndependentRoutine } from './jobs/IndependentRoutine';
 import { jobCardStatusLabel, jobTypeLabels } from './jobs/job-labels';
 import type { MeetingOutcome } from './jobs/jobs-api';
@@ -242,8 +243,9 @@ function CustomerEditForm({ customer, staff, refreshStaff, pending, blocked, onS
       <button className="primary-button compact-button" type="submit" disabled={pending || blocked || unverified}>Bilgileri kaydet</button></div></form>;
 }
 
-export function CustomerDetailView({ customer, user, staff, onRoutineCreated, refreshStaff, reloading, pending, error, notice, conflict = false, formRevision = 0, editOpen = false, onEditOpenChange = () => {}, editTriggerRef, historyStatus = 'all', historyPage = null, historyLoading = false, historyError = '', summary = null, summaryLoading = false, summaryError = '', summaryErrorKind = null, onHistoryStatusChange = () => {}, onHistoryPageChange = () => {}, errorRef, createContactButtonRef, deleteConfirmOpen = false, deletePending = false, deleteTriggerRef, onSave, onCreateContact, onOpenContact, onReloadCurrent, onRequestDelete = () => {}, onConfirmDelete = () => {}, onCancelDelete = () => {}, enrichmentScope = null, enrichmentEditing = false, enrichmentScopeError = '', enrichmentScopeLoading = false, onRetryEnrichmentScope = () => {}, enrichmentTriggerRef, onOpenEnrichment = () => {}, onCancelEnrichment = () => {}, onSaveEnrichment = (event) => event.preventDefault() }: {
+export function CustomerDetailView({ customer, user, staff, onRoutineCreated, visitRevision = 0, refreshStaff, reloading, pending, error, notice, conflict = false, formRevision = 0, editOpen = false, onEditOpenChange = () => {}, editTriggerRef, historyStatus = 'all', historyPage = null, historyLoading = false, historyError = '', summary = null, summaryLoading = false, summaryError = '', summaryErrorKind = null, onHistoryStatusChange = () => {}, onHistoryPageChange = () => {}, errorRef, createContactButtonRef, deleteConfirmOpen = false, deletePending = false, deleteTriggerRef, onSave, onCreateContact, onOpenContact, onReloadCurrent, onRequestDelete = () => {}, onConfirmDelete = () => {}, onCancelDelete = () => {}, enrichmentScope = null, enrichmentEditing = false, enrichmentScopeError = '', enrichmentScopeLoading = false, onRetryEnrichmentScope = () => {}, enrichmentTriggerRef, onOpenEnrichment = () => {}, onCancelEnrichment = () => {}, onSaveEnrichment = (event) => event.preventDefault() }: {
   onRoutineCreated?: () => void;
+  visitRevision?: number;
   refreshStaff?: () => Promise<boolean>;
   reloading?: boolean;
   customer: CustomerDetail; user: CurrentUser; staff: StaffProfile[]; pending: boolean; error: string; notice: string;
@@ -316,6 +318,9 @@ export function CustomerDetailView({ customer, user, staff, onRoutineCreated, re
             onCreated={onRoutineCreated} />}
         {onRoutineCreated && <IndependentRoutine customer={customer} user={user}
           staff={staff.map(profile => profile.user)} onCreated={onRoutineCreated} refreshStaff={refreshStaff} />}
+        {user.isActive && user.organizationId === customer.organizationId && <CustomerVisitHistory
+          key={[user.organizationId, user.id, user.role, customer.id].join(':')}
+          user={user} customerId={customer.id} revision={visitRevision} />}
         <CustomerHistory customer={customer} status={historyStatus} page={historyPage} loading={historyLoading} error={historyError}
           onStatusChange={onHistoryStatusChange} onPageChange={onHistoryPageChange} />
         {canDelete && <section className="record-section record-commands" aria-labelledby="customer-delete-title">
@@ -358,6 +363,7 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
   const staffGate = useRef(createRequestGate());
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate(); const setRouteRuntimeLabel = useSetRouteRuntimeLabel();
+  const [visitRevision, setVisitRevision] = useState(0);
   const [customer, setCustomer] = useState<CustomerDetail | null>(null); const [staff, setStaff] = useState<StaffProfile[]>([]);
   useEffect(() => {
     setRouteRuntimeLabel(customer?.name);
@@ -507,7 +513,12 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
   useEffect(() => { void load(); return () => { requestGate.current.next(); enrichmentScopeGate.current.next(); }; }, [customerId, user.role]);
   useEffect(() => { void loadHistory(historyStatus, 0); return () => { historyGate.current.next(); }; }, [customerId, historyStatus]);
   useEffect(() => { void loadSummary(); return () => { summaryGate.current.next(); }; }, [customerId]);
-  useRealtimeInvalidation([`customer-detail:${customerId}`], () => { void load('realtime'); void loadHistory(historyStatus, historyPage?.offset ?? 0); void loadSummary(); });
+  useRealtimeInvalidation([`customer-detail:${customerId}`], () => {
+    setVisitRevision(n => n + 1);
+    void load('realtime');
+    void loadHistory(historyStatus, historyPage?.offset ?? 0);
+    void loadSummary();
+  });
   useEffect(() => { if (error || editError) errorRef.current?.focus(); }, [error, editError]);
   if (denied) return <main className="customer-detail"><ResultState status="error" title="Müşteriye erişilemiyor"
     description="Bu müşteri için erişim doğrulanamadı." headingLevel={1}
@@ -620,7 +631,7 @@ function CustomerSession({ customerId, user, restart }: CustomerScope & { restar
     }
   }
   return <><CustomerDetailView customer={customer} user={user} staff={staff} refreshStaff={refreshStaff} reloading={loading} pending={pending || loading} error={error || editError || (staffError ? 'Personel listesi yüklenemedi.' : '')} notice={notice} conflict={conflict} formRevision={formRevision}
-    onRoutineCreated={() => { void load('routine'); void loadHistory(historyStatus, 0); void loadSummary(); }}
+    visitRevision={visitRevision} onRoutineCreated={() => { setVisitRevision(n => n + 1); void load('routine'); void loadHistory(historyStatus, 0); void loadSummary(); }}
     editOpen={editOpen} onEditOpenChange={changeEditOpen} editTriggerRef={editTriggerRef}
     historyStatus={historyStatus} historyPage={historyPage} historyLoading={historyLoading} historyError={historyError}
     summary={summary} summaryLoading={summaryLoading} summaryError={summaryError} summaryErrorKind={summaryErrorKind}

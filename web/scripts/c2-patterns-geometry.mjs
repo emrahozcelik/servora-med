@@ -210,8 +210,17 @@ async function openSurface(path, role, viewport, scenario = 'baseline') {
         return send(pageOf([customer], requestUrl));
       }
       if (pathname === `/api/customers/${customerId}`) return send(customer);
-      // Neither controlled visit route is registered in the standard installation.
+      if (pathname === `/api/job-cards/customers/${customerId}/visit-history` && scenario === 'short-title') {
+        return send(pageOf([{
+          id: '44444444-4444-4444-8444-444444444444', title: 'A', version: 1,
+          assignedTo: staffId, assigneeName: staffMember.name, status: 'COMPLETED',
+          engagementKind: 'FOLLOW_UP', scheduledAt: stamp, scheduledEndsAt: null,
+          source: 'NON_ROUTINE', cycle: null,
+        }], requestUrl));
+      }
+      // Controlled visit routes are absent in the standard installation.
       if ((role === 'MANAGER' && pathname === `/api/job-cards/customers/${customerId}/routine-start`)
+        || pathname === `/api/job-cards/customers/${customerId}/visit-history`
         || pathname === `/api/job-cards/customers/${customerId}/follow-up-plans`) {
         return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
       }
@@ -222,7 +231,7 @@ async function openSurface(path, role, viewport, scenario = 'baseline') {
           latestMeetingOutcome: null, followUp: null,
         });
       }
-      if (pathname.endsWith('/enrichment-scope')) return send({ canEnrich: false, canCreateContact: false });
+      if (role === 'STAFF' && pathname === `/api/customers/${customerId}/enrichment`) return send({ canEnrich: false, canCreateContact: false });
       if (pathname === `/api/customers/${customerId}/jobs`) return send(pageOf([], requestUrl));
       if (pathname === `/api/customers/${customerId}/contacts`) return send(pageOf([], requestUrl));
       if (pathname === '/api/products') return send(pageOf(products, requestUrl));
@@ -472,11 +481,33 @@ try {
       if (phase === 'after') {
         check(`${file} hides the optimistic-lock version`, !/Sürüm/.test(text), text.match(/.{0,40}Sürüm.{0,40}/)?.[0] ?? '');
         if (name === 'customer-detail') {
+          check(`${file} hides unavailable visit history`, await context.page.locator('.visit-history').count() === 0);
           check(`${file} hides unavailable independent start`, await context.page.locator('.routine-start').count() === 0);
         }
         if (name === 'product-detail') {
           check(`${file} keeps the last-update date`, text.includes('Son güncelleme'), '');
         }
+      }
+      await context.page.close();
+    }
+  }
+
+  // Even a one-character job title needs a full touch target.
+  for (const viewport of viewports) {
+    for (const role of ['STAFF', 'MANAGER']) {
+      const context = await openSurface(`/customers/${customerId}`, role, viewport, 'short-title');
+      // Older customer screens predate the optional visit reader. Record the
+      // absent section in before mode without relaxing the after assertion.
+      const ready = phase === 'before' ? '#general-title' : '.visit-history a';
+      const file = await capture(context, 'visit-history', ready);
+      const section = context.page.locator('.visit-history');
+      const link = section.getByRole('link', { name: 'A', exact: true });
+      const box = phase === 'before' && !(await link.isVisible()) ? null : await link.boundingBox();
+      writeFileSync(resolve(out, `${file}-target.json`), JSON.stringify({
+        sectionVisible: await section.isVisible(), box,
+      }, null, 2));
+      if (phase === 'after') {
+        check(`${file} short title target`, box && box.width >= 44 && box.height >= 44, JSON.stringify(box));
       }
       await context.page.close();
     }
@@ -580,8 +611,14 @@ try {
 
   for (const viewport of viewports) {
     const context = await openSurface(`/staff/${staffId}`, 'MANAGER', viewport);
-    if (phase === 'after') await context.page.locator('.staff-profile-edit-disclosure > summary').click();
-    const file = await capture(context, 'staff-profile', 'form input[name="title"]');
+    const titleField = 'form input[name="title"]';
+    const editSummary = '.staff-profile-edit-disclosure > summary';
+    // Baselines can have an inline form or the newer collapsed disclosure.
+    if (phase === 'before') await context.page.locator(`${titleField}:visible, ${editSummary}`).first().waitFor();
+    if (phase === 'after' || !(await context.page.locator(titleField).isVisible())) {
+      await context.page.locator(editSummary).click();
+    }
+    const file = await capture(context, 'staff-profile', titleField);
     const text = await context.page.locator('main').innerText();
     if (phase === 'after') {
       check(`${file} has no legacy hierarchy return label`, !text.includes('Listeye dön'), '');

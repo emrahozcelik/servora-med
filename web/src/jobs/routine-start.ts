@@ -1,28 +1,9 @@
-import { ApiError, boolean, json, nullableString, number, object, request, string, type CurrentUser } from '../services/api';
+import { ApiError, boolean, json, nullableString, object, request, string, type CurrentUser } from '../services/api';
 import { getFollowUpPlans, type FollowUpPlan } from './follow-up-plans';
 import { ACTIVE_JOB_CARD_STATUSES } from './jobs-api';
+import { invalid, sources, time, uuid, version } from './visit-fields';
 
-const sources = ['ROUTINE_ROOT', 'ACTIVE_MEMBER', 'NON_ROUTINE', 'HISTORICAL_MEMBER', 'UNKNOWN_LEGACY'] as const;
 type Actor = Pick<CurrentUser, 'organizationId' | 'id'>;
-
-function invalid(): never {
-  throw new ApiError(0, 'INVALID_RESPONSE', 'Ziyaret bilgileri doğrulanamadı.');
-}
-
-function uuid(value: unknown) {
-  return typeof value === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(value) ? value : invalid();
-}
-
-function version(value: unknown) {
-  const n = number(value, 'version');
-  return Number.isSafeInteger(n) && n > 0 ? n : invalid();
-}
-
-function time(value: unknown) {
-  if (value === null) return null;
-  const instant = string(value, 'scheduledAt');
-  return Number.isFinite(Date.parse(instant)) ? instant : invalid();
-}
 
 function plan(value: unknown, actor: Actor, customerId: string) {
   const row = object(value);

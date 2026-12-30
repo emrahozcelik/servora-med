@@ -88,7 +88,8 @@ import {
 import {
   CANONICAL_DURATION_MINUTES,
   defaultCorrectionDueLocalValue,
-  defaultDeliveredAtLocalValue,
+  currentDeliveryMinute,
+  repeatedDeliveryInstants,
   defaultScheduledLocalValue,
   isoInstantToLocalDateTime,
   localDateTimeToIso,
@@ -424,8 +425,12 @@ function useNarrowDetail(): boolean {
 
 function formatDeliveredAt(value: string | null): string {
   if (!value) return 'Henüz kaydedilmedi';
-  return new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
-    .format(new Date(value));
+  const date = new Date(value);
+  const label = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  if (!repeatedDeliveryInstants(isoInstantToLocalDateTime(value))) return label;
+  const offset = new Intl.DateTimeFormat('tr-TR', { timeZoneName: 'shortOffset' }).formatToParts(date)
+    .find(part => part.type === 'timeZoneName')?.value;
+  return offset ? label + ' (' + offset + ')' : label;
 }
 
 function formatOrganizationInstant(value: string, timeZone: string): string {
@@ -438,6 +443,10 @@ function formatOrganizationInstant(value: string, timeZone: string): string {
     hourCycle: 'h23',
     timeZone,
   }).format(new Date(value));
+}
+
+function sameDeliveryMinute(left: string, right: string) {
+  return Math.floor(Date.parse(left) / 60_000) === Math.floor(Date.parse(right) / 60_000);
 }
 
 function DeliveryItemActualTimeForm({
@@ -454,13 +463,20 @@ function DeliveryItemActualTimeForm({
   const [localValue, setLocalValue] = useState(() => (
     item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : ''
   ));
+  const [instant, setInstant] = useState(item.deliveredAt);
+  // Keep the exact saved seconds when reselecting the original occurrence.
+  const choices = repeatedDeliveryInstants(localValue)?.map(time =>
+    item.deliveredAt && sameDeliveryMinute(item.deliveredAt, time)
+      ? item.deliveredAt : time);
   const [fieldError, setFieldError] = useState('');
   const [submitError, setSubmitError] = useState('');
   const canonicalKey = `${item.id}:${item.deliveredAt ?? ''}`;
   const lastKey = useRef(canonicalKey);
   // UI-GUARD-001 phase 5: a changed delivered-at time exists only in this
   // field until saved. The record is the job (pathname).
-  const actualTimeEdited = localValue !== (item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : '');
+  const savedLocal = item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : '';
+  const actualTimeEdited = localValue !== savedLocal || Boolean(choices && !instant)
+    || Boolean(instant && item.deliveredAt && Date.parse(instant) !== Date.parse(item.deliveredAt));
   useUnsavedChanges(
     actualTimeEdited ? (pending ? 'saving' : 'dirty') : null,
     'Gerçekleşen teslim zamanı',
@@ -471,6 +487,7 @@ function DeliveryItemActualTimeForm({
     if (lastKey.current === canonicalKey) return;
     lastKey.current = canonicalKey;
     setLocalValue(item.deliveredAt ? isoInstantToLocalDateTime(item.deliveredAt) : '');
+    setInstant(item.deliveredAt);
     setFieldError('');
     setSubmitError('');
   }, [canonicalKey, item.deliveredAt]);
@@ -478,14 +495,21 @@ function DeliveryItemActualTimeForm({
   const disabled = pending || stale;
   function fillNow() {
     if (disabled) return;
-    setLocalValue(defaultDeliveredAtLocalValue());
+    const now = currentDeliveryMinute();
+    setLocalValue(isoInstantToLocalDateTime(now));
+    setInstant(item.deliveredAt && sameDeliveryMinute(item.deliveredAt, now)
+      ? item.deliveredAt : now);
     setFieldError('');
     setSubmitError('');
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled) return;
+    if (disabled || (item.deliveredAt && !actualTimeEdited)) return;
+    if (choices && !instant) {
+      setFieldError('Teslimin hangi saatte gerçekleştiğini seçin.');
+      return;
+    }
     setSubmitError('');
     if (!localValue.trim()) {
       setFieldError('Gerçekleşen teslim zamanını seçin.');
@@ -493,7 +517,12 @@ function DeliveryItemActualTimeForm({
     }
     setFieldError('');
     try {
-      await onSave(item.id, localDateTimeToIso(localValue));
+      const deliveredAt = instant ?? localDateTimeToIso(localValue);
+      if (!instant && isoInstantToLocalDateTime(deliveredAt) !== localValue) {
+        setFieldError('Saat değişikliği nedeniyle bu saat geçerli değil. Başka bir saat seçin.');
+        return;
+      }
+      await onSave(item.id, deliveredAt);
     } catch (caught) {
       setSubmitError(
         caught instanceof Error ? caught.message : 'Gerçekleşen teslim zamanı kaydedilemedi.',
@@ -518,7 +547,9 @@ function DeliveryItemActualTimeForm({
             name="deliveredAt"
             value={localValue}
             onChange={(value) => {
+              if (value === localValue) return;
               setLocalValue(value);
+              setInstant(null);
               setFieldError('');
               setSubmitError('');
             }}
@@ -537,11 +568,23 @@ function DeliveryItemActualTimeForm({
             Şimdi
           </button>
         </div>
+        {choices && <div className="field-group" role="group" aria-label="Teslim saati seçimi">
+          <p className="field-hint">Saatler geri alındığı için bu saat iki kez yaşandı.</p>
+          <div className="review-buttons inline-form-actions">
+            {choices.map((time, index) => <button key={time} className="secondary-button" type="button"
+              disabled={disabled} aria-pressed={!!instant && sameDeliveryMinute(instant, time)}
+              onClick={() => { setInstant(time); setFieldError(''); setSubmitError(''); }}>
+              {index === 0 ? 'İlk' : 'İkinci'} {new Date(time).toLocaleTimeString('tr-TR', {
+                hour: '2-digit', minute: '2-digit', timeZoneName: 'shortOffset',
+              })}
+            </button>)}
+          </div>
+        </div>}
         {fieldError && <span id={`${fieldId}-error`} className="field-error">{fieldError}</span>}
       </div>
       {submitError && <p className="field-error" role="alert">{submitError}</p>}
       <div className="review-buttons inline-form-actions">
-        <button className="secondary-button" type="submit" disabled={disabled}>
+        <button className="secondary-button" type="submit" disabled={disabled || Boolean(item.deliveredAt && !actualTimeEdited)}>
           {pending ? 'Kaydediliyor…' : 'Gerçekleşen teslim zamanını kaydet'}
         </button>
       </div>
@@ -4910,7 +4953,8 @@ function JobDetailSessionScreen({ jobId, user, onChanged, onCreateFollowUp, onOp
     const owner = startMutationOperation();
     if (!owner) return;
     const operationJobId = jobId;
-    const deliveredAt = localDateTimeToIso(defaultDeliveredAtLocalValue());
+    // Capture one instant for the batch. A local time can occur twice when clocks go back.
+    const deliveredAt = currentDeliveryMinute();
     mutationEpoch.current += 1;
     setPending(true); setMessage(''); setMessageIsError(false);
     updateCommittedStale(null);

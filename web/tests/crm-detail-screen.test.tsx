@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { stubMatchMedia } from './helpers/match-media';
 import { RealtimeProvider } from '../src/realtime/RealtimeProvider';
 import { UnsavedChangesProvider } from '../src/navigation/unsaved-changes';
 import { ContactRoute, CustomerRoute } from '../src/AppRouter';
@@ -429,6 +430,105 @@ describe('CRM detail screen concurrency', () => {
   const staffUser={...manager,id:'staff-1',role:'STAFF' as const};
   function staffRouter(){return createMemoryRouter([{path:'/customers/:customerId',element:<CustomerRoute user={staffUser}/>}],{initialEntries:['/customers/customer-1']});}
   const button=(text:string)=>Array.from(container.querySelectorAll('button')).find(b=>b.textContent===text)!;
+  const visitId = (n: number) => '12345678-1234-4567-8123-' + String(n).padStart(12, '0');
+  function visit(n: number, patch: Record<string, unknown> = {}) {
+    return {
+      id: visitId(n), title: 'Ziyaret ' + n, version: 2, assignedTo: visitId(99), assigneeName: 'Can',
+      status: 'COMPLETED', engagementKind: 'FOLLOW_UP', scheduledAt: '2026-12-16T09:00:00Z',
+      scheduledEndsAt: null, source: 'NON_ROUTINE', cycle: null, ...patch,
+    };
+  }
+  async function historyScreen(user: CurrentUser, response: (url: string) => Response | Promise<Response>) {
+    crm.getCustomer.mockResolvedValue(customer('customer-1', 'Klinik'));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (!String(url).includes('/visit-history?')) return new Response(null, { status: 404 });
+      expect(init?.cache).toBe('no-store');
+      return response(String(url));
+    });
+    await render(createMemoryRouter([{ path: '/customers/:customerId', element: <CustomerRoute user={{ ...user, id: visitId(99), isActive: true }} /> }],
+      { initialEntries: ['/customers/customer-1'] }));
+    await settle();
+  }
+
+  it.each([staffUser, manager, admin])('shows only server-scoped visit groups and permitted cards for $role', async user => {
+    const current = { id: visitId(10), state: 'ACTIVE', current: true };
+    const items = [
+      visit(1, { source: 'HISTORICAL_MEMBER', cycle: { ...current, current: false } }),
+      visit(2, { source: 'ACTIVE_MEMBER', status: 'ACCEPTED', cycle: current }),
+      visit(3, { source: 'HISTORICAL_MEMBER', cycle: { id: visitId(11), state: 'ENDED', current: false } }),
+      visit(4, { source: 'ROUTINE_ROOT', status: 'CANCELLED', engagementKind: 'CUSTOMER_VISIT' }),
+      visit(5), visit(6, { source: 'UNKNOWN_LEGACY', engagementKind: null }),
+    ];
+    await historyScreen(user, url => {
+      expect(url).toBe('/api/job-cards/customers/customer-1/visit-history?limit=6&offset=0');
+      return Response.json({ items, total: 6, limit: 6, offset: 0 });
+    });
+    const section = container.querySelector('[aria-labelledby="visit-history-title"]')!;
+    expect(section).toBeTruthy();
+    expect(section.querySelectorAll('ul > li')).toHaveLength(5);
+    expect(section.querySelector('a')?.getAttribute('href')).toBe('/jobs/' + visitId(2));
+    expect(section.querySelectorAll('a')).toHaveLength(6);
+    for (const label of ['Sürüyor', 'Sonlandırıldı', 'İlk ziyaret iptal edildi', 'Tek seferlik takip',
+      'Eski kaydın rutin bağlantısı doğrulanamadı']) expect(section.textContent).toContain(label);
+    expect(section.textContent).not.toContain(current.id);
+    expect(section.querySelector('form')).toBeNull();
+  });
+
+  it('drops visit links and counts when access is lost during paging', async () => {
+    stubMatchMedia();
+    try {
+      const next = deferred<Response>();
+      const reads: string[] = [];
+      await historyScreen(manager, url => {
+        reads.push(url);
+        if (reads.length > 1) return next.promise;
+        return Response.json({ items: Array.from({ length: 6 }, (_, i) => visit(i + 1)), total: 7, limit: 6, offset: 0 });
+      });
+      const section = container.querySelector('[aria-labelledby="visit-history-title"]')!;
+      expect(section.querySelectorAll('a')).toHaveLength(6);
+      await act(async () => section.querySelector<HTMLElement>('[aria-label="Sonraki sayfa"] button')!.click());
+      expect(reads.at(-1)).toMatch(/limit=6&offset=6$/);
+      expect(section.querySelector('a')).toBeNull();
+      await act(async () => next.resolve(new Response(null, { status: 403 })));
+      expect(container.querySelector('#visit-history-title')).toBeNull();
+      expect(container.textContent).not.toContain('Ziyaret 1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps a visible past visit read-only when its active tip is outside the page', async () => {
+    const past = visit(8, { source: 'HISTORICAL_MEMBER', cycle: { id: visitId(10), current: false, state: 'ACTIVE' } });
+    await historyScreen(staffUser, () => Response.json({ items: [past], total: 1, limit: 6, offset: 0 }));
+    const section = container.querySelector('[aria-labelledby="visit-history-title"]')!;
+    expect(section.textContent).toContain('Geçmiş ziyaret');
+    expect(section.textContent).not.toContain('Sonlandırıldı');
+    expect(section.querySelectorAll('a')).toHaveLength(1);
+    expect(section.querySelector('a')?.getAttribute('href')).toBe('/jobs/' + past.id);
+    expect(section.querySelector('button')).toBeNull();
+  });
+
+  it.each(['wrong-owner', 'wrong-cycle', 'duplicate', 'wrong-page', 'integrity', 'denied', 'missing', 'empty'] as const)(
+    'keeps private visit history out of invalid and unavailable pages (%s)', async mode => {
+      const row = visit(1, mode === 'wrong-owner' ? { assignedTo: visitId(98) } : mode === 'wrong-cycle'
+        ? { source: 'ACTIVE_MEMBER', cycle: { id: visitId(12), state: 'ENDED', current: true } } : {});
+      const items = mode === 'empty' ? [] : mode === 'duplicate' ? [row, row] : [row];
+      let reads = 0;
+      await historyScreen(staffUser, () => {
+        reads++;
+        if (mode === 'integrity') return Response.json({ code: 'MEETING_SOURCE_INTEGRITY_VIOLATION', error: 'private' }, { status: 500 });
+        if (mode === 'denied' || mode === 'missing') return new Response(null, { status: mode === 'denied' ? 403 : 404 });
+        return Response.json({ items, total: items.length, limit: 6, offset: mode === 'wrong-page' ? 6 : 0 });
+      });
+      expect(reads).toBe(1);
+      expect(container.textContent).not.toContain('Ziyaret 1');
+      expect(container.textContent).not.toContain('private');
+      expect(container.querySelector('a[href="/jobs/' + row.id + '"]')).toBeNull();
+      if (mode === 'missing' || mode === 'denied') expect(container.querySelector('#visit-history-title')).toBeNull();
+      else expect(container.textContent).toContain(mode === 'empty' ? 'Görüntüleyebileceğiniz ziyaret döngüsü yok'
+        : 'Ziyaret geçmişi doğrulanamadı');
+    });
+
   it.each(['prospect', 'active', 'inactive'] as const)('scopes STAFF follow-up discovery for a %s customer', async status => {
     const user = { ...staffUser, isActive: true };
     crm.getCustomer.mockResolvedValue({ ...customer('customer-1', 'Clinic'), status, assignedStaffUserId: user.id });
