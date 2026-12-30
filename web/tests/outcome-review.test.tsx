@@ -394,6 +394,59 @@ describe('Staff outcome reply revalidation', () => {
     });
   });
 
+  it.each(['Enter', ' '])('blocks held key %j across verification and permits a fresh press', async key => {
+    const fetch = await openReply();
+    const keydown = (repeat: boolean) => send().dispatchEvent(new KeyboardEvent('keydown', {
+      key, repeat, bubbles: true, cancelable: true,
+    }));
+    let resolve!: (response: Response) => void;
+    fetch.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+    send().focus();
+    await refresh();
+    expect(keydown(false)).toBe(false);
+    await act(async () => resolve(Response.json(request)));
+    expect(document.activeElement).toBe(send());
+    expect(keydown(true)).toBe(false);
+    expect(keydown(false)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ actions: [] }, { actions: request.actions }])('announces closure from a focused choice (%j)', async ({ actions }) => {
+    const fetch = await openReply();
+    host.querySelector<HTMLInputElement>('[data-outcome-choice]:checked')!.focus();
+    fetch.mockResolvedValueOnce(Response.json({ ...request, reviewVersion: 2, actions }));
+    await refresh();
+    expect(closed()?.textContent).toContain('Önceki yanıt formu kapatıldı');
+    expect(document.activeElement).toBe(closed());
+  });
+
+  it('moves a disabled radio to retry and keeps a neutral target when cancel is followed by refresh', async () => {
+    const fetch = await openReply();
+    host.querySelector<HTMLInputElement>('[data-outcome-choice]:checked')!.focus();
+    fetch.mockResolvedValueOnce(Response.json({}, { status: 503 }));
+    await refresh();
+    expect(document.activeElement).toBe(retry());
+    await click('Vazgeç');
+    expect(document.activeElement?.textContent).toBe('Sonuç seçeneklerini yeniden yükle');
+    await refresh();
+    expect(document.activeElement).toBe(closed());
+    expect(closed()?.textContent).toContain('Yanıt gönderilmedi');
+  });
+
+  it('keeps focus on cancellation when a delayed read removes all choices', async () => {
+    const fetch = await openReply();
+    let resolve!: (response: Response) => void;
+    fetch.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+    await refresh();
+    host.querySelector<HTMLButtonElement>('[data-outcome-fields] .form-actions .secondary-button')!.focus();
+    await click('Vazgeç');
+    expect(document.activeElement).toBe(closed());
+    await act(async () => resolve(Response.json({ ...request, actions: [], reviewId: null, phase: null })));
+    expect(document.activeElement).toBe(closed());
+    expect(closed()?.textContent).toContain('Yanıt gönderilmedi');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the physical delivery confirmation and actual time through a failed refresh', async () => {
     const fetch = await openReply();
     await click('Evet, tamamını teslim ettim');

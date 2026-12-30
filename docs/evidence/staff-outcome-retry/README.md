@@ -4,7 +4,7 @@ On base `036b79e2ecc1f2d2082eed757c73ae00906ba732`, a successful focus
 refresh preserved all eight phone drafts. A 503 followed by a successful
 read cleared all eight. The follow-up changes the [editor](../../../web/src/jobs/OutcomeReview.tsx)
 and [job detail](../../../web/src/JobDetail.tsx). The captured Git blobs are
-`e309e5d05dd08a69f775352ff9e08c5f1b11c4ff` and
+`87c3c6b42cdb242647b87d7f0012f25eac366f42` and
 `2bc300f096cd47f3f7e0779b66052f501116a5af`, respectively.
 
 ## Screen and controls
@@ -59,12 +59,31 @@ at 390 × 844 and 1440 × 900. Each engine and size covered five cases.
    without a staff draft and reload the canonical card. The separate
    management recovery drawer remains unchanged.
 
-The [keyboard regression](../../../web/scripts/outcome-reply-keyboard.mjs)
-runs with `node scripts/outcome-reply-keyboard.mjs` from web. It mounts the
-real editor and realtime provider with an intercepted API. On `db95029`,
-Chromium sent a synthetic POST on the second Enter keydown before keyup.
-Both engines now keep focus on the preview heading after retry. The test
-requires zero writes until an explicit confirmation, then exactly one POST.
+## Held keys and choice focus
+
+Run the [keyboard regression](../../../web/scripts/outcome-reply-keyboard.mjs)
+with `node scripts/outcome-reply-keyboard.mjs` from web. It mounts the
+editor and realtime provider in Strict Mode with an intercepted API.
+Chromium sent a synthetic POST when Enter repeated after retry on
+`db95029`. With submit already focused on `307cb7c`, both engines
+sent a POST when Enter repeated after verification. An Enter-only guard
+still allowed Space release to post in both engines.
+
+Seven checks per engine cover Enter on submit, Space with and without
+repeat, Enter on retry, choice removal, a disabled choice after a failed
+read and cancel during a pending read. Activation checks require zero
+writes until a fresh press and exactly one POST afterwards. The retry
+check also verifies that focus moves to the preview heading.
+
+The AppShell driver ran another 56 cases across the seven settings above
+and both engines. For delivery and meeting declarations it held Enter
+through a delayed read, repeated it twice, then released it and checked
+the unchanged draft and zero writes. A new press posted once. For
+negative replies it checked [focus after a review change](radio-closed.png)
+and [cancellation before choices disappear](cancel-pending.png), including
+a failed read that moves focus to retry. Neither path wrote data. The
+center of each focused notice was visible, including at 200% text size
+and in the short viewport.
 
 ## Reproduction and limits
 

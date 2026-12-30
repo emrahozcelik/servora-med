@@ -184,12 +184,14 @@ export function OutcomeChoices({
   review,
   name,
   onSelect,
+  choiceRef,
   disabled,
 }: {
   job: JobCard;
   review: Review;
   name: string;
   onSelect?: (action: Action) => void;
+  choiceRef?: React.RefCallback<HTMLInputElement>;
   disabled: boolean;
 }) {
   const { view, action, choose } = review;
@@ -209,6 +211,7 @@ export function OutcomeChoices({
               type="radio"
               name={name}
               value={a}
+              ref={choiceRef}
               data-outcome-choice={a}
               checked={action === a}
               disabled={disabled}
@@ -238,37 +241,59 @@ type PanelProps = OutcomeReviewProps & {
   directTrigger?: React.RefObject<HTMLButtonElement | null>;
 };
 
+type ReplyOrigin = number | 'cancelled' | null;
+
 export function OutcomeReview(props: PanelProps) {
-  const [replyVersion, setReplyVersion] = useState<number | null>(null);
+  const [replyVersion, setReplyVersion] = useState<ReplyOrigin>(null);
   const notice = useRef<HTMLParagraphElement>(null);
-  const restoreFocus = useRef(false);
-  const trackEditor = useCallback((editor: HTMLFieldSetElement | null) => {
-    if (!editor) return;
-    return () => { restoreFocus.current = editor.contains(document.activeElement); };
-  }, []);
+  const lastFocus = useRef<HTMLElement | null>(null);
   const closed = replyVersion !== null && !props.review.action;
+
+  // Renew the ref on each render so cleanup sees focus before React disables
+  // or removes a radio. The choice group is outside the editor fieldset.
+  function trackFocus(node: HTMLElement | null) {
+    if (!node) return;
+    return () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && node.contains(active)) lastFocus.current = active;
+    };
+  }
   useLayoutEffect(() => {
-    if (closed && restoreFocus.current && document.activeElement === document.body) notice.current?.focus();
-    restoreFocus.current = false;
-  }, [closed]);
+    const previous = lastFocus.current;
+    lastFocus.current = null;
+    if (!previous || (document.activeElement !== previous && document.activeElement !== document.body)) return;
+    const choice = previous.matches('[data-outcome-choice]');
+    if (closed && (!previous.isConnected || (choice && replyVersion !== 'cancelled'))) {
+      const target = notice.current;
+      target?.focus({ preventScroll: true });
+      // Let WebKit finish anchoring the old radio through the first paint.
+      if (target?.scrollIntoView) requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (document.activeElement === target) target.scrollIntoView({ block: 'center', behavior: 'instant' });
+      }));
+    } else if (choice && previous.matches(':disabled')) {
+      previous.closest('[data-outcome-review]')?.querySelector<HTMLButtonElement>('[data-outcome-retry]')?.focus();
+    }
+  });
 
   return (
     <>
       {closed && (
         <p className="detail-feedback" role="status" tabIndex={-1} ref={notice}>
-          {props.job.version !== replyVersion
-            ? 'İş kartı güncellendi. Önceki yanıt formu kapatıldı.'
-            : 'Sonuç talebi değişti veya artık erişilemiyor. Önceki yanıt formu kapatıldı.'}
+          {replyVersion === 'cancelled'
+            ? 'Yanıt formunu kapattınız. Yanıt gönderilmedi.'
+            : props.job.version !== replyVersion
+              ? 'İş kartı güncellendi. Önceki yanıt formu kapatıldı.'
+              : 'Sonuç talebi değişti veya artık erişilemiyor. Önceki yanıt formu kapatıldı.'}
         </p>
       )}
-      <OutcomePanel {...props} trackEditor={trackEditor} setReplyVersion={setReplyVersion} />
+      <OutcomePanel {...props} trackFocus={trackFocus} setReplyVersion={setReplyVersion} />
     </>
   );
 }
 
 function OutcomePanel(props: PanelProps & {
-  trackEditor: React.RefCallback<HTMLFieldSetElement>;
-  setReplyVersion: (version: number | null) => void;
+  trackFocus: React.RefCallback<HTMLElement>;
+  setReplyVersion: (version: ReplyOrigin) => void;
 }) {
   const { review, directTrigger } = props;
   const name = useId();
@@ -295,6 +320,7 @@ function OutcomePanel(props: PanelProps & {
             focusReload.current = false;
             button.focus();
           }
+          return props.trackFocus(button);
         }}
       >
         {reloadJob ? 'İş kartını yenile' : 'Sonuç seçeneklerini yeniden yükle'}
@@ -358,6 +384,7 @@ function OutcomePanel(props: PanelProps & {
           <legend>{question}</legend>
           <div className="manager-recovery-decision-list">
             <OutcomeChoices job={props.job} review={review} name={name} disabled={props.disabled}
+              choiceRef={staffReply ? props.trackFocus : undefined}
               onSelect={next => props.setReplyVersion(isStaffReply(view, next) ? props.job.version : null)} />
           </div>
         </fieldset>
@@ -366,7 +393,7 @@ function OutcomePanel(props: PanelProps & {
         <OutcomeFields
           key={action + view.proof + view.reviewVersion}
           replyBlocked={staffReply && (review.refreshing || review.failed || !!reloadJob || !!props.jobReloadPending)}
-          editorRef={staffReply ? props.trackEditor : undefined}
+          editorRef={staffReply ? props.trackFocus : undefined}
           {...props}
           review={review}
           onCommitted={message => {
@@ -378,9 +405,12 @@ function OutcomePanel(props: PanelProps & {
             props.onUnknown(message);
           }}
           cancel={() => {
-            props.setReplyVersion(null);
-            if (review.failed || reloadJob) focusReload.current = true;
-            else group.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+            const checking = review.refreshing || props.jobReloadPending;
+            props.setReplyVersion(staffReply && (checking || review.failed || reloadJob) ? 'cancelled' : null);
+            if (!checking || !staffReply) {
+              if (review.failed || reloadJob) focusReload.current = true;
+              else group.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+            }
             review.choose();
           }}
         />
@@ -437,9 +467,13 @@ export function OutcomeFields({
   const previewRef = useRef<HTMLHeadingElement>(null);
   const retryRef = useCallback((button: HTMLButtonElement | null) => {
     if (!button) return;
-    // A background refresh can also remove the focused retry button.
     return () => {
-      if (document.activeElement === button) previewRef.current?.focus();
+      if (document.activeElement !== button) return;
+      // Strict Mode can reattach the same button. Transfer focus only after
+      // an actual removal, and only if the user has not moved elsewhere.
+      queueMicrotask(() => {
+        if (!button.isConnected && document.activeElement === document.body) previewRef.current?.focus();
+      });
     };
   }, []);
   const invalid = useRef<HTMLParagraphElement>(null);
@@ -712,7 +746,7 @@ export function OutcomeFields({
           <p className="field-error" role="alert">
             İş kartı değişti. Kartı yenilediğinizde bu taslak kapanacak. Yeni bilgileri inceleyip tekrar yanıtlayın.
           </p>
-          <button ref={retryRef} type="button" className="secondary-button" onClick={onReloadJob}>
+          <button ref={retryRef} data-outcome-retry="" type="button" className="secondary-button" onClick={onReloadJob}>
             İş kartını yenile
           </button>
         </div>
@@ -721,7 +755,7 @@ export function OutcomeFields({
           <p className="field-error" role="alert">
             Talep doğrulanamadı. Taslağınız korunuyor. Göndermeden önce talebi tekrar kontrol edin.
           </p>
-          <button ref={retryRef} type="button" className="secondary-button" onClick={refresh}>
+          <button ref={retryRef} data-outcome-retry="" type="button" className="secondary-button" onClick={refresh}>
             Tekrar dene
           </button>
         </div>
@@ -733,7 +767,15 @@ export function OutcomeFields({
           Vazgeç
         </button>
         <button className="primary-button" type="button" data-outcome-submit=""
-          aria-disabled={replyBlocked || undefined} onClick={() => void submit()}>
+          aria-disabled={replyBlocked || undefined}
+          onKeyDown={event => {
+            // Verification can finish before an Enter repeat or Space keyup.
+            if ((event.key === 'Enter' || event.key === ' ') && isStaffReply(view, action)
+              && (replyBlocked || event.repeat)) {
+              event.preventDefault();
+            }
+          }}
+          onClick={() => void submit()}>
           {busy ? 'Gönderiliyor…' : command}
         </button>
       </div>

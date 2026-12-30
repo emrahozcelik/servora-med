@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { OutcomeReview, useOutcomeReview } from '../src/jobs/OutcomeReview';
 import type { JobCard } from '../src/jobs/jobs-api';
@@ -16,5 +17,5 @@ function Reply() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <RealtimeProvider eventSourceFactory={() => null}><Reply /></RealtimeProvider>,
+  <StrictMode><RealtimeProvider eventSourceFactory={() => null}><Reply /></RealtimeProvider></StrictMode>,
 );
