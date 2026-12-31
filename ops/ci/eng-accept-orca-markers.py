@@ -45,6 +45,19 @@ def markers(utterance):
     return tags
 
 
+def event_tags(line):
+    # Count focus gains logged by Orca separately from speech. Only a parsed
+    # utterance can set readiness or contribute a semantic marker.
+    if "OBJECT EVENT: object:state-changed:focused " in line:
+        return ["diag-focus"] if re.search(r"\(1, \d+, ", line) else []
+    if "SPEECH OUTPUT:" not in line:
+        return []
+    match = re.search(r"SPEECH OUTPUT: '(.*?)' \{", line)
+    if not match:
+        return ["diag-prefix"]
+    return ["diag-prefix", "ready", *markers(match[1]), *diagnostic_markers(match[1])]
+
+
 def main():
     master, slave = pty.openpty()
     reader = subprocess.Popen(["orca", "--debug-file", os.ttyname(slave), "-u",
@@ -65,11 +78,8 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     with os.fdopen(master, "rb") as stream, open(os.environ["ENG_ORCA_MARKERS"], "x", buffering=1) as out:
         for line in stream:
-            match = re.search(r"SPEECH OUTPUT: '(.*?)' \{", line.decode("utf-8", errors="replace"))
-            if match:
-                # 'ready' means the engine actually emitted an utterance. No role,
-                # account, address, login value, free text or identifier is retained.
-                safe = ["ready", *markers(match[1]), *diagnostic_markers(match[1])]
+            safe = event_tags(line.decode("utf-8", errors="replace"))
+            if safe:
                 print(" ".join(safe), file=out)
 
 

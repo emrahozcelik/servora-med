@@ -51,10 +51,14 @@ for (const port of [55411,55412,55419]) {
   await new Promise(ok => server.close(ok));
 }
 JS
-  if ! timeout --kill-after=30s 24m "${safe[@]}" "${extra[@]}" "${command[@]}" >"$log" 2>&1; then
+  # Reserve time for all three Orca attempts even if one hangs. Setup can
+  # consume 34 of 55 minutes. Three 5m limits plus kill grace take 16m30s.
+  local limit=24m
+  if [[ "$lane" == orca ]]; then limit=5m; fi
+  if ! timeout --kill-after=30s "$limit" "${safe[@]}" "${extra[@]}" "${command[@]}" >"$log" 2>&1; then
     echo "FAIL $lane/$suite${mode:+/$mode}; no raw log, screenshots or transcripts exported." >&2
     # Publish only source locations and allowlisted checkpoints, never browser/API errors or input values.
-    grep -E '^(Chrome|WebKit) [0-9]+(\.[0-9]+)*$|^ORCA environment version=[0-9a-zA-Z.+:~-]+ locale=tr_TR.UTF-8$|^ORCA diagnostic (STAFF|MANAGER) (choice|heading|field|submit|conflict|receipt|open|link|delivery|confirm)( [a-z]+=[0-9]+){11}$' "$log" >&2 || :
+    grep -E '^(Chrome|WebKit) [0-9]+(\.[0-9]+)*$|^ORCA environment version=[0-9a-zA-Z.+:~-]+ locale=tr_TR.UTF-8$|^ORCA diagnostic (STAFF|MANAGER) (choice|heading|field|submit|conflict|receipt|open|link|delivery|confirm)( [a-z]+=[0-9]+){13}$' "$log" >&2 || :
     grep -oE 'eng-accept-[a-z0-9-]+\.mjs:[0-9]+:[0-9]+|FP-16 (STAFF|MANAGER|ROUTINE_ROOT|ACTIVE_MEMBER|NON_ROUTINE|UNKNOWN_LEGACY)|ORCA verified (STAFF|MANAGER) [a-z-]+' "$log" | tail -7 >&2 || :
     return 1
   fi

@@ -26,9 +26,9 @@ done
 /usr/bin/python3 ops/ci/eng-accept-orca-markers.py & reader=$!
 for _ in {1..160}; do
   kill -0 "$reader"
-  if [[ -s "$ENG_ORCA_MARKERS" ]]; then break; fi
+  if grep -qw ready "$ENG_ORCA_MARKERS" 2>/dev/null; then break; fi
   sleep .2
 done
-test -s "$ENG_ORCA_MARKERS"
+grep -qw ready "$ENG_ORCA_MARKERS"
 printf 'ORCA environment version=%s locale=%s\n' "$(dpkg-query -W -f='${Version}' orca)" "$LC_ALL"
 bash web/scripts/eng-accept-pg17.sh

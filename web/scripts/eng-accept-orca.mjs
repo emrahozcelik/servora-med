@@ -25,9 +25,10 @@ async function speech(page, role, key, action, tokens) {
     Number(document.hasFocus()), Number(!!document.activeElement?.matches('h2#move-heading')),
     Number(!!document.activeElement?.matches('button')),
   ]);
-  // Exactly eleven fixed numeric fields. No URL, text, selector or entered
+  // Exactly thirteen fixed numeric fields. No URL, text, selector or entered
   // value is emitted. These are diagnostic only: the first attempt still fails.
-  console.log('ORCA diagnostic', role, key, 'events=' + fresh.length, 'label=' + count('diag-label'),
+  console.log('ORCA diagnostic', role, key, 'focus=' + count('diag-focus'), 'prefix=' + count('diag-prefix'),
+    'parsed=' + count('ready'), 'label=' + count('diag-label'),
     'heading=' + count('diag-heading'), 'button=' + count('diag-button'),
     'sameheading=' + count('move-heading'), 'samebutton=' + count('move-submit'),
     'matched=' + tokens.filter(token => count(token) > 0).length, 'required=' + tokens.length,

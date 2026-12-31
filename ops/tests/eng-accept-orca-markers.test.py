@@ -10,6 +10,17 @@ spec.loader.exec_module(module)
 
 
 class MarkerTests(unittest.TestCase):
+    def test_focus_and_unparsed_prefix_never_signal_readiness_or_success(self):
+        self.assertEqual(module.event_tags("OBJECT EVENT: object:state-changed:focused for [private] in [app] (1, 0, 0)"),
+                         ["diag-focus"])
+        self.assertEqual(module.event_tags("OBJECT EVENT: object:state-changed:focused for [private] in [app] (0, 0, 0)"), [])
+        self.assertEqual(module.event_tags("SPEECH OUTPUT: 'Takibi öne al heading düzey 2.'"),
+                         ["diag-prefix"])
+        self.assertEqual(module.event_tags("unrelated private message"), [])
+        self.assertEqual(module.event_tags("SPEECH OUTPUT: 'private' {}"), ["diag-prefix", "ready"])
+        self.assertEqual(module.event_tags("SPEECH OUTPUT: 'Takibi öne al heading düzey 2.' {}"),
+                         ["diag-prefix", "ready", "move-heading", "diag-label", "diag-heading"])
+
     def test_semantic_move_roles(self):
         self.assertEqual(module.markers("Takibi öne al heading düzey 2 tıklanabilir."), ["move-heading"])
         self.assertEqual(module.markers("Takibi öne al push button."), ["move-submit"])

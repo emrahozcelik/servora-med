@@ -464,7 +464,11 @@ filled fields. Tab and Enter exercised plan selection and submission.
   windows and an interrupted sale. The completed single-window runs
   captured the staff form heading and the manager's named plan separately.
 
-### Physical device handoff · HOLD
+### Physical devices and human assistive technology · deferred
+
+The product owner excluded this manual acceptance step from the current
+V1 review. It supplies no pass evidence. Automated Orca results remain
+visible separately from browser results.
 
 No phone, tablet or touchscreen was attached. iOS Safari with VoiceOver,
 Android Chrome with TalkBack and Windows with NVDA remain NOT RUN.
@@ -540,10 +544,14 @@ not transcripts. Staff move, Manager move and paired sale each get one first
 attempt in an independent private display, bus, fresh database and browser
 profile. Each move keeps its one authenticated foreground window throughout;
 the manager's supporting staff setup signs in separately and headlessly.
-All three run even if one fails; a failed first attempt stays red.
+Each attempt has five minutes plus 30 seconds of termination grace. The
+runner proceeds to the next independent case after a failure and preserves
+the original failure.
 The paired-sale reload must show the saved status in the heading and no old
-submit/approve action. On failure, fixed counters distinguish label/role
-events and focus without disclosing utterances. A label and a separate role
+submit/approve action. Failure diagnostics distinguish AT-SPI focus gains
+logged by Orca, speech prefixes, parsed utterances and matched semantic
+markers. A zero parsed count alone cannot establish silence. No utterances
+are exported. A label and a separate role
 cannot substitute for the same-event match. The move heading must be announced as a level-two heading
 and the identically labeled submit control as a button. It cannot certify audio quality or a person's experience.
 
@@ -557,16 +565,21 @@ The browser lanes use a fresh database for each supplementary suite/mode. A
 missing, duplicated or skipped case fails the inventory. Only case summaries
 leave the job; no screenshots, DB dumps, transcripts or raw application logs
 are uploaded. The published #836 client/recovery pairing remains **local
-evidence only** (it is deliberately not downloaded by this workflow). Human
-AT, physical Safari/VoiceOver/TalkBack/NVDA, typed V2, BR5/BR7 and production
-activation remain separate gates.
+evidence only** (it is deliberately not downloaded by this workflow).
+
+The [first hosted run](https://github.com/emrahozcelik/servora-med/actions/runs/53024429550)
+on `d58d340d` passed Chrome and WebKit. Orca failed on the manager's form
+heading before the sale test. On `6f583a24` the independent local staff and
+sale cases passed, but the manager heading still lacked a parsed announcement.
+The neutral control also failed to establish reliable speech measurement.
+The cause remains undetermined. Earlier local passes cannot supersede this
+failure.
 
 ## Remaining gates in order
 
 1. Recheck the candidate hash, independent review and hosted CI after any change.
    Verify the official package digest before any protected rehearsal.
-2. Complete physical touch, mobile screen reader and NVDA checks. Keep
-   typed writes and writer-pause scenarios on hold pending separate authorization.
+2. Keep typed writes and writer-pause scenarios on hold pending separate authorization.
    Use real authenticated sessions. Capture production CSS, 320×800, 390×844,
    768×1024, 1440×900, 200% text, calibrated 400% zoom and reduced motion.
    Check 44×44 targets, focus, keyboard, touch and real command effects.
