@@ -2,7 +2,7 @@
 
 Use [the release order](ENG-yol-haritasi-ve-karar-kaydi.md#8-uygulama-sırası-ve-kabul)
 and [the FP scenarios](ENG-B-follow-up-planning.md#8-acceptance-scenarios--implementation-evidence-required).
-This is a working checklist for the candidate on main after #857. V2 remains off.
+This is a working checklist for the candidate on main after #859. V2 remains off.
 Record each run against the exact commit and tree. Use PASS for a verified
 expectation, FAIL for a reproduced deviation, HOLD for a blocked prerequisite
 and NOT RUN for unexecuted cases. A fixture covers only its specific assertion.
@@ -30,6 +30,7 @@ and NOT RUN for unexecuted cases. A fixture covers only its specific assertion.
 | Customer visits | Only authorized links, distinct roots, active and ended groups, legacy and one-off states | Browser fixtures for staff and manager, missing reader hidden on real sessions | PASS · [customer regressions](../../../web/tests/crm-detail-screen.test.tsx) |
 | Controlled reader | Same PG17 ledger, cookie authentication and role-scoped reads | Default endpoints absent. Two pages of exact IDs and links for staff and management | PASS · [local run](#controlled-v1-run) · [reader contract](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history) |
 | Test database access | Check the restricted runtime before and after the local restore | Role membership, meeting column grants, ledger privileges, function and trigger ownership, and three denied writes verified | PASS · [test profile](../../../web/scripts/eng-accept-access.mjs) |
+| Pending 089 inventory | Verify the isolated ENG-B.1 catalog and active grants on source and restore, then check the fenced ACL separately | The original restore inherited PUBLIC access from CREATE DATABASE. The launcher now recreates only the required database grants. | PASS · [isolated PG17 coverage](../../../server/tests/platform-db-access-postgres.test.ts) |
 | Release profile | Verify the exact post-installation inventory and full effective V5b release ACL | V5b verified on 089 before the pending schema. The official verifier rejects the augmented inventory on the source and both restores with `PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH` | HOLD · No published binding for this test ledger |
 
 ## Controlled V1 run
@@ -236,6 +237,38 @@ The root was named Race and the child was named Takip: Race. Both ordinary
 kinds now reject the normalized root purpose, and approval replay preserves
 the receipt. The current ledger also checks independent start and verifies
 the purpose after the second approval and restore.
+
+### V5b inventory after #859 · 31 December 2026
+
+Base [ce298ef4](https://github.com/emrahozcelik/servora-med/commit/ce298ef4ba8b2cbce72a25581647dafc8c3568cd),
+tree `fdba4cd58f399e0d1b2effa1135c669e7ce5919c`. The [CI #2452 package](https://github.com/emrahozcelik/servora-med/actions/runs/52843949257)
+contains catalog 089 and no platform marker or installed profile. Its database
+files matched the local build. The isolated base explicitly uses V12 and
+V5b profile version 2. This profile number does not enable the product writer.
+
+The [controlled SQL](../../../server/pending/eng-b1.sql) adds five tables,
+two views, six functions and seven triggers. It also changes meeting evidence.
+The release verifier must reject this extended database. Keep its V12 inventory,
+active and fenced reference values unchanged.
+
+The [fixture verifier](../../../server/pending/eng-b1-access.mjs) checks the
+selected PG17 ledger, namespace, extension, relation, column, constraint,
+index, routine and trigger fields. It reuses the four-role, column and ACL
+checks. The FP-15 constraint is allowed only on the source, with the exact
+run-specific definition. The clean inventory must match after removal.
+Its references come from fresh isolated 089 installations with the reviewed
+pending SQL. The active reference uses the restricted fixture grants. The
+fenced reference starts with the official fenced base and adds owner-only DDL.
+Source and restored object definitions have distinct PG17 renderings. A
+mapping error before hashing, a changed ACL and a changed schema have separate
+failure codes. Never adopt a digest from a failed run to admit that database.
+
+The launcher restores into existing databases. A dump without database
+creation leaves the destination database ACL in place. Revoke PUBLIC access
+and grant CONNECT to runtime and migrator on both disposable copies. Verify
+the active profile on the source and copies. The platform regression tests
+the fenced privilege set in a transaction on a separate restore. This does
+not certify a host installation, publish a new catalog or perform BR7.
 
 ## End-to-end acceptance
 
