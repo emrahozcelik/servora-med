@@ -216,6 +216,7 @@ describe.skipIf(!databaseUrl)('Job acceptance PostgreSQL migration 009', () => {
           '087_eng_meeting_history',
           '088_eng_declaration_guard',
           '089_callback_source_evidence',
+          '090_eng_visit_ledger',
         ],
       });
 

@@ -26,6 +26,10 @@ initdb --locale=C.utf8 -E UTF8 -U platform_pg_admin --pwfile=<(echo "$pass") -A 
 pg_ctl -D "$dir/db" -l "$dir/pg.log" -o "-h 127.0.0.1 -p 55419 -k $dir" -w start
 url="postgresql://platform_pg_admin:$pass@127.0.0.1:55419/postgres"
 cd server
+# This isolated V5b/v2 fixture still verifies 089 plus its own pending DDL.
+export ENG_FIXTURE_CATALOG="$dir/migrations-089"
+mkdir "$ENG_FIXTURE_CATALOG"
+cp dist/db/migrations/0[0-8][0-9]_*.sql "$ENG_FIXTURE_CATALOG/"
 export TZ=UTC XDG_CONFIG_HOME="$dir/config" TEST_DB_ADMIN_URL="$url"
 FAIL_RECEIPT_ID=$(node -p "crypto.randomUUID()")
 ROLE_PASSWORD=$(openssl rand -hex 20)
@@ -45,7 +49,7 @@ await admin.end();
 const url = new URL(process.env.TEST_DB_ADMIN_URL);
 url.pathname='/servora_med_test_eng_accept856';
 const owner = new Pool({connectionString:url.href,options:'-c role=eng_owner'});
-await runMigrations({ migrationsDirectory:'./dist/db/migrations',store:new PostgresMigrationStore(owner),logger:{info(){},error:console.error}});
+await runMigrations({ migrationsDirectory:process.env.ENG_FIXTURE_CATALOG,store:new PostgresMigrationStore(owner),logger:{info(){},error:console.error}});
 await owner.end();
 const db = new Client({connectionString:url.href});
 await db.connect();
@@ -58,7 +62,7 @@ try {
  await db.query(`CREATE ROLE eng_guard NOLOGIN NOINHERIT;
  CREATE ROLE eng_migrator LOGIN NOINHERIT; GRANT eng_owner TO eng_migrator WITH INHERIT FALSE;
  CREATE ROLE eng_runtime LOGIN NOINHERIT PASSWORD '${process.env.ROLE_PASSWORD}'`);
- const expectedVersions=(await loadMigrationCatalog('./dist/db/migrations')).entries.map(e=>e.version);
+ const expectedVersions=(await loadMigrationCatalog(process.env.ENG_FIXTURE_CATALOG)).entries.map(e=>e.version);
  await configurePlatformAccess(db,{database,roles,previousOwner,expectedVersions,
    profile:{kind:'v5b',guard:'eng_guard'},expectedIdentity:await platformDatabaseIdentity(db)});
  console.log('Verified V5b base',expectedVersions.at(-1));

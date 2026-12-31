@@ -65,6 +65,7 @@ const MIGRATION_086 = '086_outcome_followup_withdrawal';
 const MIGRATION_087 = '087_eng_meeting_history';
 const MIGRATION_088 = '088_eng_declaration_guard';
 const MIGRATION_089 = '089_callback_source_evidence';
+const MIGRATION_090 = '090_eng_visit_ledger';
 
 const WINDOW_ON = { enabled: true } as const;
 const WINDOW_OFF = { enabled: false } as const;
@@ -989,7 +990,7 @@ describe.skipIf(!databaseUrl)('RESCUE-002 — assignment suggested solution', ()
       });
 
       const upgrade = await runMigrations({ migrationsDirectory: MIGRATIONS_DIRECTORY, store });
-      expect(upgrade.appliedVersions).toEqual([MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088, MIGRATION_089]);
+      expect(upgrade.appliedVersions).toEqual([MIGRATION_076, MIGRATION_077, MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088, MIGRATION_089, MIGRATION_090]);
 
       const rows = (await readOffers(pool, job.id)).filter((row) => row.state === 'DECLINED');
       expect(rows).toHaveLength(2);

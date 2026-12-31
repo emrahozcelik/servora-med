@@ -22,12 +22,12 @@ const tools = [
   {
     path: 'ops/scripts/deploy-production-host.sh', mode: 0o755,
     source: '7a728ab1174a6ad9b3bc1550c4602fa013720d0199ea56d50e3a89200150a483',
-    candidate: 'd9be488a09754d3de0e2292900773e59c313fa89614f929c8d2644f7b9fcf115',
+    candidate: '0dae87520be2a15bcf53ef40eefaca1dcb75239f8b5d9e22c0e3212825e11f12',
   },
   {
     path: 'ops/scripts/deployment-controller.mjs', mode: 0o644,
     source: '46e2f41bf2bea67979e5ba485027375eff2a69c853cc35951f2dc6c983d3124d',
-    candidate: '4f5e6324e47c4f147d9d51427795fa90f3b506620f1333a72bd075b8b9ec8ba3',
+    candidate: '5e3fb4304a80d6c0065abf766a379d0d664f0ef87db5cda7010599482cc7e4cc',
   },
 ];
 

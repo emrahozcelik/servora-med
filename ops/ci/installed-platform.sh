@@ -39,6 +39,10 @@ if [[ $1 == unsupported ]]; then
 fi
 [[ $1 == migration ]] || exit 2
 
+# The installed V5b profile-v2 rehearsal targets the last supported release.
+# Keep 090 out of this disposable copy only. V13 is tested under V5a.
+mv "$db/migrations/090_eng_visit_ledger.sql" /tmp/090_eng_visit_ledger.sql
+
 # Release access must not imply membership in either credential group.
 groupadd --system servora-release
 for user in servora-med servora-med-migrate; do

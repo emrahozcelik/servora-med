@@ -1,8 +1,8 @@
-# Platform database access through the 089 catalog
+# Platform database access through the 090 catalog
 
 The platform access policy separates the runtime login, the migration login and the
 non-login schema owner. It is preparation for ENG-A2.1. The platform access
-implementation binds the reviewed 078–089 catalogs (platform access itself adds
+implementation binds the reviewed 078–090 catalogs (platform access itself adds
 no separate numbered migration).
 Sale delivery uses the existing 079 index and DEMO-RETIRE uses the existing 080 migration.
 PEOPLE-001 uses the existing 081 avatar migration.
@@ -10,6 +10,28 @@ PM past-meeting recovery uses the existing 082 migration.
 Outcome review uses 083–086. ENG-A2.1 history storage (ENG-1) uses 087.
 Deploy, role activation, the V5b profile and the ENG history writer still
 require separate authorization.
+
+## ENG-B.1 visit ledger
+
+V13 binds `090_eng_visit_ledger` to `servora-platform-db-access-v13`.
+Migration 090 requires the 089 prefix. It creates five tables, two invoker
+views, six invoker routines and seven triggers. It extends the submission
+snapshot and resolution checks without assigning cycles to historical rows.
+An installation with pending ENG-B.1 objects must stop before migration.
+Never mark a pending installation as applied by editing the ledger.
+
+The V5a runtime can read the five tables and two views and execute
+`valid_visit_cancellation(uuid,uuid,uuid,uuid)`. Trigger functions have
+no direct runtime grant. The runtime cannot write to the new relations.
+The existing meeting detail column restrictions still apply. During restore,
+check the complete source or restored PG17 inventory and validate visit chains
+and preference evidence after COPY. Keep runtime access fenced.
+
+The profile-v2 V5b rehearsal still uses its exact 089 catalog. V13 rejects
+that profile, including a pending migration handoff. A separate reviewed V5b
+profile and release binding are required before a V5b upgrade. The build
+does not install a marker or enable the ENG product writer. Restore previous
+archives using their matching release before considering a forward migration.
 
 ## JOB-019 callback evidence
 

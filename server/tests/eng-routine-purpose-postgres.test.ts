@@ -1,3 +1,5 @@
+import { ago, command, meeting } from './support/eng-e1.js';
+import { withEngCatalog } from './support/eng-catalog.js';
 import { effects } from './support/eng-accept-effects.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -40,9 +42,10 @@ async function race(db: Pool, customerId: string, first: () => Promise<unknown>,
 it.each(['none', '836', 'current'].flatMap(profile =>
   (['FOLLOW_UP', 'CUSTOMER_VISIT'] as const).map(engagementKind => ({ profile, engagementKind })),
 ))('ordinary $engagementKind and independent purpose on $profile', async ({ profile, engagementKind }) => {
-  await withIntentSchema(process.env.TEST_DATABASE_URL, async (db, schema) => {
-    if (profile !== 'none') {
-      const file = profile === '836' ? './fixtures/eng-b1-836.sql' : '../pending/eng-b1.sql';
+  const run = (fallback?: string) => withEngCatalog(profile, directory =>
+    withIntentSchema(process.env.TEST_DATABASE_URL, async (db, schema) => {
+    if (profile === '836') {
+      const file = './fixtures/eng-b1-836.sql';
       const sql = await readFile(new URL(file, import.meta.url), 'utf8');
       await db.query(sql.replaceAll('search_path=pg_catalog,public', 'search_path=pg_catalog,' + schema + ',public'));
     }
@@ -81,6 +84,11 @@ it.each(['none', '836', 'current'].flatMap(profile =>
     });
     await create(staff, 'Tarayıcı', 15);
     if (profile === 'none') {
+      // A full, newer schema really is visible, but does not own these job cards.
+      const { rows: [scope] } = await db.query(`SELECT
+        to_regclass('visit_cycles') IS NOT NULL AS visible,
+        to_regclass(format('%I.visit_cycles',current_schema())) IS NULL AS absent`);
+      expect(scope).toEqual({ visible: true, absent: true });
       await create(manager, title, 16);
       return;
     }
@@ -137,5 +145,34 @@ it.each(['none', '836', 'current'].flatMap(profile =>
         [customerId, [purpose, purpose.toLocaleUpperCase('tr')]]);
       expect(rows).toEqual([{ title: routineFirst ? purpose : purpose.toLocaleUpperCase('tr') }]);
     }
+  }, directory, fallback));
+  if (profile === 'none') {
+    await withIntentSchema(process.env.TEST_DATABASE_URL, (_, newer) => run(newer));
+  } else await run();
+}, 30000);
+
+it.each([true, false])('V1 create and E1 confirm preserve different purposes (E1 first: %s)', async e1First => {
+  await withIntentSchema(process.env.TEST_DATABASE_URL, async db => {
+    const { active, manager, staff, id, customerId } = await meeting(db, 'E1');
+    const ordinary = new JobCardService(new PostgresJobCardRepository(db));
+    await active.execute(manager, id, command(await active.read(manager, id), 'REQUEST'));
+    await active.execute(staff, id, { ...command(await active.read(staff, id), 'DECLARE'),
+      meetingAt: ago(80).toISOString(), channel: 'IN_PERSON', contact: 'Customer' });
+    const confirm = { ...command(await active.read(manager, id), 'CONFIRM'),
+      plan: 'INDEPENDENT', purpose: 'Cihaz kurulumu' };
+    const approve = () => active.execute(manager, id, confirm);
+    const create = () => ordinary.create(staff, {
+      type: 'SALES_MEETING', engagementKind: 'CUSTOMER_VISIT', title: 'Tarayıcı', assignedTo: staff.id, customerId,
+      scheduledAt: '2099-01-15T09:00:00.000Z', description: null, contactId: null, dueDate: null,
+      priority: 'normal', clientActionId: randomUUID(),
+    });
+    const outcomes = await race(db, customerId, e1First ? approve : create, e1First ? create : approve);
+    for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason;
+    const apply = command(await active.read(staff, id), 'APPLY');
+    expect(await active.execute(staff, id, apply)).toMatchObject({ phase: 'APPLIED' });
+    expect((await db.query(`SELECT title FROM job_cards WHERE customer_id=$1 AND title=ANY($2::text[])
+      ORDER BY title COLLATE "C"`, [customerId, ['Cihaz kurulumu', 'Tarayıcı']])).rows)
+      .toEqual([{ title: 'Cihaz kurulumu' }, { title: 'Tarayıcı' }]);
+    expect((await db.query('SELECT count(*)::int AS n FROM visit_cycles')).rows).toEqual([{ n: 0 }]);
   });
 }, 30000);

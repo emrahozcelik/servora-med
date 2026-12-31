@@ -37,9 +37,11 @@ describe('platform access catalog coverage', () => {
   });
 });
 
-it('binds the V10, V11 and V12 guards to distinct migration heads', async () => {
+it('binds the V10, V11, V12 and V13 guards to distinct migration heads', async () => {
   expect(platformContractHead(PLATFORM_ACCESS_V10)).toBe('087_eng_meeting_history');
-  expect((await loadMigrationCatalog(migrations)).head?.version).toBe('089_callback_source_evidence');
+  expect((await loadMigrationCatalog(migrations)).head?.version).toBe('090_eng_visit_ledger');
+  expect(platformContractMarker('090_eng_visit_ledger')).toBe('servora-platform-db-access-v13');
+  expect(platformContractHead('servora-platform-db-access-v13')).toBe('090_eng_visit_ledger');
   expect(platformContractMarker('089_callback_source_evidence')).toBe(PLATFORM_ACCESS_V12);
   expect(platformContractMarker('088_eng_declaration_guard')).toBe('servora-platform-db-access-v11');
 });

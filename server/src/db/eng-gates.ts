@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { engProfileV1, engProfileV2 } from './eng-acl-digest.js';
 import {
   PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD,
-  PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD, readPlatformRoles, verifyPlatformRuntime,
+  PLATFORM_ACCESS_V13, PLATFORM_ACCESS_V13_HEAD, PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD, readPlatformRoles, verifyPlatformRuntime,
 } from './platform-access.js';
 
 export const PROFILE_FILE = 'platform-db-access-profile.json';
@@ -61,7 +61,8 @@ type ReleaseFiles = { marker?: string; definition?: string; installedSha?: strin
 export function resolveRelease(files: ReleaseFiles, purpose: 'runtime' | 'migration' = 'runtime'): Release {
   const { marker, definition, host, installedSha, releaseSha } = files;
   if (marker === undefined && definition === undefined && host === undefined) return { kind: 'legacy' };
-  const head = marker === PLATFORM_ACCESS_V12 + '\n' ? PLATFORM_ACCESS_V12_HEAD
+  const head = marker === PLATFORM_ACCESS_V13 + '\n' ? PLATFORM_ACCESS_V13_HEAD
+    : marker === PLATFORM_ACCESS_V12 + '\n' ? PLATFORM_ACCESS_V12_HEAD
     : marker === PLATFORM_ACCESS_V11 + '\n' ? PLATFORM_ACCESS_V11_HEAD
     : marker === PLATFORM_ACCESS_V10 + '\n' ? PLATFORM_ACCESS_V10_HEAD : undefined;
   if (!head || !installedSha || !sha.test(installedSha)

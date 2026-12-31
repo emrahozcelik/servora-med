@@ -1,7 +1,8 @@
 import type { PoolClient } from 'pg';
 import { assertRestoredCallbackApprovals } from '../modules/job-cards/callback-approval-restore.js';
 
-import { ENG_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
+import { ledgerTriggers, verifyLedgerInventory } from './eng-ledger-inventory.js';
+import { ENG_HEAD, LEDGER_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engGuardHashes, engOwnerExecuteSql, verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from './eng-access.js';
 
 type Connection = Pick<PoolClient, 'query'>;
 export const OUTCOME_HEAD = '083_outcome_review';
@@ -50,18 +51,19 @@ const outcomeGuardHashes: Readonly<Record<string, readonly [string, string]>> = 
   ],
 };
 
-export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD | typeof ENG_HEAD | typeof ENG_V2_HEAD | typeof CALLBACK_HEAD {
-  return !!head && (head === ENG_V2_HEAD || Object.hasOwn(outcomeGuardHashes, head));
+export function isOutcomeHead(head: string | undefined): head is typeof OUTCOME_HEAD | typeof OUTCOME_CONTINUITY_HEAD | typeof OUTCOME_WITHDRAWAL_HEAD | typeof OUTCOME_FOLLOWUP_HEAD | typeof ENG_HEAD | typeof ENG_V2_HEAD | typeof CALLBACK_HEAD | typeof LEDGER_HEAD {
+  return !!head && (hasEngDeclarationGuard(head) || Object.hasOwn(outcomeGuardHashes, head));
 }
 
 export function outcomeGuardHashesFor(head: string): readonly [string, string] {
-  const hashes = outcomeGuardHashes[head === ENG_V2_HEAD ? ENG_HEAD : head];
+  const hashes = outcomeGuardHashes[head === ENG_V2_HEAD ? ENG_HEAD : head === LEDGER_HEAD ? CALLBACK_HEAD : head];
   if (!hashes) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
   return hashes;
 }
 
 // Trigger execution uses the registered OID. Runtime needs no schema or routine grant.
 export async function verifyOutcomeGuards(client: Connection, owner: string, hashes: readonly [string, string], head?: string, engOwner = owner) {
+  if (head === LEDGER_HEAD) await verifyLedgerInventory(client);
   if (isEngHead(head)) {
     const { rows } = await client.query<{ valid: boolean }>(`
       WITH guards AS (
@@ -72,7 +74,7 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
       ), triggers AS (
         SELECT t.*,c.relname,c.relnamespace,p.proname FROM pg_trigger t
           JOIN pg_class c ON c.oid=t.tgrelid LEFT JOIN routines p ON p.oid=t.tgfoid
-        WHERE NOT t.tgisinternal
+        WHERE NOT t.tgisinternal AND t.tgname<>ALL($11::name[])
       )
       SELECT (SELECT count(*)=1 FROM guards)
         AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace IN (SELECT oid FROM guards))
@@ -138,7 +140,7 @@ export async function verifyOutcomeGuards(client: Connection, owner: string, has
           ) IS TRUE) FROM triggers) AS valid
     `, [owner, ...hashes, writeTables, commitTables,
       engGuardHashes.eng_history_write, engGuardHashes.eng_history_commit, engOwner, hasEngDeclarationGuard(head),
-      '77812082f4f7b80bff7ea6299d9f083ae236e7c350d2c091329dfee03f8a8e6d']);
+      '77812082f4f7b80bff7ea6299d9f083ae236e7c350d2c091329dfee03f8a8e6d', head === LEDGER_HEAD ? ledgerTriggers : []]);
     if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
     return;
   }
@@ -199,6 +201,10 @@ export async function resealRestoredGuards(client: Connection) {
     await verifyEngGuards(client, rows[0].owner);
     await verifyEngInventory(client, head);
     await verifyEngRestoreSlots(client);
+    if (head === LEDGER_HEAD) {
+      const { assertRestoredVisitCycles } = await import('../modules/job-cards/visit-cycle.js');
+      await assertRestoredVisitCycles(client, 'snapshot-v1');
+    }
     if (hasEngDeclarationGuard(head)) {
       const result = await client.query(`
         SELECT FROM public.job_card_meeting_details d JOIN public.job_cards j ON j.id=d.job_card_id

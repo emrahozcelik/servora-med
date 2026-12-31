@@ -31,6 +31,7 @@ const MIGRATION_086 = '086_outcome_followup_withdrawal';
 const MIGRATION_087 = '087_eng_meeting_history';
 const MIGRATION_088 = '088_eng_declaration_guard';
 const MIGRATION_089 = '089_callback_source_evidence';
+const MIGRATION_090 = '090_eng_visit_ledger';
 const EVIDENCE_COLUMNS = [
   'delivery_predecessor_id',
   'delivery_evidence',
@@ -169,15 +170,15 @@ async function readCheckValues(pool: Pool, constraintName: string): Promise<stri
 describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
   it('installs under the exact catalog head with nullable marker columns and the delivery indexes', async () => {
     const catalog = await loadMigrationCatalog(migrationsDirectory);
-    expect(catalog.count).toBe(89);
-    expect(catalog.head?.version).toBe(MIGRATION_089);
+    expect(catalog.count).toBe(90);
+    expect(catalog.head?.version).toBe(MIGRATION_090);
 
     await withSchema(async (pool) => {
       const history = (await pool.query<{ version: string }>(
         'SELECT version FROM schema_migrations ORDER BY version',
       )).rows.map((row) => row.version);
-      expect(history).toHaveLength(89);
-      expect(history.at(-1)).toBe(MIGRATION_089);
+      expect(history).toHaveLength(90);
+      expect(history.at(-1)).toBe(MIGRATION_090);
       expect(await runMigrations({
         migrationsDirectory, store: new PostgresMigrationStore(pool),
       })).toEqual({ appliedVersions: [] });
@@ -492,7 +493,7 @@ describe.skipIf(!databaseUrl)('SALE-003.1A migration 078', () => {
         const upgrade = await runMigrations({
           migrationsDirectory, store: new PostgresMigrationStore(pool),
         });
-        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088, MIGRATION_089] });
+        expect(upgrade).toEqual({ appliedVersions: [MIGRATION_078, MIGRATION_079, MIGRATION_080, MIGRATION_081, MIGRATION_082, MIGRATION_083, MIGRATION_084, MIGRATION_085, MIGRATION_086, MIGRATION_087, MIGRATION_088, MIGRATION_089, MIGRATION_090] });
 
         const rowsAfter = (await pool.query<{ row: Record<string, unknown> }>(
           `SELECT (to_jsonb(j) - 'delivery_predecessor_id' - 'delivery_evidence'
