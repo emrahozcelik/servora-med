@@ -1,8 +1,9 @@
 import { typedDetailColumns } from './eng-access.js';
+import type { ProfileVersion } from './eng-acl-digest.js';
 import type { PoolClient } from 'pg';
 
 type Connection = Pick<PoolClient, 'query'>;
-export type AccessProfile = { kind: 'v5a' } | { kind: 'v5b'; guard: string };
+export type AccessProfile = { kind: 'v5a' } | { kind: 'v5b'; guard: string; profileVersion?: ProfileVersion };
 
 export const guardReads = ['job_card_meeting_details', 'job_card_activity_logs',
   'job_card_meeting_submissions', 'job_card_meeting_submission_resolutions'];

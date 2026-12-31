@@ -182,3 +182,43 @@ it('admits 090 under V5a but never reuses the V12 V5b profile or a pending hando
       status === 'active' ? 'runtime' : 'migration')).toThrow('ENG_HOST_RECORD_MISMATCH');
   }
 });
+
+describe('V13 profile binding', () => {
+  const head = '090_eng_visit_ledger';
+  const versions = [PLATFORM_ACCESS_V11_HEAD, PLATFORM_ACCESS_V12_HEAD, head];
+  const v3 = {
+    profileName: engProfileV2.profileName, profileVersion: 3,
+    activeAclDigest: '621741e1f08f4fad4fa57ed5b34a539740aea7931de05115a2f11499c96a3b3d',
+    fencedAclDigest: '35ae7f14d35e9f8033fdf9b11d729445610492ce989c2a646ece34c4e29171f3',
+  };
+  const files = { ...installed, marker: 'servora-platform-db-access-v13\n', definition: JSON.stringify(v3) };
+  const host = { ...record, profileVersion: 3, activeAclDigest: v3.activeAclDigest, ledgerHead: head,
+    ledgerDigest: sha256(JSON.stringify(versions)) };
+  it('requires v3 at 090 and keeps format 2 free of private host fields', () => {
+    const release = resolveRelease({ ...files, host: JSON.stringify(host) });
+    assertReleaseCatalog(release, versions);
+    expect(backupFormat(release)).toEqual({ formatVersion: 2, gitCommit: sha,
+      platformProfile: { profileName: v3.profileName, profileVersion: 3, activeAclDigest: v3.activeAclDigest } });
+    for (const change of [{ activeAclDigest: engProfileV2.activeAclDigest }, { fencedAclDigest: engProfileV2.fencedAclDigest }]) {
+      expect(() => resolveRelease({ ...files, host: JSON.stringify(host), definition: JSON.stringify({ ...v3, ...change }) }))
+        .toThrow('ENG_PROFILE_REQUIRED');
+    }
+    expect(() => resolveRelease({ ...files, marker: PLATFORM_ACCESS_V12 + '\n',
+      host: JSON.stringify({ ...host, ledgerHead: PLATFORM_ACCESS_V12_HEAD }) })).toThrow('ENG_HOST_RECORD_MISMATCH');
+  });
+
+  it('allows a pending v3 record for 089 or 090 only, never runtime or backup', () => {
+    for (const count of [2, 3]) {
+      const prefix = versions.slice(0, count);
+      const input = { ...files, host: JSON.stringify({ ...host, status: 'pending', ledgerHead: prefix.at(-1),
+        ledgerDigest: sha256(JSON.stringify(prefix)) }) };
+      const candidate = resolveRelease(input, 'migration');
+      assertReleaseCatalog(candidate, versions);
+      expect(() => resolveRelease(input)).toThrow('ENG_HOST_RECORD_MISMATCH');
+      expect(() => backupFormat(candidate)).toThrow('ENG_HOST_RECORD_MISMATCH');
+    }
+    expect(() => resolveRelease({ ...files, host: JSON.stringify({ ...host, status: 'pending',
+      ledgerHead: PLATFORM_ACCESS_V11_HEAD, ledgerDigest: sha256(JSON.stringify(versions.slice(0, 1))) }) },
+    'migration')).toThrow('ENG_HOST_RECORD_MISMATCH');
+  });
+});

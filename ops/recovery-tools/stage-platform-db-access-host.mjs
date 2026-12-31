@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const evidencePin = 'a4a5c59ce8c50ee05317f83a875a937bbcfb3175d48562f571069a1ea31cab5a';
-const rebindPin = '4cc8dedafd5ed38ec62e7f22138a8b1ed0981cbeb90e85b4db099211c97c198f';
+const rebindPin = '5b7209cc1a0f3ac63b96a2b2e48d08b75b1fdb213fbef44891881d693339bb10';
 const tools = [
   {
     path: 'ops/scripts/bootstrap-fence.sh', mode: 0o755,

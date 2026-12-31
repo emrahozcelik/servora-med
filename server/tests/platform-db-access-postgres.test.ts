@@ -50,7 +50,7 @@ import { PostgresReportsRepository } from '../src/modules/reports/repository.js'
 import { jpegAvatarBytes } from './avatar-fixtures.js';
 import { createRecoveryReleaseFixture } from './helpers/recovery-release-fixture.js';
 import { verifyEngGuards, verifyEngInventory, verifyEngRestoreSlots } from '../src/db/eng-access.js';
-import { engAclDigest, engProfileV1, engProfileV2 } from '../src/db/eng-acl-digest.js';
+import { engAclDigest, engProfileV1, engProfileV2, engProfileV3 } from '../src/db/eng-acl-digest.js';
 import { outcomeGuardHashesFor, resealRestoredGuards, verifyOutcomeGuards } from '../src/db/outcome-access.js';
 
 import { assertRestoredMeetingHistory } from '../src/modules/job-cards/meeting-history-restore.js';
@@ -1349,6 +1349,97 @@ esac
     } finally { await pool.end(); }
   }, 90_000);
 
+  it('V13 profile upgrades V12 without widening V5a, binds startup and fences format 2 restore', async () => {
+    const database = engUpgrade + '_v3';
+    const restored = database + '_restored';
+    const releaseSha = 'f3'.repeat(20);
+    const v2 = { kind: 'v5b', guard: guardRole } as const;
+    const profile = { ...v2, profileVersion: 3 } as const;
+    const runtime = new Pool({ connectionString: url(database, roles.runtime) });
+    const env = { ...roleEnv, PLATFORM_DB_NAME: database, DB_GUARD_ROLE: guardRole };
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    try {
+      await onDatabase(database, undefined, async admin => {
+        const prior = { database, previousOwner: roles.owner, roles, expectedVersions, profile: v2,
+          expectedIdentity: await platformDatabaseIdentity(admin) };
+        await configurePlatformAccess(admin, prior);
+        await transferEngGuardOwnership(admin, prior, 'prepare');
+        const migrator = new Pool({ connectionString: url(database, roles.migrator), options: `-c role=${roles.owner}` });
+        try {
+          await runMigrations({ migrationsDirectory: latestMigrations, store: new PostgresMigrationStore(migrator),
+            requireOrderedPrefix: true });
+        } finally { await migrator.end(); }
+        const target = { ...prior, expectedVersions: latestVersions, profile };
+        await expect(transferEngGuardOwnership(admin, target, 'finish')).rejects.toThrow();
+        await admin.query(`GRANT DELETE ON visit_cycles TO ${roles.runtime}`);
+        await expect(transferEngGuardOwnership(admin, target, 'upgrade-v3')).rejects.toThrow('PLATFORM_ACCESS_ACL_MISMATCH');
+        await admin.query(`REVOKE DELETE ON visit_cycles FROM ${roles.runtime}`);
+        await transferEngGuardOwnership(admin, target, 'upgrade-v3');
+        await verifyPlatformAccess(admin, database, roles, 'active', profile);
+        expect(await engAclDigest(admin, roles, guardRole)).toBe(engProfileV3.activeAclDigest);
+        for (const sql of [
+          `GRANT UPDATE(root_id) ON visit_cycles TO ${roles.runtime}`,
+          `REVOKE UPDATE(state) ON visit_cycles FROM ${roles.runtime}`,
+          `GRANT DELETE ON submission_preference_manifest TO ${roles.runtime}`,
+          `REVOKE DELETE ON submission_schema_retries FROM ${roles.runtime}`,
+          'GRANT EXECUTE ON FUNCTION check_visit_cycle() TO PUBLIC',
+        ]) {
+          await admin.query('BEGIN');
+          try {
+            await admin.query(sql);
+            await expect(verifyPlatformAccess(admin, database, roles, 'active', profile), sql)
+              .rejects.toThrow(/PLATFORM_ACCESS_.*MISMATCH/);
+          } finally { await admin.query('ROLLBACK'); }
+        }
+      });
+      await onDatabase(database, roles.runtime, async c => {
+        await seedLegacyMeeting(c);
+        await checkDetailColumns(c, true);
+        await c.query('UPDATE visit_cycles SET current_id=current_id,version=version,state=state,end_activity_id=end_activity_id WHERE false');
+        await c.query('DELETE FROM submission_schema_retries WHERE false');
+        await expect(c.query('UPDATE visit_cycles SET root_id=root_id WHERE false')).rejects.toMatchObject({ code: '42501' });
+        await expect(c.query('DELETE FROM visit_cycle_members WHERE false')).rejects.toMatchObject({ code: '42501' });
+      });
+      await exec(process.env.PG_DUMP_BIN ?? 'pg_dump',
+        ['-Fc', '--no-owner', '--no-acl', '--file', path.join(root, 'v5b-v3.dump')],
+        { env: postgresConnectionEnv(url(database)) });
+      const { definition } = await installEngRelease(releaseSha, engProfileV3);
+      const files = { releaseSha, installedSha: releaseSha, definition, marker: 'servora-platform-db-access-v13\n' };
+      const now = new Date().toISOString();
+      const record = { profileName: engProfileV3.profileName, profileVersion: 3,
+        activeAclDigest: engProfileV3.activeAclDigest, databaseIdentity: await platformDatabaseIdentity(runtime),
+        hostProfileDigest: hostProfileDigest(env), releaseSha, artifactSha256: 'e'.repeat(64),
+        invocationId: randomUUID(), createdAt: now, updatedAt: now };
+      const pending = resolveRelease({ ...files, host: JSON.stringify({ ...record, status: 'pending',
+        ledgerHead: PLATFORM_ACCESS_V12_HEAD, ledgerDigest: sha256(JSON.stringify(expectedVersions)) }) }, 'migration');
+      await expect(verifyRebind(pending, runtime, env, latestVersions, record.invocationId))
+        .resolves.toMatchObject({ migrationsApplied: 1, ledgerHead: PLATFORM_ACCESS_V13_HEAD });
+      const release = resolveRelease({ ...files, host: JSON.stringify({ ...record, status: 'active',
+        ledgerHead: PLATFORM_ACCESS_V13_HEAD, ledgerDigest: sha256(JSON.stringify(latestVersions)) }) });
+      await verifyStartup(release, runtime, env, latestVersions);
+      const source = new URL(url(database, roles.runtime));
+      const archiveOrId = await makePackage(source, releaseSha, release);
+      vi.stubEnv('DB_GUARD_ROLE', guardRole);
+      const result = await new RestoreService({ ...checkpoints.get(archiveOrId), releaseSha,
+        targetAdminDatabaseUrl: url('postgres', restoreRole), platformAccessAdminDatabaseUrl: adminUrl,
+        productionDatabaseUrl: source.toString(), workspaceRoot: path.join(root, 'workspace'),
+        evidenceDirectory: path.join(root, 'v3-evidence'),
+      }).restore({ archiveOrId, targetDatabase: restored, mode: 'DISASTER_RECOVERY', acknowledgeDestructiveRestore: true });
+      expect(result.evidence).toMatchObject({ schemaVersion: PLATFORM_ACCESS_V13_HEAD, runtimeAccess: 'FENCED',
+        pendingProfile: { status: 'pending', fencedAclDigest: engProfileV3.fencedAclDigest,
+          sourceProfile: { profileVersion: 3, activeAclDigest: engProfileV3.activeAclDigest } } });
+      await expectSealedFence(restored);
+      await onDatabase(restored, undefined, async c => {
+        await verifyPlatformAccess(c, restored, roles, 'restore-fenced', profile);
+        expect(await engAclDigest(c, roles, guardRole)).toBe(engProfileV3.fencedAclDigest);
+      });
+    } finally {
+      await runtime.end();
+      await cluster.query(`DROP DATABASE IF EXISTS ${restored}`);
+      await cluster.query(`DROP DATABASE IF EXISTS ${database}`);
+    }
+  }, 120_000);
+
   it('upgrades an active v1 ACL only after 089 is verified and leaves v1 unchanged on rejection', async () => {
     const prefix = await mkdtemp(path.join(root, 'v1-'));
     for (const entry of (await loadMigrationCatalog(migrations)).entries.slice(0, 87)) {
@@ -1751,20 +1842,20 @@ esac
     }
   }, 60_000);
 
-  async function installEngRelease(releaseSha: string) {
+  async function installEngRelease(releaseSha: string, contract: typeof engProfileV2 | typeof engProfileV3 = engProfileV2) {
     const releases = path.join(root, 'releases');
     vi.stubEnv('TEST_DATABASE_URL', url(clean, roles.runtime));
     vi.stubEnv('RECOVERY_RELEASES_ROOT', releases);
-    const catalog = await loadMigrationCatalog(migrations);
+    const catalog = await loadMigrationCatalog(contract.profileVersion === 3 ? latestMigrations : migrations);
     const directory = createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
-    const definition = JSON.stringify(engProfileV2);
+    const definition = JSON.stringify(contract);
     const content = path.join(releases, releaseSha, '.servora-release-content.sha256');
     const profile = path.join(directory, '..', 'platform-db-access-profile.json');
     await writeFile(profile, definition, { mode: 0o644 });
     await chmod(profile, 0o644);
     await writeFile(content, (await readFile(content, 'utf8'))
       + `f ./server/dist/db/platform-db-access-profile.json ${sha256(definition)}\n`);
-    expect((await loadInstalledRecoveryCatalog(releaseSha)).profile).toEqual(engProfileV2);
+    expect((await loadInstalledRecoveryCatalog(releaseSha)).profile).toEqual(contract);
     return { definition, releases, catalog, profile };
   }
 
@@ -2121,13 +2212,14 @@ esac
   it('ENG-B.1 restores the pre-review ledger without enabling GY', () => checkLedgerRestore('previous'), 120_000);
   it('ENG-B.1 commits durable membership and replays after pg_restore', () => checkLedgerRestore('current'), 240_000);
 
-  it('ENG V13 restores a populated numbered ledger and rejects damaged tips and preference evidence', async () => {
-    const source = engUpgrade + '_populated';
+  it.each(['v5a', 'v5b'] as const)('ENG V13 restores a populated numbered ledger and rejects damaged tips and preference evidence (%s)', async kind => {
+    const source = engUpgrade + '_populated_' + kind;
     const target = source + '_restored';
-    const releaseSha = '90'.repeat(20);
+    const releaseSha = (kind === 'v5b' ? '93' : '90').repeat(20);
+    const profile = kind === 'v5b' ? { kind, guard: guardRole, profileVersion: 3 } as const : undefined;
     const releases = path.join(root, 'releases');
     const catalog = await loadMigrationCatalog(latestMigrations);
-    createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
+    if (!profile) createRecoveryReleaseFixture(releases, releaseSha, catalog.entries, true);
     await cluster.query(`CREATE DATABASE ${source} OWNER ${roles.owner}`);
     const pool = new Pool({ connectionString: url(source, roles.migrator), options: `-c role=${roles.owner}` });
     try {
@@ -2144,14 +2236,29 @@ esac
       const original = (await pool.query(evidence)).rows[0];
       for (const value of Object.values(original)) expect(value).toBeGreaterThan(0);
       await assertRestoredVisitCycles(pool, 'snapshot-v1');
-      await onDatabase(source, undefined, c => configurePlatformAccess(c, {
+      await onDatabase(source, undefined, async c => configurePlatformAccess(c, {
         database: source, previousOwner: roles.owner, roles, expectedVersions: latestVersions,
+        profile, expectedIdentity: await platformDatabaseIdentity(c),
       }));
       const runtime = new URL(url(source, roles.runtime));
-      const archiveOrId = await makePackage(runtime, releaseSha, resolveRelease({
-        marker: platformContractMarker(PLATFORM_ACCESS_V13_HEAD) + '\n', installedSha: releaseSha, releaseSha,
-      }));
-      const evidenceDirectory = path.join(root, 'v13-populated');
+      const files = { marker: platformContractMarker(PLATFORM_ACCESS_V13_HEAD) + '\n', installedSha: releaseSha, releaseSha };
+      let release: Release;
+      if (profile) {
+        vi.stubEnv('DB_GUARD_ROLE', guardRole);
+        const { definition } = await installEngRelease(releaseSha, engProfileV3);
+        const env = { ...roleEnv, PLATFORM_DB_NAME: source, DB_GUARD_ROLE: guardRole };
+        const now = new Date().toISOString();
+        const host = JSON.stringify({ profileName: engProfileV3.profileName, profileVersion: profile.profileVersion,
+          activeAclDigest: engProfileV3.activeAclDigest, databaseIdentity: await platformDatabaseIdentity(pool),
+          hostProfileDigest: hostProfileDigest(env), releaseSha, artifactSha256: 'e'.repeat(64),
+          invocationId: randomUUID(), createdAt: now, updatedAt: now, status: 'active',
+          ledgerHead: PLATFORM_ACCESS_V13_HEAD, ledgerDigest: sha256(JSON.stringify(latestVersions)) });
+        release = resolveRelease({ ...files, definition, host });
+        const runtimePool = new Pool({ connectionString: runtime.toString() });
+        try { await verifyStartup(release, runtimePool, env, latestVersions); } finally { await runtimePool.end(); }
+      } else release = resolveRelease(files);
+      const archiveOrId = await makePackage(runtime, releaseSha, release);
+      const evidenceDirectory = path.join(root, 'v13-populated-' + kind);
       const restore = () => new RestoreService({
         ...checkpoints.get(archiveOrId), releaseSha, targetAdminDatabaseUrl: url('postgres', restoreRole),
         platformAccessAdminDatabaseUrl: adminUrl, productionDatabaseUrl: runtime.toString(),
@@ -2162,8 +2269,13 @@ esac
       expect(result).toMatchObject({ outcome: 'READY_FOR_CUTOVER', evidence: {
         schemaVersion: PLATFORM_ACCESS_V13_HEAD, platformAccess: 'VERIFIED', runtimeAccess: 'FENCED',
       } });
+      if (profile) expect(result.evidence.pendingProfile).toMatchObject({
+        status: 'pending', fencedAclDigest: engProfileV3.fencedAclDigest,
+        sourceProfile: { profileVersion: 3, activeAclDigest: engProfileV3.activeAclDigest },
+      });
       await expectSealedFence(target);
       await onDatabase(target, undefined, async c => {
+        if (profile) await verifyPlatformAccess(c, target, roles, 'restore-fenced', profile);
         expect((await c.query(evidence)).rows).toEqual([original]);
         await assertRestoredVisitCycles(c, 'snapshot-v1');
       });
@@ -2923,11 +3035,12 @@ esac
       env: postgresConnectionEnv(url(engUpgrade)),
     });
     await cluster.query(`CREATE ROLE ${engLoader} NOLOGIN NOINHERIT`);
-    const profile = { kind: 'v5b', guard: guardRole } as const;
     for (const [archive, versions, definition] of [
       [path.join(root, 'v5b-v1.dump'), expectedVersions.slice(0, 87), engProfileV1],
       [dump, expectedVersions, engProfileV2],
+      [path.join(root, 'v5b-v3.dump'), latestVersions, engProfileV3],
     ] as const) {
+      const profile = { kind: 'v5b', guard: guardRole, profileVersion: definition.profileVersion } as const;
       for (const mode of ['active', 'restore-fenced'] as const) {
         await cluster.query(`CREATE DATABASE ${engRoundtrip} OWNER ${engLoader}`);
         const target = url(engRoundtrip);

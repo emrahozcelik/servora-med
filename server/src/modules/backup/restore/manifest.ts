@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { archiveProfileV1, archiveProfileV2 } from '../../../db/eng-gates.js';
+import { archiveProfiles, matchesProfileHead } from '../../../db/eng-gates.js';
 import type { BackupManifest, BackupManifestV1 } from '../engine.js';
 import {
   BACKUP_ORIGINS,
@@ -97,9 +97,9 @@ export function parseRestoreManifest(value: unknown): BackupManifest {
 
   const application = object(row.application, 'manifest.application');
   const gitCommit = application.gitCommit;
-  const archiveProfile = isDeepStrictEqual(row.platformProfile, archiveProfileV2) ? archiveProfileV2 : archiveProfileV1;
+  const archiveProfile = archiveProfiles.find(profile => isDeepStrictEqual(row.platformProfile, profile));
   if (row.formatVersion === 2) {
-    if (!isDeepStrictEqual(row.platformProfile, archiveProfile)
+    if (!archiveProfile
       || typeof gitCommit !== 'string' || !/^[a-f0-9]{40}$/.test(gitCommit)) {
       throw new RestoreManifestError('invalid V5b backup identity', 'RESTORE_INTEGRITY_FAILED');
     }
@@ -112,6 +112,10 @@ export function parseRestoreManifest(value: unknown): BackupManifest {
 
   const database = object(row.database, 'manifest.database');
   if (database.engine !== 'postgresql') throw new RestoreManifestError('manifest database engine is unsupported');
+  const schemaVersion = text(database.schemaVersion, 'manifest.database.schemaVersion');
+  if (archiveProfile && !matchesProfileHead(archiveProfile.profileVersion, schemaVersion)) {
+    throw new RestoreManifestError('V5b profile does not match the backup schema', 'RESTORE_INTEGRITY_FAILED');
+  }
   const contents = object(row.contents, 'manifest.contents');
   const checksums = object(row.checksums, 'manifest.checksums');
   if (checksums.file !== 'checksums.sha256') throw new RestoreManifestError('manifest checksums.file is invalid');
@@ -123,7 +127,7 @@ export function parseRestoreManifest(value: unknown): BackupManifest {
   const applicationVersion = text(application.applicationVersion, 'manifest.application.applicationVersion');
   return {
     format: 'servora-backup',
-    ...(row.formatVersion === 2 && typeof gitCommit === 'string'
+    ...(row.formatVersion === 2 && archiveProfile && typeof gitCommit === 'string'
       ? { formatVersion: 2 as const, platformProfile: archiveProfile, application: { applicationVersion, gitCommit } }
       : { formatVersion: 1 as const, application: { applicationVersion, gitCommit } }),
     backupId: row.backupId.toLowerCase(),
@@ -136,7 +140,7 @@ export function parseRestoreManifest(value: unknown): BackupManifest {
       serverVersion: text(database.serverVersion, 'manifest.database.serverVersion'),
       dumpVersion: text(database.dumpVersion, 'manifest.database.dumpVersion'),
       dumpToolVersion: text(database.dumpToolVersion, 'manifest.database.dumpToolVersion'),
-      schemaVersion: text(database.schemaVersion, 'manifest.database.schemaVersion'),
+      schemaVersion,
     },
     contents: {
       database: component(contents.database, 'database.dump', 'manifest.contents.database'),

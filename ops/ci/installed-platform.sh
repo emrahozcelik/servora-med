@@ -38,17 +38,20 @@ if [[ $1 == unsupported ]]; then
   exit 0
 fi
 [[ $1 == migration ]] || exit 2
-
-# The installed V5b profile-v2 rehearsal targets the last supported release.
-# Keep 090 out of this disposable copy only. V13 is tested under V5a.
-mv "$db/migrations/090_eng_visit_ledger.sql" /tmp/090_eng_visit_ledger.sql
+contract=${2:-v13}
+case "$contract" in
+  v12) # Preserve the 087 -> 089 rehearsal in its own disposable copy.
+    mv "$db/migrations/090_eng_visit_ledger.sql" /tmp/090_eng_visit_ledger.sql ;;
+  v13) test -f "$db/migrations/090_eng_visit_ledger.sql" ;;
+  *) exit 2 ;;
+esac
 
 # Release access must not imply membership in either credential group.
 groupadd --system servora-release
 for user in servora-med servora-med-migrate; do
   useradd --system --user-group --groups servora-release --no-create-home "$user"
 done
-printf 'servora-platform-db-access-v12\n' > "$marker"
+printf 'servora-platform-db-access-%s\n' "$contract" > "$marker"
 # Reproduce the legacy restriction before installing the candidate read group.
 chgrp -R servora-med "$release"
 chmod -R g+rX,o-rwx "$release"
@@ -72,4 +75,4 @@ runuser -u servora-med-migrate -- test -r "$migration"
 runuser -u servora-med-migrate -- test -r "$db/migrate.js"
 runuser -u servora-med-migrate -- test ! -w "$db"
 runuser -u servora-med-migrate -- test ! -w "$db/migrate.js"
-node /ops/ci/installed-migration.mjs
+node /ops/ci/installed-migration.mjs "$contract"

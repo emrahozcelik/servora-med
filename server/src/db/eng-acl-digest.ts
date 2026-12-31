@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { ENG_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, LEDGER_HEAD } from './eng-access.js';
 import type { PlatformRoles } from './platform-access.js';
 
 // Fixed reference values from isolated PG17 fixtures. Never learn a release
@@ -17,6 +18,25 @@ export const engProfileV2 = Object.freeze({
   activeAclDigest: 'afc588d7dddaa87e4d609d8ed01a5940b634cf969a95ee1f721e171cc099c84b',
   fencedAclDigest: 'dc8f60ebe61e77a195b0c148d1374fdfc8e2a0252a3ccc532f87249e54d7081b',
 });
+
+// 090 has the same effective grants as the reviewed isolated ledger. The
+// numbered schema and routine bodies are checked independently of these ACLs.
+export const engProfileV3 = Object.freeze({
+  profileName: engProfileV1.profileName,
+  profileVersion: 3,
+  activeAclDigest: '621741e1f08f4fad4fa57ed5b34a539740aea7931de05115a2f11499c96a3b3d',
+  fencedAclDigest: '35ae7f14d35e9f8033fdf9b11d729445610492ce989c2a646ece34c4e29171f3',
+});
+
+export const engProfiles = [engProfileV1, engProfileV2, engProfileV3] as const;
+export type ProfileVersion = typeof engProfiles[number]['profileVersion'];
+
+export function engProfileForHead(head?: string) {
+  if (head === ENG_HEAD) return engProfileV1;
+  if (head === ENG_V2_HEAD || head === CALLBACK_HEAD) return engProfileV2;
+  if (head === LEDGER_HEAD) return engProfileV3;
+  return undefined;
+}
 
 // Preserve empty ACLs and overloaded function identities. A NULL object ACL has
 // the PostgreSQL default privileges. Column and default ACL rows have no fallback.

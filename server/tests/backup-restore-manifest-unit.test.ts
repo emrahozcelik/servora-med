@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { engProfileV1 } from '../src/db/eng-acl-digest.js';
+import { engProfileV1, engProfileV2, engProfileV3 } from '../src/db/eng-acl-digest.js';
 import { parseRestoreManifest } from '../src/modules/backup/restore/manifest.js';
 import { inspectPackageArchive, parseChecksumSidecar, validateArchiveMemberName } from '../src/modules/backup/restore/archive.js';
 
@@ -47,12 +47,20 @@ describe('BR7 restore manifest contract', () => {
       .toThrow(/newer than this restore tool/);
   });
 
-  it('requires exact V5b profile, commit and manifest checksum membership for format 2', () => {
-    const { fencedAclDigest, ...platformProfile } = engProfileV1;
+  it.each([
+    [engProfileV1, '087_eng_meeting_history'],
+    [engProfileV2, '088_eng_declaration_guard'],
+    [engProfileV2, '089_callback_source_evidence'],
+    [engProfileV3, '090_eng_visit_ledger'],
+  ] as const)('requires exact V5b profile, commit and checksum membership for format 2 (%s, %s)', (contract, schemaVersion) => {
+    const { fencedAclDigest, ...platformProfile } = contract;
     const v2 = { ...validManifest(), formatVersion: 2, platformProfile,
+      database: { ...validManifest().database, schemaVersion },
       application: { applicationVersion: '1', gitCommit: 'e'.repeat(40) } };
     expect(parseRestoreManifest(v2)).toMatchObject({ formatVersion: 2, platformProfile });
-    for (const change of [{ platformProfile: null }, { platformProfile: engProfileV1 },
+    for (const change of [{ platformProfile: null }, { platformProfile: contract },
+      { database: { ...v2.database, schemaVersion: contract.profileVersion === 3
+        ? '089_callback_source_evidence' : '090_eng_visit_ledger' } },
       { platformProfile: { ...platformProfile, activeAclDigest: fencedAclDigest } },
       { application: validManifest().application }, { formatVersion: 1 }]) {
       expect(() => parseRestoreManifest({ ...v2, ...change })).toThrow();
