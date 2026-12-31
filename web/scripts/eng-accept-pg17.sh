@@ -113,13 +113,22 @@ src=servora_med_test_eng_accept856
 dst=servora_med_test_eng_restored856
 psql -X -v ON_ERROR_STOP=1 -d "$src" -c "ALTER TABLE processed_actions DROP CONSTRAINT eng_accept_fault"
 pg_dump -Fc -f "$dir/check.dump" "$src"
-psql -X -v ON_ERROR_STOP=1 -d postgres -c "CREATE DATABASE $dst OWNER eng_owner"
+# pg_restore without --create does not replace the database ACL. Both
+# disposable copies must start with the same restricted access as the source.
+create_acceptance_copy() {
+  psql -X -v ON_ERROR_STOP=1 -d postgres -v target="$1" <<'SQL'
+CREATE DATABASE :"target" OWNER eng_owner;
+REVOKE ALL ON DATABASE :"target" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"target" TO eng_runtime, eng_migrator;
+SQL
+}
+create_acceptance_copy "$dst"
 pg_restore --exit-on-error -d "$dst" "$dir/check.dump"
 # A third, disposable restore tests an inconsistent tip imported with the data.
 # Keep the source and the ordinary restore untouched. All constraints and
 # triggers are present when the application reads this deliberately bad copy.
 bad=servora_med_test_eng_tip856
-psql -X -v ON_ERROR_STOP=1 -d postgres -c "CREATE DATABASE $bad OWNER eng_owner"
+create_acceptance_copy "$bad"
 pg_restore --exit-on-error --section=pre-data --section=data -d "$bad" "$dir/check.dump"
 psql -X -v ON_ERROR_STOP=1 -d "$bad" -c "UPDATE visit_cycles c SET current_id=c.root_id FROM job_cards j WHERE c.root_id=j.id AND j.title='İmplant takibi' AND c.state='ACTIVE'"
 pg_restore --exit-on-error --section=post-data -d "$bad" "$dir/check.dump"

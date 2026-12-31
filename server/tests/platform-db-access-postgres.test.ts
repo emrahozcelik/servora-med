@@ -1,3 +1,4 @@
+import { verifyPendingInventory } from '../pending/eng-b1-access.mjs';
 import { exerciseE1 } from './support/eng-e1.js';
 import { createFollowUpPlanReader, createVisitHistoryReader } from '../src/modules/job-cards/follow-up-plans.js';
 import { exerciseCardReads, legacyCardReader } from './helpers/eng-card-reads.js';
@@ -1796,6 +1797,115 @@ esac
         GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO ${roles.runtime}`);
     });
   }
+
+  it.each(['index', 'fault'] as const)('ENG V5b rejects pending %s drift', async kind => {
+    const database = engUpgrade + '_pending_' + kind;
+    await cluster.query(`CREATE DATABASE ${database} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    try {
+      await installVisitLedger(database);
+      const verify = (faultId?: string) => onDatabase(database, roles.runtime, c =>
+        verifyPendingInventory(c, database, roles, guardRole, 'source', faultId));
+      await verify();
+      if (kind === 'index') {
+        // Preserve the name and column set but change the lookup order.
+        await onDatabase(database, undefined, async c => {
+          await c.query(`SET ROLE ${roles.owner}; DROP INDEX visit_cycles_customer;
+            CREATE INDEX visit_cycles_customer ON visit_cycles(customer_id,organization_id,state)`);
+        });
+        await expect(verify()).rejects.toThrow('ENG_PENDING_INDEXES');
+        return;
+      }
+
+      const id = randomUUID();
+      await expect(verify(id)).rejects.toThrow('ENG_PENDING_FAULT');
+      await onDatabase(database, undefined, async c => {
+        await c.query(`ALTER TABLE processed_actions ADD CONSTRAINT eng_accept_fault
+          CHECK (status <> 'completed' OR client_action_id <> '${id}')`);
+      });
+      await verify(id);
+      await expect(verify(randomUUID())).rejects.toThrow('ENG_PENDING_FAULT');
+      await expect(verify()).rejects.toThrow('ENG_PENDING_CONSTRAINTS');
+      await onDatabase(database, undefined, async c => {
+        await c.query(`ALTER TABLE processed_actions DROP CONSTRAINT eng_accept_fault,
+          ADD CONSTRAINT eng_accept_fault CHECK (client_action_id <> '${id}')`);
+      });
+      await expect(verify(id)).rejects.toThrow('ENG_PENDING_FAULT');
+    } finally {
+      await cluster.query(`DROP DATABASE ${database}`);
+    }
+  }, 30_000);
+
+  it('ENG V5b checks the pending 089 inventory and the effective ACL after restore', async () => {
+    const source = engUpgrade + '_pending';
+    const restored = source + '_restore';
+    const dump = path.join(root, 'eng-pending.dump');
+    const profile = { kind: 'v5b', guard: guardRole } as const;
+    await cluster.query(`CREATE DATABASE ${source} TEMPLATE ${engUpgrade} OWNER ${roles.owner}`);
+    try {
+      await installVisitLedger(source);
+      const check = async (database: string, stage: 'source' | 'restored') => {
+        await onDatabase(database, roles.runtime, async c => {
+          await expect(verifyPlatformAccess(c, database, roles, 'active', profile))
+            .rejects.toThrow('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
+          await verifyPendingInventory(c, database, roles, guardRole, stage);
+        });
+      };
+      await check(source, 'source');
+      await exec(process.env.PG_DUMP_BIN ?? 'pg_dump', ['-Fc', '--file', dump, source],
+        { env: postgresConnectionEnv(url(source)) });
+      await cluster.query(`CREATE DATABASE ${restored} OWNER ${roles.owner}`);
+      await exec(process.env.PG_RESTORE_BIN ?? 'pg_restore', ['--exit-on-error', '--dbname', restored, dump],
+        { env: postgresConnectionEnv(url(restored)) });
+      // Restoring into an existing database leaves its own default PUBLIC grants intact.
+      await expect(check(restored, 'restored')).rejects.toThrow('ENG_PENDING_DATABASE_ACL');
+      await cluster.query(`REVOKE ALL ON DATABASE ${restored} FROM PUBLIC;
+        GRANT CONNECT ON DATABASE ${restored} TO ${roles.runtime}, ${roles.migrator}`);
+      await check(restored, 'restored');
+      // Compare the restored ACL with a separate clean 089 fenced fixture
+      // plus the owner-only pending DDL. This transaction never opens a fence.
+      await onDatabase(restored, undefined, async c => {
+        await c.query('BEGIN');
+        try {
+          await c.query(`SET LOCAL ROLE ${roles.owner};
+            REVOKE CONNECT ON DATABASE ${restored} FROM ${roles.runtime}, ${roles.migrator};
+            REVOKE USAGE ON SCHEMA public FROM ${roles.runtime};
+            REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${roles.runtime};
+            REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ${roles.runtime};
+            REVOKE EXECUTE ON FUNCTION valid_visit_cancellation(uuid,uuid,uuid,uuid) FROM ${roles.runtime}`);
+          await verifyPendingInventory(c, restored, roles, guardRole, 'restore-fenced');
+          await c.query(`GRANT SELECT ON visit_cycles TO ${roles.runtime}`);
+          await expect(verifyPendingInventory(c, restored, roles, guardRole, 'restore-fenced'))
+            .rejects.toThrow('ENG_PENDING_ACL');
+        } finally { await c.query('ROLLBACK'); }
+      });
+      for (const [sql, reason] of [
+        [`GRANT UPDATE(root_id) ON visit_cycles TO ${roles.runtime}`, 'ENG_PENDING_ACL'],
+        ['GRANT EXECUTE ON FUNCTION protect_visit_origin() TO PUBLIC', 'ENG_PENDING_ACL'],
+        [`ALTER DEFAULT PRIVILEGES FOR ROLE ${roles.owner} GRANT SELECT ON TABLES TO ${roles.runtime}`, 'ENG_PENDING_ACL'],
+        [`CREATE ROLE eng_unmapped_${suffix} NOLOGIN; GRANT SELECT ON visit_cycles TO eng_unmapped_${suffix}`, 'PLATFORM_ACCESS_ACL_DIGEST_MISMATCH'],
+        ['ALTER TABLE visit_cycles ADD COLUMN unexpected boolean', 'ENG_PENDING_COLUMNS'],
+        ['ALTER TABLE visit_cycles ADD CHECK (version > 0)', 'ENG_PENDING_CONSTRAINTS'],
+        ["DELETE FROM schema_migrations WHERE version='087_eng_meeting_history'", 'ENG_PENDING_LEDGER'],
+        ['ALTER TABLE job_cards DISABLE TRIGGER visit_tip_commit', 'ENG_PENDING_TRIGGERS'],
+        ['ALTER VIEW visit_cycle_evidence RESET (security_invoker)', 'ENG_PENDING_RELATIONS'],
+        ['ALTER FUNCTION check_visit_cycle() SECURITY DEFINER', 'ENG_PENDING_ROUTINES'],
+      ]) {
+        await onDatabase(restored, undefined, async c => {
+          await c.query('BEGIN');
+          try {
+            await c.query(sql);
+            await c.query(`SET LOCAL ROLE ${roles.runtime}`);
+            await expect(verifyPendingInventory(c, restored, roles, guardRole, 'restored'), sql)
+              .rejects.toThrow(reason);
+          } finally { await c.query('ROLLBACK'); }
+        });
+      }
+      await check(restored, 'restored');
+    } finally {
+      await cluster.query(`DROP DATABASE IF EXISTS ${restored}`);
+      await cluster.query(`DROP DATABASE ${source}`);
+    }
+  }, 60_000);
 
   it('ENG-B.1 preserves sale opt-in and delivery reads across 086, 087, 088, 089 and ledger installation', async () => {
     const database = engUpgrade + '_legacy_reads';

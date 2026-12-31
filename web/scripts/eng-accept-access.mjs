@@ -1,7 +1,7 @@
 // This checks the pending test ledger separately from the published inventory.
 import assert from 'node:assert/strict';
-import { verifyPlatformAccess, verifyV5bRoleContract } from '../../server/dist/db/platform-access.js';
-import { verifyEngProfile } from '../../server/dist/db/eng-profile.js';
+import { verifyPlatformAccess } from '../../server/dist/db/platform-access.js';
+import { verifyPendingInventory } from '../../server/pending/eng-b1-access.mjs';
 
 const roles = { owner: 'eng_owner', runtime: 'eng_runtime', migrator: 'eng_migrator' };
 const profile = { kind: 'v5b', guard: 'eng_guard' };
@@ -24,14 +24,14 @@ const triggers = {
   visit_activity_commit: 'job_card_activity_logs.verify_visit_activity',
 };
 
-export async function checkLedgerAccess(pool) {
+export async function checkLedgerAccess(pool, faultId) {
   const db = await pool.connect();
   try {
     const { rows: [identity] } = await db.query('SELECT current_database() db, current_user AS role');
     assert.equal(identity.role, roles.runtime);
     assert.match(identity.db, /^servora_med_test_eng_(accept|restored|tip)856$/);
-    await verifyV5bRoleContract(db, roles, profile.guard);
-    await verifyEngProfile(db, roles.owner, profile.guard, roles.runtime, true, true);
+    const stage = identity.db === 'servora_med_test_eng_accept856' ? 'source' : 'restored';
+    await verifyPendingInventory(db, identity.db, roles, profile.guard, stage, faultId);
     // Additional test objects must never be accepted as the official V12 inventory.
     await assert.rejects(verifyPlatformAccess(db, identity.db, roles, 'active', profile),
       { message: 'PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH' });
@@ -71,6 +71,6 @@ export async function checkLedgerAccess(pool) {
       'UPDATE visit_cycle_members SET position=position WHERE false', 'DELETE FROM visit_cycles WHERE false']) {
       await assert.rejects(db.query(sql), { code: '42501' });
     }
-    console.log(identity.db, 'test ACL OK, 3 writes denied. Release inventory mismatch as expected: HOLD');
+    console.log(identity.db, 'pending V5b inventory and ACL OK, 3 writes denied. Release binding: HOLD');
   } finally { db.release(); }
 }

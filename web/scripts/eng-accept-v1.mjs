@@ -93,7 +93,7 @@ try {
   assert.match(profile.version, /^17/);
   assert.equal(profile.superuser, false);
   assert.equal(profile.role, 'eng_runtime');
-  await checkLedgerAccess(db);
+  await checkLedgerAccess(db, env.FAIL_RECEIPT_ID);
   assert.equal(profile.ledger, 'visit_cycles');
   const fingerprint = async () => {
     const tables = ['job_cards', 'job_card_meeting_details', 'job_card_activity_logs', 'processed_actions',
