@@ -234,6 +234,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     const next = post ? request.old : requested;
     const candidate = host.release(next);
     const previous = host.release(link);
+    verifyPredecessor(candidate,profile);
     requireProof((link !== next || (action === 'deploy' && equal(previous,candidate)))
       && previous.artifact === profile.artifactSha256
       && (post || candidate.artifact === request.artifact)
@@ -269,6 +270,7 @@ export function rebind(host, log, request, checkpoint = () => {}) {
   }
   const old = tx.oldReleaseSha, next = tx.candidateReleaseSha;
   const candidate = host.release(next);
+  verifyPredecessor(candidate,tx.original);
   requireProof(candidate.artifact === tx.candidateArtifactSha256 && host.release(old).artifact === tx.original.artifactSha256);
   const observed = host.inspect();
   reconcile(tx,observed,candidate);
@@ -400,6 +402,12 @@ export function rebind(host, log, request, checkpoint = () => {}) {
     if (index() === 1) {
       if (!r4 && !tx.rollback && !tx.post && (applied === 0 || snapshot.versions.length < catalog.length)) {
         requireProof(tx.allow || equal(catalog,snapshot.versions));
+        // The ordinary host has no admin credentials. Keep the matching
+        // pending record until the isolated prepare / 090 / upgrade-v3
+        // sequence has completed. A resume must observe the full ledger.
+        if (candidate.definition.profileVersion === 3 && tx.original.profileVersion === 2) {
+          throw new Error('V5B_V13_ADMIN_HANDOFF_REQUIRED');
+        }
         host.migrate(target,tx);
       }
       const after = host.snapshot(target);
@@ -492,7 +500,45 @@ function policy(unit,enable) {
     if (!enable) { fs.unlinkSync(file); syncDir(dir); }
   } else if (enable) atomic(file,data,0o600);
 }
-function installedRelease(id) {
+// This standalone, pinned helper cannot import the application as root.
+// Keep these contracts aligned with the reviewed PG17 profiles.
+const v12Head = '089_callback_source_evidence';
+const v13Head = '090_eng_visit_ledger';
+const releaseContracts = [
+  [10, '087_eng_meeting_history', 1],
+  [11, '088_eng_declaration_guard', 2],
+  [12, v12Head, 2],
+  [13, v13Head, 3],
+];
+const aclDigests = new Map([
+  [1, { activeAclDigest:'d4e2f2c694a50753a9e84314a4265ab3c37000a387920879e87ea0a5f6966273',
+    fencedAclDigest:'f199bf2bae9329e6bb324f8b9045db248356a556c04b652be1167b8a2ab62e92' }],
+  [2, { activeAclDigest:'afc588d7dddaa87e4d609d8ed01a5940b634cf969a95ee1f721e171cc099c84b',
+    fencedAclDigest:'dc8f60ebe61e77a195b0c148d1374fdfc8e2a0252a3ccc532f87249e54d7081b' }],
+  [3, { activeAclDigest:'621741e1f08f4fad4fa57ed5b34a539740aea7931de05115a2f11499c96a3b3d',
+    fencedAclDigest:'35ae7f14d35e9f8033fdf9b11d729445610492ce989c2a646ece34c4e29171f3' }],
+]);
+
+export function verifyReleaseDefinition(marker,head,raw) {
+  const contract = releaseContracts.find(([number,expected]) =>
+    marker === 'servora-platform-db-access-v'+number+'\n' && head === expected);
+  requireProof(contract && raw.match(/"\s*:/g)?.length === 4);
+  const profileVersion = contract[2];
+  const expected = {profileName:'servora-eng-guard-profile', profileVersion, ...aclDigests.get(profileVersion)};
+  requireProof(equal(JSON.parse(raw),expected));
+  return expected;
+}
+
+function verifyPredecessor(candidate,profile) {
+  if (candidate.definition.profileVersion !== 3) return;
+  const count = candidate.versions.indexOf(profile.ledgerHead)+1;
+  requireProof(((profile.profileVersion === 2 && profile.ledgerHead === v12Head)
+    || (profile.profileVersion === 3 && profile.ledgerHead === v13Head))
+    && profile.activeAclDigest === aclDigests.get(profile.profileVersion).activeAclDigest
+    && count > 0 && profile.ledgerDigest === digest(candidate.versions.slice(0,count)));
+}
+
+export function installedRelease(id) {
   requireProof(sha.test(id));
   const root = releases+'/'+id;
   const manifest = read(root+'/.servora-release-content.sha256',0o600).split('\n');
@@ -507,21 +553,12 @@ function installedRelease(id) {
     return bytes;
   }
   const marker = bound('platform-db-access.version');
-  const definition = JSON.parse(bound('platform-db-access-profile.json'));
-  requireProof(definition.profileName === 'servora-eng-guard-profile'
-    && hash.test(definition.activeAclDigest) && hash.test(definition.fencedAclDigest)
-    && Object.keys(definition).length === 4);
   const versions = fs.readdirSync(db+'migrations').sort().map((file,index)=>{
     requireProof(file.endsWith('.sql') && version.test(file.slice(0,-4)) && Number(file.slice(0,3)) === index+1);
     bound('migrations/'+file);
     return file.slice(0,-4);
   });
-  requireProof((marker === 'servora-platform-db-access-v10\n' && definition.profileVersion === 1
-      && versions.at(-1) === '087_eng_meeting_history')
-    || (marker === 'servora-platform-db-access-v11\n' && definition.profileVersion === 2
-      && versions.at(-1) === '088_eng_declaration_guard')
-    || (marker === 'servora-platform-db-access-v12\n' && definition.profileVersion === 2
-      && versions.at(-1) === '089_callback_source_evidence'));
+  const definition = verifyReleaseDefinition(marker,versions.at(-1),bound('platform-db-access-profile.json'));
   return {versions,artifact:artifact.trim(),definition};
 }
 function inspect() {
@@ -539,6 +576,10 @@ function inspect() {
     && version.test(profile.ledgerHead) && uuid.test(profile.invocationId)
     && ['active','pending'].includes(profile.status) && /^\d{1,20}:\d{1,10}$/.test(profile.databaseIdentity)
     && [profile.createdAt,profile.updatedAt].every(value=>new Date(value).toISOString()===value));
+  const count = release.versions.indexOf(profile.ledgerHead)+1;
+  requireProof(count > 0 && digest(release.versions.slice(0,count)) === profile.ledgerDigest
+    && (count === release.versions.length || (profile.status === 'pending'
+      && (profile.profileVersion !== 3 || profile.ledgerHead === v12Head))));
   return {env:env[0].slice(20),link:link.slice(releases.length+1),profile};
 }
 function linuxHost(heldGuard,clock) {
@@ -676,7 +717,7 @@ async function main([action,id,arg,artifact,fqdnValue,allow,preDigest,started]) 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try { await main(process.argv.slice(2)); }
   catch (error) {
-    console.error(error.message === 'V5B_FORWARD_RECOVERY_REQUIRED' ? error.message :
+    console.error(['V5B_FORWARD_RECOVERY_REQUIRED','V5B_V13_ADMIN_HANDOFF_REQUIRED'].includes(error.message) ? error.message :
       'V5B_REBIND_INCOMPLETE_RECOVERY_REQUIRED');
     process.exitCode=1;
   }

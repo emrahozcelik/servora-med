@@ -27,11 +27,44 @@ The existing meeting detail column restrictions still apply. During restore,
 check the complete source or restored PG17 inventory and validate visit chains
 and preference evidence after COPY. Keep runtime access fenced.
 
-The profile-v2 V5b rehearsal still uses its exact 089 catalog. V13 rejects
-that profile, including a pending migration handoff. A separate reviewed V5b
-profile and release binding are required before a V5b upgrade. The build
-does not install a marker or enable the ENG product writer. Restore previous
-archives using their matching release before considering a forward migration.
+### V5b profile 3 on V13
+
+V13 accepts only profile 3 for V5b. The definition must contain the exact
+active and fenced PG17 digests in `server/src/db/eng-acl-digest.ts`. Bind
+the marker `servora-platform-db-access-v13` with one trailing LF and
+`platform-db-access-profile.json` to the same immutable release manifest
+as all 90 migrations. The default build strips both files. Neither a
+migration nor a profile enables the ENG product writer.
+
+An active V5b runtime retains the V12 meeting grants. In addition to the
+ledger reads above, it can insert into the five ledger tables, update only
+`current_id`, `version`, `state` and `end_activity_id` on `visit_cycles`,
+and delete only from `submission_schema_retries` among the new tables.
+The two views remain read-only. A fenced restore gets no runtime grants.
+
+For an isolated transition from an active V12/profile 2 installation,
+verify the backup, database identity and exact 089 ledger before the handoff.
+
+1. The staged coordinator stops writers, checks the old release and records
+   a pending profile 3 with the 089 prefix digest. Ordinary deployment stops
+   at `PENDING_WRITTEN` with `V5B_V13_ADMIN_HANDOFF_REQUIRED`. Keep the same
+   invocation, physical target and stopped units throughout the handoff.
+2. A separate administrator calls `transferEngGuardOwnership` with
+   `prepare` and the old profile. The isolated migration account applies
+   090 with the pending invocation. The administrator then calls
+   `upgrade-v3` with explicit `profileVersion: 3` and the full 090 catalog.
+   This checks the 089 grants and the ungranted ledger before installing
+   the narrow grants, returning routine ownership and verifying the digest
+   in one transaction. Ordinary `finish` cannot add these permissions.
+3. Resume the same invocation. Verification requires the full live ledger,
+   the target identity and the effective active ACL. After advancement use
+   forward recovery only. A pending record can reference 089 or 090. An
+   active record must reference 090. A same-catalog rebind needs no upgrade.
+
+Restore prior archives with their matching release. The PG17 suite exercises
+profiles 1–3 after restore and ownership reassignment, plus populated V13
+archives with both V5a and V5b. Host installation and production activation
+remain separate approval steps.
 
 ## JOB-019 callback evidence
 
@@ -77,7 +110,7 @@ the exact source contract, verify the fenced ACL digest and identity, and
 treat a subsequent upgrade as a separate operation. A marked release without
 a profile remains V5a. The default artifact remains unmarked.
 
-On V11 and V12, active V5a permits SELECT on meeting details, INSERT of the two
+On V11 through V13, active V5a permits SELECT on meeting details, INSERT of the two
 keys and UPDATE of the seven legacy columns only. Runtime cannot DELETE
 details or write the 18 typed columns or either slot. A fenced restore
 grants no runtime writes. The verifier checks table and column privileges
@@ -96,7 +129,7 @@ ID, customer and type even when a concurrent transaction cannot see the first
 detail row. The database fixes `required_card_type` to `SALES_MEETING` using
 a non-null default and a CHECK. Neither runtime profile can write it.
 MATCH SIMPLE leaves legacy rows with a null declaration customer unaffected.
-V11 and V12 startup and restore check the fixed type, unique key, validated foreign
+V11 through V13 startup and restore check the fixed type, unique key, validated foreign
 key and enabled internal triggers. Allow for the unique index build and foreign
 key validation during the maintenance window. Recreate disposable databases
 that ran a previous draft of 088 before repeating acceptance tests.
@@ -132,7 +165,7 @@ path remains V5a. The default build ships without a marker or writer.
 
 ### Ownership during a guard migration
 
-Only a migration that changes the ENG triggers or routines needs the
+A change of guard ownership or a controlled profile upgrade uses the
 `transferEngGuardOwnership` database helper. The host coordinator must first
 stop writers and record a matching pending operation. This helper does not
 read or activate a host record. It has no deploy or runtime entry point.
@@ -156,8 +189,8 @@ link to either unfinished state.
 
 ## ENG-3b effective ACL verification
 
-The explicit V5b verifier compares the PostgreSQL 17 catalog with the two
-fixed SHA-256 values in `server/src/db/eng-acl-digest.ts`. The active and
+The explicit V5b verifier compares the PostgreSQL 17 catalog with the selected profile’s
+two fixed SHA-256 values in `server/src/db/eng-acl-digest.ts`. The active and
 restore-fenced profiles share the same guard grants. Only the active profile
 permits runtime and migration connections. The schema-owner handoff between
 migration phases is temporary and cannot pass normal active verification.
@@ -356,7 +389,7 @@ The host coordinator must serialize transitions under its host lock. Only root
 may call `writeHostRecord`. Provision `/var/lib/servora-med-platform` as
 root-owned 0755 with an `evidence` subdirectory on the same filesystem (0700).
 The writer checks the root-only artifact and content manifests, including the
-exact V10, V11 or V12 marker and both reviewed ACL digests in the profile definition.
+exact V10, V11, V12 or V13 marker and both reviewed ACL digests in the profile definition.
 Keep the two release files readable by both isolated accounts (0644).
 The coordinator supplies the protected database and role scope and ledger.
 No runtime process reads the 0600 manifests or writes a host record.
@@ -375,8 +408,8 @@ the evidence directory, syncs a temporary file, renames it and syncs its parent.
 | Installed release | API, enabled worker and schema check | Migration |
 | --- | --- | --- |
 | Unmarked, no profile, no record | Legacy checks and format 1 | Legacy URL or complete controlled identity |
-| V10, V11 or V12 only, no record | Verify V5a roles and ledger, format 1 | Isolated controlled migration |
-| V10 with v1 or V11/V12 with v2 | Matching active record, physical DB, ledger, role scope and effective ACL. An enabled worker produces a format 2 archive bound to that release | Isolated controlled migration with matching pending record and invocation |
+| V10, V11, V12 or V13 only, no record | Verify V5a roles and ledger, format 1 | Isolated controlled migration |
+| V10 with v1, V11/V12 with v2 or V13 with v3 | Matching active record, physical DB, ledger, role scope and effective ACL. An enabled worker produces a format 2 archive bound to that release | Isolated controlled migration with matching pending record and invocation |
 
 Other combinations fail closed. A disabled worker claims no work. Marked
 migration runs as `servora-med-migrate` with no runtime URL, with
@@ -395,8 +428,10 @@ The disposable PG14b installation test first verifies that the existing
 `root:servora-med` release permissions block the migration account. It then
 uses a separate read-only `servora-release` group for the installed tree.
 Each account can read only its own credential file. The built migration CLI
-runs as `servora-med-migrate` on a fresh V5a database and upgrades an 087
-database to 089 with a matching pending V5b record. This fixture does not
+runs as `servora-med-migrate` on a fresh V5a database. Separate disposable
+containers exercise 087 to 089 and 089 to 090 with the corresponding
+pending V5b records. The runtime account
+checks the pending rebind and the subsequent active profile. This fixture does not
 change the production helper. Before activation, host provisioning must
 provide equivalent read access while keeping the two credential groups separate.
 
@@ -414,7 +449,7 @@ the same physical target and invocation can advance pending activation.
 Host admission must reject old binaries and remove obsolete login access at the
 database. Test both controls against old and unmarked release identities and
 interrupted activation. Removing a marker or changing a launch flag must not
-clear pending or active state. Only the reviewed V10, V11 and V12 combinations above pass startup admission. Marked BR7 READY retains its runtime
+clear pending or active state. Only the reviewed V10, V11, V12 and V13 combinations above pass startup admission. Marked BR7 READY retains its runtime
 and migrator fence pending separately authorized cutover.
 
 The proposed marked release uses a root-owned `0640` migration env file readable by
@@ -442,7 +477,7 @@ node ops/recovery-tools/stage-platform-db-access-host.mjs /path/to/new-staging-d
 
 The staging tool checks the exact inputs and output hashes of the helper,
 R4 controller and bootstrap fence. The candidate retains the V1/V2 checks
-and recognizes V10, V11 and V12. The staged fence treats `v5b-rebind-resume` and
+and recognizes V10, V11, V12 and V13. The staged fence treats `v5b-rebind-resume` and
 `v5b-rebind-rollback` as normal operations and rejects attempt IDs for them.
 This admission check alone cannot authorize a transition.
 

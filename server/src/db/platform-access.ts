@@ -1,7 +1,7 @@
-import { engAclDigest, engProfileV1, engProfileV2 } from './eng-acl-digest.js';
+import { engAclDigest, engProfileForHead, type ProfileVersion } from './eng-acl-digest.js';
 import { type AccessProfile, guardReads, installEngProfile, verifyEngProfile } from './eng-profile.js';
 import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
-import { ledgerTables, ledgerViews, ledgerRoutines, cancellationRoutine, verifyLedgerAccess } from './eng-ledger-inventory.js';
+import { ledgerTables, ledgerViews, ledgerRoutines, cancellationRoutine, grantLedgerAccess, verifyLedgerAccess } from './eng-ledger-inventory.js';
 import { ENG_HEAD, LEDGER_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
 import type { PoolClient } from 'pg';
 
@@ -34,7 +34,7 @@ export const PLATFORM_ACCESS_V13 = 'servora-platform-db-access-v13';
 export const PLATFORM_ACCESS_V13_HEAD = LEDGER_HEAD;
 
 // These relations must never enter the general CRUD grant list.
-function readOnlyLedger(head?: string) {
+function ledgerRelations(head?: string) {
   return head === LEDGER_HEAD ? [...ledgerTables, ...ledgerViews] : [];
 }
 export const PLATFORM_ACCESS_V5_HEAD = '082_past_meeting_recovery';
@@ -141,7 +141,7 @@ export async function assertRebindIdle(client: QueryClient, heldGuard = false) {
 }
 
 export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClient> }, env: NodeJS.ProcessEnv,
-  expectedVersions: readonly string[], eng?: { guard: string; identity: string; requireIdle?: boolean; heldGuard?: boolean }) {
+  expectedVersions: readonly string[], eng?: { guard: string; identity: string; profileVersion: ProfileVersion; requireIdle?: boolean; heldGuard?: boolean }) {
   const roles = readPlatformRoles(env);
   const client = await pool.connect();
   client.on('error', () => undefined);
@@ -151,7 +151,7 @@ export async function verifyPlatformRuntime(pool: { connect(): Promise<PoolClien
     if (eng) await assertPlatformDatabaseIdentity(client, eng.identity);
     if (eng?.requireIdle) await assertRebindIdle(client, eng.heldGuard);
     await verifyPlatformAccess(client, env.PLATFORM_DB_NAME ?? '', roles, 'active',
-      eng ? { kind: 'v5b', guard: eng.guard } : { kind: 'v5a' });
+      eng ? { kind: 'v5b', guard: eng.guard, profileVersion: eng.profileVersion } : { kind: 'v5a' });
     const { rows } = await client.query<{ version: string }>(
       'SELECT version FROM public.schema_migrations ORDER BY version ASC',
     );
@@ -325,8 +325,10 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
           JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
           AND NOT ($3 AND c.relname='job_card_meeting_details')
+          AND NOT ($5 AND c.relname='visit_cycles')
       ) AS valid
-  `, [pgcryptoRoutines, isOutcomeHead(head), usesDetailColumns(head, guard), head === LEDGER_HEAD ? ledgerRoutines : []]);
+  `, [pgcryptoRoutines, isOutcomeHead(head), usesDetailColumns(head, guard), head === LEDGER_HEAD ? ledgerRoutines : [],
+    head === LEDGER_HEAD && guard !== undefined]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
@@ -368,7 +370,7 @@ async function verifyInventory(client: QueryClient, applicationTables: readonly 
     ORDER BY c.relname
   `);
   const names = result.rows.map(({ relname }) => relname).sort();
-  const expected = [...applicationTables, ...readOnlyLedger(head), 'schema_migrations', 'realtime_events_id_seq'].sort();
+  const expected = [...applicationTables, ...ledgerRelations(head), 'schema_migrations', 'realtime_events_id_seq'].sort();
   if (names.length !== expected.length || expected.some((name, index) => names[index] !== name)
     || result.rows.some(({ relname, relkind }) => relkind !== (relname === 'realtime_events_id_seq' ? 'S' : head === LEDGER_HEAD && ledgerViews.includes(relname) ? 'v' : 'r'))) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
@@ -425,7 +427,7 @@ async function verifyOwnershipTransferScope(client: QueryClient, database: strin
             AND EXISTS (SELECT 1 FROM pg_extension e WHERE e.oid = d.objid AND e.extname = 'pgcrypto'))
         )
     ) AS invalid
-  `, [fromRole, database, [...applicationTables, ...readOnlyLedger(head), 'schema_migrations', 'realtime_events_id_seq'], applicationTables.includes('job_outcome_reviews'), isEngHead(head),
+  `, [fromRole, database, [...applicationTables, ...ledgerRelations(head), 'schema_migrations', 'realtime_events_id_seq'], applicationTables.includes('job_outcome_reviews'), isEngHead(head),
     head === LEDGER_HEAD ? ledgerRoutines : []]);
   if (rows[0]?.invalid !== false) throw new Error('PLATFORM_ACCESS_REASSIGN_SCOPE_UNSAFE');
 }
@@ -508,9 +510,9 @@ async function assertReviewedLedger(client: QueryClient, expectedVersions: reado
 export async function transferEngGuardOwnership(client: QueryClient, input: {
   database: string; roles: PlatformRoles; profile: Extract<AccessProfile, { kind: 'v5b' }>;
   expectedIdentity: string; expectedVersions: readonly string[];
-}, phase: 'prepare' | 'finish' | 'upgrade-v2') {
+}, phase: 'prepare' | 'finish' | 'upgrade-v2' | 'upgrade-v3') {
   const { database, roles, profile, expectedVersions } = input;
-  if (profile.kind !== 'v5b' || !['prepare', 'finish', 'upgrade-v2'].includes(phase)) {
+  if (profile.kind !== 'v5b' || !['prepare', 'finish', 'upgrade-v2', 'upgrade-v3'].includes(phase)) {
     throw new Error('PLATFORM_ACCESS_PROFILE_INVALID');
   }
   await client.query('BEGIN');
@@ -527,12 +529,17 @@ export async function transferEngGuardOwnership(client: QueryClient, input: {
     if (target.rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
     await assertReviewedLedger(client, expectedVersions);
     const preparing = phase === 'prepare';
-    // Only the explicit 087 -> declaration guard handoff may widen the old column ACL.
-    // Verify both the new physical guards and the exact v1 grants first.
-    const upgrade = phase === 'upgrade-v2';
-    if (upgrade && !hasEngDeclarationGuard(expectedVersions.at(-1))) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    // Each explicit upgrade checks the preceding grants and the new
+    // physical guards before widening access in the same transaction.
+    const head = expectedVersions.at(-1);
+    if ((phase === 'upgrade-v2' && head !== ENG_V2_HEAD && head !== CALLBACK_HEAD)
+      || (phase === 'upgrade-v3' && head !== LEDGER_HEAD)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    const upgrade = phase === 'upgrade-v2' || phase === 'upgrade-v3' ? phase : undefined;
     await verifyAccessState(client, database, roles, 'active', profile, !preparing, upgrade);
-    if (upgrade) {
+    if (upgrade === 'upgrade-v3') {
+      // Require the existing typed V12 grants and an ungranted 090 ledger first.
+      await grantLedgerAccess(client, platformIdentifier(roles.runtime), true);
+    } else if (upgrade === 'upgrade-v2') {
       await installEngProfile(client, platformIdentifier(profile.guard), platformIdentifier(roles.runtime), false, true);
     }
     await changeEngRoutineOwner(client, preparing ? roles.owner : profile.guard, roles.runtime);
@@ -556,24 +563,41 @@ async function changeEngRoutineOwner(client: QueryClient, nextOwner: string, run
   }
 }
 
+function definitionForHead(head: string | undefined) {
+  const definition = engProfileForHead(head);
+  if (!definition) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  return definition;
+}
+
+function assertProfileVersion(profile: AccessProfile, head?: string) {
+  if (profile.kind !== 'v5b') return;
+  // Pre-090 internal callers derived v1/v2 from the verified catalog.
+  if (!isEngHead(head) || ((head === LEDGER_HEAD || profile.profileVersion !== undefined)
+    && profile.profileVersion !== definitionForHead(head).profileVersion)) {
+    throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  }
+}
+
 export async function verifyPlatformAccess(client: QueryClient, database: string, roles: PlatformRoles,
   mode: PlatformAccessMode = 'active', profile: AccessProfile = { kind: 'v5a' }) {
   await verifyAccessState(client, database, roles, mode, profile, false);
 }
 
 async function verifyAccessState(client: QueryClient, database: string, roles: PlatformRoles,
-  mode: PlatformAccessMode, profile: AccessProfile, migrationOwner: boolean, upgrading = false) {
+  mode: PlatformAccessMode, profile: AccessProfile, migrationOwner: boolean, upgrading?: 'upgrade-v2' | 'upgrade-v3') {
   const guard = await checkProfileRoles(client, roles, profile);
   const head = await readPlatformLedgerHead(client);
   const applicationTables = reviewedApplicationTables(head);
   await verifyInventory(client, applicationTables, head);
-  if (guard && (!isEngHead(head) || head === LEDGER_HEAD)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  assertProfileVersion(profile, head);
   await verifyIndexContract(client, head);
   await verifyAuxiliaryInventory(client, head, roles.owner, migrationOwner ? roles.owner : guard);
-  if (head === LEDGER_HEAD) await verifyLedgerAccess(client, roles.owner, roles.runtime, mode === 'active');
+  const ledgerActive = head === LEDGER_HEAD && mode === 'active' && upgrading !== 'upgrade-v3';
+  const ledgerWritable = ledgerActive && guard !== undefined;
+  if (head === LEDGER_HEAD) await verifyLedgerAccess(client, roles.owner, roles.runtime, ledgerActive, ledgerWritable);
   const detailColumns = usesDetailColumns(head, guard);
   if (detailColumns) {
-    await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', hasEngDeclarationGuard(head) && !upgrading);
+    await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', hasEngDeclarationGuard(head) && upgrading !== 'upgrade-v2');
   }
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
@@ -605,7 +629,11 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
             AND (NOT $6 OR a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable
               OR NOT (a.privilege_type = ANY(CASE
                   WHEN $12 AND c.relname='job_card_meeting_details' THEN ARRAY['SELECT']
-                  WHEN c.relname='schema_migrations' OR c.relname=ANY($13::name[]) THEN ARRAY['SELECT']
+                  WHEN c.relname=ANY($13::name[]) THEN
+                    CASE WHEN $15 AND c.relname='submission_schema_retries' THEN ARRAY['SELECT','INSERT','DELETE']
+                      WHEN $15 AND c.relname=ANY($16::name[]) THEN ARRAY['SELECT','INSERT']
+                      ELSE ARRAY['SELECT'] END
+                  WHEN c.relname='schema_migrations' THEN ARRAY['SELECT']
                   WHEN c.relkind='S' THEN ARRAY['USAGE','SELECT']
                   WHEN c.relname=ANY($9::text[]) THEN ARRAY['SELECT','INSERT']
                   ELSE ARRAY['SELECT','INSERT','UPDATE','DELETE'] END)))))
@@ -658,11 +686,11 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
       ) AS valid
   `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable,
     detailColumns ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads, detailColumns,
-    readOnlyLedger(head), head === LEDGER_HEAD ? ledgerRoutines : []]);
+    ledgerRelations(head), head === LEDGER_HEAD ? ledgerRoutines : [], ledgerWritable, ledgerTables]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
   if (guard && !migrationOwner) {
     const measured = await engAclDigest(client, roles, guard);
-    const definition = hasEngDeclarationGuard(head) ? engProfileV2 : engProfileV1;
+    const definition = definitionForHead(head);
     const expected = mode === 'active' ? definition.activeAclDigest : definition.fencedAclDigest;
     if (measured !== expected) throw new Error('PLATFORM_ACCESS_ACL_DIGEST_MISMATCH');
   }
@@ -705,7 +733,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await assertPlatformDatabaseIdentity(client, input.expectedIdentity ?? '');
     }
     const head = input.expectedVersions.at(-1);
-    if (guard && head === LEDGER_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+    assertProfileVersion(profile, head);
     if (guard && (!isEngHead(head) || guard === previousOwner)) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
     const applicationTables = reviewedApplicationTables(head);
     await assertReviewedLedger(client, input.expectedVersions);
@@ -751,8 +779,7 @@ export async function configurePlatformAccess(client: QueryClient, input: {
         await client.query(`GRANT SELECT, INSERT ON TABLE ${tables(engTables)} TO ${runtime}`);
       }
       if (head === LEDGER_HEAD) {
-        await client.query(`GRANT SELECT ON TABLE ${tables(readOnlyLedger(head))} TO ${runtime}`);
-        await client.query(`GRANT EXECUTE ON FUNCTION ${cancellationRoutine} TO ${runtime}`);
+        await grantLedgerAccess(client, runtime, guard !== undefined);
       }
       await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
     }

@@ -393,12 +393,14 @@ jobs:
           docker run --rm --network none --mount "type=bind,source=$PWD,target=/input,readonly" \
             --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
             node:22-bookworm bash /ops/ci/installed-platform.sh unsupported
-      - name: Exercise installed V5a and pending V5b migrations as the isolated OS account
+      - name: Exercise installed V5a migrations and V5b rebind on V12 and V13
         run: |
-          docker run --rm --network container:ci-postgres-55432 \
-            --mount "type=bind,source=$PWD,target=/input,readonly" \
-            --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
-            node:22-bookworm bash /ops/ci/installed-platform.sh migration
+          for contract in v12 v13; do
+            docker run --rm --network container:ci-postgres-55432 \
+              --mount "type=bind,source=$PWD,target=/input,readonly" \
+              --mount "type=bind,source=$(realpath ../ops),target=/ops,readonly" \
+              node:22-bookworm bash /ops/ci/installed-platform.sh migration "$contract"
+          done
       - name: Run required isolated platform PostgreSQL tests
         run: |
           ./node_modules/.bin/vitest run tests/platform-db-access-postgres.test.ts \

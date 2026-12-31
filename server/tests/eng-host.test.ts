@@ -2,10 +2,12 @@ import { chmodSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { engProfileV1 } from '../src/db/eng-acl-digest.js';
+import { installedRelease as coordinatorRelease } from '../../ops/recovery-tools/v5b-rebind.mjs';
+import { engProfileV1, engProfileV2, engProfileV3 } from '../src/db/eng-acl-digest.js';
 import { sha256, PROFILE_FILE, type HostRecord } from '../src/db/eng-gates.js';
 import { installedRelease, writeHostRecord } from '../src/db/eng-host.js';
-import { PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD } from '../src/db/platform-access.js';
+import { PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD,
+  PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD, PLATFORM_ACCESS_V13, PLATFORM_ACCESS_V13_HEAD } from '../src/db/platform-access.js';
 
 const fixture = vi.hoisted(() => ({
   root: '', sha: 'a'.repeat(40), failRename: false, syncs: 0, uid: 0,
@@ -28,6 +30,7 @@ vi.mock('node:fs', async importOriginal => {
       const info = fs.lstatSync(map(path), options);
       return info && Object.assign(info, { uid: path.endsWith('/profile.json') ? fixture.uid : 0, gid: 0 });
     },
+    readdirSync: (path: string) => fs.readdirSync(map(path)),
     readFileSync: (path: string, encoding: BufferEncoding) => fs.readFileSync(map(path), encoding),
     openSync: (path: string, flags: string, mode: number) => fs.openSync(map(path), flags, mode),
     fchownSync: (fd: number, uid: number, gid: number) => expect([uid, gid]).toEqual([0, 0]),
@@ -47,7 +50,12 @@ afterEach(() => {
   if (fixture.root) rmSync(fixture.root, { recursive: true, force: true });
 });
 
-it('archives the previous record and keeps it readable on failed replacement', () => {
+it.each([
+  [engProfileV1, PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD],
+  [engProfileV2, PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD],
+  [engProfileV3, PLATFORM_ACCESS_V13, PLATFORM_ACCESS_V13_HEAD],
+] as const)('archives the previous record and keeps it readable on failed replacement (%s)', (contract, marker, head) => {
+  Object.assign(fixture, { uid: 0, syncs: 0, failRename: false });
   fixture.root = mkdtempSync(join(tmpdir(), 'eng-host-'));
   const release = join(fixture.root, 'opt/servora-med/releases', fixture.sha);
   const host = join(fixture.root, 'var/lib/servora-med-platform');
@@ -55,14 +63,18 @@ it('archives the previous record and keeps it readable on failed replacement', (
   mkdirSync(db, { recursive: true, mode: 0o755 });
   mkdirSync(join(host, 'evidence'), { recursive: true, mode: 0o755 });
   vi.stubEnv('SERVORA_RELEASE_SHA', fixture.sha);
-  const { fencedAclDigest, ...profile } = engProfileV1;
+  const { fencedAclDigest, ...profile } = contract;
   const record: HostRecord = {
     ...profile, releaseSha: fixture.sha, artifactSha256: 'b'.repeat(64), databaseIdentity: '123:456',
-    ledgerDigest: 'c'.repeat(64), ledgerHead: PLATFORM_ACCESS_V10_HEAD, hostProfileDigest: 'd'.repeat(64),
+    ledgerDigest: 'c'.repeat(64), ledgerHead: head, hostProfileDigest: 'd'.repeat(64),
     status: 'pending', invocationId: '69ba7b0f-e766-412a-8750-3037e6576c30',
     createdAt: '2026-12-18T01:00:00.000Z', updatedAt: '2026-12-18T01:01:00.000Z',
   };
-  const files = [[PLATFORM_ACCESS_MARKER, PLATFORM_ACCESS_V10 + '\n'], [PROFILE_FILE, JSON.stringify(engProfileV1)]];
+  const source = join(process.cwd(), 'src/db/migrations');
+  const entries = readdirSync(source).filter(name => name.endsWith('.sql') && name.slice(0, 3) <= head.slice(0, 3)).sort();
+  mkdirSync(join(db, 'migrations'), { mode: 0o755 });
+  const files = [[PLATFORM_ACCESS_MARKER, marker + '\n'], [PROFILE_FILE, JSON.stringify(contract)],
+    ...entries.map(name => ['migrations/' + name, readFileSync(join(source, name), 'utf8')])];
   const manifest = files.map(([name, data]) => {
     writeFileSync(join(db, name), data, { mode: 0o644 });
     chmodSync(join(db, name), 0o644);
@@ -76,6 +88,14 @@ it('archives the previous record and keeps it readable on failed replacement', (
   uid.mockReturnValue(0);
   expect(() => writeHostRecord(record)).toThrow('CONTENT_MISMATCH');
   writeFileSync(content, manifest.join('\n'));
+  expect(coordinatorRelease(fixture.sha)).toEqual({
+    artifact: record.artifactSha256, versions: entries.map(name => name.slice(0, -4)), definition: contract,
+  });
+  const last = join(db, 'migrations', head + '.sql');
+  const sql = readFileSync(last, 'utf8');
+  writeFileSync(last, sql + ' ');
+  expect(() => coordinatorRelease(fixture.sha)).toThrow('V5B_REBIND_INCOMPLETE');
+  writeFileSync(last, sql);
   expect(() => writeHostRecord({ ...record, artifactSha256: 'f'.repeat(64) })).toThrow('ARTIFACT_MISMATCH');
   writeHostRecord(record);
   expect(fixture.syncs).toBe(2);

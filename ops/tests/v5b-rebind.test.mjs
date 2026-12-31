@@ -5,6 +5,65 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { fixture, old, next, id, start } from './v5b-rebind-fixture.mjs';
+import { digest, verifyReleaseDefinition } from '../recovery-tools/v5b-rebind.mjs';
+
+const v12 = '089_callback_source_evidence', v13 = '090_eng_visit_ledger';
+const v2 = {profileName:'servora-eng-guard-profile', profileVersion:2,
+  activeAclDigest:'afc588d7dddaa87e4d609d8ed01a5940b634cf969a95ee1f721e171cc099c84b',
+  fencedAclDigest:'dc8f60ebe61e77a195b0c148d1374fdfc8e2a0252a3ccc532f87249e54d7081b'};
+const v3 = {profileName:v2.profileName, profileVersion:3,
+  activeAclDigest:'621741e1f08f4fad4fa57ed5b34a539740aea7931de05115a2f11499c96a3b3d',
+  fencedAclDigest:'35ae7f14d35e9f8033fdf9b11d729445610492ce989c2a646ece34c4e29171f3'};
+
+test('the installed V13 contract pins both digests and cannot borrow a V12 definition',()=>{
+  const v13Marker='servora-platform-db-access-v13\n', v12Marker='servora-platform-db-access-v12\n';
+  assert.deepEqual(verifyReleaseDefinition(v12Marker,v12,JSON.stringify(v2)),v2);
+  assert.deepEqual(verifyReleaseDefinition(v13Marker,v13,JSON.stringify(v3)),v3);
+  for (const [marker,head,definition] of [
+    [v13Marker,v12,v3], [v12Marker,v13,v3], [v12Marker,v12,v3], [v13Marker,v13,v2],
+    [v13Marker,v13,{...v3,activeAclDigest:v2.activeAclDigest}],
+    [v13Marker,v13,{...v3,fencedAclDigest:v2.fencedAclDigest}],
+  ]) assert.throws(()=>verifyReleaseDefinition(marker,head,JSON.stringify(definition)),/INCOMPLETE/);
+  assert.throws(()=>verifyReleaseDefinition(v13Marker,v13,'{"profileVersion":2,'+JSON.stringify(v3).slice(1)),/INCOMPLETE/);
+});
+
+test('V13 rebind rejects stale predecessor proof before the journal, backup or stop', t=>{
+  const {host,run,read,recovery}=fixture(t,true);
+  const original=host.release;
+  host.release=sha=>({...original(sha),definition:sha===next?v3:v2,versions:sha===next?[v12,v13]:[v12]});
+  host.versions=[v12];
+  const before={...host.profile,profileVersion:2,activeAclDigest:v2.activeAclDigest,ledgerHead:v12,ledgerDigest:digest([v12])};
+  host.running=true;
+  for (const change of [{ledgerHead:'088_eng_declaration_guard'}, {ledgerDigest:digest([v13])},
+    {profileVersion:1}, {activeAclDigest:v3.activeAclDigest}]) {
+    host.profile={...before,...change};
+    assert.throws(()=>run(start),/INCOMPLETE/);
+    assert.throws(read,/ENOENT/);
+    assert.equal(host.running,true);
+  }
+  host.profile=before;
+  assert.throws(()=>run(start),/V13_ADMIN_HANDOFF_REQUIRED/);
+  assert.equal(read().stage,'PENDING_WRITTEN');
+  assert.equal(host.running,false);
+  assert.equal(host.profile.status,'pending');
+  assert.equal(host.profile.ledgerHead,v12);
+  assert.throws(()=>run(recovery()),/V13_ADMIN_HANDOFF_REQUIRED/);
+  assert.equal(host.calls,0);
+  host.versions=[v12,v13];
+  assert.throws(()=>run(recovery(true)),/FORWARD/);
+  const verify=host.verify;
+  host.verify=()=>{throw Error('UNVERIFIED_ACL');};
+  assert.throws(()=>run(recovery()),/UNVERIFIED_ACL/);
+  assert.equal(host.running,false);
+  assert.equal(host.profile.status,'pending');
+  host.verify=verify;
+  run(recovery());
+  assert.equal(host.profile.profileVersion,3);
+  assert.equal(host.profile.ledgerHead,v13);
+  assert.equal(host.profile.ledgerDigest,digest([v12,v13]));
+  assert.equal(host.profile.activeAclDigest,v3.activeAclDigest);
+  assert.equal(host.profile.status,'active');
+});
 
 for (const stage of ['STARTED','PENDING_WRITTEN','MIGRATED','REBIND_VERIFIED','PROFILE_ACTIVATED',
   'SCHEMA_CHECK_PASSED','POINTER_SWITCHED','COMPLETED']) {

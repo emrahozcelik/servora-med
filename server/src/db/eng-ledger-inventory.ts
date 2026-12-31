@@ -73,12 +73,38 @@ export async function verifyLedgerInventory(db: Connection) {
   }
 }
 
-export async function verifyLedgerAccess(db: Connection, owner: string, runtime: string, active: boolean) {
+const tipColumns = ['current_id', 'version', 'state', 'end_activity_id'];
+
+// The caller supplies a validated, quoted role identifier. These grants have
+// no effect on the product writer switch.
+export async function grantLedgerAccess(db: Connection, runtime: string, writable: boolean) {
+  const tables = ledgerTables.map(name => 'public.' + name).join(', ');
+  const views = ledgerViews.map(name => 'public.' + name).join(', ');
+  await db.query(`GRANT SELECT ON TABLE ${tables}, ${views} TO ${runtime}`);
+  await db.query(`GRANT EXECUTE ON FUNCTION ${cancellationRoutine} TO ${runtime}`);
+  if (writable) {
+    await db.query(`GRANT INSERT ON TABLE ${tables} TO ${runtime}`);
+    await db.query(`GRANT UPDATE (${tipColumns.join(', ')}) ON public.visit_cycles TO ${runtime}`);
+    await db.query(`GRANT DELETE ON public.submission_schema_retries TO ${runtime}`);
+  }
+}
+
+export async function verifyLedgerAccess(db: Connection, owner: string, runtime: string, active: boolean, writable: boolean) {
   const { rows } = await db.query(`
     SELECT NOT EXISTS (
       SELECT FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY($1::name[])
       AND (has_table_privilege($2, c.oid, 'SELECT') <> $3
-        OR has_table_privilege($2, c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'))
+        OR has_table_privilege($2,c.oid,'INSERT') <> ($7 AND c.relname=ANY($8::name[]))
+        OR has_table_privilege($2,c.oid,'DELETE') <> ($7 AND c.relname='submission_schema_retries')
+        OR has_table_privilege($2,c.oid,'UPDATE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'))
+    ) AND NOT EXISTS (
+      SELECT FROM pg_attribute a WHERE a.attrelid='public.visit_cycles'::regclass
+        AND a.attnum>0 AND NOT a.attisdropped AND (
+          has_column_privilege($2,a.attrelid,a.attnum,'UPDATE') <> ($7 AND a.attname=ANY($9::name[]))
+          OR CASE WHEN $7 AND a.attname=ANY($9::name[]) THEN
+            (SELECT count(*)<>1 OR NOT bool_and(grantor=$5::regrole AND grantee=$2::regrole
+              AND privilege_type='UPDATE' AND NOT is_grantable) FROM aclexplode(a.attacl))
+          ELSE a.attacl IS NOT NULL END)
     ) AND NOT EXISTS (
       SELECT FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.proname=ANY($4::name[])
       AND (p.proowner<>$5::regrole OR NOT has_function_privilege($5,p.oid,'EXECUTE')
@@ -87,6 +113,6 @@ export async function verifyLedgerAccess(db: Connection, owner: string, runtime:
           WHERE a.grantor<>p.proowner OR (a.grantee<>p.proowner AND
             (a.is_grantable OR NOT $3 OR a.grantee<>$2::regrole OR p.oid<>$6::regprocedure))))
     ) AS valid
-  `, [[...ledgerTables, ...ledgerViews], runtime, active, ledgerRoutines, owner, cancellationRoutine]);
+  `, [[...ledgerTables, ...ledgerViews], runtime, active, ledgerRoutines, owner, cancellationRoutine, writable, ledgerTables, tipColumns]);
   if (!rows[0]?.valid) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
 }

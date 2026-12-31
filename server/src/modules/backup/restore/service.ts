@@ -423,7 +423,7 @@ export class RestoreService {
         throw new RestoreOperationError('backup format does not match the selected release', 'RESTORE_FORMAT_UNSUPPORTED');
       }
       const profile: AccessProfile = release.profile
-        ? { kind: 'v5b', guard: process.env.DB_GUARD_ROLE ?? '' }
+        ? { kind: 'v5b', guard: process.env.DB_GUARD_ROLE ?? '', profileVersion: release.profile.profileVersion }
         : { kind: 'v5a' };
       if (release.catalog.head?.version !== prepared.manifest.database.schemaVersion
         || (prepared.manifest.application.gitCommit !== null
