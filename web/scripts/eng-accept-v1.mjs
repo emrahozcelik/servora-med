@@ -1,3 +1,7 @@
+import { checkHistoryModes } from './eng-accept-history.mjs';
+import { checkPairUi } from './eng-accept-pair-ui.mjs';
+import { checkMoveSpeech } from './eng-accept-orca.mjs';
+import { checkLinkedSale } from './eng-accept-sale.mjs';
 import { checkMoveModes, modes } from './eng-accept-modes.mjs';
 // ENG-ACCEPT: isolated PG17 only. Requires a fresh F4 seed, built web and
 // server, and the standard server running on loopback against this same DB.
@@ -13,7 +17,7 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { isChrome, launchBrowser } from './eng-accept-browser.mjs';
 import { preview } from 'vite';
 import { loadConfig } from '../../server/dist/config.js';
 import { toErrorResponse } from '../../server/dist/errors/index.js';
@@ -84,7 +88,10 @@ async function fixture(title, date, actor = staff, client = customer, marked = f
   return id;
 }
 let web, browser;
-try {
+const suite = env.ENG_ACCEPT_SUITE ?? 'core';
+assert(['core','history','pair','orca-move','orca-pair'].includes(suite), 'Unknown ENG V1 suite');
+const orca = suite.startsWith('orca-');
+async function runAcceptance() {
   const [profile] = await rows(`SELECT current_database() AS db, current_setting('server_version_num') AS version,
     current_user AS role, (SELECT rolsuper FROM pg_roles WHERE rolname=current_user) AS superuser,
     to_regclass('public.visit_cycles') AS ledger`);
@@ -124,11 +131,13 @@ try {
 
   // Direct V1 routine requests are confined to the planning fixture.
   const clinic = randomUUID();
+  const manualSource = randomUUID();
   // Login, shell, CRM, card detail and all other requests use dist/index.js.
   const allow = '^/api/job-cards/(customers/[0-9a-f-]+/(visit-history|follow-up-plans)|[0-9a-f-]+/(bring-forward|cancel))([?]|$)';
   const matcher = new RegExp(allow);
   app.addHook('onRequest', async (req, reply) => {
-    if (!matcher.test(req.url) && req.url !== path(clinic) + 'routine-start') return reply.code(404).send();
+    if (!matcher.test(req.url) && req.url !== path(clinic) + 'routine-start'
+        && req.url !== '/api/job-cards/' + manualSource + '/follow-ups') return reply.code(404).send();
   });
   app.setErrorHandler((err, req, reply) => {
     const { statusCode, body } = toErrorResponse(err);
@@ -159,12 +168,11 @@ try {
   const target = await app.listen({ host: '127.0.0.1', port: 0 });
   web = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 55412, strictPort: true,
     proxy: { [allow]: { target, changeOrigin: true }, '/api': { target: api, changeOrigin: true } } } });
-  browser = await chromium.launch({ executablePath: env.JCID_BROWSER_EXECUTABLE, headless: true });
-  console.log('Chrome', browser.version());
+  browser = await launchBrowser({ orca });
   const sessions = {};
   for (const [user, role] of [['staffA', 'STAFF'], ['manager', 'MANAGER']]) {
     const ctx = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 },
-      locale: 'tr-TR', timezoneId: 'Europe/Istanbul', hasTouch: true, serviceWorkers: 'block' });
+      locale: 'tr-TR', timezoneId: 'Europe/Istanbul', hasTouch: !orca, serviceWorkers: 'block' });
     const page = await ctx.newPage();
     page.setDefaultTimeout(7500);
     const { request } = ctx;
@@ -209,6 +217,15 @@ try {
   const { page, request } = sessions.STAFF;
   const button = p => p.getByRole('button', { name: /^Bu takibi öne al · İmplant takibi/ });
   const shot = (p, name, native = false) => captureScreen(p, join(env.ENG_UI_OUTPUT, name + '.png'), native);
+  const local = n => day(n).slice(0, 10) + 'T12:00';
+  if (suite !== 'core') {
+    if (orca) for (const session of Object.values(sessions)) await session.page.close();
+    const fixtureContext = { sessions, rows, org, staff, fixture, day, local, path, move, baseURL, fingerprint, shot };
+    if (suite === 'history') await checkHistoryModes(fixtureContext);
+    else if (suite === 'orca-move') await checkMoveSpeech(fixtureContext);
+    else await checkPairUi(fixtureContext, orca ? 'desktop' : env.ENG_ACCEPT_MODE, orca);
+    return;
+  }
   const body = (n, version = 1) => ({ clientActionId: randomUUID(), customerId: customer, type: 'SALES_MEETING',
     engagementKind: 'FOLLOW_UP', expectedVersion: version, expectedVisitCycle: null, scheduledAt: day(n) });
   const send = async (id, data, client = request) => {
@@ -284,7 +301,7 @@ try {
     assert.equal(await panel.getByText('Atama durumunu inceleyin.').count(), 1);
     for (const [mode, width, height] of modes) {
       await p.setViewportSize({ width, height });
-      const cdp = mode === 'reflow' ? await p.context().newCDPSession(p) : null;
+      const cdp = isChrome && mode === 'reflow' ? await p.context().newCDPSession(p) : null;
       if (cdp) {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 4, mobile: false });
         assert.deepEqual(await p.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]), [320, 225, 4]);
@@ -328,7 +345,6 @@ try {
   await button(page).click();
   const input = page.locator('input#earlier-follow-up');
   const submit = page.locator('form[aria-labelledby="move-heading"] button[type=submit]');
-  const local = n => day(n).slice(0, 10) + 'T12:00';
   await input.fill(local(10));
   const conflict = page.waitForResponse(r => r.url().endsWith(move(first)));
   await submit.click();
@@ -578,8 +594,12 @@ try {
   await switching.close();
   await checkScope({ sessions, db, org, staff, users, fixture, customer, history, send, body, read, fingerprint, shot });
   await checkIntegrity({ sessions, db, org, users, staff, fixture, path, body, send, fingerprint, shot });
+  await checkLinkedSale({ sessions, org, staff, rows, day, path, move, fingerprint, shot });
   await checkPlanning({ db, sessions, clinic, target, org, staff, users, day, local, fixture, other, path, move, send, body, fingerprint, snapshot, shot });
-  await checkMoveModes({ db, sessions, org, staff, day, local, fixture, other, path, move, fingerprint, snapshot, shot });
+  await checkMoveModes({ target, manualSource, db, sessions, org, staff, day, local, fixture, other, path, move, fingerprint, snapshot, shot });
+}
+try {
+  await runAcceptance();
 } finally {
   await browser?.close();
   await web?.close();

@@ -2,7 +2,7 @@
 
 Use [the release order](ENG-yol-haritasi-ve-karar-kaydi.md#8-uygulama-sırası-ve-kabul)
 and [the FP scenarios](ENG-B-follow-up-planning.md#8-acceptance-scenarios--implementation-evidence-required).
-This is a working checklist for the candidate on main after #859. V2 remains off.
+This is a working checklist for the candidate on main after #862. V2 remains off.
 Record each run against the exact commit and tree. Use PASS for a verified
 expectation, FAIL for a reproduced deviation, HOLD for a blocked prerequisite
 and NOT RUN for unexecuted cases. A fixture covers only its specific assertion.
@@ -30,8 +30,10 @@ and NOT RUN for unexecuted cases. A fixture covers only its specific assertion.
 | Customer visits | Only authorized links, distinct roots, active and ended groups, legacy and one-off states | Browser fixtures for staff and manager, missing reader hidden on real sessions | PASS · [customer regressions](../../../web/tests/crm-detail-screen.test.tsx) |
 | Controlled reader | Same PG17 ledger, cookie authentication and role-scoped reads | Default endpoints absent. Two pages of exact IDs and links for staff and management | PASS · [local run](#controlled-v1-run) · [reader contract](../../../SERVORA_MED_API_DRAFT.md#eng-b1-controlled-customer-visit-history) |
 | Test database access | Check the restricted runtime before and after the local restore | Role membership, meeting column grants, ledger privileges, function and trigger ownership, and three denied writes verified | PASS · [test profile](../../../web/scripts/eng-accept-access.mjs) |
-| Pending 089 inventory | Verify the isolated ENG-B.1 catalog and active grants on source and restore, then check the fenced ACL separately | The original restore inherited PUBLIC access from CREATE DATABASE. The launcher now recreates only the required database grants. | PASS · [isolated PG17 coverage](../../../server/tests/platform-db-access-postgres.test.ts) |
-| Release profile | Verify the exact post-installation inventory and full effective V5b release ACL | V5b verified on 089 before the pending schema. The official verifier rejects the augmented inventory on the source and both restores with `PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH` | HOLD · No published binding for this test ledger |
+| Historical pending 089 inventory | Verify the isolated ENG-B.1 catalog and active grants on source and restore, then check the fenced ACL separately | The original restore inherited PUBLIC access from CREATE DATABASE. The launcher now recreates only the required database grants. | PASS · [isolated PG17 coverage](../../../server/tests/platform-db-access-postgres.test.ts) |
+| Historical 089 release check | Reject the pending schema under V12 | The augmented database failed the old inventory check as expected. This historical HOLD was superseded by catalog 090 | PASS · Negative control only |
+| #862 isolated release profile | Verify the numbered 090 inventory and active V5b profile 3 | The published V13 verifier accepted the clean source and a disposable PG17 restore. The temporary FP-15 constraint caused the required inventory rejection | PASS · Isolated PG17 |
+| Installed host | Check the actual installed marker, database identity, effective profile and role access | The release archive contains no installation state. Local role configuration cannot establish host readiness | HOLD · No host access or change |
 
 ## Controlled V1 run
 
@@ -240,6 +242,9 @@ the purpose after the second approval and restore.
 
 ### V5b inventory after #859 · 31 December 2026
 
+Historical fixture for catalog 089. The #862 launcher below uses numbered
+migration 090 and the published V13 verifier.
+
 Base [ce298ef4](https://github.com/emrahozcelik/servora-med/commit/ce298ef4ba8b2cbce72a25581647dafc8c3568cd),
 tree `fdba4cd58f399e0d1b2effa1135c669e7ce5919c`. The [CI #2452 package](https://github.com/emrahozcelik/servora-med/actions/runs/52843949257)
 contains catalog 089 and no platform marker or installed profile. Its database
@@ -270,6 +275,213 @@ the active profile on the source and copies. The platform regression tests
 the fenced privilege set in a transaction on a separate restore. This does
 not certify a host installation, publish a new catalog or perform BR7.
 
+## Published V1 clients on main after #862 · 31 December 2026
+
+[Main 5f1fc2d0](https://github.com/emrahozcelik/servora-med/commit/5f1fc2d0c29fb8ec5346b9621cbd222b8b908ef8),
+tree `43f3a146c87d5b9093751873b41983c462ae8516`. Product binaries came from
+GitHub Actions. The acceptance scripts are local changes. The ZIP size and
+SHA-256, inner tar checksum, extracted files and numbered SQL were checked
+against the artifact records and matching Git commits. No host installation
+or persisted access profile was used.
+
+| Release | Catalog | GitHub run | Artifact | Web → #862 | #862 web → this API | Same release |
+| --- | --- | --- | --- | --- | --- | --- |
+| #836 · `85e8a4ea` | 088 | [51817333907](https://github.com/emrahozcelik/servora-med/actions/runs/51817333907) | 17861623921 | PASS | PASS | PASS |
+| #849 · `bf297f93` | 089 | [52380777648](https://github.com/emrahozcelik/servora-med/actions/runs/52380777648) | 18085484475 | PASS | PASS | PASS |
+| #856 · `036b79e2` | 089 | [52679396912](https://github.com/emrahozcelik/servora-med/actions/runs/52679396912) | 18211203925 | PASS | PASS | PASS |
+| #860 · `ce803e2c` | 089 | [52932561071](https://github.com/emrahozcelik/servora-med/actions/runs/52932561071) | 18318263343 | PASS | PASS | PASS |
+| #861 · `c6994042` | 090 | [52962982565](https://github.com/emrahozcelik/servora-med/actions/runs/52962982565) | 18330004257 | PASS | PASS | PASS |
+| #862 · `5f1fc2d0` | 090 | [52991720447](https://github.com/emrahozcelik/servora-med/actions/runs/52991720447) | 18342261904 | See control | See control | PASS |
+
+The 16 unique pairs cover five client upgrades, five older clients against
+the new API and six controls. Each API ran on a separate synthetic PG17
+database with its own release catalog. Older controls used V5a. #862 used
+V5b profile 3. Chrome 159 loaded the exact entry script in both authenticated
+sessions. Staff used 1440×900 and management used 390×844 with touch emulation.
+The same sessions continued across client changes on each API.
+
+- Both roles read the legacy meeting and CRM account, then opened and refreshed
+  the first and latest training cards. Foreign cards and disabled routes
+  returned 404. No page error or HTTP 5xx was observed.
+- Staff created a training card through the form. HTTP 201 added a single
+  card with one schedule revision. Replaying its payload returned the same
+  ID with unchanged card state, revision, activity and receipt counts.
+- Against #862, each client also attempted CUSTOMER_VISIT and FOLLOW_UP at a
+  different time for an existing verified purpose with case and whitespace
+  changes. All 12 requests returned 409 with no conflict IDs. The rejection
+  was visible. Card state and the measured counts stayed unchanged.
+- The runner, browser scenario, database setup, archive verifier and release
+  identities matched their pre-run SHA-256 values. Each pair has its own
+  result and screenshot hashes. All 124 screenshots matched. Physical devices,
+  assistive technology, WebKit and typed writer compatibility remain untested
+  by this matrix.
+
+## Controlled V1 restore on #862
+
+Run the [PG17 launcher](../../../web/scripts/eng-accept-pg17.sh) from the
+repository root with Node 22, PostgreSQL 17 utilities and Chrome. Install
+the pinned test dependencies. Use the verified #862 server and web dist
+directories and an absolute path to the extracted #836 web directory.
+The launcher creates a private cluster and synthetic accounts. The
+[legacy test](../../../web/scripts/eng-accept-restored-client.mjs) requires
+the entire #836 static tree to match the published fingerprint. Omitting the
+prior web path leaves that check NOT RUN.
+
+```sh
+ENG_PRIOR_WEB_ROOT=/path/to/836/web JCID_BROWSER_EXECUTABLE=/usr/bin/google-chrome \
+  bash web/scripts/eng-accept-pg17.sh
+```
+
+The local runner used the #862 dist files directly. It provided controlled
+V1 routes for the planning scenarios. The old browser test runs separately
+against the default server on the clean restore, without those routes.
+This is distinct from the packaged client/API matrix above.
+
+The raw restore initially failed `PLATFORM_ACCESS_ACL_MISMATCH`. The loader
+owned pgcrypto on the copy while the migration role owned it on the source.
+A minimal PG17 reproduction failed with that difference. Creating the
+extension under the migration owner on each empty copy before pg_restore
+preserved ownership. The same V13 verifier passed without changed grants or
+reference digests. No production restore procedure was modified.
+
+The first #862 run on PostgreSQL 17.12 and Chrome 159 covered the following.
+The expanded run below adds sale data to both restore comparisons.
+
+- The official active profile passed on the clean source, on the source after
+  removal of the exact fault constraint and on both restores. During fault
+  injection V13 rejected the schema and the active ACL digest stayed fixed.
+  Three unauthorized writes failed at each check.
+- A corrupt current member with intact schema failed both scoped reads and
+  the move without side effects. The clean restore matched 12 source table
+  fingerprints, history, plans and the default repository card.
+- Both roles opened and refreshed the active replacement card in #836.
+  The two duplicate attempts from staff returned 409 with a visible error
+  and no conflict IDs. All 14 measured tables stayed unchanged.
+- For the routine root, both roles passed the seven AppShell modes and native
+  400% Chrome zoom. A 1280×900 viewport measured 320×225 at DPR 4.
+  The 16 moves include conflict, retry and refresh checks.
+
+## V1 follow-up sources and linked sales · 31 December 2026
+
+The same #862 artifacts ran against fresh synthetic PG17 databases with the
+V2 writer off. Each [move](../../../web/scripts/eng-accept-modes.mjs) used
+the controlled V1 routes in the [launcher](../../../web/scripts/eng-accept-v1.mjs).
+The visit and sale lifecycle used the default API. The controlled manual
+creation route accepted only the synthetic completed task's ID.
+
+| Source | How the fixture acquired its identity | Staff | Manager |
+| --- | --- | --- | --- |
+| ROUTINE_ROOT | Marked V1 visit without a cycle | 8/8 | 8/8 |
+| ACTIVE_MEMBER | Manager cancelled and rescheduled a root. Only the replacement could move | 8/8 | 8/8 |
+| NON_ROUTINE | Manager created a manual follow-up. Its receipt identifies the single visit | 8/8 | 8/8 |
+| UNKNOWN_LEGACY | Unmarked V1 follow-up without a cycle | 8/8 | 8/8 |
+| HISTORICAL_MEMBER | Cancelled predecessor. Read-only disclosure tested separately | 8/8 reads | 8/8 reads |
+
+The 64 moves used 320×800, 390×844, 768×1024, 200% text, 320×225 reflow,
+reduced motion, 1440×900 and native Chrome 400% zoom. Each case checked
+the source label, unique action, target, focus, role-specific collision
+response, retained time, successful move and the refreshed plan. Only the
+active member sent a cycle reference. The plan retained that reference.
+Staff kept their acceptance. A manager move reset it. Other cards stayed
+unchanged. An attempt to move the predecessor returned 409 for each role.
+A separate browser run disclosed the prior card without a job write and
+showed only the active card in open follow-ups.
+
+The [linked sale test](../../../web/scripts/eng-accept-sale.mjs) created a
+visit, started it and recorded the actual contact before creating the sale.
+The initial visit was IN_PROGRESS and the staff member's sale was ACCEPTED.
+After the card acknowledged its notifications, opening a decision dialog
+left the measured state unchanged. The two versions advanced together
+through submission, withdrawal, resubmission, revision, resume, submission
+and approval. An outdated sale version returned 409 VERSION_CONFLICT
+without effects. Successful retries returned their original responses.
+Approval created one visit follow-up and one sale delivery with quantity
+2.000. Moving the follow-up and replaying it preserved the completed pair,
+delivery, lines, activities and schedule revisions.
+
+Separate Chrome runs used the actual staff submit and manager approve
+buttons in all eight modes. They checked both versions, the linked sale ID,
+the delivery inputs, the refreshed records and replay of the browser payload.
+No child existed at submission. The final approval produced two distinct
+children. Withdrawal and revision were exercised over authenticated HTTP.
+The supplementary browser and historical disclosure runners and their
+screenshots are in the local evidence archive, outside the repository.
+
+The expanded dump and restore matched 14 table fingerprints including the
+sale details and lines. Both roles used the published #836 client to reopen
+the active replacement and navigate from the visit to the linked sale.
+The source visit link survived a reload. All 17 measured tables stayed
+unchanged across these reads and the rejected duplicate requests.
+
+These V1 results do not cover typed A/B/C decisions, simultaneous manager
+decisions, a writer pause, a physical device or a production installation.
+
+## WebKit and assistive technology · #862 · 31 December 2026
+
+The [browser selector](../../../web/scripts/eng-accept-browser.mjs) defaults
+to Chrome. To repeat the main WebKit run, use the same verified #862 server
+and web distributions, the extracted #836 web directory, Node 22, PostgreSQL
+17 tools and the installed Playwright WebKit browser with its Linux libraries.
+Run from the repository root with the isolated V1 fixture.
+
+```sh
+ENG_ACCEPT_BROWSER=webkit ENG_PRIOR_WEB_ROOT=/path/to/836/web bash web/scripts/eng-accept-pg17.sh
+```
+
+WebKit uses seven modes. The 320×225 case checks CSS reflow. Only Chrome
+runs the additional native 400% zoom case and CDP metrics. Neither engine's
+simulated touch input establishes physical device support.
+
+On the same #862 commit and tree, WebKit 26.0 passed 56/56 moves across
+the four actionable sources, two roles and seven modes. Each move checked
+the 409 conflict, retained time, 200 receipt and persisted version on reload.
+The injected late failure left 20 table fingerprints unchanged. The clean
+restore matched 14 tables. Both roles reopened the active replacement and
+linked sale using the published #836 client on WebKit. Both duplicate kinds
+returned 409 and all 17 measured tables stayed unchanged.
+
+Supplementary WebKit 26.0 runs passed 14 read-only history cases and seven
+paired sales on isolated PostgreSQL 17.12. Each sale used the real staff
+submission and manager approval controls. Reload and exact replay passed
+for both roles in all seven modes. Approval produced one delivery and one
+separate follow-up. The supplementary runners and captures are in the local
+evidence archive.
+
+Orca 46.1 ran with Chrome 159.0.8154.112 under isolated X11 and D-Bus,
+using AT-SPI and Turkish content. The checks read Orca speech output sent
+to a private Speech Dispatcher with a silent audio sink. They measure the
+announcements generated by Orca. Audio quality and unaided navigation
+require separate human verification. Playwright set initial focus and
+filled fields. Tab and Enter exercised plan selection and submission.
+
+- Both roles passed six announcements each for the plan choice, heading,
+  date field, submit action, conflict and receipt. The 409 kept the draft
+  and state unchanged. The corrected time persisted after a 200 and reload.
+- Linked sale actions passed seven announcements across both roles,
+  including the sale link, delivery checkbox and final approval. Both
+  commands passed reload and replay checks using Enter after scripted focus.
+- Excluded runs include the initial 10/12 result, a run with competing
+  windows and an interrupted sale. The completed single-window runs
+  captured the staff form heading and the manager's named plan separately.
+
+### Physical device handoff · HOLD
+
+No phone, tablet or touchscreen was attached. iOS Safari with VoiceOver,
+Android Chrome with TalkBack and Windows with NVDA remain NOT RUN.
+Use a fresh isolated V1 fixture with synthetic accounts and a private test
+connection to the web preview. Keep the database and API on loopback.
+Record the device, OS, browser, reader version, orientation and text size.
+
+1. In each role use touch, then the screen reader, to choose the active
+   replacement. Check that its predecessor is available only in history.
+2. Use the device picker to select a conflicting time. Check the announcement,
+   retained time, keyboard dismissal and visible focus. Correct the time,
+   submit once and verify the receipt and the same card after reload.
+3. Submit a linked sale and approve it in the other role. Check the sale
+   link, delivery choice, 44×44 targets, dialog scrolling and focus return.
+   Verify one delivery and one follow-up. Save redacted observations and
+   close the fixture and private connection.
+
 ## End-to-end acceptance
 
 For each open row add observed IDs or redacted before/after effects and a link
@@ -294,19 +506,59 @@ server test or a browser stub cannot close an end-to-end row.
 | FP-12 | Recheck start, reassignment, expiry and version without retargeting | Started 409, reassigned 404, expired 409. Staff draft preserved after conflict. Early START rejected, acceptance retained on move, stale START rejected, current START succeeded in the new window | PASS |
 | FP-13 | Distinguish failed, empty and unactionable reads, Calendar off with Core checks, unknown legacy and corrupt modern data | Read failure and retry, empty and expired lists, Calendar-off collision and legacy identity verified. Contradictory origin and inconsistent active member blocked both reads and move. Clean restore matched | PASS |
 | FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | Typed workflow outside this V1 run | HOLD |
-| FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | Late receipt fault rolled back across 20 tables. Restore matched 12 tables, default repository and scoped reads. Published client pending | HOLD |
-| FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | V1 routine root passed 16/16 for both roles with native Chrome 400% in addition to reflow. Other sources, typed and paired flows require separate evidence | HOLD |
-| AK-03 | Resolve same-purpose conflicts without duplicating an existing obligation | Local V1 passed for both incoming FOLLOW_UP and CUSTOMER_VISIT, both race orders, hidden plans and distinct-purpose replay. Published client compatibility remains open | HOLD |
+| FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | V1 PASS. Late fault rolled back across 20 tables. Expanded restore matched 14 tables and scoped reads. Both #836 roles read the active child and the linked sale. Typed preference and decision provenance remains open | HOLD |
+| FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | V1 Chrome and WebKit respectively passed 64/64 and 56/56 moves, 16/16 and 14/14 history reads, and 8/8 and 7/7 paired sales. Orca captured 12 move and 7 sale announcements. Physical devices, further readers and typed coverage remain open | HOLD |
+| AK-03 | Resolve same-purpose conflicts without duplicating an existing obligation | Local V1 passed for both incoming FOLLOW_UP and CUSTOMER_VISIT, both race orders, hidden plans and distinct-purpose replay. Published V1 staff submissions on #862 passed 12/12. Both duplicate kinds also rejected on the #836 restored V1 chain. Typed decisions remain open | HOLD |
 | AK-05 | Highlight changed fields, preserve drafts and reuse recorded context | Component coverage only. Live typed revision requires separate authorization | HOLD |
-| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | Component coverage only. Live typed review requires separate authorization | HOLD |
-| Compatibility | Published old and new readers and writers in both directions. Read and finish open typed records during writer pause. Check PM/V3, reports, linked sales and restore | PM, V3, reports and sales regressions passed, including d5ae4c7 V6 reads. Published ENG build pairs outstanding | HOLD |
+| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | V1 paired sale passed in both roles. Live typed review and two-manager decisions remain open | HOLD |
+| Compatibility | Published old and new readers and writers in both directions. Read and finish open typed records during writer pause. Check PM/V3, reports, linked sales and restore | PM, V3, reports and sales regressions passed, including d5ae4c7 V6 reads. [Published V1 pairs](#published-v1-clients-on-main-after-862--31-december-2026) passed 16/16. Typed records during writer pause still require evidence | HOLD |
+
+## Reproduce the independent V1 browser checks
+
+The **ENG V1 acceptance** PR workflow is separate from the normal CI and the
+main release package. It runs on relevant test, web and server changes. Each
+of its three jobs builds the PR checkout, starts its own loopback PostgreSQL
+17, and signs in only with randomly generated synthetic F4 credentials. V2
+production bindings, deployment and physical devices are not part of the job.
+
+After building the locked `server` and `web` packages, run one lane from the
+repository root (one at a time; the fixture refuses occupied ports):
+
+```sh
+bash ops/ci/eng-accept-v1.sh chrome
+bash ops/ci/eng-accept-v1.sh webkit
+bash ops/ci/eng-accept-v1.sh orca
+```
+
+Chrome uses the installed full Google Chrome, including its native 400% zoom
+setting. WebKit uses the Playwright version in the web lockfile and seven
+viewport/media modes. Both require the PostgreSQL 17 server and client tools
+on PATH. The Orca job also requires Orca, Speech Dispatcher with espeak-ng,
+Xvfb, D-Bus/AT-SPI, and the tr_TR.UTF-8 locale. It creates a private desktop,
+speech socket and profile; it retains only allowlisted announcement markers,
+not transcripts. It cannot certify audio quality or a person's experience.
+
+| Lane | Required evidence from this run |
+| --- | --- |
+| Chrome | 64 unique moves, 16 read-only history cases, 8 paired staff/manager UI decisions; 20-table rollback and 14-table restore |
+| WebKit | 56 unique moves, 14 read-only history cases, 7 paired staff/manager UI decisions; the same rollback and restore |
+| Orca + Chrome | 12 generated move announcements and 7 generated paired-sale announcements, bound to actual commands and outcomes |
+
+The browser lanes use a fresh database for each supplementary suite/mode. A
+missing, duplicated or skipped case fails the inventory. Only case summaries
+leave the job; no screenshots, DB dumps, transcripts or raw application logs
+are uploaded. The published #836 client/recovery pairing remains **local
+evidence only** (it is deliberately not downloaded by this workflow). Human
+AT, physical Safari/VoiceOver/TalkBack/NVDA, typed V2, BR5/BR7 and production
+activation remain separate gates.
 
 ## Remaining gates in order
 
 1. Recheck the candidate hash, independent review and hosted CI after any change.
    Verify the official package digest before any protected rehearsal.
-2. Use isolated PG17 with real authenticated sessions and explicitly authorized
-   controlled bindings. Capture before/after production CSS, 320×800, 390×844,
+2. Complete physical touch, mobile screen reader and NVDA checks. Keep
+   typed writes and writer-pause scenarios on hold pending separate authorization.
+   Use real authenticated sessions. Capture production CSS, 320×800, 390×844,
    768×1024, 1440×900, 200% text, calibrated 400% zoom and reduced motion.
    Check 44×44 targets, focus, keyboard, touch and real command effects.
 3. After acceptance, rehearse BR5 on the exact official package in protected

@@ -26,10 +26,8 @@ initdb --locale=C.utf8 -E UTF8 -U platform_pg_admin --pwfile=<(echo "$pass") -A 
 pg_ctl -D "$dir/db" -l "$dir/pg.log" -o "-h 127.0.0.1 -p 55419 -k $dir" -w start
 url="postgresql://platform_pg_admin:$pass@127.0.0.1:55419/postgres"
 cd server
-# This isolated V5b/v2 fixture still verifies 089 plus its own pending DDL.
-export ENG_FIXTURE_CATALOG="$dir/migrations-089"
-mkdir "$ENG_FIXTURE_CATALOG"
-cp dist/db/migrations/0[0-8][0-9]_*.sql "$ENG_FIXTURE_CATALOG/"
+# Use the complete numbered catalog shipped with the server.
+export ENG_FIXTURE_CATALOG="$PWD/dist/db/migrations"
 export TZ=UTC XDG_CONFIG_HOME="$dir/config" TEST_DB_ADMIN_URL="$url"
 FAIL_RECEIPT_ID=$(node -p "crypto.randomUUID()")
 ROLE_PASSWORD=$(openssl rand -hex 20)
@@ -38,7 +36,7 @@ node --input-type=module <<'JS'
 import { Client, Pool } from 'pg';
 import { runMigrations } from './dist/db/migrate-runner.js';
 import { PostgresMigrationStore } from './dist/db/index.js';
-import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
 import { configurePlatformAccess, platformDatabaseIdentity } from './dist/db/platform-access.js';
 import { loadMigrationCatalog } from './dist/db/migration-catalog.js';
 const admin = new Client({connectionString:process.env.TEST_DB_ADMIN_URL});
@@ -63,18 +61,10 @@ try {
  CREATE ROLE eng_migrator LOGIN NOINHERIT; GRANT eng_owner TO eng_migrator WITH INHERIT FALSE;
  CREATE ROLE eng_runtime LOGIN NOINHERIT PASSWORD '${process.env.ROLE_PASSWORD}'`);
  const expectedVersions=(await loadMigrationCatalog(process.env.ENG_FIXTURE_CATALOG)).entries.map(e=>e.version);
+ assert.equal(expectedVersions.at(-1),'090_eng_visit_ledger');
  await configurePlatformAccess(db,{database,roles,previousOwner,expectedVersions,
-   profile:{kind:'v5b',guard:'eng_guard'},expectedIdentity:await platformDatabaseIdentity(db)});
- console.log('Verified V5b base',expectedVersions.at(-1));
- await db.query('SET ROLE eng_owner');
- await db.query(`ALTER TABLE processed_actions ADD CONSTRAINT eng_accept_fault
-   CHECK (status <> 'completed' OR client_action_id <> '${process.env.FAIL_RECEIPT_ID}')`);
- await db.query(await readFile('pending/eng-b1.sql','utf8'));
- await db.query(`GRANT EXECUTE ON FUNCTION valid_visit_cancellation(uuid,uuid,uuid,uuid) TO eng_runtime;
-   GRANT SELECT, INSERT ON visit_cycles,visit_cycle_members,draft_time_preferences,submission_preference_manifest TO eng_runtime;
-   GRANT SELECT, INSERT, DELETE ON submission_schema_retries TO eng_runtime;
-   GRANT UPDATE(current_id,version,state,end_activity_id) ON visit_cycles TO eng_runtime;
-   GRANT SELECT ON visit_cycle_evidence,visit_origin_evidence TO eng_runtime`);
+   profile:{kind:'v5b',guard:'eng_guard',profileVersion:3},expectedIdentity:await platformDatabaseIdentity(db)});
+ console.log('Verified V5b profile 3 before FP-15',expectedVersions.at(-1));
 } finally {await db.end()}
 JS
 export TEST_DATABASE_URL="postgresql://eng_runtime:$ROLE_PASSWORD@127.0.0.1:55419/servora_med_test_eng_accept856"
@@ -86,28 +76,46 @@ export JOB_ASSIGNMENT_OFFER_EXPIRY_POLL_INTERVAL_MS=3600000
 export DATABASE_URL="$TEST_DATABASE_URL" NODE_ENV=test HOST=127.0.0.1 PORT=55411 CORS_ORIGIN=http://127.0.0.1:55412 JOB_ASSIGNMENT_WINDOW_ENABLED=true LATENESS_ALERTS_ENABLED=true LOG_LEVEL=error CALENDAR_ENABLED=false
 node --input-type=module <<'JS'
 import { Pool } from 'pg';
+import { checkLedgerAccess } from '../web/scripts/eng-accept-access.mjs';
 import { takeOverInstallationModules } from './dist/modules/installation-modules/takeover.js';
 const db=new Pool({connectionString:process.env.DATABASE_URL});
 const {rows:[row]}=await db.query("select current_database() as db, current_setting('server_version_num') as ver");
 if(row.db!=='servora_med_test_eng_accept856'||!row.ver.startsWith('17'))throw Error('unexpected test DB');
 console.log('PG17 isolated database verified');
+await checkLedgerAccess(db);
 await takeOverInstallationModules(db,{OVERVIEW:false,MESSAGING:false,JOB_OUTCOME_REVIEW:true,PAST_MEETING_RECOVERY:true});
 await db.end();
 JS
 secret=$(openssl rand -hex 14)
 export F4_SEED_PASSWORD="Aa9!$secret"
 DATABASE_URL="${url%/postgres}/servora_med_test_eng_accept856" node --import tsx scripts/f4-seed.ts > "$dir/seed.json"
-env -u F4_SEED_PASSWORD -u FAIL_RECEIPT_ID node dist/index.js > "$dir/api.log" 2>&1 &
-apipid=$!
-for attempt in {1..60}; do
-  if ! kill -0 "$apipid" 2>/dev/null; then tail -8 "$dir/api.log" |cut -c1-140; exit 1; fi
-  if curl --silent --max-time 1 http://127.0.0.1:55411/api/auth/me -o /dev/null; then break; fi
-  sleep 0.4
-done
+# Only the private fixture gets the UUID-specific late failure. Its presence
+# must fail the normal inventory check. Drop it before taking a snapshot.
+PGPASSWORD="$pass" psql -X -h 127.0.0.1 -p 55419 -U platform_pg_admin -d servora_med_test_eng_accept856 \
+  -v ON_ERROR_STOP=1 -v fault="$FAIL_RECEIPT_ID" <<'SQL'
+SET ROLE eng_owner;
+ALTER TABLE processed_actions ADD CONSTRAINT eng_accept_fault
+  CHECK (status <> 'completed' OR client_action_id <> :'fault');
+SQL
+start_api() {
+  env -u F4_SEED_PASSWORD -u FAIL_RECEIPT_ID node dist/index.js > "$dir/api.log" 2>&1 &
+  apipid=$!
+  for attempt in {1..60}; do
+    if ! kill -0 "$apipid" 2>/dev/null; then tail -8 "$dir/api.log" |cut -c1-140; exit 1; fi
+    if curl --silent --max-time 1 http://127.0.0.1:55411/api/auth/me -o /dev/null; then return 0; fi
+    sleep 0.4
+  done
+  echo "Test API did not start" >&2
+  exit 1
+}
+start_api
 cd ../web
 unset TEST_DB_ADMIN_URL
 export SEED_FILE="$dir/seed.json"
 node scripts/eng-accept-v1.mjs
+# Supplementary suites start from their own new cluster. Only the complete
+# core lifecycle creates the source records required by the restore checks.
+if [[ "${ENG_ACCEPT_SUITE:-core}" != core ]]; then exit 0; fi
 # Stop the API before the dump. No writes to the original after this point.
 kill "$apipid"
 wait "$apipid" || :
@@ -124,6 +132,12 @@ create_acceptance_copy() {
 CREATE DATABASE :"target" OWNER eng_owner;
 REVOKE ALL ON DATABASE :"target" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"target" TO eng_runtime, eng_migrator;
+SQL
+  # pg_restore creates extensions as the loader. Pre-create pgcrypto as
+  # the migration owner so both restores retain the source V13 ownership.
+  psql -X -v ON_ERROR_STOP=1 -d "$1" <<'SQL'
+SET ROLE eng_owner;
+CREATE EXTENSION pgcrypto WITH SCHEMA public;
 SQL
 }
 create_acceptance_copy "$dst"
@@ -158,7 +172,8 @@ async function inspect(dbname, brokenPlan) {
     await checkLedgerAccess(pool);
     async function fingerprint() {
       const tables = ['job_cards','processed_actions','job_card_schedule_revisions','visit_cycle_members','visit_cycles',
-        'job_card_activity_logs','calendar_reminders','job_card_assignment_offers','job_card_lifecycle_intents','job_card_notes','job_card_change_requests','job_card_delivery_items'];
+        'job_card_activity_logs','calendar_reminders','job_card_assignment_offers','job_card_lifecycle_intents','job_card_notes','job_card_change_requests','job_card_delivery_items',
+        'job_card_sale_details','job_card_sale_items'];
       return (await pool.query('SELECT '+tables.map(table =>
         '(SELECT md5(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text) FROM '+table+' t) AS '+table).join(','))).rows;
     }
@@ -197,5 +212,15 @@ await inspect('servora_med_test_eng_tip856',initial.plans.items.find(i=>i.source
 const restored = await inspect('servora_med_test_eng_restored856');
 assert.deepEqual(restored,initial);
 console.log('FP-13 inconsistent ACTIVE_MEMBER tip refused by both readers and move, no effects, clean restore recovered');
-console.log('PG17 dump/restore: 12 table fingerprints, scoped history, plans, default repository active card equal');
+console.log('PG17 dump/restore: 14 table fingerprints including sale details and items, scoped history, plans, default repository active card equal');
 JS
+
+if [[ -n "${ENG_PRIOR_WEB_ROOT:-}" ]]; then
+  export TEST_DATABASE_URL="${TEST_DATABASE_URL%/*}/$dst"
+  export DATABASE_URL="$TEST_DATABASE_URL"
+  start_api
+  cd ../web
+  node scripts/eng-accept-restored-client.mjs
+else
+  echo 'FP-15 published prior client NOT RUN (ENG_PRIOR_WEB_ROOT unset)'
+fi
