@@ -1,0 +1,111 @@
+name: ENG V1 acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/eng-accept-v1.yml'
+      - 'docs/backlog/2026-12-01-flow-001a-eng-a/ENG-ACCEPT-preflight.md'
+      - 'ops/ci/eng-accept-*'
+      - 'ops/ci/apt-ubuntu-sources-only.sh'
+      - 'ops/ci/use-azure-apt-mirror.sh'
+      - 'ops/ci/prefetch-playwright-apt-deps.sh'
+      - 'ops/tests/eng-accept-*'
+      - 'server/src/**'
+      - 'server/scripts/**'
+      - 'server/package*.json'
+      - 'server/tsconfig*.json'
+      - 'web/src/**'
+      - 'web/public/**'
+      - 'web/scripts/eng-accept-*'
+      - 'web/index.html'
+      - 'web/package*.json'
+      - 'web/tsconfig*.json'
+      - 'web/vite.config.*'
+
+# No pull_request_target, secrets, repository writes, deployments or raw evidence uploads.
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: ENG V1 / ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [chrome, webkit, orca]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            web/package-lock.json
+      - name: Check the evidence inventory
+        run: |
+          node --test ops/tests/eng-accept-coverage.test.mjs
+          python3 -B ops/tests/eng-accept-orca-markers.test.py
+      - name: Prepare local PostgreSQL 17 binaries
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo bash ops/ci/apt-ubuntu-sources-only.sh
+          sudo bash ops/ci/use-azure-apt-mirror.sh
+          if ! test -x /usr/lib/postgresql/17/bin/postgres; then
+            # Use the PGDG key shipped with Ubuntu's signed postgresql-common
+            # package and do not create a default service cluster.
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-common
+            key=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+            test -s "$key"
+            . /etc/os-release
+            echo "deb [signed-by=$key] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" |
+              sudo tee /etc/apt/sources.list.d/eng-pgdg.list >/dev/null
+            printf '\ncreate_main_cluster = false\n' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17
+          fi
+          test -f /usr/share/postgresql/17/extension/pgcrypto.control
+          /usr/lib/postgresql/17/bin/postgres --version
+          echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
+      - name: Build the locked server and web
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          npm --prefix server ci --no-audit
+          npm --prefix web ci --no-audit
+          npm --prefix server run build
+          npm --prefix web run build
+      - name: Install the locked Playwright WebKit
+        if: matrix.lane == 'webkit'
+        timeout-minutes: 15
+        working-directory: web
+        run: |
+          set -euo pipefail
+          bash ../ops/ci/prefetch-playwright-apt-deps.sh
+          ./node_modules/.bin/playwright install --with-deps webkit
+      - name: Check the runner's full Google Chrome
+        if: matrix.lane != 'webkit'
+        run: google-chrome --version
+      - name: Install an isolated, silent accessibility session
+        if: matrix.lane == 'orca'
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends orca at-spi2-core dbus-x11 xvfb xauth locales speech-dispatcher speech-dispatcher-espeak-ng
+          sudo locale-gen tr_TR.UTF-8
+          locale -a | grep -ix 'tr_TR.utf8'
+          dpkg-query -W orca
+      - name: Run isolated fixtures and require exact case inventories
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          bash ops/ci/eng-accept-v1.sh "$LANE" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,10 +1,12 @@
-// This checks the pending test ledger separately from the published inventory.
+// Exercise the numbered V13 catalog as the restricted runtime on isolated PG17.
 import assert from 'node:assert/strict';
 import { verifyPlatformAccess } from '../../server/dist/db/platform-access.js';
-import { verifyPendingInventory } from '../../server/pending/eng-b1-access.mjs';
+import { engAclDigest, engProfileV3 } from '../../server/dist/db/eng-acl-digest.js';
+import { loadMigrationCatalog } from '../../server/dist/db/migration-catalog.js';
+import { fileURLToPath } from 'node:url';
 
 const roles = { owner: 'eng_owner', runtime: 'eng_runtime', migrator: 'eng_migrator' };
-const profile = { kind: 'v5b', guard: 'eng_guard' };
+const profile = { kind: 'v5b', guard: 'eng_guard', profileVersion: 3 };
 const relations = {
   visit_cycles: ['INSERT', 'SELECT'],
   visit_cycle_members: ['INSERT', 'SELECT'],
@@ -30,11 +32,23 @@ export async function checkLedgerAccess(pool, faultId) {
     const { rows: [identity] } = await db.query('SELECT current_database() db, current_user AS role');
     assert.equal(identity.role, roles.runtime);
     assert.match(identity.db, /^servora_med_test_eng_(accept|restored|tip)856$/);
-    const stage = identity.db === 'servora_med_test_eng_accept856' ? 'source' : 'restored';
-    await verifyPendingInventory(db, identity.db, roles, profile.guard, stage, faultId);
-    // Additional test objects must never be accepted as the official V12 inventory.
-    await assert.rejects(verifyPlatformAccess(db, identity.db, roles, 'active', profile),
-      { message: 'PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH' });
+    const catalog = await loadMigrationCatalog(fileURLToPath(new URL('../../server/dist/db/migrations/', import.meta.url)));
+    const ledger = await db.query('SELECT version FROM public.schema_migrations ORDER BY version');
+    assert.equal(catalog.head?.version, '090_eng_visit_ledger');
+    assert.deepEqual(ledger.rows.map(r => r.version), catalog.entries.map(e => e.version));
+    const verify = () => verifyPlatformAccess(db, identity.db, roles, 'active', profile);
+    if (faultId === undefined) {
+      await verify();
+    } else {
+      assert.equal(identity.db, 'servora_med_test_eng_accept856');
+      assert.match(faultId, /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
+      const fault = await db.query(`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
+        WHERE conrelid='public.processed_actions'::regclass AND conname='eng_accept_fault' AND convalidated`);
+      assert.deepEqual(fault.rows, [{ definition:
+        `CHECK ((((status)::text <> 'completed'::text) OR ((client_action_id)::text <> '${faultId}'::text)))` }]);
+      await assert.rejects(verify(), { message: 'PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH' });
+      assert.equal(await engAclDigest(db, roles, profile.guard), engProfileV3.activeAclDigest);
+    }
 
     const { rows } = await db.query(`SELECT c.relname, pg_get_userbyid(c.relowner) AS owner,
       c.relkind='r' OR ('security_invoker=true'=ANY(c.reloptions)) AS invoker,
@@ -71,6 +85,6 @@ export async function checkLedgerAccess(pool, faultId) {
       'UPDATE visit_cycle_members SET position=position WHERE false', 'DELETE FROM visit_cycles WHERE false']) {
       await assert.rejects(db.query(sql), { code: '42501' });
     }
-    console.log(identity.db, 'pending V5b inventory and ACL OK, 3 writes denied. Release binding: HOLD');
+    console.log(identity.db, faultId ? 'FP-15 fault rejected by V13, ACL unchanged' : 'V13 profile 3 verified', '3 writes denied');
   } finally { db.release(); }
 }
