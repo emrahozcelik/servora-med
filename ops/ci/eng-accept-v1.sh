@@ -5,6 +5,13 @@ set -euo pipefail
 umask 077
 lane=${1:-}
 case "$lane" in chrome|webkit|orca) ;; *) echo 'Usage: bash ops/ci/eng-accept-v1.sh chrome|webkit|orca' >&2; exit 2;; esac
+# Every first attempt gets its own X display, bus, speech process, browser
+# profile, synthetic logins and PG17 cluster. Continue the independent cases
+# after a failure, but never re-run a failed case or turn it into a pass.
+if [[ "$lane" == orca && $# -eq 1 ]]; then
+  exec node ops/ci/eng-accept-orca-cases.mjs
+fi
+case "$lane:${2:-}:$#" in chrome::1|webkit::1|orca:staff:2|orca:manager:2|orca:pair:2) ;; *) exit 2;; esac
 test "$(id -u)" != 0
 test -f server/dist/index.js && test -f web/dist/index.html
 for name in .env .env.local .env.production .env.production.local .env.test .env.test.local; do
@@ -28,6 +35,7 @@ run_suite() {
   local suite="$1" mode="${2:-}" log="$scratch/$1-${2:-none}.log"
   local -a extra=("ENG_ACCEPT_SUITE=$suite" "ENG_ACCEPT_MODE=$mode") command=(bash web/scripts/eng-accept-pg17.sh)
   if [[ "$lane" == orca ]]; then
+    if [[ "$suite" == orca-move ]]; then extra+=("ENG_ORCA_ROLE=$mode"); fi
     extra+=("ENG_PRIVATE=$scratch" "ENG_ORCA_MARKERS=$scratch/markers-$suite" LANG=tr_TR.UTF-8 LC_ALL=tr_TR.UTF-8
       XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 GSETTINGS_BACKEND=memory GTK_A11Y=atspi)
     touch "$scratch/xauth"
@@ -46,14 +54,18 @@ JS
   if ! timeout --kill-after=30s 24m "${safe[@]}" "${extra[@]}" "${command[@]}" >"$log" 2>&1; then
     echo "FAIL $lane/$suite${mode:+/$mode}; no raw log, screenshots or transcripts exported." >&2
     # Publish only source locations and allowlisted checkpoints, never browser/API errors or input values.
+    grep -E '^(Chrome|WebKit) [0-9]+(\.[0-9]+)*$|^ORCA environment version=[0-9a-zA-Z.+:~-]+ locale=tr_TR.UTF-8$|^ORCA diagnostic (STAFF|MANAGER) (choice|heading|field|submit|conflict|receipt|open|link|delivery|confirm)( [a-z]+=[0-9]+){11}$' "$log" >&2 || :
     grep -oE 'eng-accept-[a-z0-9-]+\.mjs:[0-9]+:[0-9]+|FP-16 (STAFF|MANAGER|ROUTINE_ROOT|ACTIVE_MEMBER|NON_ROUTINE|UNKNOWN_LEGACY)|ORCA verified (STAFF|MANAGER) [a-z-]+' "$log" | tail -7 >&2 || :
     return 1
   fi
   node ops/ci/eng-accept-coverage.mjs "$lane" "$suite" "$mode" "$log"
 }
 if [[ "$lane" == orca ]]; then
-  run_suite orca-move
-  run_suite orca-pair desktop
+  case "$2" in
+    staff) run_suite orca-move STAFF ;;
+    manager) run_suite orca-move MANAGER ;;
+    pair) run_suite orca-pair desktop ;;
+  esac
 else
   run_suite core
   run_suite history

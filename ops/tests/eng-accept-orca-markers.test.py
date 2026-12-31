@@ -18,5 +18,14 @@ class MarkerTests(unittest.TestCase):
         self.assertNotIn("move-submit", module.markers("Bu takibi öne al · İmplant kontrolü push button."))
 
 
+    def test_safe_diagnostics_never_pass_split_or_wrong_roles(self):
+        self.assertEqual(module.diagnostic_markers("Takibi öne al"), ["diag-label"])
+        self.assertEqual(module.diagnostic_markers("heading düzey 2"), ["diag-heading"])
+        self.assertEqual(module.diagnostic_markers("irrelevant push button"), ["diag-button"])
+        for text in ("Takibi öne al", "heading düzey 2", "irrelevant push button", "unrelated text"):
+            self.assertEqual(module.markers(text), [])
+        self.assertEqual(module.diagnostic_markers("unrelated text"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

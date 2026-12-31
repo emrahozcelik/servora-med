@@ -155,6 +155,10 @@ export async function checkPairUi({sessions, org, staff, rows, fingerprint, shot
       await modal.waitFor({state:'hidden'});
       await page.reload();
       await page.locator('.related-sales a[href="/jobs/'+linked+'"]').waitFor();
+      const savedStatus = page.locator('[data-job-detail-section="heading"] [data-status="'+status+'"]');
+      await savedStatus.waitFor({state:'visible'});
+      assert.equal((await savedStatus.innerText()).trim(), managerRole ? 'Tamamlandı' : 'Yönetici kontrolünde');
+      assert.equal(await page.getByRole('button',{name:button,exact:true}).count(),0);
       await shot(page,role+'-saved',native);
       const saved=await effects();
       const retry=await sessions[role].request.post(response.url(),{data});

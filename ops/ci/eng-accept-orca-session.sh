@@ -30,4 +30,5 @@ for _ in {1..160}; do
   sleep .2
 done
 test -s "$ENG_ORCA_MARKERS"
+printf 'ORCA environment version=%s locale=%s\n' "$(dpkg-query -W -f='${Version}' orca)" "$LC_ALL"
 bash web/scripts/eng-accept-pg17.sh

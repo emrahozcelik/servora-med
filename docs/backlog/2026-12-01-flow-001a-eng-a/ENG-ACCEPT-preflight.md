@@ -536,7 +536,15 @@ viewport/media modes. Both require the PostgreSQL 17 server and client tools
 on PATH. The Orca job also requires Orca, Speech Dispatcher with espeak-ng,
 Xvfb, D-Bus/AT-SPI, and the tr_TR.UTF-8 locale. It creates a private desktop,
 speech socket and profile; it retains only allowlisted announcement markers,
-not transcripts. The move heading must be announced as a level-two heading
+not transcripts. Staff move, Manager move and paired sale each get one first
+attempt in an independent private display, bus, fresh database and browser
+profile. Each move keeps its one authenticated foreground window throughout;
+the manager's supporting staff setup signs in separately and headlessly.
+All three run even if one fails; a failed first attempt stays red.
+The paired-sale reload must show the saved status in the heading and no old
+submit/approve action. On failure, fixed counters distinguish label/role
+events and focus without disclosing utterances. A label and a separate role
+cannot substitute for the same-event match. The move heading must be announced as a level-two heading
 and the identically labeled submit control as a button. It cannot certify audio quality or a person's experience.
 
 | Lane | Required evidence from this run |

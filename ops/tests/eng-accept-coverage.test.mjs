@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { verify } from '../ci/eng-accept-coverage.mjs';
+import { firstAttempts } from '../ci/eng-accept-orca-cases.mjs';
 
 const engine = 'WebKit 26.0\nPG17 isolated database verified\n';
 const history = ['STAFF', 'MANAGER'].flatMap(role =>
@@ -36,14 +37,27 @@ test('core cannot trade a missing origin for a repeated one or omit the real res
   assert.throws(() => check([...keys.slice(1),keys[1]], boundary), /Case inventory/);
   assert.throws(() => check(keys, boundary.filter(b => !b.startsWith('PG17 dump'))), /Required V1 boundary/);
 });
-test('Orca move requires distinct heading/submit cases and the saved outcome for EACH role', () => {
-  const roles = ['STAFF','MANAGER'];
-  const keys = roles.flatMap(role => ['choice','heading','field','submit','conflict','receipt']
-    .map(key => 'ORCA verified ' + role + ' ' + key));
-  const effects = roles.map(role => 'ORCA ' + role + ' real 409 no effects, 200 persisted and reloaded');
-  const check = (cases, outcomes) => verify('Chrome 159.0.0.0\nPG17 isolated database verified\n' +
-    [...cases, ...outcomes].join('\n'), 'orca', 'orca-move', '');
-  assert.match(check(keys, effects), /^12 /);
-  assert.throws(() => check(keys.map(k => k.replace('MANAGER heading','MANAGER submit')), effects), /Case inventory/);
-  assert.throws(() => check(keys, effects.slice(0,1)), /Case inventory/);
+test('each first-attempt Orca role requires its own distinct heading/submit cases and saved outcome', () => {
+  for (const role of ['STAFF','MANAGER']) {
+    const keys = ['choice','heading','field','submit','conflict','receipt'].map(key => 'ORCA verified ' + role + ' ' + key);
+    const effects = ['ORCA ' + role + ' real 409 no effects, 200 persisted and reloaded'];
+    const check = (cases, outcomes, expectedRole = role) => verify('Chrome 159.0.0.0\nPG17 isolated database verified\n' +
+      [...cases, ...outcomes].join('\n'), 'orca', 'orca-move', expectedRole);
+    assert.match(check(keys, effects), /^6 /);
+    assert.throws(() => check(keys.map(k => k.replace('heading','submit')), effects), /Case inventory/);
+    assert.throws(() => check(keys, []), /Case inventory/);
+    assert.throws(() => check(keys, effects, role === 'STAFF' ? 'MANAGER' : 'STAFF'), /Case inventory/);
+  }
+});
+
+test('a red first attempt remains red without suppressing or retrying any other independent Orca case', () => {
+  for (const broken of ['staff','manager','pair',null]) {
+    const visits = [];
+    const reports = [];
+    const passed = firstAttempts(scope => { visits.push(scope); return scope !== broken; }, line => reports.push(line));
+    assert.deepEqual(visits, ['staff','manager','pair']);
+    assert.equal(reports.length, 3);
+    assert.equal(reports.filter(line => line.endsWith('FAIL')).length, broken === null ? 0 : 1);
+    assert.equal(passed, broken === null);
+  }
 });

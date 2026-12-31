@@ -87,10 +87,12 @@ async function fixture(title, date, actor = staff, client = customer, marked = f
     FROM job_cards WHERE id=$1`, [id]);
   return id;
 }
-let web, browser;
+let web, browser, supportBrowser;
 const suite = env.ENG_ACCEPT_SUITE ?? 'core';
 assert(['core','history','pair','orca-move','orca-pair'].includes(suite), 'Unknown ENG V1 suite');
 const orca = suite.startsWith('orca-');
+const activeMoveRole = suite === 'orca-move' ? env.ENG_ORCA_ROLE : null;
+if (suite === 'orca-move') assert(['STAFF','MANAGER'].includes(activeMoveRole));
 async function runAcceptance() {
   const [profile] = await rows(`SELECT current_database() AS db, current_setting('server_version_num') AS version,
     current_user AS role, (SELECT rolsuper FROM pg_roles WHERE rolname=current_user) AS superuser,
@@ -169,9 +171,14 @@ async function runAcceptance() {
   web = await preview({ configFile: false, preview: { host: '127.0.0.1', port: 55412, strictPort: true,
     proxy: { [allow]: { target, changeOrigin: true }, '/api': { target: api, changeOrigin: true } } } });
   browser = await launchBrowser({ orca });
+  // Manager setup needs a legitimate STAFF accept. Authenticate the support
+  // actor normally, but off the private screen reader's foreground display.
+  if (activeMoveRole === 'MANAGER') supportBrowser = await launchBrowser();
   const sessions = {};
   for (const [user, role] of [['staffA', 'STAFF'], ['manager', 'MANAGER']]) {
-    const ctx = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 },
+    if (activeMoveRole === 'STAFF' && role === 'MANAGER') continue;
+    const roleBrowser = activeMoveRole && role !== activeMoveRole ? supportBrowser : browser;
+    const ctx = await roleBrowser.newContext({ baseURL, viewport: { width: 1440, height: 900 },
       locale: 'tr-TR', timezoneId: 'Europe/Istanbul', hasTouch: !orca, serviceWorkers: 'block' });
     const page = await ctx.newPage();
     page.setDefaultTimeout(7500);
@@ -213,13 +220,14 @@ async function runAcceptance() {
     await page.goto('/customers/' + customer);
     await page.locator('#visit-history-title').waitFor();
     await page.locator('#open-follow-ups').waitFor();
+    if (activeMoveRole && role !== activeMoveRole) await page.close();
   }
   const { page, request } = sessions.STAFF;
   const button = p => p.getByRole('button', { name: /^Bu takibi öne al · İmplant takibi/ });
   const shot = (p, name, native = false) => captureScreen(p, join(env.ENG_UI_OUTPUT, name + '.png'), native);
   const local = n => day(n).slice(0, 10) + 'T12:00';
   if (suite !== 'core') {
-    if (orca) for (const session of Object.values(sessions)) await session.page.close();
+    if (suite === 'orca-pair') for (const session of Object.values(sessions)) await session.page.close();
     const fixtureContext = { sessions, rows, org, staff, fixture, day, local, path, move, baseURL, fingerprint, shot };
     if (suite === 'history') await checkHistoryModes(fixtureContext);
     else if (suite === 'orca-move') await checkMoveSpeech(fixtureContext);
@@ -601,6 +609,7 @@ async function runAcceptance() {
 try {
   await runAcceptance();
 } finally {
+  await supportBrowser?.close();
   await browser?.close();
   await web?.close();
   await app.close();

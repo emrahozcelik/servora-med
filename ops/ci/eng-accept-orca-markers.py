@@ -16,14 +16,31 @@ TERMS = {
 }
 
 
+HEADING = re.compile(r"\b(?:heading|başlık)\s+(?:düzey|level|seviye)\s+2\b", re.I)
+BUTTON = re.compile(r"\b(?:push button|button|düğme|buton)\b", re.I)
+
+
+def diagnostic_markers(utterance):
+    # Counts for post-failure diagnosis only. Never substitute a generic
+    # label or standalone role (or two independent events) for a pass.
+    tags = []
+    if "Takibi öne al" in utterance:
+        tags.append("diag-label")
+    if HEADING.search(utterance):
+        tags.append("diag-heading")
+    if BUTTON.search(utterance):
+        tags.append("diag-button")
+    return tags
+
+
 def markers(utterance):
     tags = [key for key, term in TERMS.items() if term in utterance]
     # Same visible label; require its semantic role in this SAME utterance.
     # Page transitions, focus assertions or a bare label cannot stand in for speech.
     if utterance.startswith("Takibi öne al "):
-        if re.search(r"\b(?:heading|başlık)\s+(?:düzey|level|seviye)\s+2\b", utterance, re.I):
+        if HEADING.search(utterance):
             tags.append("move-heading")
-        if re.search(r"\b(?:push button|button|düğme|buton)\b", utterance, re.I):
+        if BUTTON.search(utterance):
             tags.append("move-submit")
     return tags
 
@@ -52,7 +69,7 @@ def main():
             if match:
                 # 'ready' means the engine actually emitted an utterance. No role,
                 # account, address, login value, free text or identifier is retained.
-                safe = ["ready", *markers(match[1])]
+                safe = ["ready", *markers(match[1]), *diagnostic_markers(match[1])]
                 print(" ".join(safe), file=out)
 
 

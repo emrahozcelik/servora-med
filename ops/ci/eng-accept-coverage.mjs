@@ -43,10 +43,11 @@ export function verify(text, lane, suite, mode) {
   }
   assert.equal(suite, 'orca-move');
   assert.equal(lane, 'orca');
-  compare(records('ORCA verified '), roles.flatMap(r => ['choice', 'heading', 'field', 'submit', 'conflict', 'receipt'].map(k => r + ' ' + k)));
+  assert(roles.includes(mode), 'Missing isolated Orca role');
+  compare(records('ORCA verified '), ['choice', 'heading', 'field', 'submit', 'conflict', 'receipt'].map(k => mode + ' ' + k));
   compare(rows.filter(line => /^ORCA (STAFF|MANAGER) real /.test(line)),
-    roles.map(role => 'ORCA ' + role + ' real 409 no effects, 200 persisted and reloaded'));
-  return '12 generated Orca move announcements, both conflicts and saved receipts';
+    ['ORCA ' + mode + ' real 409 no effects, 200 persisted and reloaded']);
+  return '6 generated Orca move announcements, conflict and persisted receipt for ' + mode;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
