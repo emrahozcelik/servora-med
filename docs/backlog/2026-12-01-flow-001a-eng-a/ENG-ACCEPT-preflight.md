@@ -536,12 +536,13 @@ viewport/media modes. Both require the PostgreSQL 17 server and client tools
 on PATH. The Orca job also requires Orca, Speech Dispatcher with espeak-ng,
 Xvfb, D-Bus/AT-SPI, and the tr_TR.UTF-8 locale. It creates a private desktop,
 speech socket and profile; it retains only allowlisted announcement markers,
-not transcripts. It cannot certify audio quality or a person's experience.
+not transcripts. The move heading must be announced as a level-two heading
+and the identically labeled submit control as a button. It cannot certify audio quality or a person's experience.
 
 | Lane | Required evidence from this run |
 | --- | --- |
-| Chrome | 64 unique moves, 16 read-only history cases, 8 paired staff/manager UI decisions; 20-table rollback and 14-table restore |
-| WebKit | 56 unique moves, 14 read-only history cases, 7 paired staff/manager UI decisions; the same rollback and restore |
+| Chrome | 64 unique moves, 16 read-only history cases, 8 paired-sale mode scenarios × 2 role decisions = 16 actions; 20-table rollback and 14-table restore |
+| WebKit | 56 unique moves, 14 read-only history cases, 7 paired-sale mode scenarios × 2 role decisions = 14 actions; the same rollback and restore |
 | Orca + Chrome | 12 generated move announcements and 7 generated paired-sale announcements, bound to actual commands and outcomes |
 
 The browser lanes use a fresh database for each supplementary suite/mode. A

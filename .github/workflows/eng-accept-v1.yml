@@ -7,6 +7,9 @@ on:
       - '.github/workflows/eng-accept-v1.yml'
       - 'docs/backlog/2026-12-01-flow-001a-eng-a/ENG-ACCEPT-preflight.md'
       - 'ops/ci/eng-accept-*'
+      - 'ops/ci/apt-ubuntu-sources-only.sh'
+      - 'ops/ci/use-azure-apt-mirror.sh'
+      - 'ops/ci/prefetch-playwright-apt-deps.sh'
       - 'ops/tests/eng-accept-*'
       - 'server/src/**'
       - 'server/scripts/**'
@@ -45,7 +48,9 @@ jobs:
             server/package-lock.json
             web/package-lock.json
       - name: Check the evidence inventory
-        run: node --test ops/tests/eng-accept-coverage.test.mjs
+        run: |
+          node --test ops/tests/eng-accept-coverage.test.mjs
+          python3 -B ops/tests/eng-accept-orca-markers.test.py
       - name: Prepare local PostgreSQL 17 binaries
         timeout-minutes: 12
         run: |

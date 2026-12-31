@@ -54,7 +54,7 @@ export async function checkMoveSpeech({sessions, rows, org, staff, fixture, day,
     await p.waitForTimeout(2100);
     const hear = (key, action, tokens) => speech(p, role, key, action, tokens);
     await hear('choice',async()=>{await p.keyboard.press('Tab');await panel.locator('button:focus').waitFor()},['move-choice', role === 'STAFF' ? 'implant' : 'training']);
-    await hear('heading',async()=>{await p.keyboard.press('Enter');await p.locator('#move-heading:focus').waitFor()},['move-action']);
+    await hear('heading',async()=>{await p.keyboard.press('Enter');await p.locator('#move-heading:focus').waitFor()},['move-heading']);
     const input=p.locator('input#earlier-follow-up');
     await hear('field',async()=>{await p.keyboard.press('Tab');await p.locator('#earlier-follow-up:focus').waitFor()},['move-field']);
     const save=p.locator('form[aria-labelledby="move-heading"] button[type=submit]');
@@ -63,7 +63,7 @@ export async function checkMoveSpeech({sessions, rows, org, staff, fixture, day,
     await hear('submit',async()=>{
       for(let i=0;i<12&&!await save.evaluate(b=>b===document.activeElement);i++)await p.keyboard.press('Tab');
       assert(await save.evaluate(b=>b===document.activeElement));
-    },role==='STAFF'?['move-action']:['move-action','reaccept']);
+    },role==='STAFF'?['move-submit']:['move-submit','reaccept']);
     const send=async status=>{
       const pending=p.waitForResponse(r=>r.url().endsWith(move(id))&&r.request().method()==='POST');
       await p.keyboard.press('Enter');
