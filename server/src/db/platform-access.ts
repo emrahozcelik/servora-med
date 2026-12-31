@@ -1,7 +1,8 @@
 import { engAclDigest, engProfileV1, engProfileV2 } from './eng-acl-digest.js';
 import { type AccessProfile, guardReads, installEngProfile, verifyEngProfile } from './eng-profile.js';
 import { isOutcomeHead, OUTCOME_FOLLOWUP_HEAD, OUTCOME_WITHDRAWAL_HEAD, OUTCOME_CONTINUITY_HEAD, OUTCOME_HEAD, outcomeGuardHashesFor, outcomeTables, outcomeMutable, verifyOutcomeGuards } from './outcome-access.js';
-import { ENG_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
+import { ledgerTables, ledgerViews, ledgerRoutines, cancellationRoutine, verifyLedgerAccess } from './eng-ledger-inventory.js';
+import { ENG_HEAD, LEDGER_HEAD, ENG_V2_HEAD, CALLBACK_HEAD, hasEngDeclarationGuard, isEngHead, engTables, verifyEngGuards, verifyEngInventory } from './eng-access.js';
 import type { PoolClient } from 'pg';
 
 import { MIGRATION_ADVISORY_LOCK_KEY } from './index.js';
@@ -29,6 +30,13 @@ export const PLATFORM_ACCESS_V11 = 'servora-platform-db-access-v11';
 export const PLATFORM_ACCESS_V11_HEAD = ENG_V2_HEAD;
 export const PLATFORM_ACCESS_V12 = 'servora-platform-db-access-v12';
 export const PLATFORM_ACCESS_V12_HEAD = CALLBACK_HEAD;
+export const PLATFORM_ACCESS_V13 = 'servora-platform-db-access-v13';
+export const PLATFORM_ACCESS_V13_HEAD = LEDGER_HEAD;
+
+// These relations must never enter the general CRUD grant list.
+function readOnlyLedger(head?: string) {
+  return head === LEDGER_HEAD ? [...ledgerTables, ...ledgerViews] : [];
+}
 export const PLATFORM_ACCESS_V5_HEAD = '082_past_meeting_recovery';
 
 export const PLATFORM_ACCESS_MARKER = 'platform-db-access.version';
@@ -71,6 +79,7 @@ const platformContracts = [
   [PLATFORM_ACCESS_V7, PLATFORM_ACCESS_V7_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V8, PLATFORM_ACCESS_V8_HEAD, [...applicationTables081, ...outcomeTables]],
   [PLATFORM_ACCESS_V9, PLATFORM_ACCESS_V9_HEAD, [...applicationTables081, ...outcomeTables]],
+  [PLATFORM_ACCESS_V13, PLATFORM_ACCESS_V13_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
   [PLATFORM_ACCESS_V12, PLATFORM_ACCESS_V12_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
   [PLATFORM_ACCESS_V11, PLATFORM_ACCESS_V11_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
   [PLATFORM_ACCESS_V10, PLATFORM_ACCESS_V10_HEAD, [...applicationTables081, ...outcomeTables, ...engTables]],
@@ -296,7 +305,8 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
       AND NOT EXISTS (
         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
           JOIN pg_language l ON l.oid=p.prolang
-        WHERE p.oid >= 16384 AND NOT ($2 AND n.nspname='servora_guard') AND NOT (
+        WHERE p.oid >= 16384 AND NOT ($2 AND n.nspname='servora_guard')
+        AND NOT (n.nspname='public' AND p.proname=ANY($4::name[])) AND NOT (
           n.nspname='public' AND p.prokind='f' AND l.lanname='c'
           AND (p.proname || '(' || oidvectortypes(p.proargtypes) || ')=' || p.prosrc)=ANY($1::text[])
           AND p.probin='$libdir/pgcrypto' AND NOT p.prosecdef AND p.proconfig IS NULL
@@ -316,7 +326,7 @@ async function verifyAuxiliaryInventory(client: QueryClient, head: string | unde
         WHERE n.nspname='public' AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL
           AND NOT ($3 AND c.relname='job_card_meeting_details')
       ) AS valid
-  `, [pgcryptoRoutines, isOutcomeHead(head), usesDetailColumns(head, guard)]);
+  `, [pgcryptoRoutines, isOutcomeHead(head), usesDetailColumns(head, guard), head === LEDGER_HEAD ? ledgerRoutines : []]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
 }
 
@@ -358,9 +368,9 @@ async function verifyInventory(client: QueryClient, applicationTables: readonly 
     ORDER BY c.relname
   `);
   const names = result.rows.map(({ relname }) => relname).sort();
-  const expected = [...applicationTables, 'schema_migrations', 'realtime_events_id_seq'].sort();
+  const expected = [...applicationTables, ...readOnlyLedger(head), 'schema_migrations', 'realtime_events_id_seq'].sort();
   if (names.length !== expected.length || expected.some((name, index) => names[index] !== name)
-    || result.rows.some(({ relname, relkind }) => relkind !== (relname === 'realtime_events_id_seq' ? 'S' : 'r'))) {
+    || result.rows.some(({ relname, relkind }) => relkind !== (relname === 'realtime_events_id_seq' ? 'S' : head === LEDGER_HEAD && ledgerViews.includes(relname) ? 'v' : 'r'))) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
   }
   const { rows } = await client.query<{ columns: number; indexes: number }>(`
@@ -408,11 +418,15 @@ async function verifyOwnershipTransferScope(client: QueryClient, database: strin
           OR ($5 AND d.dbid<>0 AND d.classid='pg_proc'::regclass AND EXISTS (
             SELECT FROM pg_proc p WHERE p.oid=d.objid AND p.pronamespace=to_regnamespace('servora_guard')
               AND p.proname IN ('eng_history_write','eng_history_commit','eng_declaration_guard') AND p.pronargs=0))
+          OR (d.dbid<>0 AND d.classid='pg_proc'::regclass AND EXISTS (
+            SELECT FROM pg_proc p WHERE p.oid=d.objid AND p.pronamespace='public'::regnamespace
+              AND p.proname=ANY($6::name[])))
           OR (d.dbid <> 0 AND d.classid = 'pg_extension'::regclass
             AND EXISTS (SELECT 1 FROM pg_extension e WHERE e.oid = d.objid AND e.extname = 'pgcrypto'))
         )
     ) AS invalid
-  `, [fromRole, database, [...applicationTables, 'schema_migrations', 'realtime_events_id_seq'], applicationTables.includes('job_outcome_reviews'), isEngHead(head)]);
+  `, [fromRole, database, [...applicationTables, ...readOnlyLedger(head), 'schema_migrations', 'realtime_events_id_seq'], applicationTables.includes('job_outcome_reviews'), isEngHead(head),
+    head === LEDGER_HEAD ? ledgerRoutines : []]);
   if (rows[0]?.invalid !== false) throw new Error('PLATFORM_ACCESS_REASSIGN_SCOPE_UNSAFE');
 }
 
@@ -553,13 +567,14 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
   const head = await readPlatformLedgerHead(client);
   const applicationTables = reviewedApplicationTables(head);
   await verifyInventory(client, applicationTables, head);
-  if (guard && !isEngHead(head)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  if (guard && (!isEngHead(head) || head === LEDGER_HEAD)) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
+  await verifyIndexContract(client, head);
   await verifyAuxiliaryInventory(client, head, roles.owner, migrationOwner ? roles.owner : guard);
+  if (head === LEDGER_HEAD) await verifyLedgerAccess(client, roles.owner, roles.runtime, mode === 'active');
   const detailColumns = usesDetailColumns(head, guard);
   if (detailColumns) {
     await verifyEngProfile(client, roles.owner, guard, roles.runtime, mode === 'active', hasEngDeclarationGuard(head) && !upgrading);
   }
-  await verifyIndexContract(client, head);
   const { rows } = await client.query<{ valid: boolean }>(`
     SELECT current_database() = $1
       AND EXISTS (SELECT 1 FROM pg_database WHERE datname = $1 AND pg_get_userbyid(datdba) = $2)
@@ -578,19 +593,19 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
       AND NOT has_sequence_privilege($3, 'public.realtime_events_id_seq', 'UPDATE')
       AND NOT EXISTS (
         SELECT 1 FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
-        WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND pg_get_userbyid(c.relowner) <> $2
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','S','v') AND pg_get_userbyid(c.relowner) <> $2
       )
       AND NOT EXISTS (
         SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
           CROSS JOIN LATERAL aclexplode(c.relacl) a
-        WHERE n.nspname = 'public' AND c.relkind IN ('r','S') AND (a.grantor <> (SELECT oid FROM pg_roles WHERE rolname=$2)
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','S','v') AND (a.grantor <> (SELECT oid FROM pg_roles WHERE rolname=$2)
           OR (a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$2)
             AND NOT ($10::text IS NOT NULL AND a.grantee=$10::text::regrole AND NOT a.is_grantable
               AND a.privilege_type='SELECT' AND c.relname=ANY($11::text[]))
             AND (NOT $6 OR a.grantee <> (SELECT oid FROM pg_roles WHERE rolname=$3) OR a.is_grantable
               OR NOT (a.privilege_type = ANY(CASE
                   WHEN $12 AND c.relname='job_card_meeting_details' THEN ARRAY['SELECT']
-                  WHEN c.relname='schema_migrations' THEN ARRAY['SELECT']
+                  WHEN c.relname='schema_migrations' OR c.relname=ANY($13::name[]) THEN ARRAY['SELECT']
                   WHEN c.relkind='S' THEN ARRAY['USAGE','SELECT']
                   WHEN c.relname=ANY($9::text[]) THEN ARRAY['SELECT','INSERT']
                   ELSE ARRAY['SELECT','INSERT','UPDATE','DELETE'] END)))))
@@ -612,7 +627,7 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
       AND NOT EXISTS (
         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
           CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
-        WHERE n.nspname='public' AND ((p.proowner<>10 AND pg_get_userbyid(p.proowner)<>$2) OR a.grantor<>p.proowner
+        WHERE n.nspname='public' AND p.proname<>ALL($14::name[]) AND ((p.proowner<>10 AND pg_get_userbyid(p.proowner)<>$2) OR a.grantor<>p.proowner
           OR (a.grantee<>p.proowner AND (a.grantee<>0 OR a.is_grantable OR a.privilege_type<>'EXECUTE')))
       )
       AND NOT EXISTS (
@@ -642,7 +657,8 @@ async function verifyAccessState(client: QueryClient, database: string, roles: P
           OR has_table_privilege($3, format('public.%I', t.name), 'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION')
       ) AS valid
   `, [database, roles.owner, roles.runtime, roles.migrator, applicationTables, mode === 'active', outcomeTables, outcomeMutable,
-    detailColumns ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads, detailColumns]);
+    detailColumns ? [...engTables, 'job_card_meeting_details'] : engTables, guard ?? null, guardReads, detailColumns,
+    readOnlyLedger(head), head === LEDGER_HEAD ? ledgerRoutines : []]);
   if (rows[0]?.valid !== true) throw new Error('PLATFORM_ACCESS_ACL_MISMATCH');
   if (guard && !migrationOwner) {
     const measured = await engAclDigest(client, roles, guard);
@@ -689,12 +705,13 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       await assertPlatformDatabaseIdentity(client, input.expectedIdentity ?? '');
     }
     const head = input.expectedVersions.at(-1);
+    if (guard && head === LEDGER_HEAD) throw new Error('PLATFORM_ACCESS_CATALOG_UNSUPPORTED');
     if (guard && (!isEngHead(head) || guard === previousOwner)) throw new Error('PLATFORM_ACCESS_TARGET_MISMATCH');
     const applicationTables = reviewedApplicationTables(head);
     await assertReviewedLedger(client, input.expectedVersions);
     await verifyInventory(client, applicationTables, head);
-    await verifyAuxiliaryInventory(client, head, previousOwner);
     await verifyIndexContract(client, head);
+    await verifyAuxiliaryInventory(client, head, previousOwner);
     if (previousOwner !== roles.owner) {
       // REASSIGN also touches shared objects; reject ownership outside this
       // target's supported inventory before executing it.
@@ -709,6 +726,13 @@ export async function configurePlatformAccess(client: QueryClient, input: {
     await client.query(`REVOKE ALL ON SCHEMA public FROM PUBLIC, ${runtime}`);
     await client.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, ${runtime}`);
     await client.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, ${runtime}`);
+    if (head === LEDGER_HEAD) {
+      // pg_restore --no-acl reinstates PostgreSQL's default PUBLIC EXECUTE.
+      for (const name of ledgerRoutines) {
+        const signature = name === 'valid_visit_cancellation' ? cancellationRoutine : `public.${name}()`;
+        await client.query(`REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC, ${runtime}`);
+      }
+    }
     if (!fenced) {
       await client.query(`GRANT CONNECT ON DATABASE ${db} TO ${runtime}, ${migrator}`);
       await client.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
@@ -725,6 +749,10 @@ export async function configurePlatformAccess(client: QueryClient, input: {
       }
       if (isEngHead(head)) {
         await client.query(`GRANT SELECT, INSERT ON TABLE ${tables(engTables)} TO ${runtime}`);
+      }
+      if (head === LEDGER_HEAD) {
+        await client.query(`GRANT SELECT ON TABLE ${tables(readOnlyLedger(head))} TO ${runtime}`);
+        await client.query(`GRANT EXECUTE ON FUNCTION ${cancellationRoutine} TO ${runtime}`);
       }
       await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.realtime_events_id_seq TO ${runtime}`);
     }

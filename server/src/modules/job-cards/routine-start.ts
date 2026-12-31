@@ -85,7 +85,13 @@ function samePurpose(plan: Pick<Plan, 'purpose' | 'title'>, candidate: string) {
 // Only a verified open routine establishes this cross-date conflict.
 // The caller holds the customer lock. Never return the other card to Staff.
 export async function hasOpenRoutinePurpose(client: PoolClient, actor: JobCardActor, customerId: string, title: string) {
-  const { rows: [schema] } = await client.query("SELECT to_regclass('visit_cycles') IS NOT NULL AS installed");
+  // A pre-090 tenant can share a search path with a newer installation.
+  // Never join its cards to a ledger found later on that path.
+  const { rows: [schema] } = await client.query(`
+    SELECT EXISTS (
+      SELECT FROM pg_class cards JOIN pg_class cycles ON cycles.relnamespace=cards.relnamespace
+      WHERE cards.oid='job_cards'::regclass AND cycles.oid=to_regclass('visit_cycles')
+    ) AS installed`);
   if (!schema.installed) return false;
   const { plans } = await readRoutinePlans(client, actor, customerId, true);
   return plans.some(plan => (plan.source === 'ACTIVE_MEMBER' || plan.source === 'ROUTINE_ROOT') && samePurpose(plan, title));

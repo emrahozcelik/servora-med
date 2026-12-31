@@ -18,7 +18,10 @@ const MIGRATIONS_DIRECTORY = fileURLToPath(new URL('../../src/db/migrations', im
 export async function withIntentSchema(
   databaseUrl: string | undefined,
   run: (pool: Pool, schema: string) => Promise<void>,
+  migrationsDirectory = MIGRATIONS_DIRECTORY,
+  fallbackSchema = 'public',
 ): Promise<void> {
+  if (!/^(?:public|lcproof_[0-9a-f]{32})$/.test(fallbackSchema)) throw new Error('Unexpected fixture schema');
   const adminPool = new Pool({ connectionString: databaseUrl });
   const schema = `lcproof_${randomUUID().replaceAll('-', '')}`;
   let pool: Pool | null = null;
@@ -26,10 +29,10 @@ export async function withIntentSchema(
     await adminPool.query(`CREATE SCHEMA ${schema}`);
     pool = new Pool({
       connectionString: databaseUrl,
-      options: `-c search_path=${schema},public`,
+      options: `-c search_path=${schema},${fallbackSchema},public`,
     });
     await runMigrations({
-      migrationsDirectory: MIGRATIONS_DIRECTORY,
+      migrationsDirectory,
       store: new PostgresMigrationStore(pool),
     });
     await run(pool, schema);

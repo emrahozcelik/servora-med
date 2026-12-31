@@ -8,10 +8,11 @@ export const ENG_HEAD = '087_eng_meeting_history';
 
 export const ENG_V2_HEAD = '088_eng_declaration_guard';
 export const CALLBACK_HEAD = '089_callback_source_evidence';
-export function hasEngDeclarationGuard(head?: string): head is typeof ENG_V2_HEAD | typeof CALLBACK_HEAD {
-  return head === ENG_V2_HEAD || head === CALLBACK_HEAD;
+export const LEDGER_HEAD = '090_eng_visit_ledger';
+export function hasEngDeclarationGuard(head?: string): head is typeof ENG_V2_HEAD | typeof CALLBACK_HEAD | typeof LEDGER_HEAD {
+  return head === ENG_V2_HEAD || head === CALLBACK_HEAD || head === LEDGER_HEAD;
 }
-export function isEngHead(head?: string): head is typeof ENG_HEAD | typeof ENG_V2_HEAD | typeof CALLBACK_HEAD {
+export function isEngHead(head?: string): head is typeof ENG_HEAD | typeof ENG_V2_HEAD | typeof CALLBACK_HEAD | typeof LEDGER_HEAD {
   return head === ENG_HEAD || hasEngDeclarationGuard(head);
 }
 
@@ -247,7 +248,11 @@ export async function engInventoryDigest(client: Connection): Promise<string> {
 
 export async function verifyEngInventory(client: Connection, head: string): Promise<void> {
   const digest = await engInventoryDigest(client);
-  if (!(engInventoryDigests as readonly string[]).includes(digest)) {
+  const expected: readonly string[] = head === LEDGER_HEAD ? [
+    'f90ba7c9ee19e2a779bda73a0f85f50373f416855c1b8b88be6f1967f4da2aac',
+    'bdeea2d57bc7d17750f5186092da68aacd3ad4e0491fc918908e42bf432dcab9',
+  ] : engInventoryDigests;
+  if (!expected.includes(digest)) {
     throw new Error('PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH');
   }
   if (!hasEngDeclarationGuard(head)) return;

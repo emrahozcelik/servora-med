@@ -168,3 +168,17 @@ it('binds V12 to 089 even though it shares the V11 ACL profile', () => {
     expect(() => assertReleaseCatalog(pending, prefix)).toThrow('ENG_CATALOG_MISMATCH');
   }
 });
+
+it('admits 090 under V5a but never reuses the V12 V5b profile or a pending handoff', () => {
+  const marker = 'servora-platform-db-access-v13\n';
+  const head = '090_eng_visit_ledger';
+  const v5a = resolveRelease({ marker, installedSha: installed.installedSha });
+  expect(v5a).toEqual({ kind: 'v5a', head });
+  expect(() => assertReleaseCatalog(v5a, [PLATFORM_ACCESS_V12_HEAD])).toThrow('ENG_CATALOG_MISMATCH');
+  for (const status of ['active', 'pending']) {
+    const host = JSON.stringify({ ...record, profileVersion: 2, activeAclDigest: engProfileV2.activeAclDigest,
+      ledgerHead: head, ledgerDigest: sha256(JSON.stringify([head])), status });
+    expect(() => resolveRelease({ ...installed, marker, definition: JSON.stringify(engProfileV2), host },
+      status === 'active' ? 'runtime' : 'migration')).toThrow('ENG_HOST_RECORD_MISMATCH');
+  }
+});

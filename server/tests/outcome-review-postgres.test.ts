@@ -1,3 +1,4 @@
+import { withEngCatalog } from './support/eng-catalog.js';
 import { ago, command, meeting, exerciseE1 } from './support/eng-e1.js';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -230,13 +231,14 @@ describe.skipIf(!databaseUrl)('Historical meeting proof',()=>{
   it.each((['current', '836'] as const).flatMap(profile =>
     (['known', 'late', 'distinct', 'existing'] as const).map(scenario => ({ profile, scenario })),
   ))('E1 ledger independent create $profile $scenario', async ({ profile, scenario }) => {
-    await withPmSchema('or_eng', async pool => {
-      const { rows: [{ schema }] } = await pool.query('SELECT current_schema() AS schema');
-      const file = profile === '836' ? './fixtures/eng-b1-836.sql' : '../pending/eng-b1.sql';
-      const sql = await readFile(new URL(file, import.meta.url), 'utf8');
-      await pool.query(sql.replaceAll('search_path=pg_catalog,public', 'search_path=pg_catalog,' + schema + ',public'));
+    await withEngCatalog(profile, directory => withPmSchema('or_eng', async pool => {
+      if (profile === '836') {
+        const { rows: [{ schema }] } = await pool.query('SELECT current_schema() AS schema');
+        const sql = await readFile(new URL('./fixtures/eng-b1-836.sql', import.meta.url), 'utf8');
+        await pool.query(sql.replaceAll('search_path=pg_catalog,public', 'search_path=pg_catalog,' + schema + ',public'));
+      }
       await exerciseE1(pool, profile, scenario);
-    });
+    }, directory));
   }, 30000);
 
   it.each(['S1','E1','HOLD','REPLACE','NO_FOLLOW_UP','INDEPENDENT','EXISTING','E1_AGED','E1_FLOOR','E1_EXPIRED','S1_EXPIRED','G','EARLY'] as const)('%s keeps the actual time, preserves prior facts and does not start a session',async scenario=>{

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,7 +61,6 @@ try {
   db = new Pool({ host: dir, port: 5432, user: 'eng_ui', database: 'postgres' });
   await runMigrations({ migrationsDirectory: resolve(root, '../server/dist/db/migrations'),
     store: new PostgresMigrationStore(db), logger: { info() {}, error: console.error } });
-  await db.query(await readFile(resolve(root, '../server/pending/eng-b1.sql'), 'utf8'));
   const id = async (sql, params) => (await db.query(sql + ' RETURNING id', params)).rows[0].id;
   const organizationId = await id("INSERT INTO organizations(name,timezone) VALUES ('ENG UI','Europe/Istanbul')");
   const staff = await id(`INSERT INTO users(organization_id,name,email,password_hash,role)
