@@ -3,6 +3,16 @@
 # and Node 22 on PATH. The only cluster used is initialized by this script.
 set -euo pipefail
 umask 077
+if (( $# )); then
+  [[ $# == 1 && $1 == --isolated-v2 ]] || exit 2
+  # Four synthetic employees and two managers authenticate from one loopback IP.
+  export LOGIN_RATE_LIMIT_MAX=6
+  for root in . server web; do
+    for file in .env .env.local .env.production .env.production.local .env.test .env.test.local; do
+      test ! -e "$root/$file"
+    done
+  done
+fi
 test -f server/dist/index.js && test -f web/dist/index.html || exit 1
 test ! -e server/.env
 test ! -e web/.env
@@ -112,10 +122,13 @@ start_api
 cd ../web
 unset TEST_DB_ADMIN_URL
 export SEED_FILE="$dir/seed.json"
-node scripts/eng-accept-v1.mjs
-# Supplementary suites start from their own new cluster. Only the complete
-# core lifecycle creates the source records required by the restore checks.
-if [[ "${ENG_ACCEPT_SUITE:-core}" != core ]]; then exit 0; fi
+if [[ ${1:-} == --isolated-v2 ]]; then
+  node scripts/eng-accept-v2.mjs
+else
+  node scripts/eng-accept-v1.mjs
+  # Only the V1 core lifecycle creates the source data for its restore checks.
+  if [[ "${ENG_ACCEPT_SUITE:-core}" != core ]]; then exit 0; fi
+fi
 # Stop the API before the dump. No writes to the original after this point.
 kill "$apipid"
 wait "$apipid" || :
@@ -142,6 +155,11 @@ SQL
 }
 create_acceptance_copy "$dst"
 pg_restore --exit-on-error -d "$dst" "$dir/check.dump"
+if [[ ${1:-} == --isolated-v2 ]]; then
+  unset PGHOST PGPORT PGUSER PGPASSWORD
+  node scripts/eng-accept-v2.mjs --verify-restore
+  exit 0
+fi
 # A third, disposable restore tests an inconsistent tip imported with the data.
 # Keep the source and the ordinary restore untouched. All constraints and
 # triggers are present when the application reads this deliberately bad copy.
