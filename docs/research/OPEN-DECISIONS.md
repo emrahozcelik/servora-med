@@ -8,7 +8,8 @@ Bu liste karar vermek veya kodlamak için yetki değildir. Açık PR'ların kend
 | Konu | Durum / sonraki kanıt |
 | --- | --- |
 | Müşteri kimliği, lokasyon ve Contact | RESEARCH_ONLY; ARC-003 ve ilgili CRM tasarımı |
-| Mükerrer aday kalitesi, 4A etkinleştirme, merge | REVALIDATION_REQUIRED; sentetik ölçüm, sahiplik ve güvenlik |
+| Mükerrer önleme, veri kalitesi, güvenli manuel tekilleştirme ve 4A emekliliği | RESEARCH_ONLY / REVALIDATION_REQUIRED; [Müşteri 2.0](programs/customer-2.0/README.md); 4A olduğu haliyle etkinleştirilmez, mevcut runtime ayrıca doğrulanır |
+| Müşteri adresi, konumu, harita ve keşif | RESEARCH_ONLY; [Müşteri 2.0](programs/customer-2.0/README.md#5-harita-ve-navigasyon--dış-veri-içe-aktarımı-yok); Google dış yardımcı araç, veri içe aktarımı yok, ücretsiz URL/opsiyonel Embed |
 | Müşteri 360° ve sahiplik | DIRECTION; yetkili bağlı kayıtlar |
 | Takvim 2.0 ve registry geçişi | DIRECTION; Core invariant korunur |
 | ENG-PRE | MERGED_CODE #584 (3 Aralık) |
