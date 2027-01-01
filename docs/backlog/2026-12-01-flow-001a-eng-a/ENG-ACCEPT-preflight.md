@@ -545,6 +545,42 @@ new typed submissions during pause, completion and replay of an existing
 submission, inventory fault rejection and isolated restore. These tests
 do not close mixed-client, host, BR5 or BR7 acceptance.
 
+## Group A local run
+
+Base [main after #865](https://github.com/emrahozcelik/servora-med/commit/5ce10371f9f14b43a9c0155abd1ec6bf639350e9).
+Test tree before this note `343ebeb06956acb8928d45f660de17848f95e324`.
+Local run `eng-evidence.9EVhGgrz` used Chrome 159.0.8154.113 and isolated PG17.
+Repeat the [compiled-entry run](#eng-runtime--normal-server-entry) with the
+[Group A checks](../../../web/scripts/eng-accept-v2.mjs#L533-L688).
+The main CI package remains unmarked. Only the local fixture provides
+synthetic installed release identity.
+
+- FP-02. Staff and manager each attempted TRAINING, PRODUCT_DEMO and
+  CUSTOMER_VISIT on the same active member. All six requests returned
+  400 INCOMPATIBLE_FOLLOW_UP_TYPE. Both requests with a different customer
+  returned 409. All 27 table fingerprints stayed unchanged. The manager
+  chose “Ayrı iş oluştur” in Chrome for the same customer. An independent
+  TRAINING card was created, replayed, accepted, started and approved.
+  The original plan list stayed equal. The supported FOLLOW_UP move kept
+  the member and cycle IDs. Approval advanced the cycle by one version
+  and created exactly one successor, including after replay.
+- FP-14. A PHONE draft failed submission with 400 MEETING_NOT_READY and
+  produced no submission or child. Explicit G0 training completion left
+  no cycle or child. On the active member a preview without intent could
+  not submit. Changing a confirmed plan to NO_ADDITIONAL_FOLLOW_UP removed
+  its preview and confirmation. An attempted end returned 409 with only
+  one failed approval reservation. Continuing created one successor. On a
+  different cycle, approving a staff end request left ENDED, a null tip and
+  zero successors on replay and refresh. The restored copy matched 27
+  business tables, operator state and audit, including paused version 34.
+
+FP-14 recheck on `2bef88be0d88b3e9a9abd9f84d41c511ed5cb1db` with test
+tree `c594f9b76a2a38734c019c1d64b5b073bc73fc18` before this note passed
+in local run `eng-evidence.2MZ4FQ8y` (Chrome 159.0.8154.113 and PG17).
+Only `followUpIntent` changed in the draft. Both PATCH responses retained
+the original `meetingAt`. Confirmation changed from true to false and
+the preview cleared.
+
 ## End-to-end acceptance
 
 For each open row add observed IDs or redacted before/after effects and a link
@@ -556,7 +592,7 @@ server test or a browser stub cannot close an end-to-end row.
 | FP-01a | Move the same job, preserve one reservation, retire prior reminders, lateness and adverse metrics | Day 20 → 15 on the same job. Old slot empty, one new slot. Stale reminder and lateness tick had no effects across 20 tables. Organization, manager and own reports counted 0 at the old date and 1 on the control date | PASS |
 | FP-01b | Complete and approve, replay and refresh. One successor in the same cycle or zero after end. No resurrection | [Isolated V2](#isolated-v2-on-the-main-baseline-after-863) moved both active members. One successor after continuation, zero after end. Replays and both role reads preserved the results | PASS |
 | FP-01c | Abort, conflict and lost response separately. Keep the plan or resolve by receipt | Cancel and occupied time kept all effects. Dropped success replayed the same body, key and receipt | PASS |
-| FP-02 | Preserve supported kind and scope transitions. Offer separate work for incompatible intent | TRAINING rejected with 400. Full alternative and approval path outstanding | HOLD |
+| FP-02 | Preserve supported kind and scope transitions. Offer separate work for incompatible intent | [Group A](#group-a-local-run) rejected incompatible kinds and customer changes. Separate training completed without changing the plan. Same-cycle continuation created one successor | PASS |
 | FP-03 | Explicitly select one authorized purpose without changing another | Two authorized active cycles. Cross-cycle request rejected. Explicit browser selection moved the later plan 48 → 45. Day 46, its offer, revisions, notes, activity and cycle stayed identical | PASS |
 | FP-04 | Keep unrelated delivery, training and product work independent | Training in Chrome, delivery and demo over HTTP. One new card across retries. Exact decimal quantity and all unrelated job rows unchanged | PASS |
 | FP-05 | Distinguish self-service, another assignee and invalid offers | Owner succeeded, foreign assignee 404, expired offer 409. Demotion and deactivation denied the stored receipt with 403. Authorized retry unchanged | PASS |
@@ -568,7 +604,7 @@ server test or a browser stub cannot close an end-to-end row.
 | FP-11 | Race two keys. Preserve the winning receipt and reject stale retries without extra effects | Two overlapping PG transactions. Only the winning receipt persisted. The losing key was re-evaluated and returned 409 immediately and after a later update. Original winner receipt preserved | PASS |
 | FP-12 | Recheck start, reassignment, expiry and version without retargeting | Started 409, reassigned 404, expired 409. Staff draft preserved after conflict. Early START rejected, acceptance retained on move, stale START rejected, current START succeeded in the new window | PASS |
 | FP-13 | Distinguish failed, empty and unactionable reads, Calendar off with Core checks, unknown legacy and corrupt modern data | Read failure and retry, empty and expired lists, Calendar-off collision and legacy identity verified. Contradictory origin and inconsistent active member blocked both reads and move. Clean restore matched | PASS |
-| FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | Routine continuation, accepted end and single training with no cycle passed. Phone and remaining D03 cases remain open | HOLD |
+| FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | [Group A](#group-a-local-run) distinguished preview, no extra visit, continuation, accepted end, training and unsupported phone intent | PASS |
 | FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | V1 PASS. Late fault rolled back across 20 tables. Expanded restore matched 14 tables and scoped reads. Both #836 roles read the active child and the linked sale. Isolated V2 rollback and clean restore passed across 27 tables. Published client behavior on typed records remains open | HOLD |
 | FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | V1 Chrome and WebKit respectively passed 64/64 and 56/56 moves, 16/16 and 14/14 history reads, and 8/8 and 7/7 paired sales. Orca captured 12 move and 7 sale announcements. V2 desktop form and manager decision exercised. Other typed modes remain open. Physical devices and assistive technology deferred | HOLD |
 | AK-03 | Resolve same-purpose conflicts without duplicating an existing obligation | Local V1 passed for both incoming FOLLOW_UP and CUSTOMER_VISIT, both race orders, hidden plans and distinct-purpose replay. Published V1 staff submissions on #862 passed 12/12. Both duplicate kinds also rejected on the #836 restored V1 chain. V2 active-member duplicates and separate purpose passed. Published typed clients remain open | HOLD |

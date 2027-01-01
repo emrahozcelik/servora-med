@@ -111,16 +111,13 @@ async function run() {
   const other = await login(secondMail,'MANAGER',second);
   const staff = await login(seed.users.staffA.email,'STAFF',seed.users.staffA.id);
   console.log('Three authenticated accounts, two distinct managers');
-  async function start(worker, title, training=false) {
+  async function start(worker, title) {
     const customerId = uuid();
     await rows(`INSERT INTO customers(id,organization_id,name,customer_type,status,assigned_staff_user_id)
       VALUES ($1,$2,$3,'clinic','active',$4)`,[customerId,org,title,worker.id]);
     const scheduledAt = new Date(Math.floor(Date.now()/60000)*60000+600000).toISOString();
     let id, version;
-    if (training) {
-      ({id,version} = await send(worker,'post',cards,{clientActionId:uuid(), type:'SALES_MEETING',
-        title,assignedTo:worker.id,customerId,engagementKind:'TRAINING',scheduledAt},201));
-    } else {
+    {
       const url = cards+'customers/'+customerId+'/routine-start';
       const review = await get(manager,url);
       assert.equal(review.routineStartVersion,2);
@@ -533,6 +530,79 @@ async function run() {
   const unrelated = await loginWorker(seed.users.staffB);
   await send(unrelated,'get',paused+readPath,undefined,404);
   const plans = root => cards+'customers/'+root.customerId+'/follow-up-plans';
+  async function separateTraining(root,path,data) {
+    const [{id:otherCustomer}] = await rows(`SELECT id FROM customers WHERE organization_id=$1
+      AND id<>$2 AND status='active' ORDER BY id LIMIT 1`,[org,root.customerId]);
+    const baseline = await snapshot();
+    for (const actor of [root.worker,manager]) {
+      const mismatch = await send(actor,'post',path+'bring-forward',
+        {...data,clientActionId:uuid(),customerId:otherCustomer},409);
+      assert.equal(mismatch.code,'VERSION_CONFLICT');
+      for (const engagementKind of ['TRAINING','PRODUCT_DEMO','CUSTOMER_VISIT']) {
+        const result = await send(actor,'post',path+'bring-forward',
+          {...data,clientActionId:uuid(),engagementKind},400);
+        assert.equal(result.code,'INCOMPATIBLE_FOLLOW_UP_TYPE');
+        assert.match(result.error,/ayrı iş/i);
+      }
+    }
+    assert.deepEqual(await snapshot(),baseline);
+    const currentPlans = () => get(root.worker,plans(root));
+    const original = await currentPlans();
+    const trainer = await loginWorker(seed.users.staffC);
+    const planner = await manager.page.context().newPage();
+    planner.setDefaultTimeout(12000);
+    await planner.goto('/jobs/new-meeting?customerId='+root.customerId);
+    await planner.getByRole('button',{name:'Ayrı iş oluştur',exact:true}).click();
+    await planner.locator('#meeting-engagement-kind').selectOption('TRAINING');
+    await planner.locator('#meeting-title').fill('Ürün eğitimi');
+    await planner.locator('#meeting-assignee').selectOption(trainer.id);
+    const local = await planner.evaluate(() => {
+      const instant = new Date(Date.now()+10*60000);
+      return new Date(instant.getTime()-instant.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    });
+    await planner.locator('#meeting-scheduled-at').fill(local);
+    const [created] = await Promise.all([
+      planner.waitForResponse(r=>r.request().method()==='POST' && ['/api/job-cards',cards].includes(new URL(r.url()).pathname)),
+      planner.getByRole('button',{name:'Görüşme / ziyareti planla',exact:true}).click(),
+    ]);
+    assert.equal(created.status(),201,await created.text());
+    const body = created.request().postDataJSON();
+    assert.equal(body.customerId,root.customerId);
+    assert.equal(body.engagementKind,'TRAINING');
+    const card = await created.json();
+    await planner.close();
+    await replay(async()=>absoluteTiming(await send(manager,'post',cards,body,201)),absoluteTiming(card));
+    const prefix = cards+card.id+'/';
+    assert.notEqual(prefix,path);
+    const accepted = await send(trainer,'post',prefix+'accept',action(card.version));
+    const running = await send(trainer,'post',prefix+'start',action(accepted.version));
+    const details = prefix+'meeting-details'+patch;
+    const content = {meetingSummary:'Klinikte eğitim tamamlandı.',meetingAt:new Date().toISOString()};
+    const held = {occurrence:'HELD',typedOutcome:'NONCOMMERCIAL_COMPLETED'};
+    const phone = await send(trainer,'patch',details,action(running.version,{...content,
+      draft:{...held,followUpIntent:'REQUEST_FOLLOW_UP',requestedChannel:'PHONE'}}));
+    assert.equal(phone.draftReadiness.ready,false);
+    assert(phone.draftReadiness.fields.includes('requestedChannel'));
+    const denied = await send(trainer,'post',prefix+'submit-for-approval'+v2,
+      action(phone.jobCardVersion,{note:'Telefonla takip talebi.'}),400);
+    assert.equal(denied.code,'MEETING_NOT_READY');
+    assert.deepEqual(await children(card.id),[]);
+    assert.deepEqual(await rows('SELECT 1 FROM job_card_meeting_submissions WHERE job_card_id=$1',[card.id]),[]);
+    const trained = await send(trainer,'patch',details,action(phone.jobCardVersion,{...content,
+      draft:{...held,followUpIntent:'NO_ADDITIONAL_FOLLOW_UP',requestedChannel:null}}));
+    assert.equal(trained.draftReadiness.cell,'G0');
+    const work = await send(trainer,'post',prefix+'submit-for-approval'+v2,
+      action(trained.jobCardVersion,{note:'Eğitim tamamlandı.'}));
+    const train = action(work.version,{meetingSubmissionId:work.meetingSubmissionId,meetingDecision:'NON_ROUTINE_NO_FOLLOW_UP'});
+    const finish = () => send(manager,'post',prefix+'approve'+v2,train);
+    const done = await finish();
+    assert.equal(done.status,'COMPLETED');
+    await replay(finish,done);
+    assert.deepEqual(await children(card.id),[]);
+    assert.deepEqual(await rows('SELECT id FROM visit_cycles WHERE root_id=$1',[card.id]),[]);
+    assert.deepEqual(await currentPlans(),original);
+    console.log('FP-02/14 incompatible intents blocked, separate training approved, phone blocked, routine unchanged');
+  }
   async function moveAndStart(root,result,minutes) {
     const worker = root.worker;
     const id = result.followUpJobCardId;
@@ -545,6 +615,7 @@ async function run() {
     const newTime = new Date(Math.ceil(Date.now()/60000)*60000 + minutes*60000).toISOString();
     const data = action(selected.version,{customerId:root.customerId,type:'SALES_MEETING',
       engagementKind:'FOLLOW_UP',expectedVisitCycle:selected.visitCycle,scheduledAt:newTime});
+    if (root === job) await separateTraining(root,path,data);
     const move = () => send(worker,'post',path+'bring-forward',data);
     await writing(false);
     const discovery = await worker.request.get(paused+plans(root));
@@ -568,17 +639,48 @@ async function run() {
     return {worker,id,path,version:running.version,details:path+'meeting-details',move,moved};
   }
   const member = await moveAndStart(job,receipt,16);
-  const nextDraft = await send(staff,'patch',member.details+patch,action(member.version,{
-    meetingAt:new Date().toISOString(),meetingSummary:'Yeni ürün geri bildirimi alındı.',draft:draft.draft}));
-  const confirmedMember = await send(staff,'patch',member.details+patch,action(nextDraft.jobCardVersion,{
-    draft:{confirmEffect:nextDraft.draftReadiness.preview.confirmation}}));
+  const memberMeetingAt = new Date().toISOString();
+  const previewOnly = await send(staff,'patch',member.details+patch,action(member.version,{
+    meetingAt:memberMeetingAt,meetingSummary:'Yeni ürün geri bildirimi alındı.',
+    draft:{occurrence:'HELD',typedOutcome:'INTERESTED'}}));
+  assert(previewOnly.draftReadiness.preview);
+  assert.equal(previewOnly.draftReadiness.ready,false);
+  assert(previewOnly.draftReadiness.fields.includes('followUpIntent'));
+  await send(staff,'post',member.path+'submit-for-approval'+v2,
+    action(previewOnly.jobCardVersion,{note:'İkinci ziyaret tamamlandı.'}),400);
+  assert.deepEqual(await children(member.id),[]);
+  const memberProposal = await send(staff,'patch',member.details+patch,action(previewOnly.jobCardVersion,{
+    draft:{followUpIntent:'CONFIRM_ROUTINE_PLAN'}}));
+  const confirmedMember = await send(staff,'patch',member.details+patch,action(memberProposal.jobCardVersion,{
+    draft:{confirmEffect:memberProposal.draftReadiness.preview.confirmation}}));
+  assert(confirmedMember.draftReadiness.ready);
+  assert.equal(confirmedMember.draftReadiness.confirmed,true);
+  assert.equal(confirmedMember.meetingAt,memberMeetingAt);
+  // Change only intent. The meeting instant must survive the loss of confirmation.
+  const nextDraft = await send(staff,'patch',member.details+patch,action(confirmedMember.jobCardVersion,{
+    draft:{followUpIntent:'NO_ADDITIONAL_FOLLOW_UP'}}));
+  assert.equal(nextDraft.meetingAt,memberMeetingAt);
+  assert.equal(nextDraft.draftReadiness.cell,'GY');
+  assert.equal(nextDraft.draftReadiness.preview,null);
+  assert.equal(nextDraft.draftReadiness.confirmed,false);
   const awaited = await send(staff,'post',member.path+'submit-for-approval'+v2,
-    action(confirmedMember.jobCardVersion,{note:'İkinci ziyaret tamamlandı.'}));
+    action(nextDraft.jobCardVersion,{note:'İkinci ziyaret tamamlandı.'}));
   assert.deepEqual(await children(member.id),[]);
   const continueMember = action(awaited.version,{meetingSubmissionId:awaited.meetingSubmissionId,
     meetingDecision:'ROUTINE_CONTINUE',expectedVisitCycle:receipt.visitCycle});
   const decide = () => send(manager,'post',paused+member.path+'approve'+v2,continueMember);
   await writing(false);
+  const unchanged = await snapshot();
+  const invalidEnd = {...continueMember,clientActionId:uuid(),meetingDecision:'ROUTINE_END_ACCEPTED'};
+  const wrong = await send(manager,'post',paused+member.path+'approve'+v2,invalidEnd,409);
+  assert.equal(wrong.code,'VERSION_CONFLICT');
+  // A rejected approval retains exactly one failed 049 reservation.
+  const failures = await rows(`SELECT id,job_card_id,command,state,failure_code FROM job_card_lifecycle_intents
+    WHERE client_action_id=$1 AND user_id=$2`,[invalidEnd.clientActionId,manager.id]);
+  assert.equal(failures.length,1);
+  const [{id:failedId,...failed}] = failures;
+  assert.deepEqual(failed,{job_card_id:member.id,command:'APPROVE',state:'FAILED',failure_code:wrong.code});
+  assert.deepEqual(await snapshot(db,[failedId]),unchanged);
   const continued = await decide();
   assert.equal(continued.visitCycle.id,receipt.visitCycle.id);
   assert.equal(continued.visitCycle.version,receipt.visitCycle.version+1);
@@ -586,7 +688,7 @@ async function run() {
   await replay(decide,continued);
   await writing(true);
   await replay(member.move,member.moved);
-  console.log('FP-01b moved ACTIVE_MEMBER approved once, exactly one successor on the same cycle');
+  console.log('FP-01b/02/14 preview alone blocked, no-extra cannot end cycle, moved member approved once with one successor');
   // The next member cannot overlap the previous visit. Exercise the end
   // branch on a separate customer and employee without advancing the clock.
   const priorToCollision = await snapshot();
@@ -673,18 +775,6 @@ async function run() {
   assert.deepEqual(await rows('SELECT state,current_id FROM visit_cycles WHERE root_id=$1',[endRoot.id]),
     [{state:'ENDED',current_id:null}]);
   console.log('FP-01b end approved, ended ledger, no successor after replay');
-  const session = await start(await loginWorker(seed.users.staffC),'Ürün eğitimi',true);
-  const trained = await send(session.worker,'patch',session.details+patch,action(session.version,{
-    meetingSummary:'Klinikte eğitim tamamlandı.',meetingAt:new Date().toISOString(),
-    draft:{occurrence:'HELD',typedOutcome:'NONCOMMERCIAL_COMPLETED',followUpIntent:'NO_ADDITIONAL_FOLLOW_UP'}}));
-  const work = await send(session.worker,'post',session.path+'submit-for-approval'+v2,
-    action(trained.jobCardVersion,{note:'Eğitim tamamlandı.'}));
-  const train = action(work.version,{meetingSubmissionId:work.meetingSubmissionId,meetingDecision:'NON_ROUTINE_NO_FOLLOW_UP'});
-  const endTraining = () => send(manager,'post',session.path+'approve'+v2,train);
-  await replay(endTraining,await endTraining());
-  assert.deepEqual(await children(session.id),[]);
-  assert.deepEqual(await rows('SELECT id FROM visit_cycles WHERE root_id=$1',[session.id]),[]);
-  console.log('FP-14 training completed once, no successor or routine cycle');
   const pair = await start(await loginWorker(seed.users.staffD),'Klinik ürün incelemesi');
   const contact = uuid();
   await rows(`INSERT INTO contacts(id,organization_id,customer_id,name,title)
