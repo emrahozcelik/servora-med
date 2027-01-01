@@ -3766,6 +3766,7 @@ export class JobCardService {
     if (options?.meetingContractVersion === '2' && this.repository.withMeetingSnapshot) {
       return this.repository.withMeetingSnapshot(async reader => {
         const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+        assertCurrentVisitActor(actor, await reader.getAssignee(actor.organizationId, actor.id));
         return this.meetingDetailsV2(actor, job, reader, options.includeOneOffPlan);
       });
     }

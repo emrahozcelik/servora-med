@@ -2282,6 +2282,20 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       const handedOff = await prepare(transfer, withdraw, false, 'typed', undefined, 'adjusted');
       const inspect = { ...handedOff.details, actor: manager };
       const before = (await ok(inspect)).managerReview;
+      // Authentication has captured MANAGER. Commit the downgrade on a
+      // second connection before the first SELECT takes the V2 snapshot.
+      try {
+        const denied = await send(inspect, async sql => {
+          if (sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY') {
+            await db.query("UPDATE users SET role='STAFF' WHERE id=$1", [manager]);
+          }
+        }, false);
+        expect(denied.status).toBe(403);
+        expect(denied.body.code).toBe('FORBIDDEN');
+        expect(denied.body).not.toHaveProperty('managerReview');
+      } finally {
+        await db.query("UPDATE users SET role='MANAGER' WHERE id=$1", [manager]);
+      }
       const paused = await send(inspect, undefined, false);
       expect(paused.status).toBe(200);
       expect(paused.body.managerReview).toEqual(before);
