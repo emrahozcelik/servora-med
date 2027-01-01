@@ -1,3 +1,5 @@
+import { createJobCardRuntime } from '../src/eng-runtime.js';
+import { JobCardService } from '../src/modules/job-cards/service.js';
 import { assertCoreBridgeReady } from '../src/modules/installation-modules/core-bridge.js';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -51,6 +53,28 @@ describe.skipIf(!databaseUrl)('MOD-011 pre-cutover admission with V3 prerequisit
 });
 
 describe.skipIf(!databaseUrl)('MOD-011 pre-listen checks', () => {
+  it('fences a running unmarked PATCH after first activation without fencing background reads', async () => {
+    await withPmSchema('eng_patch', async pool => {
+      await takeOverInstallationModules(pool, legacyModuleValues(undefined, {
+        pastMeetingRecovery: { enabled: true }, outcomeReview: { enabled: true },
+      }));
+      const { manager } = await seedPmOrg(pool);
+      const { jobCards } = await createJobCardRuntime({ kind: 'legacy' }, pool, {}, []);
+      const service = new JobCardService(jobCards);
+      const missing = randomUUID();
+      const patch = () => service.patch(manager, missing, { expectedVersion: 1, title: 'Kontrol' });
+      // Before activation the normal card lookup is reachable.
+      await expect(patch()).rejects.toMatchObject({ code: 'JOB_CARD_NOT_FOUND' });
+      const operator = new PostgresOperatorRepository(pool);
+      const session = await login(operator, 'a', new Date());
+      for (const [expectedVersion, enabled] of [true, false].entries()) {
+        await operator.setEngRollout({ ...session, expectedVersion, enabled });
+        await expect(patch()).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+        await expect(jobCards.executeTransaction(tx => tx.getJob(manager.organizationId, missing))).resolves.toBeNull();
+      }
+    });
+  }, 30000);
+
   it('checks every link in a reopened decision even if the last value and version match', async () => {
     await withPmSchema('core_history', async pool => {
       await takeOverInstallationModules(pool, legacyModuleValues(undefined, {

@@ -1,4 +1,4 @@
-import { readEngDecision } from './eng-rollout.js';
+import { acquireEngLock, readEngDecision } from './eng-rollout.js';
 import type { Pool } from 'pg';
 import { ENG_ROLLOUT, INSTALLATION_MODULES, JOB_CARD_KEYS } from './registry.js';
 import { MODULE_STATE_COLUMNS, type ModuleStateDbRow } from './state.js';
@@ -55,6 +55,9 @@ export async function assertCoreBridgeReady(pool: Pool, prerequisites: boolean, 
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    // A first activation can insert a previously absent row between the
+    // state and audit reads. Serialize with it before locking any Core row.
+    await acquireEngLock(client, false);
     // Same order as the bridge writer. A bridge reservation holding FOR SHARE
     // must commit before we take the next statement's snapshot.
     const { rows } = await client.query<ModuleStateDbRow>(

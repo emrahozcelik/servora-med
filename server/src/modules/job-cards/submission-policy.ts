@@ -278,6 +278,10 @@ async function evaluateMeeting(
     }
   }
 
+  if (draftReadiness && reader.meetingSource?.paused) {
+    items.push({ code: 'TYPED_SUBMISSION_DISABLED', state: 'invalid', field: 'draft' });
+    failure ??= new AppError('MEETING_NOT_READY', 409, 'Yeni görüşme gönderimleri durduruldu.');
+  }
   const result = readiness(evaluatedAt, items, failure, details);
   if (draftReadiness) {
     result.readiness.draftReadiness = { ...draftReadiness, ready: !failure, blocker: failure?.code ?? null };

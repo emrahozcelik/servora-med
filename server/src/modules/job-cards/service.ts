@@ -4123,7 +4123,7 @@ export class JobCardService {
 
   async patch(actor: JobCardActor, jobCardId: string, input: PatchInput) {
     try {
-      const committed = await this.repository.executeTransaction(this.preparePatch(actor, jobCardId, input));
+      const committed = await this.repository.executeTransaction(this.preparePatch(actor, jobCardId, input), 'card-patch');
       this.publishRealtime(committed.realtimeEvents);
       return committed.response;
     } catch (caught) {

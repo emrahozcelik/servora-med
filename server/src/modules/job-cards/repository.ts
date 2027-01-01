@@ -2227,7 +2227,7 @@ export interface JobCardRepository extends SubmissionReader, WeeklyReportReadRep
     jobCardId: string,
     submissionId: string,
   ): Promise<MeetingSubmissionRaw | null>;
-  executeTransaction<T>(work: (transaction: JobCardTransaction) => Promise<T>): Promise<T>;
+  executeTransaction<T>(work: (transaction: JobCardTransaction) => Promise<T>, purpose?: 'card-patch'): Promise<T>;
   listDeliveryItems(organizationId: string, jobCardId: string): Promise<DeliveryItemRecord[]>;
   listActivity(
     organizationId: string,
@@ -6188,7 +6188,9 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         }
       }
       const reader = new SnapshotReader(client, false, Object.assign(
-        async (job: JobCard) => (await sourceFor(job)).source, { routineReview: () => supportsRoutineReview(client), oneOff: () => supportsOneOff(client) }));
+        async (job: JobCard) => (await sourceFor(job)).source, {
+          paused: this.draftWritesEnabled === false,
+          routineReview: () => supportsRoutineReview(client), oneOff: () => supportsOneOff(client) }));
       return read(reader);
     });
   }
@@ -7678,11 +7680,14 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     return result.rows[0]?.name ?? null;
   }
 
-  async executeTransaction<T>(work: (transaction: JobCardTransaction) => Promise<T>) {
+  async executeTransaction<T>(work: (transaction: JobCardTransaction) => Promise<T>, purpose?: 'card-patch') {
     const client = await this.pool.connect();
     let rollbackFailed = false;
     try {
       await client.query('BEGIN');
+      // Generic PATCH has no critical-action claim. Fence it before its
+      // first card read without requiring HTTP context for readers or workers.
+      if (purpose === 'card-patch') await this.admission?.check(client);
       const result = await work(new PostgresJobCardTransaction(client, false, this.lockedSource(client)));
       await client.query('COMMIT');
       return result;

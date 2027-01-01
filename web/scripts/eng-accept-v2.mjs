@@ -2,7 +2,7 @@
 import { PostgresOperatorRepository } from '../../server/dist/modules/operator/repository.js';
 import { hashPassword } from '../../server/dist/modules/auth/crypto.js';
 import { assertCoreBridgeReady } from '../../server/dist/modules/installation-modules/core-bridge.js';
-import { EngAdmission } from '../../server/dist/modules/installation-modules/eng-rollout.js';
+import { EngAdmission, readEngDecision } from '../../server/dist/modules/installation-modules/eng-rollout.js';
 import { JobCardService } from '../../server/dist/modules/job-cards/service.js';
 import { PostgresJobCardRepository } from '../../server/dist/modules/job-cards/repository.js';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ assert.equal(uri.pathname, '/servora_med_test_eng_accept856');
 assert(!uri.search && !uri.hash && uri.password);
 assert.match(env.FAIL_RECEIPT_ID, /^[a-f0-9-]{36}$/);
 const requireServer = createRequire(new URL('../../server/package.json', import.meta.url));
-const { Pool } = requireServer('pg');
+const { Pool, Client } = requireServer('pg');
 const db = new Pool({ connectionString: uri.href });
 const rows = async (sql, params) => (await db.query(sql, params)).rows;
 const seed = JSON.parse(await readFile(env.SEED_FILE, 'utf8'));
@@ -227,37 +227,86 @@ async function run() {
   }
   await assertCoreBridgeReady(db,true,false);
   await assertCoreBridgeReady(db,true,true);
-  const admission = new EngAdmission(db);
-  await admission.run(async () => {
-    await writing(true);
-    await send(operator,'put',paused+control,{enabled:false,expectedVersion:0},409);
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
-      await assert.rejects(admission.check(client),{code:'VERSION_CONFLICT'});
-    } finally { await client.query('ROLLBACK'); client.release(); }
-  });
-  await assertCoreBridgeReady(db,true,true);
-  await assert.rejects(assertCoreBridgeReady(db,true,false),/unknown key/);
-  await admission.run(async () => {
-    const writer = await db.connect();
-    try {
-      await writer.query('BEGIN');
-      await admission.check(writer);
-      const pause = writing(false);
+  async function waitForLock(sql, params, message) {
+    const deadline = Date.now()+5000;
+    while (!(await rows(sql,params)).length) {
+      assert(Date.now()<deadline,message);
+      await new Promise(resolve=>setTimeout(resolve,25));
+    }
+  }
+  // Hold a Core row so startup has begun but cannot complete its first read.
+  // The very first operator write must queue behind startup even with no state row.
+  const hold = new Client({connectionString:uri.href});
+  await hold.connect();
+  try {
+    const blockedByHold = async () => waitForLock(
+      'SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))',
+      [hold.processID],'expected a blocked transaction');
+    const exclusiveWaiting = () => waitForLock(`SELECT 1 FROM pg_locks WHERE locktype='advisory'
+      AND objid=872014012 AND NOT granted AND mode='ExclusiveLock'`,[],'expected queued rollout');
+    const admission = new EngAdmission(db);
+    await admission.run(async () => {
+      await hold.query('BEGIN');
+      await hold.query("SELECT 1 FROM installation_module_state WHERE module_key='OVERVIEW' FOR UPDATE");
+      const startup = assertCoreBridgeReady(db,true,true);
+      let activate;
       try {
-        const deadline = Date.now()+5000;
-        while (!(await rows(`SELECT 1 FROM pg_locks WHERE locktype='advisory'
-          AND objid=872014012 AND NOT granted AND mode='ExclusiveLock'`)).length) {
-          assert(Date.now()<deadline,'pause must wait for the admitted writer');
-          await new Promise(resolve=>setTimeout(resolve,25));
-        }
+        await blockedByHold();
+        activate = writing(true);
+        await exclusiveWaiting();
+      } finally {
+        await hold.query('COMMIT');
+        await Promise.all([startup,activate]);
+      }
+      console.log('First activation waited for startup');
+      await send(operator,'put',paused+control,{enabled:false,expectedVersion:0},409);
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        await assert.rejects(admission.check(client),{code:'VERSION_CONFLICT'});
+      } finally { await client.query('ROLLBACK'); client.release(); }
+    });
+    await assertCoreBridgeReady(db,true,true);
+    await assert.rejects(assertCoreBridgeReady(db,true,false),/unknown key/);
+    const customerId = uuid();
+    await rows(`INSERT INTO customers(id,organization_id,name,customer_type,status,assigned_staff_user_id)
+      VALUES ($1,$2,'Patch clinic','clinic','active',$3)`,[customerId,org,staff.id]);
+    const training = await send(staff,'post',cards,{clientActionId:uuid(),type:'SALES_MEETING',
+      assignedTo:staff.id,title:'Klinik eğitimi',customerId,engagementKind:'TRAINING',scheduledAt:future(55)},201);
+    const cardPath = cards+training.id;
+    const [{id:otherCustomer}] = await rows(`SELECT id FROM customers WHERE organization_id=$1
+      AND id<>$2 AND status='active' ORDER BY id LIMIT 1`,[org,customerId]);
+    const intact = await snapshot();
+    for (const change of [{engagementKind:'PRODUCT_DEMO'},{customerId:otherCustomer}]) {
+      const edit = {expectedVersion:training.version,...change};
+      await send(manager,'patch',cardPath,edit,400);
+      const stalePatch = await send(manager,'patch',normal+cardPath,edit,409);
+      assert.equal(stalePatch.code,'VERSION_CONFLICT');
+    }
+    assert.deepEqual(await snapshot(),intact);
+    assert.equal((await get(manager,cardPath)).engagementKind,'TRAINING');
+    console.log('Marked and stale unmarked PATCH protected training origin');
+    await admission.run(async () => {
+      await hold.query('BEGIN');
+      await hold.query('SELECT 1 FROM job_cards WHERE id=$1 FOR UPDATE',[training.id]);
+      const update = send(manager,'patch',cardPath,{expectedVersion:training.version,title:'Klinik eğitim planı'});
+      let pause;
+      try {
+        await blockedByHold();
+        pause = writing(false);
+        await exclusiveWaiting();
         assert.equal((await get(operator,paused+control)).enabled,true);
-      } finally { await writer.query('COMMIT'); await pause; }
-      await writer.query('BEGIN');
-      await assert.rejects(admission.check(writer),{code:'VERSION_CONFLICT'});
-    } finally { await writer.query('ROLLBACK'); writer.release(); }
-  });
+      } finally {
+        await hold.query('COMMIT');
+        await Promise.all([update,pause]);
+      }
+      assert.equal((await get(manager,paused+cardPath)).title,'Klinik eğitim planı');
+      await hold.query('BEGIN');
+      try { await assert.rejects(admission.check(hold),{code:'VERSION_CONFLICT'}); }
+      finally { await hold.query('ROLLBACK'); }
+    });
+  } finally { await hold.end(); }
+  console.log('Operator pause waited for actual HTTP PATCH');
   await writing(true);
   console.log('Cross-process activation, stale operator and stale writer rejected');
   await checkWeekly('2026-12-14');
@@ -326,6 +375,10 @@ async function run() {
   const submitPath = job.path+'submit-for-approval'+v2;
   const submission = action(ready.jobCardVersion,{note:'Görüşme notları kontrol için hazır.'});
   await writing(false);
+  const readiness = async origin => (await get(staff,origin+cards+job.id)).workflowContext.submissionReadiness;
+  const unavailable = await readiness(paused);
+  assert.equal(unavailable.ready,false);
+  assert(unavailable.items.some(item=>item.code==='TYPED_SUBMISSION_DISABLED' && item.state==='invalid'));
   const blocked = await snapshot();
   await replay(() => send(staff,'patch',paused+job.details+patch,confirm),ready);
   const fresh = action(ready.jobCardVersion,{draft:{typedOutcome:'INTERESTED'},meetingSummary:'Yeni not'});
@@ -339,6 +392,8 @@ async function run() {
   console.log('FP-07/08 preference stored separately, OTHER validation, writer pause rejected new commands');
   const submit = () => send(staff,'post',submitPath,submission);
   await writing(true);
+  assert.equal((await readiness(target)).ready,true);
+  console.log('Typed submission readiness tracks pause and resume');
   const sent = await submit();
   assert.equal(sent.status,'WAITING_APPROVAL');
   await replay(submit,sent);
@@ -743,6 +798,15 @@ async function verifyRestore() {
       await assertRestoredMeetingHistory(pool);
       await assertRestoredVisitCycles(pool,'snapshot-v1');
     }
+    await assertCoreBridgeReady(copy,true,true);
+    const current = await readEngDecision(db);
+    assert(current.version>0 && !current.enabled);
+    assert.deepEqual(await readEngDecision(copy),current);
+    for (const table of ['installation_module_state','operator_audit_events']) {
+      const sql = 'SELECT to_jsonb(r) AS value FROM '+table+' r ORDER BY to_jsonb(r)::text';
+      assert.deepEqual((await copy.query(sql)).rows,await rows(sql));
+    }
+    console.log('Restored operator state, audit and verified rollout decision match',current);
     assert.deepEqual(await snapshot(copy),await snapshot());
     console.log('FP-15 V13 clean restore, meeting history, cycle evidence and',tables.length,'tables matched');
   } finally {

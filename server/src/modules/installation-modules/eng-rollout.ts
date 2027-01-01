@@ -32,9 +32,13 @@ export async function readEngDecision(db: Pool | PoolClient): Promise<Decision> 
 
 // A missing state row cannot be locked with FOR SHARE. Use the same
 // transaction lock for first activation, pause and every writing transaction.
-export async function lockEngDecision(client: PoolClient, exclusive: boolean) {
+export async function acquireEngLock(client: PoolClient, exclusive: boolean) {
   await client.query(exclusive ? 'SELECT pg_advisory_xact_lock(872014012)'
     : 'SELECT pg_advisory_xact_lock_shared(872014012)');
+}
+
+export async function lockEngDecision(client: PoolClient, exclusive: boolean) {
+  await acquireEngLock(client, exclusive);
   return readEngDecision(client);
 }
 
