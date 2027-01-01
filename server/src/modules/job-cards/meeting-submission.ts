@@ -13,6 +13,7 @@ export type MeetingSource = (job: JobCard) =>
   'NON_ROUTINE' | 'ROUTINE_ROOT' | 'ACTIVE_MEMBER' | 'HISTORICAL_MEMBER' | 'UNKNOWN_LEGACY';
 
 export type MeetingLookup = ((job: JobCard) => ReturnType<MeetingSource> | Promise<ReturnType<MeetingSource>>) & {
+  readonly paused?: boolean;
   readonly oneOff?: () => Promise<boolean>;
   readonly routineReview?: () => Promise<boolean>;
 };

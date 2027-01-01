@@ -123,7 +123,7 @@ async function evaluateMeeting(
     }
     if (!details?.draft) {
       const source = await reader.meetingSource(jobCard);
-      if (source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER' || source === 'HISTORICAL_MEMBER'
+      if ((reader.meetingSource.paused && source !== 'UNKNOWN_LEGACY') || source === 'ROUTINE_ROOT' || source === 'ACTIVE_MEMBER' || source === 'HISTORICAL_MEMBER'
         || (source === 'NON_ROUTINE' && (await reader.meetingSource.oneOff?.()
           || requiresMandatoryFollowUpProposal({ ...jobCard, ...details })))) {
         return readiness(evaluatedAt, [assigneeRequirement, customerRequirement,
@@ -132,7 +132,7 @@ async function evaluateMeeting(
           'Görüşmenin takip sınıfını tipli beyanla doğrulayın.'));
       }
     }
-    meetingProof = { canonicalInput: null, fixedAt: null };
+    if (details?.draft || !reader.meetingSource.paused) meetingProof = { canonicalInput: null, fixedAt: null };
   }
   if (details?.draft) {
     const source = await reader.meetingSource?.(jobCard);

@@ -31,6 +31,8 @@ import { PostgresInterventionTrackingReader } from './modules/job-cards/interven
 import { InterventionOperationsReportService } from './modules/job-cards/intervention-operations-report.js';
 import { PostgresInterventionOperationsReportReader } from './modules/job-cards/intervention-operations-report-repository.js';
 import { OutcomeService } from './modules/job-cards/outcome-service.js';
+import { readEngDecision } from './modules/installation-modules/eng-rollout.js';
+import type { EngRoutes } from './eng-runtime.js';
 import { jobCardRoutes } from './modules/job-cards/routes.js';
 import { requireAuthentication, requirePasswordChanged } from './modules/auth/middleware.js';
 import { referenceRoutes } from './modules/job-cards/reference-routes.js';
@@ -155,6 +157,7 @@ export const LOGGER_REDACT_PATHS = [
 export type AppDependencies = {
   authRepository?: AuthRepository;
   jobCardRepository?: JobCardRepository;
+  engRoutes?: EngRoutes;
   jobHistoryReadPort?: JobHistoryReadPort;
   weeklyReportHistoryReadPort?: WeeklyReportHistoryReadPort;
   peopleRepository?: PeopleRepository;
@@ -314,6 +317,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
         outcomeReady,
       );
       await app.register(jobCardRoutes, {
+        ...dependencies.engRoutes,
         prefix: '/api/job-cards',
         service: jobCardService,
         outcomes: dependencies.pool ? new OutcomeService(dependencies.pool,
@@ -335,6 +339,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
           : undefined,
       });
       await app.register(weeklyReportRoutes, {
+        admission: dependencies.engRoutes?.admission,
         prefix: '/api/job-cards',
         service: jobCardService,
         authenticate: authenticateDomain,
@@ -651,6 +656,7 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     await v2CredentialSentinelHash();
     await app.register(operatorRoutes, {
       prefix: '/api/operator',
+      engRollout: dependencies.engRoutes ? () => readEngDecision(dependencies.pool!) : undefined,
       service: new OperatorService(
         new PostgresOperatorRepository(dependencies.pool),
         moduleStateReader,

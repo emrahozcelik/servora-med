@@ -1,3 +1,6 @@
+import { ENG_ROLLOUT } from '../installation-modules/registry.js';
+import { lockEngDecision } from '../installation-modules/eng-rollout.js';
+import { AppError } from '../../errors/index.js';
 import type { Pool, PoolClient } from 'pg';
 
 import {
@@ -135,6 +138,29 @@ async function withTransaction<T>(pool: Pool, work: (client: PoolClient) => Prom
   }
 }
 
+async function authorizeChange(client: PoolClient, input: Pick<UpdateModuleInput, 'operatorId' | 'sessionTokenHash' | 'now'>) {
+  const account = await client.query<{ is_active: boolean }>(
+    'SELECT is_active FROM operator_accounts WHERE id = $1 FOR UPDATE',
+    [input.operatorId],
+  );
+  const session = await client.query<{ expires_at: Date; revoked_at: Date | null }>(
+    `SELECT expires_at, revoked_at FROM operator_sessions
+      WHERE token_hash = $1 AND operator_id = $2 FOR SHARE`,
+    [input.sessionTokenHash, input.operatorId],
+  );
+  const sessionRow = session.rows[0];
+  if (
+    !account.rows[0]?.is_active
+    || !sessionRow
+    || sessionRow.revoked_at !== null
+    || sessionRow.expires_at <= input.now
+  ) {
+    return { kind: 'UNAUTHENTICATED' } as const;
+  }
+  const capabilities = await loadCapabilities(client, input.operatorId);
+  if (!capabilities.includes(REQUIRED_CAPABILITY)) return { kind: 'FORBIDDEN' } as const;
+}
+
 async function revokeAllSessions(
   client: PoolClient,
   operatorId: string,
@@ -238,26 +264,8 @@ export class PostgresOperatorRepository {
    */
   async updateModuleEnabled(input: UpdateModuleInput): Promise<UpdateModuleResult> {
     return withTransaction(this.pool, async (client): Promise<UpdateModuleResult> => {
-      const account = await client.query<{ is_active: boolean }>(
-        'SELECT is_active FROM operator_accounts WHERE id = $1 FOR UPDATE',
-        [input.operatorId],
-      );
-      const session = await client.query<{ expires_at: Date; revoked_at: Date | null }>(
-        `SELECT expires_at, revoked_at FROM operator_sessions
-          WHERE token_hash = $1 AND operator_id = $2 FOR SHARE`,
-        [input.sessionTokenHash, input.operatorId],
-      );
-      const sessionRow = session.rows[0];
-      if (
-        !account.rows[0]?.is_active
-        || !sessionRow
-        || sessionRow.revoked_at !== null
-        || sessionRow.expires_at <= input.now
-      ) {
-        return { kind: 'UNAUTHENTICATED' };
-      }
-      const capabilities = await loadCapabilities(client, input.operatorId);
-      if (!capabilities.includes(REQUIRED_CAPABILITY)) return { kind: 'FORBIDDEN' };
+      const denial = await authorizeChange(client, input);
+      if (denial) return denial;
 
       if (!isOperatorModule(input.key)) return { kind: 'FORBIDDEN' };
       const { rows: [current] } = await client.query<ModuleStateDbRow>(
@@ -289,6 +297,30 @@ export class PostgresOperatorRepository {
         occurredAt: input.now,
       });
       return { kind: 'OK', row: mapModuleStateRow(next), changed: true };
+    });
+  }
+
+  async setEngRollout(input: Omit<UpdateModuleInput, 'key'>) {
+    return withTransaction(this.pool, async client => {
+      const denial = await authorizeChange(client, input);
+      if (denial) throw new AppError('FORBIDDEN', 403, 'Operatör yetkisi gerekli.');
+      const previous = await lockEngDecision(client, true);
+      if (previous.version !== input.expectedVersion) {
+        throw new AppError('MODULE_VERSION_CONFLICT', 409, 'Geçiş durumunu yenileyin.');
+      }
+      if (previous.enabled === input.enabled) return previous;
+      const next = { enabled: input.enabled, version: previous.version + 1 };
+      const result = await client.query(`INSERT INTO installation_module_state
+          (module_key,enabled,version,source,updated_by_operator_id,updated_at)
+        VALUES ($1,$2,$3,'OPERATOR',$4,$5)
+        ON CONFLICT (module_key) DO UPDATE SET enabled=excluded.enabled,version=excluded.version,
+          updated_by_operator_id=excluded.updated_by_operator_id,updated_at=excluded.updated_at
+        WHERE installation_module_state.version=$6`,
+      [ENG_ROLLOUT,next.enabled,next.version,input.operatorId,input.now,previous.version]);
+      if (result.rowCount !== 1) throw new AppError('MODULE_VERSION_CONFLICT',409,'Geçiş durumunu yenileyin.');
+      await insertAudit(client, { actorKind:'OPERATOR', operatorId:input.operatorId, eventType:'MODULE_STATE_CHANGED',
+        moduleKey:ENG_ROLLOUT, oldValue:previous, newValue:next, occurredAt:input.now });
+      return next;
     });
   }
 

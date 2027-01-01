@@ -1,4 +1,10 @@
-// Isolated PG17 fixture only. V2 is never registered on the default server.
+// Three compiled server entries, one disposable PG17 database.
+import { PostgresOperatorRepository } from '../../server/dist/modules/operator/repository.js';
+import { hashPassword } from '../../server/dist/modules/auth/crypto.js';
+import { assertCoreBridgeReady } from '../../server/dist/modules/installation-modules/core-bridge.js';
+import { EngAdmission } from '../../server/dist/modules/installation-modules/eng-rollout.js';
+import { JobCardService } from '../../server/dist/modules/job-cards/service.js';
+import { PostgresJobCardRepository } from '../../server/dist/modules/job-cards/repository.js';
 import assert from 'node:assert/strict';
 import { randomUUID as uuid } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -9,16 +15,6 @@ import { launchBrowser } from './eng-accept-browser.mjs';
 import { assertRestoredMeetingHistory } from '../../server/dist/modules/job-cards/meeting-history-restore.js';
 import { assertRestoredVisitCycles } from '../../server/dist/modules/job-cards/visit-cycle.js';
 import { checkLedgerAccess } from './eng-accept-access.mjs';
-import { loadConfig } from '../../server/dist/config.js';
-import { toErrorResponse } from '../../server/dist/errors/index.js';
-import { AuthService } from '../../server/dist/modules/auth/service.js';
-import { PostgresAuthRepository } from '../../server/dist/modules/auth/repository.js';
-import { requireAuthentication, requirePasswordChanged } from '../../server/dist/modules/auth/middleware.js';
-import { PostgresJobCardRepository } from '../../server/dist/modules/job-cards/repository.js';
-import { JobCardService } from '../../server/dist/modules/job-cards/service.js';
-import { jobCardRoutes } from '../../server/dist/modules/job-cards/routes.js';
-import { createVisitHistoryReader, createFollowUpPlanReader } from '../../server/dist/modules/job-cards/follow-up-plans.js';
-
 const env = process.env;
 const uri = new URL(env.TEST_DATABASE_URL);
 assert.equal(env.NODE_ENV, 'test');
@@ -34,38 +30,12 @@ const db = new Pool({ connectionString: uri.href });
 const rows = async (sql, params) => (await db.query(sql, params)).rows;
 const seed = JSON.parse(await readFile(env.SEED_FILE, 'utf8'));
 const org = seed.organizationId;
-const config = loadConfig();
 const normal = 'http://127.0.0.1:55411';
 const baseURL = 'http://127.0.0.1:55412';
 const cards = '/api/job-cards/';
-const apps = [];
+const target = 'http://127.0.0.1:55414';
+const paused = 'http://127.0.0.1:55415';
 let web, pausedWeb, browser;
-
-async function bind(writing) {
-  const app = requireServer('fastify')();
-  apps.push(app);
-  await app.register(requireServer('@fastify/cookie'));
-  const auth = requireAuthentication(new AuthService(new PostgresAuthRepository(db), config.sessionTtlSeconds));
-  const password = requirePasswordChanged();
-  app.setErrorHandler((err, req, reply) => {
-    const {statusCode, body} = toErrorResponse(err);
-    if (statusCode >= 500) console.log('Isolated server error', err.code, err.constructor.name);
-    return reply.code(statusCode).send(body);
-  });
-  const repo = new class extends PostgresJobCardRepository {
-    draftWritesEnabled = writing;
-  }(db, 'ledger', undefined, 'snapshot-v1');
-  await app.register(jobCardRoutes, {
-    prefix: '/api/job-cards',
-    authenticate: async (req, reply) => { await auth(req, reply); await password(req, reply); },
-    service: new JobCardService(repo, undefined, undefined, undefined, undefined, undefined, {}, config.assignmentWindow),
-    independentRoutineEnabled: true, routineStartV2Enabled: writing, bringForwardEnabled: true,
-    // Keep the dual reader registered. The repository gates new writes and previews.
-    draftFollowUpTimeEnabled: true, draftTimePreferenceEnabled: true,
-    visitHistory: createVisitHistoryReader(db), followUpPlans: createFollowUpPlanReader(db),
-  });
-  return app.listen({host:'127.0.0.1', port:0});
-}
 
 async function login(email, role, id) {
   const context = await browser.newContext({baseURL, locale:'tr-TR', timezoneId:'Europe/Istanbul', serviceWorkers:'block'});
@@ -114,12 +84,24 @@ async function replay(call, expected) {
 
 async function run() {
   await checkLedgerAccess(db,env.FAIL_RECEIPT_ID);
-  assert(!new PostgresJobCardRepository(db).draftWritesEnabled);
-  const target = await bind(true);
-  const paused = await bind(false);
   web = await preview({configFile:false,envDir:false,preview:{host:'127.0.0.1',port:55412,strictPort:true,
-    proxy:{'/api/job-cards':{target,changeOrigin:true},'/api':{target:normal,changeOrigin:true}}}});
+    proxy:{'/api':{target,changeOrigin:true}}}});
   browser = await launchBrowser();
+  const email = 'rollout@f4.synthetic';
+  const password = env.F4_SEED_PASSWORD;
+  await new PostgresOperatorRepository(db).grantOperator({email,name:'Rollout',
+    passwordHash:await hashPassword(password),now:new Date()});
+  const operator = await browser.newContext({extraHTTPHeaders:{origin:baseURL}});
+  await send(operator,'post',target+'/api/operator/login',{email,password});
+  const control = '/api/operator/eng-rollout';
+  let decision = await get(operator,target+control);
+  assert.deepEqual(decision,{version:0,enabled:false});
+  async function writing(enabled) {
+    const expectedVersion = decision.version;
+    decision = await send(operator,'put',target+control,{expectedVersion,enabled});
+    assert.deepEqual(decision,{enabled,version:expectedVersion+1});
+    assert.deepEqual(await get(operator,paused+control),decision);
+  }
   const second = uuid();
   const secondMail = 'reviewer-' + second + '@f4.synthetic';
   await rows(`INSERT INTO users(id,organization_id,name,email,password_hash,role,must_change_password,is_active)
@@ -145,11 +127,32 @@ async function run() {
       assert.equal((await manager.request.get(normal+url)).status(),404);
       const data = {commandVersion:2,clientActionId:uuid(),reviewId:review.reviewId,purpose:title,
         assignedTo:worker.id,scheduledAt};
+      await writing(false);
+      assert.equal((await get(manager,paused+url)).routineStartVersion,undefined);
+      const before = await snapshot();
+      const {commandVersion,...legacy} = data;
+      const old = await send(manager,'post',paused+url,{...legacy,confirmIndependent:true,reason:'Bağımsız kapsam'},409);
+      assert.equal(old.details.reason,'ROUTINE_START_PAUSED');
       const blocked = await send(manager,'post',paused+url,data,409);
+      assert.deepEqual(await snapshot(),before);
       assert.equal(blocked.details.reason,'ROUTINE_START_PAUSED');
       const create = () => send(manager,'post',url,data);
+      await writing(true);
       const root = await create();
       await replay(create,root);
+      await writing(false);
+      await replay(() => send(manager,'post',paused+url,data),root);
+      const history = cards+'customers/'+customerId+'/visit-history';
+      assert.equal((await manager.request.get(normal+history)).status(),404);
+      assert.deepEqual(await get(manager,paused+history),await get(manager,history));
+      await writing(true);
+      const actor = {id:manager.id,organizationId:org,role:'MANAGER'};
+      const stale = new JobCardService(new PostgresJobCardRepository(db,'ledger'));
+      await rows("UPDATE users SET role='STAFF' WHERE id=$1",[manager.id]);
+      try {
+        await assert.rejects(stale.reviewRoutineStart(actor,customerId),{statusCode:403});
+        await assert.rejects(stale.startIndependentRoutine(actor,customerId,data,true),{statusCode:403});
+      } finally { await rows("UPDATE users SET role='MANAGER' WHERE id=$1",[manager.id]); }
       id = root.jobCardId;
       const card = await get(worker,cards+id);
       version = (await send(worker,'post',cards+id+'/accept',action(card.version))).version;
@@ -158,6 +161,106 @@ async function run() {
     const started = await send(worker,'post',path+'start',action(version));
     return {worker,id,path,version:started.version,details:path+'meeting-details',customerId};
   }
+  await send(manager,'get',target+control,undefined,401);
+  const admin = await login(seed.users.admin.email,'ADMIN',seed.users.admin.id);
+  async function checkWeekly(periodStart) {
+    const report = await send(staff,'post',cards+'weekly-reports',{clientActionId:uuid(),periodStart},201);
+    await send(manager,'post',paused+cards+'weekly-reports/bulk-request',{
+      clientActionId:uuid(),periodStart,staffUserIds:[staff.id,seed.users.staffB.id]},201);
+    const path = cards+report.jobCardId+'/weekly-report/';
+    const preview = await get(admin,path+'removal-preview');
+    await send(admin,'post',path+'remove',action(preview.expectedVersion,{
+      expectedReportVersion:preview.expectedReportVersion,reason:'Test raporu kaldırıldı.'}));
+    console.log('Weekly create, bulk and remove',decision);
+  }
+  await checkWeekly('2026-12-07');
+  // Start with no operator state. Neither classic path may leave evidence
+  // that prevents a preparation build from serving this installation.
+  const future = days => new Date(Date.now()+days*86400000).toISOString().slice(0,10)+'T10:00:00.000Z';
+  for (const paired of [false,true]) {
+    const id = uuid(), customerId = uuid(), contact = uuid();
+    const mail = id+'@f4.synthetic';
+    await rows(`INSERT INTO users(id,organization_id,name,email,password_hash,role,must_change_password,is_active)
+      SELECT $1,organization_id,'Classic Staff',$2,password_hash,role,false,true FROM users WHERE id=$3`,
+    [id,mail,staff.id]);
+    const worker = await login(mail,'STAFF',id);
+    await rows(`INSERT INTO customers(id,organization_id,name,customer_type,status,assigned_staff_user_id)
+      VALUES ($1,$2,'Classic clinic','clinic','active',$3)`,[customerId,org,id]);
+    await rows(`INSERT INTO contacts(id,organization_id,customer_id,name,title)
+      VALUES ($1,$2,$3,'Klinik yetkilisi','Dr.')`,[contact,org,customerId]);
+    const create = (engagementKind,scheduledAt) => send(worker,'post',cards,{clientActionId:uuid(),
+      type:'SALES_MEETING',assignedTo:id,title:'Klinik ziyareti',customerId,contactId:contact,
+      engagementKind,scheduledAt},201);
+    const visit = await create('CUSTOMER_VISIT',new Date(Math.floor(Date.now()/60000)*60000+600000).toISOString());
+    const path = cards+visit.id+'/';
+    const cap = '?includeSaleCapability=true';
+    const started = await send(worker,'post',path+'start',action(visit.version));
+    const met = await send(worker,'patch',path+'meeting-details'+cap,action(started.version,{metContactId:contact}));
+    const [{productId}] = await rows(`SELECT id AS "productId" FROM products WHERE organization_id=$1 AND sku='F4-001'`,[org]);
+    const items = [{productId,quantity:2}];
+    const at = new Date().toISOString();
+    const sale = paired && await send(worker,'post',path+'sales'+cap,{clientActionId:uuid(),
+      expectedSourceVersion:met.jobCardVersion,title:'Klinik seti',soldAt:at,saleContactId:contact,items},201);
+    const details = await send(worker,'patch',path+'meeting-details'+cap,action(met.jobCardVersion,{
+      meetingAt:at,outcome:'FOLLOW_UP_REQUIRED',unsuccessfulReason:'REQUESTED_LATER',
+      meetingSummary:'Klinik için takip planlandı.',nextFollowUpAt:null}));
+    const submit = action(details.jobCardVersion,{note:'Görüşme tamamlandı.',
+      ...(paired && {expectedSaleVersion:sale.version})});
+    const sent = await send(worker,'post',path+'submit-for-approval'+cap,submit);
+    assert.equal(sent.status,'WAITING_APPROVAL');
+    const approval = action(sent.version,{note:'Kontrol edildi.',...(paired && {
+      expectedSaleVersion:sale.version+1,delivery:{scheduledAt:future(35),assignedTo:id,items}})});
+    const finish = () => send(manager,'post',paused+path+'approve'+cap,approval);
+    const done = await finish();
+    assert.equal(done.status,'COMPLETED');
+    if (paired) assert.equal(done.linkedSaleJobCardId,sale.jobCardId);
+    await replay(finish,done);
+    await send(manager,'post',path+'follow-ups',{clientActionId:uuid(),type:'SALES_MEETING',
+      title:'Yeni kontrol',followUpInstructions:'Durumu teyit edin.',scheduledAt:future(42),
+      assignedTo:id,engagementKind:'FOLLOW_UP'},201);
+    await create('TRAINING',future(43));
+    await create('PRODUCT_DEMO',future(44));
+    assert.deepEqual(await rows('SELECT 1 FROM visit_origin_evidence'),[]);
+    assert.deepEqual(await rows('SELECT 1 FROM job_card_meeting_submissions'),[]);
+    assert.deepEqual(await get(operator,paused+control),decision);
+    console.log('Paused V1 submit, approve and replay, paired:',paired,'no ENG origin or submission');
+  }
+  await assertCoreBridgeReady(db,true,false);
+  await assertCoreBridgeReady(db,true,true);
+  const admission = new EngAdmission(db);
+  await admission.run(async () => {
+    await writing(true);
+    await send(operator,'put',paused+control,{enabled:false,expectedVersion:0},409);
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await assert.rejects(admission.check(client),{code:'VERSION_CONFLICT'});
+    } finally { await client.query('ROLLBACK'); client.release(); }
+  });
+  await assertCoreBridgeReady(db,true,true);
+  await assert.rejects(assertCoreBridgeReady(db,true,false),/unknown key/);
+  await admission.run(async () => {
+    const writer = await db.connect();
+    try {
+      await writer.query('BEGIN');
+      await admission.check(writer);
+      const pause = writing(false);
+      try {
+        const deadline = Date.now()+5000;
+        while (!(await rows(`SELECT 1 FROM pg_locks WHERE locktype='advisory'
+          AND objid=872014012 AND NOT granted AND mode='ExclusiveLock'`)).length) {
+          assert(Date.now()<deadline,'pause must wait for the admitted writer');
+          await new Promise(resolve=>setTimeout(resolve,25));
+        }
+        assert.equal((await get(operator,paused+control)).enabled,true);
+      } finally { await writer.query('COMMIT'); await pause; }
+      await writer.query('BEGIN');
+      await assert.rejects(admission.check(writer),{code:'VERSION_CONFLICT'});
+    } finally { await writer.query('ROLLBACK'); writer.release(); }
+  });
+  await writing(true);
+  console.log('Cross-process activation, stale operator and stale writer rejected');
+  await checkWeekly('2026-12-14');
   const job = await start(staff,'İmplant kontrolü');
   const draft = action(job.version,{meetingSummary:'Klinik ziyareti tamamlandı.',meetingAt:new Date().toISOString(),
     draft:{occurrence:'HELD',typedOutcome:'INTERESTED',requestedChannel:'ON_SITE',followUpIntent:'CONFIRM_ROUTINE_PLAN'}});
@@ -201,6 +304,9 @@ async function run() {
   assert.equal(recorded.preference.selectedAt,selectedAt);
   assert.equal(recorded.preference.savedVersion,chosen.preference.savedVersion);
   const readPath = timing+'/receipts/'+choice.clientActionId;
+
+  await writing(false);
+  await checkWeekly('2026-12-21');
   const duringPause = await snapshot();
   const pausedReceipt = await staff.request.get(paused+readPath);
   assert.equal(pausedReceipt.status(),200);
@@ -211,6 +317,7 @@ async function run() {
   await send(staff,'post',paused+timing,{...choice,clientActionId:uuid()},404);
   assert.deepEqual(await snapshot(),duringPause);
   console.log('Paused receipt matched, access scoped to staff, new preference and preview denied');
+  await writing(true);
   const review = await get(staff,job.details+v2);
   assert(!review.declaration.customerConfirmedAt);
   const confirm = action(review.jobCardVersion,{draft:{confirmEffect:review.draftReadiness.preview.confirmation}});
@@ -218,6 +325,7 @@ async function run() {
   assert(ready.draftReadiness.ready);
   const submitPath = job.path+'submit-for-approval'+v2;
   const submission = action(ready.jobCardVersion,{note:'Görüşme notları kontrol için hazır.'});
+  await writing(false);
   const blocked = await snapshot();
   await replay(() => send(staff,'patch',paused+job.details+patch,confirm),ready);
   const fresh = action(ready.jobCardVersion,{draft:{typedOutcome:'INTERESTED'},meetingSummary:'Yeni not'});
@@ -230,9 +338,11 @@ async function run() {
   assert.deepEqual(await snapshot(),blocked);
   console.log('FP-07/08 preference stored separately, OTHER validation, writer pause rejected new commands');
   const submit = () => send(staff,'post',submitPath,submission);
+  await writing(true);
   const sent = await submit();
   assert.equal(sent.status,'WAITING_APPROVAL');
   await replay(submit,sent);
+  await writing(false);
   await replay(() => send(staff,'post',paused+submitPath,submission),sent);
   const children = id => rows('SELECT id,scheduled_at FROM job_cards WHERE source_job_card_id=$1',[id]);
   assert.deepEqual(await children(job.id),[]);
@@ -256,7 +366,7 @@ async function run() {
   await openReview(manager.page,job,'İncelenen öneriyle onayla');
   console.log('AK-06 manager dialog has no preselected decision');
   pausedWeb = await preview({configFile:false,envDir:false,preview:{host:'127.0.0.1',port:55413,strictPort:true,
-    proxy:{'/api/job-cards':{target:paused,changeOrigin:true},'/api':{target:normal,changeOrigin:true}}}});
+    proxy:{'/api':{target:paused,changeOrigin:true}}}});
   await other.page.goto('http://127.0.0.1:55413/jobs/'+job.id);
   await other.page.getByRole('button',{name:'Kontrolü tamamla ve işi kapat',exact:true}).click();
   const pausedDialog = other.page.getByRole('dialog');
@@ -326,6 +436,7 @@ async function run() {
     assert(!done.managerReview);
   }
   console.log('FP-10/AK-06 paused completion, one resolution, one child, persisted reload and replay');
+  await writing(true);
   const routine = cards+'customers/'+job.customerId+'/routine-start';
   const current = await get(manager,routine);
   assert.equal(current.plans.length,1);
@@ -380,7 +491,19 @@ async function run() {
     const data = action(selected.version,{customerId:root.customerId,type:'SALES_MEETING',
       engagementKind:'FOLLOW_UP',expectedVisitCycle:selected.visitCycle,scheduledAt:newTime});
     const move = () => send(worker,'post',path+'bring-forward',data);
+    await writing(false);
+    const discovery = await worker.request.get(paused+plans(root));
+    assert.equal(discovery.status(),200);
+    assert.equal(discovery.headers()['x-bring-forward-enabled'],undefined);
+    const before = await snapshot();
+    const denied = await send(worker,'post',paused+path+'bring-forward',data,409);
+    assert.equal(denied.code,'VERSION_CONFLICT');
+    assert.deepEqual(await snapshot(),before);
+    await writing(true);
     const moved = await move();
+    await writing(false);
+    await replay(() => send(worker,'post',paused+path+'bring-forward',data),moved);
+    await writing(true);
     assert.equal(moved.jobCardId,id);
     assert.equal(moved.previousScheduledAt,selected.scheduledAt);
     assert.equal(moved.scheduledAt,newTime);
@@ -400,11 +523,13 @@ async function run() {
   const continueMember = action(awaited.version,{meetingSubmissionId:awaited.meetingSubmissionId,
     meetingDecision:'ROUTINE_CONTINUE',expectedVisitCycle:receipt.visitCycle});
   const decide = () => send(manager,'post',paused+member.path+'approve'+v2,continueMember);
+  await writing(false);
   const continued = await decide();
   assert.equal(continued.visitCycle.id,receipt.visitCycle.id);
   assert.equal(continued.visitCycle.version,receipt.visitCycle.version+1);
   assert.deepEqual((await children(member.id)).map(row=>row.id),[continued.followUpJobCardId]);
   await replay(decide,continued);
+  await writing(true);
   await replay(member.move,member.moved);
   console.log('FP-01b moved ACTIVE_MEMBER approved once, exactly one successor on the same cycle');
   // The next member cannot overlap the previous visit. Exercise the end
@@ -426,7 +551,9 @@ async function run() {
   const approveRoot = action(endSubmit.version,{meetingSubmissionId:endSubmit.meetingSubmissionId,
     meetingDecision:'ROUTINE_CONTINUE'});
   const startCycle = () => send(manager,'post',paused+endRoot.path+'approve'+v2,approveRoot);
+  await writing(false);
   const endCycle = await startCycle();
+  await writing(true);
   const closing = await moveAndStart(endRoot,endCycle,25);
   const editor = closing.worker.page;
   await editor.goto('/jobs/'+closing.id);
@@ -597,6 +724,7 @@ async function run() {
   assert.deepEqual(await rows(`SELECT id,type FROM job_cards WHERE source_job_card_id=$1
     OR delivery_source_sale_id=$2 ORDER BY type`,[pair.id,sale.jobCardId]),
     [{id:approved.deliveryJobCardId,type:'PRODUCT_DELIVERY'},{id:approved.followUpJobCardId,type:'SALES_MEETING'}]);
+  await writing(false);
   const final = await get(manager,paused+pair.details+v2);
   assert.equal(final.approvedPlan.scheduledAt,approval.followUp.scheduledAt);
   assert.equal(final.approvedPlan.managerAdjusted,true);
@@ -629,6 +757,5 @@ try {
   await browser?.close();
   await pausedWeb?.close();
   await web?.close();
-  for (const app of apps) await app.close();
   await db.end();
 }

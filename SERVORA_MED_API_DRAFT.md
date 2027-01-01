@@ -555,6 +555,21 @@ tracking-requirement endpoints in MVP.
 
 Staff-provided `assignedTo` filters never broaden server-enforced self scope.
 
+### ENG runtime modes
+
+The [API startup contract](docs/operations/platform-db-access.md#eng-application-runtime)
+keeps the standard preparation build off. Verified V5b V13 profile 3 runs
+the dual reader and starts paused before first activation. Only the existing
+installation operator can change writer admission through the versioned
+`GET` and `PUT /api/operator/eng-rollout` control. Classic unclassified
+submissions with or without a linked sale remain available during pause.
+During a pause, neither routine start shape can create a job. New routine-start
+resolution commands also fail with `ROUTINE_START_PAUSED`. Bring-forward discovery
+omits the enablement header and fresh moves return 409 `VERSION_CONFLICT`.
+Authorized exact replays still recover completed receipts. Use the dedicated
+GET for saved preference receipts. Review and resolution of existing typed
+submissions remain available to authorized users.
+
 ### ENG-B.1 controlled customer visit history
 
 `GET /api/job-cards/customers/:customerId/visit-history` requires authentication
@@ -791,8 +806,8 @@ visit. Read the original declaration and resolution through V2 history.
 ### ENG-B.1 controlled draft follow-up time
 
 `GET /api/job-cards/:id/meeting-details/follow-up-time?expectedVersion=N`
-is a D03-6 preview for the active Staff assignee. Only the isolated ledger
-composition registers it. The sole parameter is the positive saved card
+is a D03-6 preview for the active Staff assignee. The active ledger
+runtime serves it. The sole parameter is the positive saved card
 version. The existing follow-up suggestion endpoint is unchanged.
 
 The server reads the saved typed declaration, validated routine root or active
@@ -817,7 +832,7 @@ card 404. Reload on 409 `VERSION_CONFLICT`. A 409
 
 #### Saving a draft preference
 
-The isolated ledger can additionally enable authenticated
+The active ledger runtime enables authenticated
 `POST /api/job-cards/:id/meeting-details/follow-up-time`. Send
 `clientActionId`, `expectedVersion`, the displayed GET's `contextId` and
 `selectedAt` (an ISO instant). The assigned active Staff member must still
@@ -860,7 +875,7 @@ fixed appointments and submissions without a choice omit this extension.
 
 The server configures the ledger schema independently of the HTTP route
 flags. Clients cannot select it. The preview-only profile is the default
-for a ledger repository. Production remains outside the ledger.
+for a ledger repository. Both controlled runtime modes select `snapshot-v1`.
 
 | Schema | Flexible submission behavior |
 | --- | --- |
@@ -891,8 +906,8 @@ read a predecessor's frozen preference or explanation.
 ### ENG-B.1 controlled bring-forward
 
 `POST /api/job-cards/:id/bring-forward` requires authentication, the discovery
-reader and explicit command registration. Only the isolated ledger composition
-enables it. The standard server leaves both routes unregistered.
+reader and explicit command registration. The active ledger runtime
+enables moves. The default server leaves both routes unregistered.
 
 | Required field | Contract |
 | --- | --- |
@@ -2018,7 +2033,7 @@ requires `followUpContinuity` ([JOB-009](DECISIONS.md)); every other JobCard mus
 
 ### ENG-B.1 controlled one-off visits
 
-Only the isolated ledger binding supports this contract. Training and demo
+This contract requires the controlled ledger binding. Training and demo
 declarations use `NO_ADDITIONAL_FOLLOW_UP` for G0. A manager approves the
 current submission with `NON_ROUTINE_NO_FOLLOW_UP`. A held session with
 `REQUEST_FOLLOW_UP`, `ON_SITE` and a confirmed G7/G14 plan uses
@@ -2049,7 +2064,7 @@ access to the receipt. Never infer a successful replay from card status alone.
 
 ### ENG-B.1 controlled routine cancellation
 
-The isolated ledger uses the existing `POST /api/job-cards/:id/cancel` and
+The controlled ledger uses the existing `POST /api/job-cards/:id/cancel` and
 the two explicit JOB-009 choices above. JOB-010 permissions still apply.
 With `?meetingContractVersion=2`, include `expectedVisitCycle: { id, version }`
 for an active member. Omit it on the first effect of a marked FOLLOW_UP root.

@@ -5,6 +5,8 @@ import type { JobCardTransaction } from './repository.js';
 import type { JobCard, JobCardActor } from './types.js';
 import { isoInstant, requireActionId, uuidString, validation } from './validation.js';
 
+export const BRING_FORWARD_OPERATION = 'FOLLOW_UP_BRING_FORWARD';
+
 function exact(value: unknown, keys: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !keys.includes(key))) throw validation('body');

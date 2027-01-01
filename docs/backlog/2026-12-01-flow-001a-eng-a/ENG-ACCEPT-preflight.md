@@ -526,6 +526,25 @@ The V2 run covers one desktop viewport. Manual devices and assistive
 technology remain deferred. The Orca exception for #863 supplies no V2
 pass evidence. Published-client results still describe V1.
 
+## ENG-RUNTIME · normal server entry
+
+The [V2 runner](../../../web/scripts/eng-accept-v2.mjs) uses three compiled
+API entries. Build both packages with Node 22 in a clean checkout without
+environment files. Reserve loopback ports 55411–55416 and 55419. With PG17
+tools, lsof and Chrome available, run
+`bash web/scripts/eng-accept-pg17.sh --isolated-v2`. The launcher isolates
+the environment and checks listener ownership. One entry runs unmarked.
+The other two share a real operator decision and substitute only the
+installed release lookup. The host record, marker, release SHA and artifact
+digest are synthetic. Startup verifies the actual restricted database
+connection, profile, catalog, guard and grants.
+
+Check pre-activation classic submissions with and without a sale, origin
+absence, cross-process changes, stale admission and role loss, rejection of
+new typed submissions during pause, completion and replay of an existing
+submission, inventory fault rejection and isolated restore. These tests
+do not close mixed-client, host, BR5 or BR7 acceptance.
+
 ## End-to-end acceptance
 
 For each open row add observed IDs or redacted before/after effects and a link

@@ -419,7 +419,7 @@ and `MIGRATION_EXPECTED_IDENTITY`. V5b alone requires
 `MIGRATION_EXPECTED_INVOCATION_ID` and binds `SERVORA_RELEASE_SHA` to both
 the host record and the installed directory under `/opt/servora-med/releases`.
 The runner rechecks admission after acquiring the advisory lock. Controlled
-history must be an ordered prefix. The application writer remains disabled.
+history must be an ordered prefix. Platform activation alone leaves the application writer disabled.
 For V5b backups, BR7 restores only to the same verified release and keeps
 the target fenced. The pending record is restore evidence, not host activation.
 See the [BR7 restore contract](backup-recovery/br7-restore-cli.md#verified-release-catalog-r1r3).
@@ -480,6 +480,41 @@ R4 controller and bootstrap fence. The candidate retains the V1/V2 checks
 and recognizes V10, V11, V12 and V13. The staged fence treats `v5b-rebind-resume` and
 `v5b-rebind-rollback` as normal operations and rejects attempt IDs for them.
 This admission check alone cannot authorize a transition.
+
+### ENG application runtime
+
+ENG is Core. During rollout the existing installation operator can pause
+new ENG writes across one installation (MOD-006/007). This temporary
+control has no customer module, legacy environment takeover, host action
+or separate R4 step. Retire it only through a reviewed change preserving
+the audit and reader. The API rejects `ENG_RUNTIME_MODE` overrides.
+
+The [runtime composition](../../server/src/eng-runtime.ts) requires normal
+startup verification. Only an active V5b V13/090 profile 3 binds ledger
+and snapshot-v1 readers and the operator control. The unmarked preparation
+package has neither. All API processes must be upgraded and pre-rollout
+binaries drained before first activation. Older binaries lack the lock.
+
+- No rollout state or audit means paused before first use. Startup rejects
+  incomplete rollout history and an unmarked server rejects a rollout row.
+  Never remove state to reverse a change.
+- With the existing operator session and MODULE_MANAGEMENT, read
+  `GET /api/operator/eng-rollout`. After separate product authorization,
+  send `PUT` to that path with the exact Origin and JSON fields `enabled`
+  (boolean) and `expectedVersion` (integer from GET). Read both instances
+  again. Stale requests return 409. A no-op preserves the version.
+- Each change atomically records the next version of `ENG_WRITER_ROLLOUT`
+  and its operator audit event. A transaction taking the exclusive advisory
+  lock waits for admitted mutations. Writers recheck the request version
+  under a shared lock. A changed version requires refreshing the request.
+- Set `enabled` to false to pause. Preserve the readers, existing typed
+  decisions, required successors and authorized receipts. Classic unmarked
+  submissions and paired sales continue. New training, demo and manual
+  follow-ups carry no new ENG origin. New classified submissions, typed
+  declarations, preferences, previews, routine starts and moves are blocked.
+
+Production installation, activation artifact, ENG-ACCEPT, baseline, recovery
+rehearsal and separate deployment and product approvals remain outstanding.
 
 ### ENG-3c rebind and recovery (isolated candidate only)
 

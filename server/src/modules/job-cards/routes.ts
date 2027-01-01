@@ -19,6 +19,7 @@ import type { OutcomeService } from './outcome-service.js';
 import type { JobCardService } from './service.js';
 
 export type JobCardRoutesOptions = {
+  admission?: import('../installation-modules/eng-rollout.js').EngAdmission;
   service: JobCardService;
   outcomes?: OutcomeService;
   followUpPlans?: FollowUpPlanReader;
@@ -36,6 +37,7 @@ export type JobCardRoutesOptions = {
 };
 
 export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (app, options) => {
+  options.admission?.bindRoutes(app);
   const h = createJobCardHandlers(options.service);
   const secured = securedJobCardRoutes(options.authenticate, options.service);
   const outcomes = options.outcomes;
@@ -46,7 +48,7 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
     app.get<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, async (request, reply) => {
       reply.header('cache-control', 'private, no-store');
       const review = await options.service.reviewRoutineStart(jobCardActor(request), request.params.customerId);
-      return v2 ? { ...review, routineStartVersion: 2 } : review;
+      return v2 && !options.service.engWritesPaused ? { ...review, routineStartVersion: 2 } : review;
     });
     app.post<{ Params: { customerId: string } }>(path, { preHandler: options.authenticate }, request =>
       options.service.startIndependentRoutine(jobCardActor(request), request.params.customerId, request.body, v2));
@@ -68,7 +70,7 @@ export const jobCardRoutes: FastifyPluginAsync<JobCardRoutesOptions> = async (ap
         reply.header('cache-control', 'private, no-store');
         const customerId = uuidString(request.params.customerId, 'customerId');
         const pagination = page(request.query, 25);
-        const enabled = options.bringForwardEnabled === true;
+        const enabled = options.bringForwardEnabled === true && !options.service.engWritesPaused;
         const result = await plans(jobCardActor(request), customerId, pagination, enabled);
         // A manager can review timing even on a discovery-only installation.
         if (enabled) reply.header('x-bring-forward-enabled', 'true');

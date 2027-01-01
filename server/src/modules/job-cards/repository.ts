@@ -1,4 +1,6 @@
 import { meetingHistoryIntegrityViolation } from './meeting-history-evidence.js';
+import type { EngAdmission } from '../installation-modules/eng-rollout.js';
+import { BRING_FORWARD_OPERATION } from './bring-forward.js';
 import { ROUTINE_START_OPERATION } from './routine-start-command.js';
 import { assertPreferenceSchema, hasRetryTable, preferenceSchemaRequired, type PreferenceSchema } from './preference-schema.js';
 import { lastPreference, preferenceReceipt, recordPreference, submissionPreference, type DraftTimePreference } from './draft-time-preference.js';
@@ -6128,7 +6130,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   readonly reviewRoutineStart?: RoutineReview;
   readonly saleReads: SaleReadPort;
   constructor(private readonly pool: Pool, readSource?: MeetingSourceReader | 'ledger', private readonly startCycle?: CycleWriter,
-    private readonly preferenceSchema: PreferenceSchema = 'preview') {
+    private readonly preferenceSchema: PreferenceSchema = 'preview', private readonly admission?: EngAdmission) {
     this.saleReads = new PostgresSaleReader(pool);
     this.ledger = readSource === 'ledger';
     if (readSource === 'ledger') {
@@ -6191,11 +6193,13 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     });
   }
 
+  get draftWritesEnabled() { return this.admission?.writing; }
   private readonly ledger: boolean;
 
   private lockedSource(client: PoolClient): MeetingLookup | undefined {
     return this.ledger ? Object.assign(async (job: JobCard) => (await readVisitSource(client, job, true)).source,
-      { routineReview: () => supportsRoutineReview(client), oneOff: () => supportsOneOff(client) }) : this.meetingSource;
+      { paused: this.draftWritesEnabled === false,
+        routineReview: () => supportsRoutineReview(client), oneOff: () => supportsOneOff(client) }) : this.meetingSource;
   }
 
   /**
@@ -6382,7 +6386,8 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
   ): Promise<CriticalActionResult<T>> {
     const preventReviewConflict = /^(JOB_ASSIGNMENT_REOFFER|JOB_CHANGE_REQUEST_RESOLVE|JOB_CHANGE_REQUEST_CREATE|DELIVERY_ITEM_CREATE)(:|$)/.test(claim.operationKey);
     return runCriticalAction(this.pool, claim, async (client) => {
-      const move = this.ledger && claim.operationKey === 'FOLLOW_UP_BRING_FORWARD';
+      await this.admission?.check(client);
+      const move = this.ledger && claim.operationKey === BRING_FORWARD_OPERATION;
       const tx = new PostgresJobCardTransaction(client, preventReviewConflict || move, this.lockedSource(client), undefined, move);
       if (this.ledger && claim.operationKey === ROUTINE_START_OPERATION) {
         tx.reviewRoutineStart = (actor, customerId) => reviewRoutineStart(client, actor, customerId, true);
@@ -6459,6 +6464,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       active = true;
+      await this.admission?.check(client);
       const tx = new PostgresJobCardTransaction(client, false, this.lockedSource(client));
       // SALE-002 §4.6 (R19): the whole lock set is taken FOR UPDATE in sorted
       // id order BEFORE the receipt recheck and the reservedAt sample. Locking
@@ -6642,6 +6648,7 @@ implements JobCardRepository, ApprovalQueueItemPort, JobHistoryReadPort {
         await client.query('COMMIT'); active = false;
         return { kind:'replay', response:replay.response, realtimeEvents:[] };
       }
+      await this.admission?.check(client);
       const tx = new PostgresJobCardTransaction(client, false, this.lockedSource(client), this.startCycle);
       this.bindSubmissionPreference(client, tx, claim);
       if (options.lockUsers) await options.lockUsers(tx);

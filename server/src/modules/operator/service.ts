@@ -136,6 +136,12 @@ export class OperatorService {
     return rows.map(toModuleView);
   }
 
+  async setEngRollout(session: OperatorSessionContext, enabled: boolean, expectedVersion: number) {
+    this.requireModuleManagement(session);
+    return this.repository.setEngRollout({ operatorId: session.operator.id, sessionTokenHash: session.tokenHash,
+      enabled, expectedVersion, now: this.now() });
+  }
+
   async setModuleEnabled(
     session: OperatorSessionContext,
     key: InstallationModuleKey,

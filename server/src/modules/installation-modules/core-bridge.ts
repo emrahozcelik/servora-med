@@ -1,5 +1,6 @@
+import { readEngDecision } from './eng-rollout.js';
 import type { Pool } from 'pg';
-import { INSTALLATION_MODULES, JOB_CARD_KEYS } from './registry.js';
+import { ENG_ROLLOUT, INSTALLATION_MODULES, JOB_CARD_KEYS } from './registry.js';
 import { MODULE_STATE_COLUMNS, type ModuleStateDbRow } from './state.js';
 
 type AuditEvent = {
@@ -50,7 +51,7 @@ function checkHistory(row: ModuleStateDbRow, events: AuditEvent[]) {
 }
 
 /** Verify existing evidence at every startup. Only explicit provisioning may initialize it. */
-export async function assertCoreBridgeReady(pool: Pool, prerequisites: boolean): Promise<void> {
+export async function assertCoreBridgeReady(pool: Pool, prerequisites: boolean, engReader = false): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
@@ -63,7 +64,17 @@ export async function assertCoreBridgeReady(pool: Pool, prerequisites: boolean):
     for (const { key } of INSTALLATION_MODULES) {
       if (!state.has(key)) invalid(key);
     }
-    if (state.size !== INSTALLATION_MODULES.length) invalid('unknown key');
+    const rollout = rows.some(row => String(row.module_key) === ENG_ROLLOUT);
+    if (engReader && !(await readEngDecision(client)).version) {
+      const evidence = await client.query(`SELECT 1 WHERE
+        EXISTS (SELECT FROM job_card_meeting_details WHERE detail_format=1)
+        OR EXISTS (SELECT FROM job_card_meeting_submissions)
+        OR EXISTS (SELECT FROM visit_origin_evidence)
+        OR EXISTS (SELECT FROM processed_actions WHERE operation_key IN
+          ('INDEPENDENT_ROUTINE_START','FOLLOW_UP_BRING_FORWARD'))`);
+      if (evidence.rowCount) invalid(ENG_ROLLOUT);
+    }
+    if (state.size !== INSTALLATION_MODULES.length + Number(engReader && rollout)) invalid('unknown key');
     const history = await client.query<AuditEvent>(`
       SELECT module_key, event_type, actor_kind, operator_id, old_value, new_value
         FROM operator_audit_events
