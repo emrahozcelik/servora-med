@@ -8,7 +8,7 @@ import {
 } from './db/schema-compatibility.js';
 import { loadMigrationCatalog } from './db/migration-catalog.js';
 import { installedRelease } from './db/eng-host.js';
-import { verifyStartup } from './db/eng-gates.js';
+import { createJobCardRuntime } from './eng-runtime.js';
 import { createPostgresBackupHealth } from './modules/health/postgres-backup-health.js';
 import {
   createDisabledBackupHealth,
@@ -16,7 +16,6 @@ import {
 } from './modules/health/host-backup-observation.js';
 import type { BackupHealthReadinessPort } from './modules/health/service.js';
 import { PostgresAuthRepository } from './modules/auth/repository.js';
-import { PostgresJobCardRepository } from './modules/job-cards/repository.js';
 import { PostgresWeeklyReportHistoryRepository } from './modules/weekly-reports/history-repository.js';
 import {
   AuthCredentialAdministration,
@@ -127,11 +126,12 @@ async function main() {
       throw error;
     }
 
-    await verifyStartup(release, database.pool, process.env, catalog.entries.map(entry => entry.version));
+    const { jobCards, engRoutes } = await createJobCardRuntime(
+      release, database.pool, process.env, catalog.entries.map(entry => entry.version),
+    );
     const credentials = new AuthCredentialAdministration();
     const sessions = new PostgresSessionRevocationPort();
     const customerAssignments = new PostgresCustomerAssignmentCleanup();
-    const jobCards = new PostgresJobCardRepository(database.pool);
     const reports = new PostgresReportsRepository(database.pool);
     const reportReadSnapshot = new PostgresReportReadSnapshot(database.pool, jobCards);
     const realtimeBus = new InMemoryRealtimeEventBus((error) => {
@@ -160,6 +160,7 @@ async function main() {
     const appDependencies = createProductionAppDependencies(config, database.pool, {
       authRepository: new PostgresAuthRepository(database.pool),
       jobCardRepository: jobCards,
+      engRoutes,
       jobHistoryReadPort: jobCards,
       weeklyReportHistoryReadPort: new PostgresWeeklyReportHistoryRepository(database.pool),
       peopleRepository: new PostgresPeopleRepository(
@@ -344,7 +345,7 @@ async function main() {
 
     // MOD-011 is an upgrade for reconciled installations. Startup must
     // never reconstruct a missing decision from a legacy environment value.
-    await assertCoreBridgeReady(database.pool, outcomePrerequisites(config));
+    await assertCoreBridgeReady(database.pool, outcomePrerequisites(config), Boolean(engRoutes));
 
     // Migrations are applied only via migrate / migrate:prod — never on process start.
     await app.listen({ host: config.host, port: config.port });

@@ -1,5 +1,8 @@
 import type { AuthenticatedCapabilities } from '../capabilities/types.js';
 
+// Temporary Core rollout control. Never a customer module or an env takeover.
+export const ENG_ROLLOUT = 'ENG_WRITER_ROLLOUT';
+
 export const MODULE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{1,31}$/;
 
 /**

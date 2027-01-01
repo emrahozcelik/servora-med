@@ -4,11 +4,13 @@ import { securedJobCardRoutes } from '../job-cards/http-access.js';
 import { createWeeklyReportHandlers, type WeeklyReportHttpService } from './handlers.js';
 
 type WeeklyReportRoutesOptions = {
+  admission?: import('../installation-modules/eng-rollout.js').EngAdmission;
   service: WeeklyReportHttpService;
   authenticate: preHandlerHookHandler;
 };
 
 export const weeklyReportRoutes: FastifyPluginAsync<WeeklyReportRoutesOptions> = async (app, options) => {
+  options.admission?.bindRoutes(app);
   const h = createWeeklyReportHandlers(options.service);
   const secured = securedJobCardRoutes(options.authenticate, options.service);
   app.post('/weekly-reports', secured, h.createWeeklyReport);

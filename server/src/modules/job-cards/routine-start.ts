@@ -18,6 +18,9 @@ export function unavailable(): never {
 // GET uses one read snapshot. POST already holds the staff and customer locks.
 // Follow the immutable root purpose even after the active card has changed.
 export async function reviewRoutineStart(client: PoolClient, actor: JobCardActor, customerId: string, lock: boolean) {
+  const current = await client.query(`SELECT 1 FROM users WHERE id=$1 AND organization_id=$2
+    AND role=$3 AND is_active AND role IN ('MANAGER','ADMIN')`, [actor.id, actor.organizationId, actor.role]);
+  if (!current.rowCount) throw new AppError('FORBIDDEN', 403, 'Yetki değişti.');
   if (!await supportsRoutineReview(client)) unavailable();
   // A pre-guard installation can serve the earlier ledger but cannot safely
   // open independent roots to concurrent writers without a ledger reader.

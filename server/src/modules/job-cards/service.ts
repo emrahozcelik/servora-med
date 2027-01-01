@@ -3,7 +3,7 @@ import { unavailable as routineUnavailable, validateStart } from './routine-star
 import { parseRoutineStart, ROUTINE_START_OPERATION, routineStartHash, type RoutineStart } from './routine-start-command.js';
 import { visitOrigin } from './visit-cycle.js';
 import { parseTimePreference, timeContextId, type DraftTimePreference } from './draft-time-preference.js';
-import { assertVisibleFollowUp, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
+import { assertVisibleFollowUp, BRING_FORWARD_OPERATION, checkBringForward, parseBringForward, type BringForward } from './bring-forward.js';
 import type { MeetingDecision, MeetingTarget } from './types.js';
 import { meetingProposalInput, submitEvidence, type SubmissionProof } from './meeting-submission.js';
 import { prepareDraft, evaluateDraft } from './meeting-draft.js';
@@ -2198,7 +2198,7 @@ export class JobCardService {
     }
     if (job.scheduledAt !== null) createdValue.scheduledAt = job.scheduledAt;
     if (job.engagementKind !== null) createdValue.engagementKind = job.engagementKind;
-    const session = job.type === 'SALES_MEETING' && !routine && job.customerId
+    const session = !this.engWritesPaused && job.type === 'SALES_MEETING' && !routine && job.customerId
       && (engagementKind === 'TRAINING' || engagementKind === 'PRODUCT_DEMO')
       && await transaction.meetingSource?.oneOff?.();
     const activity = await transaction.appendActivity({
@@ -2246,6 +2246,12 @@ export class JobCardService {
     return this.repository.reviewRoutineStart(actor, uuidString(id, 'customerId').toLowerCase());
   }
 
+  // Explicit pause keeps existing receipts reachable. The older V1-only
+  // composition has no draft writer switch and retains its own route gates.
+  get engWritesPaused() {
+    return this.repository.draftWritesEnabled === false;
+  }
+
   async startIndependentRoutine(actor: JobCardActor, id: string, body: unknown, allowV2 = false,
     intent: 'start' | 'resolve' = 'start') {
     assertCanCreateFollowUp(actor);
@@ -2260,7 +2266,7 @@ export class JobCardService {
         requestHash: routineStartHash(customerId, start),
       }, async tx => {
         // Gate fresh writes only. A completed V2 receipt survives a writer pause.
-        if ('commandVersion' in start && !allowV2) {
+        if (this.engWritesPaused || ('commandVersion' in start && !allowV2)) {
           // Only this attempt is known to roll back. An earlier enabled
           // request with the same key may still be waiting for a connection.
           throw new AppError('VERSION_CONFLICT', 409, 'Yeni ziyaret planlaması geçici olarak durduruldu.',
@@ -2287,6 +2293,12 @@ export class JobCardService {
           actorId: actor.id, ...start } };
       });
       if (result.kind === 'processing') throw new AppError('ACTION_IN_PROGRESS', 409, 'Aynı işlem halen devam ediyor.');
+      if (result.kind === 'replay') {
+        if (!this.repository.withMeetingSnapshot) return routineUnavailable();
+        await this.repository.withMeetingSnapshot(async reader => {
+          assertCurrentVisitActor(actor, await reader.getAssignee(actor.organizationId, actor.id));
+        });
+      }
       if (intent === 'start' && result.response.source === 'ROUTINE_NOT_STARTED') {
         throw new AppError('ROUTINE_START_CLOSED', 409, 'Önceki istek kapatıldı. Ziyaret oluşturulmadı.');
       }
@@ -3080,7 +3092,7 @@ export class JobCardService {
           requestTime,
           activityMetadata: {
             sourceJobCardId,
-            ...(input.type === 'SALES_MEETING' && input.engagementKind === 'FOLLOW_UP'
+            ...(!this.engWritesPaused && input.type === 'SALES_MEETING' && input.engagementKind === 'FOLLOW_UP'
               && await transaction.meetingSource?.oneOff?.()
               ? { ...visitOrigin('NON_ROUTINE', source.customerId, 'FOLLOW_UP'), manualFollowUp: true } : {}),
           },
@@ -3754,6 +3766,7 @@ export class JobCardService {
     if (options?.meetingContractVersion === '2' && this.repository.withMeetingSnapshot) {
       return this.repository.withMeetingSnapshot(async reader => {
         const job = await this.findReadableMeetingJob(actor, jobCardId, reader);
+        assertCurrentVisitActor(actor, await reader.getAssignee(actor.organizationId, actor.id));
         return this.meetingDetailsV2(actor, job, reader, options.includeOneOffPlan);
       });
     }
@@ -4111,7 +4124,7 @@ export class JobCardService {
 
   async patch(actor: JobCardActor, jobCardId: string, input: PatchInput) {
     try {
-      const committed = await this.repository.executeTransaction(this.preparePatch(actor, jobCardId, input));
+      const committed = await this.repository.executeTransaction(this.preparePatch(actor, jobCardId, input), 'card-patch');
       this.publishRealtime(committed.realtimeEvents);
       return committed.response;
     } catch (caught) {
@@ -4131,9 +4144,13 @@ export class JobCardService {
     try {
       const result = await this.repository.executeCriticalAction({
         organizationId: actor.organizationId, userId: actor.id, clientActionId: move.clientActionId,
-        operationKey: 'FOLLOW_UP_BRING_FORWARD',
+        operationKey: BRING_FORWARD_OPERATION,
         requestHash: createHash('sha256').update(JSON.stringify([jobCardId, move])).digest('hex'),
       }, async tx => {
+        // The claim returns completed receipts before entering this callback.
+        if (this.engWritesPaused) {
+          throw new AppError('VERSION_CONFLICT', 409, 'Takip planı değişiklikleri geçici olarak durduruldu.');
+        }
         const { original, updated, realtimeEvents } = await work(tx);
         return { realtimeEvents, response: {
           jobCardId, jobCardVersion: updated.version, visitCycle: move.expectedVisitCycle,

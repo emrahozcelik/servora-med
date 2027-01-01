@@ -11,7 +11,7 @@ import {
   OPERATOR_SESSION_TTL_SECONDS,
 } from './types.js';
 
-export type OperatorRoutesOptions = { service: OperatorService; config: AppConfig };
+export type OperatorRoutesOptions = { service: OperatorService; config: AppConfig; engRollout?: () => Promise<{ enabled: boolean; version: number }> };
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Email + password + JSON framing fit comfortably; anything larger is hostile. */
@@ -147,6 +147,21 @@ export const operatorRoutes: FastifyPluginAsync<OperatorRoutesOptions> = async (
   app.get('/me', { preHandler: authenticate }, async (request: FastifyRequest) => ({
     operator: request.operatorSession!.operator,
   }));
+
+  const rollout = options.engRollout;
+  if (rollout) {
+    app.get('/eng-rollout', { preHandler: requireModuleManagement }, async (_request, reply) => {
+      reply.header('cache-control', 'private, no-store');
+      return rollout();
+    });
+    app.put('/eng-rollout', { preHandler: requireModuleManagement, bodyLimit: WRITE_BODY_LIMIT_BYTES }, async request => {
+      const body = bodyRecord(request);
+      if (Object.keys(body).length !== 2 || typeof body.enabled !== 'boolean'
+        || typeof body.expectedVersion !== 'number' || !Number.isSafeInteger(body.expectedVersion)
+        || body.expectedVersion < 0) throw validationError('Geçiş ve sürüm bilgisi gerekli.');
+      return service.setEngRollout(request.operatorSession!, body.enabled, body.expectedVersion);
+    });
+  }
 
   app.get('/modules', { preHandler: requireModuleManagement }, async (request: FastifyRequest) => ({
     modules: await service.listModules(request.log),

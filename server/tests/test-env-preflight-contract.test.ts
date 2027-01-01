@@ -454,6 +454,7 @@ describe('TEST-ENV contract — canonical spawned environment', () => {
     const base: Record<string, string | undefined> = {
       ACTION_SCOPED_GEOLOCATION_ENABLED: 'true',
       CALENDAR_ENABLED: 'true',
+      ENG_RUNTIME_MODE: 'active',
       WEB_PUSH_ENABLED: 'true',
       CI: 'true',
       TEST_DATABASE_URL: VALID_LOCAL_URL,

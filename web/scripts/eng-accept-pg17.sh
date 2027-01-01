@@ -5,8 +5,28 @@ set -euo pipefail
 umask 077
 if (( $# )); then
   [[ $# == 1 && $1 == --isolated-v2 ]] || exit 2
-  # Four synthetic employees and two managers authenticate from one loopback IP.
-  export LOGIN_RATE_LIMIT_MAX=6
+  if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    clean=$(mktemp -d /tmp/eng-home.XXXXXXXX)
+    trap 'rm -r -- "${clean:?}"' EXIT
+    # The child shell expands its own positional argument.
+    # shellcheck disable=SC2016
+    env -i PATH="$PATH" HOME="$clean" TMPDIR=/tmp LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC \
+      ENG_EVIDENCE_PARENT="${ENG_EVIDENCE_PARENT:-/tmp}" \
+      JCID_BROWSER_EXECUTABLE="${JCID_BROWSER_EXECUTABLE:-}" \
+      bash -c 'source "$1" --isolated-v2' bash "$0"
+    exit
+  fi
+  command -v lsof >/dev/null
+  node --input-type=module <<'JS'
+import { createServer } from 'node:net';
+for (const port of [55411,55412,55413,55414,55415,55416,55419]) {
+  const server = createServer();
+  await new Promise((ok,fail) => server.once('error',fail).listen(port,'127.0.0.1',ok));
+  await new Promise(ok => server.close(ok));
+}
+JS
+  # Six synthetic employees, two managers and an admin authenticate from one loopback IP.
+  export LOGIN_RATE_LIMIT_MAX=9
   for root in . server web; do
     for file in .env .env.local .env.production .env.production.local .env.test .env.test.local; do
       test ! -e "$root/$file"
@@ -22,7 +42,19 @@ ENG_UI_OUTPUT=$(mktemp -d "${ENG_EVIDENCE_PARENT:-/tmp}/eng-evidence.XXXXXXXX")
 export ENG_UI_OUTPUT
 echo "Evidence $ENG_UI_OUTPUT"
 dir=$(mktemp -d "${TMPDIR:-/tmp}/eng-pg17.XXXXXXXX")
+unset apipid activepid pausedpid
+stop_eng() {
+  local pid
+  for pid in "${activepid:-}" "${pausedpid:-}"; do
+    if [[ -n "$pid" ]]; then
+      kill "$pid" 2>/dev/null || :
+      wait "$pid" || :
+    fi
+  done
+  unset activepid pausedpid
+}
 cleanup() {
+  stop_eng
   if test -n "${apipid:-}"; then
     kill "$apipid" 2>/dev/null || :
     wait "$apipid" || :
@@ -31,8 +63,9 @@ cleanup() {
   if test ! -e "$dir/db/postmaster.pid"; then rm -r -- "${dir:?}"; fi
 }
 trap cleanup EXIT
+export LC_ALL="${LC_ALL:-C.UTF-8}"
 pass=$(openssl rand -hex 24)
-initdb --locale=C.utf8 -E UTF8 -U platform_pg_admin --pwfile=<(echo "$pass") -A scram-sha-256 -D "$dir/db" >/dev/null
+initdb --locale=C.UTF-8 -E UTF8 -U platform_pg_admin --pwfile=<(echo "$pass") -A scram-sha-256 -D "$dir/db" >/dev/null
 pg_ctl -D "$dir/db" -l "$dir/pg.log" -o "-h 127.0.0.1 -p 55419 -k $dir" -w start
 url="postgresql://platform_pg_admin:$pass@127.0.0.1:55419/postgres"
 cd server
@@ -99,6 +132,51 @@ JS
 secret=$(openssl rand -hex 14)
 export F4_SEED_PASSWORD="Aa9!$secret"
 DATABASE_URL="${url%/postgres}/servora_med_test_eng_accept856" node --import tsx scripts/f4-seed.ts > "$dir/seed.json"
+fixture_entry=(--experimental-test-module-mocks ../web/scripts/eng-accept-runtime.mjs)
+reject_api() {
+  # A broken gate must not hang the fixture by leaving a listener running.
+  local expected=$1
+  shift
+  env -u F4_SEED_PASSWORD -u FAIL_RECEIPT_ID -u PGPASSWORD -u PGUSER -u PGHOST -u PGPORT PORT=55416 \
+    node --input-type=module - "$expected" "$@" <<'JS'
+import { spawnSync } from 'node:child_process';
+const [expected,...entry] = process.argv.slice(2);
+const result = spawnSync(process.execPath,entry,{encoding:'utf8',timeout:15000});
+if (result.status !== 1 || !(result.stderr+result.stdout).includes(expected)) {
+  throw Error('Expected startup rejection '+expected);
+}
+console.log('Startup rejected',expected);
+JS
+}
+start_api() {
+  local mode=$1 port=$2 entry=(dist/index.js)
+  if [[ "$mode" != off ]]; then
+    entry=("${fixture_entry[@]}")
+  fi
+  env -u F4_SEED_PASSWORD -u FAIL_RECEIPT_ID PORT="$port" \
+    node "${entry[@]}" > "$dir/$mode.log" 2>&1 &
+  local pid=$!
+  case "$mode" in
+    off) apipid=$pid ;;
+    active) activepid=$pid ;;
+    paused) pausedpid=$pid ;;
+  esac
+  for _ in {1..60}; do
+    if ! kill -0 "$pid" 2>/dev/null; then tail -12 "$dir/$mode.log" | cut -c1-160; exit 1; fi
+    if [[ "$port" == 55411 && -z "${activepid:-}" ]] || lsof -nP -a -p "$pid" -iTCP:"$port" -sTCP:LISTEN -t | grep -qx "$pid"; then
+      if curl --silent --max-time 1 "http://127.0.0.1:$port/api/auth/me" -o /dev/null; then kill -0 "$pid"; return 0; fi
+    fi
+    sleep 0.4
+  done
+  echo "Test API did not start" >&2
+  exit 1
+}
+if [[ ${1:-} == --isolated-v2 ]]; then
+  ENG_RUNTIME_MODE=active reject_api ENG_RUNTIME_ENV_UNSUPPORTED dist/index.js
+  # Complete both real startup checks before injecting the rollback fault.
+  start_api active 55414
+  start_api paused 55415
+fi
 # Only the private fixture gets the UUID-specific late failure. Its presence
 # must fail the normal inventory check. Drop it before taking a snapshot.
 PGPASSWORD="$pass" psql -X -h 127.0.0.1 -p 55419 -U platform_pg_admin -d servora_med_test_eng_accept856 \
@@ -107,23 +185,16 @@ SET ROLE eng_owner;
 ALTER TABLE processed_actions ADD CONSTRAINT eng_accept_fault
   CHECK (status <> 'completed' OR client_action_id <> :'fault');
 SQL
-start_api() {
-  env -u F4_SEED_PASSWORD -u FAIL_RECEIPT_ID node dist/index.js > "$dir/api.log" 2>&1 &
-  apipid=$!
-  for attempt in {1..60}; do
-    if ! kill -0 "$apipid" 2>/dev/null; then tail -8 "$dir/api.log" |cut -c1-140; exit 1; fi
-    if curl --silent --max-time 1 http://127.0.0.1:55411/api/auth/me -o /dev/null; then return 0; fi
-    sleep 0.4
-  done
-  echo "Test API did not start" >&2
-  exit 1
-}
-start_api
+start_api off 55411
+if [[ ${1:-} == --isolated-v2 ]]; then
+  reject_api PLATFORM_ACCESS_OBJECT_INVENTORY_MISMATCH "${fixture_entry[@]}"
+fi
 cd ../web
 unset TEST_DB_ADMIN_URL
 export SEED_FILE="$dir/seed.json"
 if [[ ${1:-} == --isolated-v2 ]]; then
   node scripts/eng-accept-v2.mjs
+  stop_eng
 else
   node scripts/eng-accept-v1.mjs
   # Only the V1 core lifecycle creates the source data for its restore checks.
@@ -137,6 +208,9 @@ export PGHOST=127.0.0.1 PGPORT=55419 PGUSER=platform_pg_admin PGPASSWORD="$pass"
 src=servora_med_test_eng_accept856
 dst=servora_med_test_eng_restored856
 psql -X -v ON_ERROR_STOP=1 -d "$src" -c "ALTER TABLE processed_actions DROP CONSTRAINT eng_accept_fault"
+if [[ ${1:-} == --isolated-v2 ]]; then
+  (cd ../server && reject_api 'Invalid module state or audit for unknown key' dist/index.js)
+fi
 pg_dump -Fc -f "$dir/check.dump" "$src"
 # pg_restore without --create does not replace the database ACL. Both
 # disposable copies must start with the same restricted access as the source.
@@ -236,7 +310,7 @@ JS
 if [[ -n "${ENG_PRIOR_WEB_ROOT:-}" ]]; then
   export TEST_DATABASE_URL="${TEST_DATABASE_URL%/*}/$dst"
   export DATABASE_URL="$TEST_DATABASE_URL"
-  start_api
+  start_api off 55411
   cd ../web
   node scripts/eng-accept-restored-client.mjs
 else
