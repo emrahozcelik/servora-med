@@ -14,7 +14,10 @@ doğrulanmış olmalıdır. Kapalı kurulumları yetkili karar olmadan taşımay
 [Core sürümü](mod-011-core-admission.md#core-runtime) başlangıçta aynı
 geçiş kontrollerini yapar. Görüşme kaydında ve yönetici kararında doğrudan
 iş kartı uygunluğunu, yetkiyi ve gerçekleşme kanıtını değerlendirir.
-Geri dönüş hedefi kabul edilmiş #689 uyumluluk sürümüdür.
+14 Aralık 2026 tarihinde [Core production geçişi tamamlandı](mod-011-core-admission.md#production-closeout--2026-12-14).
+Operatör panelinden veya API üzerinden PM/V3 açma-kapatma işlemi yapılmaz.
+Bu geçişin geri dönüş hedefi, #689 köprüsünü içeren kabul edilmiş
+`4d93c075` yayınıdır; sonraki yayınlar için uyumlu hedefi ayrıca doğrulayın.
 
 ## MOD-011 öncesi işlemler
 
@@ -46,6 +49,11 @@ bu geçici kontrollerin kaldırılma ve geri dönüş koşullarını tanımlar.
    açmak veya kapatmak diğerini kendiliğinden değiştirmez.
 
 ## Sürüm ve veri güvenliği
+
+Core kurulumlarında [MOD-011 sözleşmesini](mod-011-core-admission.md)
+uygulayın. Aşağıdaki devralma ve operatör uzlaştırma talimatları yalnızca
+geçiş öncesi desteklenen sürümlere aittir; emekli anahtarı değiştirmek için
+eski yazıcıya dönmeyin.
 
 - İlk PM devralmasında önceki sürüm PM uyumluluk sürümü olmalıdır.
   İlk PM operatör değişikliğinden sonra yalnızca iki kaydı ve denetim geçmişini
