@@ -2,7 +2,7 @@
 
 Use [the release order](ENG-yol-haritasi-ve-karar-kaydi.md#8-uygulama-sırası-ve-kabul)
 and [the FP scenarios](ENG-B-follow-up-planning.md#8-acceptance-scenarios--implementation-evidence-required).
-This is a working checklist for the candidate on main after #862. V2 remains off.
+This checklist includes isolated V2 tests based on main after #863. Production V2 remains off.
 Record each run against the exact commit and tree. Use PASS for a verified
 expectation, FAIL for a reproduced deviation, HOLD for a blocked prerequisite
 and NOT RUN for unexecuted cases. A fixture covers only its specific assertion.
@@ -486,6 +486,46 @@ Record the device, OS, browser, reader version, orientation and text size.
    Verify one delivery and one follow-up. Save redacted observations and
    close the fixture and private connection.
 
+## Isolated V2 on the main baseline after #863
+
+The local candidate includes the writer-pause fix on top of commit
+`45ca3ad88771ecef1d087065b9090fc6c4ae8146`, tree
+`40a461c3c5f42e4bd275d0c2635be1bc14b7ab65`. Only the disposable test
+composition uses the ledger and snapshot-v1. The default server retains its
+existing configuration. Production activation, deployment and protected
+recovery are outside this run.
+
+After building both packages on Node 22, use a clean checkout without
+environment files, PostgreSQL 17 tools and Chrome. Reserve loopback ports
+55411–55413 and 55419. The launcher initializes a fresh cluster, creates
+synthetic accounts, verifies the numbered catalog and V5b profile 3, and
+stops the cluster on exit. The V2 option allows six synthetic sign-ins
+on the same loopback address. Without the option the launcher runs V1.
+
+```bash
+JCID_BROWSER_EXECUTABLE=/usr/bin/google-chrome bash web/scripts/eng-accept-pg17.sh --isolated-v2
+```
+
+The 1 January 2027 TRT run used Chrome 159, PG 17.12 and six authenticated accounts.
+The tested V2 script had SHA-256
+`233ec5be46ca8f78b4467ca64f5b5fb490f5012ac3028ddbdb7f5226b1f3d932`.
+The browser used the built web application. Its API sessions also drove
+the concurrent, paired and replay requests. Compare those results separately.
+
+| Check | Observed in isolation |
+| --- | --- |
+| Manager review during a pause | Before the fix the dialog had zero decisions. After the fix both choices appeared with neither selected. The authorized review matched the active writer's snapshot. Staff saw no manager review. The staff form saved, reloaded and submitted the end request. A manager explicitly approved it in the paused UI. Reload showed completion. |
+| Preference | G14, customer request, return to the suggestion, missing OTHER explanation rejected, explained change accepted. No customer confirmation appeared. The private receipt remained readable by the author during the pause. New draft, preview, preference and submission attempts were blocked. Completed draft and submission commands replayed. |
+| Concurrent management | A separate row lock and PG blocking chain established overlapping decisions by two managers. One 200, one 409, one resolution and one successor. Repeating either key produced no additional effects across 27 tables. |
+| Moved visits | Two independent customers exercised both branches. An already accepted active member moved, started and continued with one successor on the same cycle. Moving its successor into the earlier visit was rejected with no effects. For the other customer the UI submitted and ended a moved member. Move and approval replays left the closed cycle empty. Both roles refreshed both plan lists. |
+| Same purpose | After typed approval, another normalized routine start and both roles' FOLLOW_UP and CUSTOMER_VISIT attempts at a different time were rejected. A different-purpose visit succeeded and replayed without changing the active cycle. |
+| Revision and sale | The pair resumed with its original summary and declaration. The obsolete approval left exactly two FAILED intents with matching reservation, request hash and failure code. No other rows changed. Repeating the rejected key had no effects. Approval of the resubmission created one delivery and one rescheduled follow-up. A and B were equal and C differed. |
+| Rollback and restore | A targeted late receipt failure rolled back across 27 tables. V13 rejected the temporary fault constraint. After removing it, a fresh restore matched all 27 table digests, the V13 profile, meeting history and visit-cycle checks. |
+
+The V2 run covers one desktop viewport. Manual devices and assistive
+technology remain deferred. The Orca exception for #863 supplies no V2
+pass evidence. Published-client results still describe V1.
+
 ## End-to-end acceptance
 
 For each open row add observed IDs or redacted before/after effects and a link
@@ -495,27 +535,27 @@ server test or a browser stub cannot close an end-to-end row.
 | Scenario | Expected | Observed | Status |
 | --- | --- | --- | --- |
 | FP-01a | Move the same job, preserve one reservation, retire prior reminders, lateness and adverse metrics | Day 20 → 15 on the same job. Old slot empty, one new slot. Stale reminder and lateness tick had no effects across 20 tables. Organization, manager and own reports counted 0 at the old date and 1 on the control date | PASS |
-| FP-01b | Complete and approve, replay and refresh. One successor in the same cycle or zero after end. No resurrection | Typed workflow outside this V1 run | HOLD |
+| FP-01b | Complete and approve, replay and refresh. One successor in the same cycle or zero after end. No resurrection | [Isolated V2](#isolated-v2-on-the-main-baseline-after-863) moved both active members. One successor after continuation, zero after end. Replays and both role reads preserved the results | PASS |
 | FP-01c | Abort, conflict and lost response separately. Keep the plan or resolve by receipt | Cancel and occupied time kept all effects. Dropped success replayed the same body, key and receipt | PASS |
 | FP-02 | Preserve supported kind and scope transitions. Offer separate work for incompatible intent | TRAINING rejected with 400. Full alternative and approval path outstanding | HOLD |
 | FP-03 | Explicitly select one authorized purpose without changing another | Two authorized active cycles. Cross-cycle request rejected. Explicit browser selection moved the later plan 48 → 45. Day 46, its offer, revisions, notes, activity and cycle stayed identical | PASS |
 | FP-04 | Keep unrelated delivery, training and product work independent | Training in Chrome, delivery and demo over HTTP. One new card across retries. Exact decimal quantity and all unrelated job rows unchanged | PASS |
 | FP-05 | Distinguish self-service, another assignee and invalid offers | Owner succeeded, foreign assignee 404, expired offer 409. Demotion and deactivation denied the stored receipt with 403. Authorized retry unchanged | PASS |
 | FP-06 | Cancel or change customer without mutation, draft or receipt leakage | Cancel had no effects. A delayed read and a committed move with its response held across page navigation left no selection, draft or receipt on the other customer. Exact retry returned the original receipt | PASS |
-| FP-07 | Keep, change, explain OTHER, restore or invalidate suggested times | Typed workflow outside this V1 run | HOLD |
-| FP-08 | Distinguish preference from confirmed appointment even at equal times | Typed workflow outside this V1 run | HOLD |
-| FP-09 | Preserve preference and reason through late, past or occupied plan review | Typed workflow outside this V1 run | HOLD |
-| FP-10 | Create one child on approval only, with no repeated data entry | Typed workflow outside this V1 run | HOLD |
+| FP-07 | Keep, change, explain OTHER, restore or invalidate suggested times | G14 choice, listed reason, reversion and OTHER passed in V2. Field invalidation and UI variants remain open | HOLD |
+| FP-08 | Distinguish preference from confirmed appointment even at equal times | CUSTOMER_REQUEST and OTHER kept customer confirmation empty. The same-instant appointment comparison remains open | HOLD |
+| FP-09 | Preserve preference and reason through late, past or occupied plan review | Manager accepted a preference. A separate paired approval changed the time. Late and occupied human-time checks remain open | HOLD |
+| FP-10 | Create one child on approval only, with no repeated data entry | No child before approval and one on continuation. Staff submitted a saved end request without re-entry. Full continuation in the staff UI remains open | HOLD |
 | FP-11 | Race two keys. Preserve the winning receipt and reject stale retries without extra effects | Two overlapping PG transactions. Only the winning receipt persisted. The losing key was re-evaluated and returned 409 immediately and after a later update. Original winner receipt preserved | PASS |
 | FP-12 | Recheck start, reassignment, expiry and version without retargeting | Started 409, reassigned 404, expired 409. Staff draft preserved after conflict. Early START rejected, acceptance retained on move, stale START rejected, current START succeeded in the new window | PASS |
 | FP-13 | Distinguish failed, empty and unactionable reads, Calendar off with Core checks, unknown legacy and corrupt modern data | Read failure and retry, empty and expired lists, Calendar-off collision and legacy identity verified. Contradictory origin and inconsistent active member blocked both reads and move. Clean restore matched | PASS |
-| FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | Typed workflow outside this V1 run | HOLD |
-| FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | V1 PASS. Late fault rolled back across 20 tables. Expanded restore matched 14 tables and scoped reads. Both #836 roles read the active child and the linked sale. Typed preference and decision provenance remains open | HOLD |
-| FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | V1 Chrome and WebKit respectively passed 64/64 and 56/56 moves, 16/16 and 14/14 history reads, and 8/8 and 7/7 paired sales. Orca captured 12 move and 7 sale announcements. Physical devices, further readers and typed coverage remain open | HOLD |
-| AK-03 | Resolve same-purpose conflicts without duplicating an existing obligation | Local V1 passed for both incoming FOLLOW_UP and CUSTOMER_VISIT, both race orders, hidden plans and distinct-purpose replay. Published V1 staff submissions on #862 passed 12/12. Both duplicate kinds also rejected on the #836 restored V1 chain. Typed decisions remain open | HOLD |
-| AK-05 | Highlight changed fields, preserve drafts and reuse recorded context | Component coverage only. Live typed revision requires separate authorization | HOLD |
-| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | V1 paired sale passed in both roles. Live typed review and two-manager decisions remain open | HOLD |
-| Compatibility | Published old and new readers and writers in both directions. Read and finish open typed records during writer pause. Check PM/V3, reports, linked sales and restore | PM, V3, reports and sales regressions passed, including d5ae4c7 V6 reads. [Published V1 pairs](#published-v1-clients-on-main-after-862--31-december-2026) passed 16/16. Typed records during writer pause still require evidence | HOLD |
+| FP-14 | Exercise D03 continuation, no extra visit, end, training and phone decisions | Routine continuation, accepted end and single training with no cycle passed. Phone and remaining D03 cases remain open | HOLD |
+| FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | V1 PASS. Late fault rolled back across 20 tables. Expanded restore matched 14 tables and scoped reads. Both #836 roles read the active child and the linked sale. Isolated V2 rollback and clean restore passed across 27 tables. Published client behavior on typed records remains open | HOLD |
+| FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | V1 Chrome and WebKit respectively passed 64/64 and 56/56 moves, 16/16 and 14/14 history reads, and 8/8 and 7/7 paired sales. Orca captured 12 move and 7 sale announcements. V2 desktop form and manager decision exercised. Other typed modes remain open. Physical devices and assistive technology deferred | HOLD |
+| AK-03 | Resolve same-purpose conflicts without duplicating an existing obligation | Local V1 passed for both incoming FOLLOW_UP and CUSTOMER_VISIT, both race orders, hidden plans and distinct-purpose replay. Published V1 staff submissions on #862 passed 12/12. Both duplicate kinds also rejected on the #836 restored V1 chain. V2 active-member duplicates and separate purpose passed. Published typed clients remain open | HOLD |
+| AK-05 | Highlight changed fields, preserve drafts and reuse recorded context | Live paired revision preserved the draft through resume and resubmission. Changed-field highlighting still needs UI evidence | HOLD |
+| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | V1 paired sale passed in both roles. V2 manager UI, concurrent decisions and paired A=B with changed C passed separately. Full A≠B and paired browser review remain open | HOLD |
+| Compatibility | Published old and new readers and writers in both directions. Read and finish open typed records during writer pause. Check PM/V3, reports, linked sales and restore | PM, V3, reports and sales regressions passed, including d5ae4c7 V6 reads. [Published V1 pairs](#published-v1-clients-on-main-after-862--31-december-2026) passed 16/16. During an isolated pause, typed review, completion and receipt reads passed. Published mixed V2 clients remain open | HOLD |
 
 ## Reproduce the independent V1 browser checks
 
@@ -579,7 +619,7 @@ failure.
 
 1. Recheck the candidate hash, independent review and hosted CI after any change.
    Verify the official package digest before any protected rehearsal.
-2. Keep typed writes and writer-pause scenarios on hold pending separate authorization.
+2. Complete the remaining typed cases only in fresh isolated fixtures.
    Use real authenticated sessions. Capture production CSS, 320×800, 390×844,
    768×1024, 1440×900, 200% text, calibrated 400% zoom and reduced motion.
    Check 44×44 targets, focus, keyboard, touch and real command effects.

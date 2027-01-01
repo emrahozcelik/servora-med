@@ -1827,8 +1827,10 @@ type guard, meeting-result visibility); only then is the version or paging input
   `LEGACY_NOT_HELD_2A`, `UNKNOWN_LEGACY`; `UNKNOWN_LEGACY` is a valid result, not an error.
   `history` is `{ openSubmissionId, writerCoverage: 'NONE' | 'PARTIAL' }`. Any other value
   returns `400 MEETING_CONTRACT_VERSION_UNSUPPORTED`.
-- In the controlled ledger with draft writes enabled, a manager or admin reading a typed
-  `WAITING_APPROVAL` visit also receives `managerReview`. Its `submission` is the open
+- In the controlled ledger, a manager or admin reading a typed
+  `WAITING_APPROVAL` visit also receives `managerReview`, including during a writer pause.
+  The pause still suppresses draft readiness and new draft writes.
+  The review’s `submission` is the open
   snapshot (A), with the original preference when present, excluding sale fields.
   `currentProposal` (B) and `proposalChanges` are checked against the stored change chain
   and current card. `source` identifies the visit class. `targetDays` is the automatic

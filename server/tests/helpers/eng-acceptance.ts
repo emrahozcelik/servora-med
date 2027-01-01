@@ -2282,6 +2282,12 @@ export async function exerciseAcceptance(db: Pool, restoreLedger?: (stage: 'copy
       const handedOff = await prepare(transfer, withdraw, false, 'typed', undefined, 'adjusted');
       const inspect = { ...handedOff.details, actor: manager };
       const before = (await ok(inspect)).managerReview;
+      const paused = await send(inspect, undefined, false);
+      expect(paused.status).toBe(200);
+      expect(paused.body.managerReview).toEqual(before);
+      expect(paused.body).not.toHaveProperty('draftReadiness');
+      expect(paused.body).not.toHaveProperty('supportsOptionalUnpairedNote');
+      expect((await send(handedOff.details, undefined, false)).body).not.toHaveProperty('managerReview');
       expect(before).toMatchObject({ proposalChanges: 0, submission: {
         id: handedOff.sent.meetingSubmissionId, aProposedAssigneeId: handedOff.details.actor,
         timePreference: { version: 1, ...handedOff.preference },

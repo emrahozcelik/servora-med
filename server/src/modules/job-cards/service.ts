@@ -3796,7 +3796,14 @@ export class JobCardService {
         }
       }
     }
-    if (model.typed.detailFormat !== 1 || !this.repository.draftWritesEnabled) return response;
+    if (model.typed.detailFormat !== 1) return response;
+    // A writer pause blocks new drafts. Existing submissions still require
+    // the authorized, same-snapshot review to be resolved by management.
+    if (snapshot?.managerReview && reader.meetingSource && job.status === 'WAITING_APPROVAL'
+      && isManagementRole(actor.role) && model.openSubmissionId) {
+      response.managerReview = await snapshot.managerReview(job, model.openSubmissionId);
+    }
+    if (!this.repository.draftWritesEnabled) return response;
     response.supportsOptionalUnpairedNote = true;
     if (job.version !== model.jobCardVersion) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
     if (reader.meetingSource) {
@@ -3804,10 +3811,6 @@ export class JobCardService {
       if (!snapshot) {
         const current = await this.findReadableMeetingJob(actor, jobCardId);
         if (current.version !== job.version) throw new AppError('VERSION_CONFLICT', 409, 'Kartı yenileyin.');
-      }
-      if (snapshot?.managerReview && job.status === 'WAITING_APPROVAL' && isManagementRole(actor.role)
-        && model.openSubmissionId) {
-        response.managerReview = await snapshot.managerReview(job, model.openSubmissionId);
       }
       return { ...response, draftReadiness: readiness.draftReadiness,
         effectConfirmation: readiness.draftReadiness?.confirmed ? response.effectConfirmation : null };
