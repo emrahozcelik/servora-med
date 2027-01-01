@@ -574,6 +574,13 @@ synthetic installed release identity.
   zero successors on replay and refresh. The restored copy matched 27
   business tables, operator state and audit, including paused version 34.
 
+FP-14 recheck on `2bef88be0d88b3e9a9abd9f84d41c511ed5cb1db` with test
+tree `c594f9b76a2a38734c019c1d64b5b073bc73fc18` before this note passed
+in local run `eng-evidence.2MZ4FQ8y` (Chrome 159.0.8154.113 and PG17).
+Only `followUpIntent` changed in the draft. Both PATCH responses retained
+the original `meetingAt`. Confirmation changed from true to false and
+the preview cleared.
+
 ## End-to-end acceptance
 
 For each open row add observed IDs or redacted before/after effects and a link

@@ -639,8 +639,9 @@ async function run() {
     return {worker,id,path,version:running.version,details:path+'meeting-details',move,moved};
   }
   const member = await moveAndStart(job,receipt,16);
+  const memberMeetingAt = new Date().toISOString();
   const previewOnly = await send(staff,'patch',member.details+patch,action(member.version,{
-    meetingAt:new Date().toISOString(),meetingSummary:'Yeni ürün geri bildirimi alındı.',
+    meetingAt:memberMeetingAt,meetingSummary:'Yeni ürün geri bildirimi alındı.',
     draft:{occurrence:'HELD',typedOutcome:'INTERESTED'}}));
   assert(previewOnly.draftReadiness.preview);
   assert.equal(previewOnly.draftReadiness.ready,false);
@@ -649,14 +650,16 @@ async function run() {
     action(previewOnly.jobCardVersion,{note:'İkinci ziyaret tamamlandı.'}),400);
   assert.deepEqual(await children(member.id),[]);
   const memberProposal = await send(staff,'patch',member.details+patch,action(previewOnly.jobCardVersion,{
-    draft:draft.draft}));
+    draft:{followUpIntent:'CONFIRM_ROUTINE_PLAN'}}));
   const confirmedMember = await send(staff,'patch',member.details+patch,action(memberProposal.jobCardVersion,{
     draft:{confirmEffect:memberProposal.draftReadiness.preview.confirmation}}));
   assert(confirmedMember.draftReadiness.ready);
-  // Changing intent must discard the previous confirmation and its date.
+  assert.equal(confirmedMember.draftReadiness.confirmed,true);
+  assert.equal(confirmedMember.meetingAt,memberMeetingAt);
+  // Change only intent. The meeting instant must survive the loss of confirmation.
   const nextDraft = await send(staff,'patch',member.details+patch,action(confirmedMember.jobCardVersion,{
-    meetingAt:new Date().toISOString(),meetingSummary:'Yeni ürün geri bildirimi alındı.',draft:{
-      occurrence:'HELD',typedOutcome:'INTERESTED',requestedChannel:null,followUpIntent:'NO_ADDITIONAL_FOLLOW_UP'}}));
+    draft:{followUpIntent:'NO_ADDITIONAL_FOLLOW_UP'}}));
+  assert.equal(nextDraft.meetingAt,memberMeetingAt);
   assert.equal(nextDraft.draftReadiness.cell,'GY');
   assert.equal(nextDraft.draftReadiness.preview,null);
   assert.equal(nextDraft.draftReadiness.confirmed,false);
