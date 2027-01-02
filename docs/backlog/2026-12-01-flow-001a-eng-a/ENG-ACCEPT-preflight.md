@@ -534,8 +534,9 @@ environment files. Reserve loopback ports 55411–55416 and 55419. With PG17
 tools, lsof and Chrome available, run
 `bash web/scripts/eng-accept-pg17.sh --isolated-v2`. The launcher isolates
 the environment and checks listener ownership. One entry runs unmarked.
-The other two share a real operator decision and substitute only the
-installed release lookup. The host record, marker, release SHA and artifact
+The other two share a real operator decision and substitute the installed
+release lookup. [Group B](#group-b-local-run) also controls one approval
+clock sample. The host record, marker, release SHA and artifact
 digest are synthetic. Startup verifies the actual restricted database
 connection, profile, catalog, guard and grants.
 
@@ -551,7 +552,7 @@ Base [main after #865](https://github.com/emrahozcelik/servora-med/commit/5ce103
 Test tree before this note `343ebeb06956acb8928d45f660de17848f95e324`.
 Local run `eng-evidence.9EVhGgrz` used Chrome 159.0.8154.113 and isolated PG17.
 Repeat the [compiled-entry run](#eng-runtime--normal-server-entry) with the
-[Group A checks](../../../web/scripts/eng-accept-v2.mjs#L533-L688).
+[Group A checks](../../../web/scripts/eng-accept-v2.mjs#L554-L713).
 The main CI package remains unmarked. Only the local fixture provides
 synthetic installed release identity.
 
@@ -581,6 +582,57 @@ Only `followUpIntent` changed in the draft. Both PATCH responses retained
 the original `meetingAt`. Confirmation changed from true to false and
 the preview cleared.
 
+## Group B local run
+
+Base [main after #866](https://github.com/emrahozcelik/servora-med/commit/6330724c60f5851ff1951e0cc24900fd91e5ec16).
+Test tree before this note `e3fea354c62de8342a91f291d271c9cdadaeff29`. Local run `eng-evidence.PBw2083w`
+used Chrome 159.0.8154.113 and PG17. Repeat the
+[compiled-entry run](#eng-runtime--normal-server-entry).
+
+- [FP-07/08](../../../web/scripts/eng-accept-v2.mjs#L320). A CUSTOMER_REQUEST
+  preference rotated the context ID immediately and did not confirm an
+  appointment. Explicit confirmation at that
+  same instant fixed the plan and blocked flexible preview. Removing it
+  restored access to the stored preference. Reusing the old context failed
+  with 409 without changing the preference.
+- [FP-07/10](../../../web/scripts/eng-accept-v2.mjs#L720). Staff saved a
+  held G14 meeting in Chrome. Moving the time required a reason and OTHER
+  required text. Returning to the suggestion cleared both. Staff confirmed,
+  reloaded and submitted without retyping the summary. Zero children before
+  approval, exactly one after approval and replay.
+- [AK-05](../../../web/scripts/eng-accept-v2.mjs#L880). Resume retained the
+  original declaration and preference. Chrome showed just the changed
+  summary with both values. The browser form showed the prior time,
+  reason and explanation. Staff saved all three unchanged with the new
+  context before resubmitting.
+- [FP-09 and AK-06](../../../web/scripts/eng-accept-v2.mjs#L920). Admin
+  offboarding changed the proposed assignee between submission A and review B.
+  Each manager saw the linked sale without a preselected decision. Chrome
+  checked the former staff member’s post-offboarding display name and time
+  under A, the replacement’s name and time under B, and the replacement’s
+  name and changed time in preview C. Both managers reopened the committed
+  C plan in fresh tabs. The [test clock](../../../web/scripts/eng-accept-runtime.mjs)
+  advances the PostgreSQL reservation sample by 18 days for one synthetic
+  approval ID only. Both failed reservation timestamps fell within the
+  measured database window plus 18 days. HTTP 400 explicitly required a
+  future time for the now past human selection. At normal
+  time a separate calendar blocker produced 409. Neither created a child.
+  The manager chose a different time C in Chrome. Approval and replay left
+  one delivery and one follow-up. The original preference, reason and empty
+  customer confirmation survived. The reassigned staff member saw the
+  original and final times and the assignee change on a fresh read.
+- [AK-06 fixed appointment](../../../web/scripts/eng-accept-v2.mjs#L1133).
+  A separate synthetic employee submitted an explicitly confirmed T. The
+  manager saw the promise and a warning when choosing U. After approval the
+  submission and both role reads retained T. The only child was scheduled
+  at U. Staff saw T as confirmed, U as planned and a warning that U lacked
+  confirmation. The isolated V2 launcher allows ten logins for the ten
+  synthetic accounts on loopback.
+
+The restored copy matched 27 business tables, operator state and audit,
+including paused version 40. Host and release identity remain synthetic.
+Mixed-client, full UI mode, operational rehearsal and production gates remain open.
+
 ## End-to-end acceptance
 
 For each open row add observed IDs or redacted before/after effects and a link
@@ -597,10 +649,10 @@ server test or a browser stub cannot close an end-to-end row.
 | FP-04 | Keep unrelated delivery, training and product work independent | Training in Chrome, delivery and demo over HTTP. One new card across retries. Exact decimal quantity and all unrelated job rows unchanged | PASS |
 | FP-05 | Distinguish self-service, another assignee and invalid offers | Owner succeeded, foreign assignee 404, expired offer 409. Demotion and deactivation denied the stored receipt with 403. Authorized retry unchanged | PASS |
 | FP-06 | Cancel or change customer without mutation, draft or receipt leakage | Cancel had no effects. A delayed read and a committed move with its response held across page navigation left no selection, draft or receipt on the other customer. Exact retry returned the original receipt | PASS |
-| FP-07 | Keep, change, explain OTHER, restore or invalidate suggested times | G14 choice, listed reason, reversion and OTHER passed in V2. Field invalidation and UI variants remain open | HOLD |
-| FP-08 | Distinguish preference from confirmed appointment even at equal times | CUSTOMER_REQUEST and OTHER kept customer confirmation empty. The same-instant appointment comparison remains open | HOLD |
-| FP-09 | Preserve preference and reason through late, past or occupied plan review | Manager accepted a preference. A separate paired approval changed the time. Late and occupied human-time checks remain open | HOLD |
-| FP-10 | Create one child on approval only, with no repeated data entry | No child before approval and one on continuation. Staff submitted a saved end request without re-entry. Full continuation in the staff UI remains open | HOLD |
+| FP-07 | Keep, change, explain OTHER, restore or invalidate suggested times | [Group B](#group-b-local-run) G14, listed reason, OTHER text, return to suggestion and rejection of an invalidated context passed | PASS |
+| FP-08 | Distinguish preference from confirmed appointment even at equal times | [Group B](#group-b-local-run) Only explicit confirmation fixed the same instant as the customer-request preference | PASS |
+| FP-09 | Preserve preference and reason through late, past or occupied plan review | [Group B](#group-b-local-run) Past and occupied human times refused. Staff saw the final difference. Original preference and reason retained | PASS |
+| FP-10 | Create one child on approval only, with no repeated data entry | [Group B](#group-b-local-run) Staff continued in Chrome after reload. Zero children before approval, one after approval and replay | PASS |
 | FP-11 | Race two keys. Preserve the winning receipt and reject stale retries without extra effects | Two overlapping PG transactions. Only the winning receipt persisted. The losing key was re-evaluated and returned 409 immediately and after a later update. Original winner receipt preserved | PASS |
 | FP-12 | Recheck start, reassignment, expiry and version without retargeting | Started 409, reassigned 404, expired 409. Staff draft preserved after conflict. Early START rejected, acceptance retained on move, stale START rejected, current START succeeded in the new window | PASS |
 | FP-13 | Distinguish failed, empty and unactionable reads, Calendar off with Core checks, unknown legacy and corrupt modern data | Read failure and retry, empty and expired lists, Calendar-off collision and legacy identity verified. Contradictory origin and inconsistent active member blocked both reads and move. Clean restore matched | PASS |
@@ -608,8 +660,8 @@ server test or a browser stub cannot close an end-to-end row.
 | FP-15 | Force late failure and verify rollback of jobs, ledger, reservation and receipts. Restore and verify old client behavior | V1 PASS. Late fault rolled back across 20 tables. Expanded restore matched 14 tables and scoped reads. Both #836 roles read the active child and the linked sale. Isolated V2 rollback and clean restore passed across 27 tables. Published client behavior on typed records remains open | HOLD |
 | FP-16 | Both roles and seven modes with real commands, refresh, errors and focus | V1 Chrome and WebKit respectively passed 64/64 and 56/56 moves, 16/16 and 14/14 history reads, and 8/8 and 7/7 paired sales. Orca captured 12 move and 7 sale announcements. V2 desktop form and manager decision exercised. Other typed modes remain open. Physical devices and assistive technology deferred | HOLD |
 | AK-03 | Resolve same-purpose conflicts without duplicating an existing obligation | Local V1 passed for both incoming FOLLOW_UP and CUSTOMER_VISIT, both race orders, hidden plans and distinct-purpose replay. Published V1 staff submissions on #862 passed 12/12. Both duplicate kinds also rejected on the #836 restored V1 chain. V2 active-member duplicates and separate purpose passed. Published typed clients remain open | HOLD |
-| AK-05 | Highlight changed fields, preserve drafts and reuse recorded context | Live paired revision preserved the draft through resume and resubmission. Changed-field highlighting still needs UI evidence | HOLD |
-| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | V1 paired sale passed in both roles. V2 manager UI, concurrent decisions and paired A=B with changed C passed separately. Full A≠B and paired browser review remain open | HOLD |
+| AK-05 | Highlight changed fields, preserve drafts and reuse recorded context | [Group B](#group-b-local-run) Paired revision retained the declaration and prior choice. Chrome highlighted only the changed summary with both values | PASS |
+| AK-06 | Verify A/B/C, paired sale, two managers, no preselection or fabricated confirmation | [Group B](#group-b-local-run) Both managers verified A/B, previewed C and reopened C. Paired approval created one delivery and one follow-up. Separate T → U approval preserved T and warned both roles that U was unconfirmed | PASS |
 | Compatibility | Published old and new readers and writers in both directions. Read and finish open typed records during writer pause. Check PM/V3, reports, linked sales and restore | PM, V3, reports and sales regressions passed, including d5ae4c7 V6 reads. [Published V1 pairs](#published-v1-clients-on-main-after-862--31-december-2026) passed 16/16. During an isolated pause, typed review, completion and receipt reads passed. Published mixed V2 clients remain open | HOLD |
 
 ## Reproduce the independent V1 browser checks

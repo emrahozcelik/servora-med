@@ -25,8 +25,8 @@ for (const port of [55411,55412,55413,55414,55415,55416,55419]) {
   await new Promise(ok => server.close(ok));
 }
 JS
-  # Six synthetic employees, two managers and an admin authenticate from one loopback IP.
-  export LOGIN_RATE_LIMIT_MAX=9
+  # Seven synthetic employees, two managers and an admin authenticate from one loopback IP.
+  export LOGIN_RATE_LIMIT_MAX=10
   for root in . server web; do
     for file in .env .env.local .env.production .env.production.local .env.test .env.test.local; do
       test ! -e "$root/$file"
