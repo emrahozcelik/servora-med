@@ -174,13 +174,16 @@ async function run() {
   // Start with no operator state. Neither classic path may leave evidence
   // that prevents a preparation build from serving this installation.
   const future = days => new Date(Date.now()+days*86400000).toISOString().slice(0,10)+'T10:00:00.000Z';
-  for (const paired of [false,true]) {
-    const id = uuid(), customerId = uuid(), contact = uuid();
-    const mail = id+'@f4.synthetic';
+  async function syntheticWorker(name) {
+    const id = uuid(), mail = id+'@f4.synthetic';
     await rows(`INSERT INTO users(id,organization_id,name,email,password_hash,role,must_change_password,is_active)
-      SELECT $1,organization_id,'Classic Staff',$2,password_hash,role,false,true FROM users WHERE id=$3`,
-    [id,mail,staff.id]);
-    const worker = await login(mail,'STAFF',id);
+      SELECT $1,organization_id,$4,$2,password_hash,role,false,true FROM users WHERE id=$3`,
+    [id,mail,staff.id,name]);
+    return login(mail,'STAFF',id);
+  }
+  for (const paired of [false,true]) {
+    const worker = await syntheticWorker('Classic Staff');
+    const id = worker.id, customerId = uuid(), contact = uuid();
     await rows(`INSERT INTO customers(id,organization_id,name,customer_type,status,assigned_staff_user_id)
       VALUES ($1,$2,'Classic clinic','clinic','active',$3)`,[customerId,org,id]);
     await rows(`INSERT INTO contacts(id,organization_id,customer_id,name,title)
@@ -323,10 +326,29 @@ async function run() {
     reason:'CUSTOMER_REQUEST'}));
   assert.equal(requested.preference.reason,'CUSTOMER_REQUEST');
   assert(!(await get(staff,job.details+v2)).declaration.customerConfirmedAt);
-  const updated = await previewAt(requested.jobCardVersion);
+  const beforeFixed = await previewAt(requested.jobCardVersion);
+  assert.notEqual(beforeFixed.contextId,initial.contextId);
+  assert.deepEqual(beforeFixed.lastPreference,requested.preference);
+  const fixed = await send(staff,'patch',job.details+patch,action(requested.jobCardVersion,{
+    draft:{customerConfirmedAt:requested.preference.selectedAt}}));
+  const appointment = await get(staff,job.details+v2);
+  assert.equal(appointment.declaration.customerConfirmedAt,requested.preference.selectedAt);
+  assert.equal(appointment.draftReadiness.preview.plan.fixedAt,requested.preference.selectedAt);
+  const invalid = await send(staff,'get',timing+'?expectedVersion='+fixed.jobCardVersion,undefined,409);
+  assert.equal(invalid.code,'FOLLOW_UP_PROPOSAL_INVALID');
+  const flexible = await send(staff,'patch',job.details+patch,action(fixed.jobCardVersion,{
+    draft:{customerConfirmedAt:null}}));
+  const updated = await previewAt(flexible.jobCardVersion);
+  const staleTime = await send(staff,'post',timing,action(flexible.jobCardVersion,{
+    contextId:beforeFixed.contextId,selectedAt:updated.scheduledAt}),409);
+  assert.equal(staleTime.code,'VERSION_CONFLICT');
+  const refreshed = await previewAt(flexible.jobCardVersion);
+  assert.equal(refreshed.contextId,updated.contextId);
+  assert.deepEqual(refreshed.lastPreference,requested.preference);
+  console.log('FP-07/08 same instant explicit appointment invalidated flexible context, prior preference retained');
   assert.deepEqual(updated.lastPreference,requested.preference);
-  assert.notEqual(updated.contextId,initial.contextId);
-  const reverted = await send(staff,'post',timing,action(requested.jobCardVersion,{
+  assert.notEqual(updated.contextId,beforeFixed.contextId);
+  const reverted = await send(staff,'post',timing,action(flexible.jobCardVersion,{
     contextId:updated.contextId,selectedAt:updated.scheduledAt}));
   assert.equal(reverted.preference.reason,null);
   assert.equal(reverted.preference.explanation,null);
@@ -699,21 +721,7 @@ async function run() {
   assert.equal(collision.code,'CUSTOMER_VISIT_DUPLICATE');
   assert.deepEqual(await snapshot(),priorToCollision);
   const endRoot = await start(unrelated,'Klinik kontrolü');
-  const endDraft = await send(unrelated,'patch',endRoot.details+patch,action(endRoot.version,{
-    meetingAt:new Date().toISOString(),meetingSummary:'İlk inceleme yapıldı.',draft:draft.draft}));
-  const endReady = await send(unrelated,'patch',endRoot.details+patch,action(endDraft.jobCardVersion,{
-    draft:{confirmEffect:endDraft.draftReadiness.preview.confirmation}}));
-  const endSubmit = await send(unrelated,'post',endRoot.path+'submit-for-approval'+v2,
-    action(endReady.jobCardVersion,{note:'Rutin kontrol planlandı.'}));
-  const approveRoot = action(endSubmit.version,{meetingSubmissionId:endSubmit.meetingSubmissionId,
-    meetingDecision:'ROUTINE_CONTINUE'});
-  const startCycle = () => send(manager,'post',paused+endRoot.path+'approve'+v2,approveRoot);
-  await writing(false);
-  const endCycle = await startCycle();
-  await writing(true);
-  const closing = await moveAndStart(endRoot,endCycle,25);
-  const editor = closing.worker.page;
-  await editor.goto('/jobs/'+closing.id);
+  const editor = unrelated.page;
   const uiCommand = async (path,method,button) => {
     const [res] = await Promise.all([
       editor.waitForResponse(r=>new URL(r.url()).pathname===path && r.request().method()===method),
@@ -723,6 +731,71 @@ async function run() {
     assert.equal(new URL(res.url()).searchParams.get('meetingContractVersion'),'2');
     return res.json();
   };
+  const button = name => editor.getByRole('button',{name,exact:true});
+  await editor.goto('/jobs/'+endRoot.id);
+  await button('Görüşmeyi kaydet').click();
+  await editor.locator('#meeting-occurrence').selectOption('HELD');
+  await button('Şimdi').click();
+  await editor.locator('#meeting-observation').selectOption('INTERESTED');
+  await editor.locator('#meeting-intent').selectOption('CONFIRM_ROUTINE_PLAN');
+  await editor.locator('#meeting-channel').selectOption('ON_SITE');
+  const summary = 'İlk inceleme yapıldı.';
+  await editor.locator('#meeting-summary').fill(summary);
+  const endDraft = await uiCommand(endRoot.details,'PATCH',button('Taslağı kaydet'));
+  assert.equal(endDraft.draftReadiness.cell,'G14');
+  await button('Farklı zaman seç').click();
+  const timeInput = editor.locator('#visit-preference');
+  const suggestedLocal = await timeInput.inputValue();
+  const shifted = new Date(suggestedLocal+'Z');
+  shifted.setUTCDate(shifted.getUTCDate()+1);
+  await timeInput.fill(shifted.toISOString().slice(0,16));
+  const saveTime = button('Tercihi kaydet');
+  await editor.locator('#visit-time-reason').waitFor();
+  assert(await saveTime.isDisabled());
+  await editor.locator('#visit-time-reason').selectOption('CUSTOMER_REQUEST');
+  assert(await saveTime.isEnabled());
+  await editor.locator('#visit-time-reason').selectOption('OTHER');
+  assert(await saveTime.isDisabled());
+  await editor.locator('#visit-time-note').fill('Klinik kapalı');
+  const savePreference = async () => {
+    const [res] = await Promise.all([
+      editor.waitForResponse(r=>new URL(r.url()).pathname===endRoot.details+'/follow-up-time' && r.request().method()==='POST'),
+      saveTime.click(),
+    ]);
+    assert.equal(res.status(),200);
+    return (await res.json()).preference;
+  };
+  const changed = await savePreference();
+  assert.equal(changed.reason,'OTHER');
+  assert.equal(changed.explanation,'Klinik kapalı');
+  await button('Önerilen zamana dön').click();
+  assert.equal(await timeInput.inputValue(),suggestedLocal);
+  const restored = await savePreference();
+  assert.equal(restored.reason,null);
+  assert.equal(restored.explanation,null);
+  assert.notEqual(restored.selectedAt,changed.selectedAt);
+  await button('Farklı zaman seç').waitFor();
+  console.log('FP-07 UI listed reason, OTHER explanation and return to suggestion verified');
+  const endReady = await uiCommand(endRoot.details,'PATCH',button('Rutin planı teyit et'));
+  assert(endReady.draftReadiness.ready);
+  await editor.reload();
+  await button('Kontrole gönder').click();
+  const endSubmit = await uiCommand(endRoot.path+'submit-for-approval','POST',
+    editor.getByRole('dialog').getByRole('button',{name:'Kontrole gönder',exact:true}));
+  assert.equal(endSubmit.status,'WAITING_APPROVAL');
+  assert.equal((await get(manager,endRoot.details+v2)).legacy.meetingSummary,summary);
+  assert.deepEqual(await children(endRoot.id),[]);
+  const approveRoot = action(endSubmit.version,{meetingSubmissionId:endSubmit.meetingSubmissionId,
+    meetingDecision:'ROUTINE_CONTINUE'});
+  const startCycle = () => send(manager,'post',paused+endRoot.path+'approve'+v2,approveRoot);
+  await writing(false);
+  const endCycle = await startCycle();
+  await writing(true);
+  assert.deepEqual((await children(endRoot.id)).map(c=>c.id),[endCycle.followUpJobCardId]);
+  await replay(startCycle,endCycle);
+  console.log('FP-10 staff UI continued after reload, no re-entry, one child only on approval and replay');
+  const closing = await moveAndStart(endRoot,endCycle,25);
+  await editor.goto('/jobs/'+closing.id);
   await editor.getByRole('button',{name:'Görüşmeyi kaydet',exact:true}).click();
   await editor.locator('#meeting-occurrence').selectOption('NOT_HELD');
   await editor.locator('#meeting-not-held').selectOption('CONTACT_BUSY');
@@ -794,8 +867,13 @@ async function run() {
   assert.deepEqual(await snapshot(),old);
   console.log('FP-15 late typed draft receipt fault rolled back across',tables.length,'tables');
   const proposed = await send(pair.worker,'patch',pair.details+patch,held);
-  const readyPair = await send(pair.worker,'patch',pair.details+patch,action(proposed.jobCardVersion,{
-    draft:{confirmEffect:proposed.draftReadiness.preview.confirmation}}));
+  const pairTime = pair.details+'/follow-up-time';
+  const originTime = await get(pair.worker,pairTime+'?expectedVersion='+proposed.jobCardVersion);
+  const preferred = await send(pair.worker,'post',pairTime,action(proposed.jobCardVersion,{
+    contextId:originTime.contextId,selectedAt:future(17),reason:'OTHER',explanation:'Klinik öğleden sonra açık'}));
+  const pairDraft = await get(pair.worker,pair.details+v2);
+  const readyPair = await send(pair.worker,'patch',pair.details+patch,action(preferred.jobCardVersion,{
+    draft:{confirmEffect:pairDraft.draftReadiness.preview.confirmation}}));
   let visitVersion = readyPair.jobCardVersion;
   async function transition(actor,name,extra,expected) {
     const data = action(visitVersion,{expectedSaleVersion:saleVersion,...extra});
@@ -817,22 +895,144 @@ async function run() {
   const resumed = await get(pair.worker,pair.details+v2);
   assert.equal(resumed.legacy.meetingSummary,held.meetingSummary);
   assert.equal(resumed.declaration.typedOutcome,'INTERESTED');
+  const newSummary = 'Klinik ürünleri değerlendirdi ve yeni set istedi.';
   const revised = await send(pair.worker,'patch',pair.details+patch,action(visitVersion,{
-    meetingSummary:'Klinik ürünleri değerlendirdi ve yeni set istedi.',draft:{typedOutcome:'INTERESTED'}}));
+    meetingSummary:newSummary,draft:{typedOutcome:'INTERESTED'}}));
   visitVersion = revised.jobCardVersion;
-  if (!revised.draftReadiness.ready) {
+  const revisionPage = pair.worker.page;
+  await revisionPage.goto('/jobs/'+pair.id);
+  await revisionPage.locator('summary').filter({hasText:'Son gönderimden sonra değişenler'}).click();
+  assert.deepEqual(await revisionPage.locator('.meeting-revision-field dd').allTextContents(),
+    [held.meetingSummary,newSummary]);
+  await revisionPage.locator('.meeting-revision-field').scrollIntoViewIfNeeded();
+  console.log('AK-05 UI highlighted only the summary with its submitted and revised values');
+  await revisionPage.screenshot({path:join(env.ENG_UI_OUTPUT,'revision.png')});
+  const refreshedTime = await get(pair.worker,pairTime+'?expectedVersion='+visitVersion);
+  assert.deepEqual(refreshedTime.lastPreference,preferred.preference);
+  await revisionPage.getByRole('button',{name:'Farklı zaman seç',exact:true}).click();
+  const previousTime = revisionPage.locator('#visit-preference');
+  assert.equal(await previousTime.evaluate(el=>new Date(el.value).toISOString()),preferred.preference.selectedAt);
+  assert.equal(await revisionPage.locator('#visit-time-reason').inputValue(),preferred.preference.reason);
+  assert.equal(await revisionPage.locator('#visit-time-note').inputValue(),preferred.preference.explanation);
+  await previousTime.locator('xpath=ancestor::fieldset[1]').screenshot({path:join(env.ENG_UI_OUTPUT,'revision-time.png')});
+  const [renewal] = await Promise.all([
+    revisionPage.waitForResponse(r=>new URL(r.url()).pathname===pairTime && r.request().method()==='POST'),
+    revisionPage.getByRole('button',{name:'Tercihi kaydet',exact:true}).click(),
+  ]);
+  assert.equal(renewal.status(),200);
+  const renewed = await renewal.json();
+  assert.equal(renewal.request().postDataJSON().contextId,refreshedTime.contextId);
+  for (const key of ['selectedAt','reason','explanation']) assert.equal(renewed.preference[key],preferred.preference[key]);
+  console.log('AK-05 Chrome reused the prior time, reason and explanation without edits');
+  const afterChoice = await get(pair.worker,pair.details+v2);
+  visitVersion = renewed.jobCardVersion;
+  if (!afterChoice.draftReadiness.ready) {
     const confirmed = await send(pair.worker,'patch',pair.details+patch,action(visitVersion,{
-      draft:{confirmEffect:revised.draftReadiness.preview.confirmation}}));
+      draft:{confirmEffect:afterChoice.draftReadiness.preview.confirmation}}));
     visitVersion = confirmed.jobCardVersion;
   }
   const secondSubmit = await submitPair();
   assert.notEqual(secondSubmit.meetingSubmissionId,first.meetingSubmissionId);
   assert.deepEqual(await children(pair.id),[]);
+  const beforeTransfer = (await get(manager,pair.details+v2)).managerReview;
+  assert.equal(beforeTransfer.submission.aProposedAt,preferred.preference.selectedAt);
+  assert.equal(beforeTransfer.submission.timePreference.reason,'OTHER');
+  assert.equal(beforeTransfer.submission.customerConfirmedAt,null);
+  const handoff = '/api/users/'+pair.worker.id+'/offboarding/';
+  const plan = await send(admin,'post',handoff+'preview',{});
+  const replacementUserId = unrelated.id;
+  assert.deepEqual(plan.jobs.map(j=>j.id).sort(),[pair.id,sale.jobCardId].sort());
+  await send(admin,'post',handoff+'execute',{clientActionId:uuid(),reasonCode:'ACCESS_ENDED',planHash:plan.planHash,
+    jobDecisions:plan.jobs.map(({id})=>({jobCardId:id,replacementUserId})),
+    followUpDecisions:plan.followUps.map(({jobCardId})=>({jobCardId,replacementUserId})),
+    customerDecisions:plan.customers.map(({id})=>({customerId:id,action:'REASSIGN',replacementUserId})),
+    calendarDecisions:[],reminderDecisions:[]});
+  const transferred = await get(manager,pair.details+v2);
+  visitVersion = transferred.jobCardVersion;
+  saleVersion = (await get(manager,cards+sale.jobCardId+'?includeSaleCapability=true')).version;
+  const reviewPair = transferred.managerReview;
+  assert.equal(reviewPair.submission.aProposedAssigneeId,pair.worker.id);
+  assert.equal(reviewPair.currentProposal.proposedAssigneeId,replacementUserId);
+  assert(reviewPair.proposalChanges>0);
+  const shownAt = instant => new Intl.DateTimeFormat('tr-TR',{
+    dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Istanbul'}).format(new Date(instant));
   const date = days => new Date(Date.now()+days*86400000).toISOString().slice(0,10)+'T09:00:00.000Z';
   const approval = {meetingSubmissionId:secondSubmit.meetingSubmissionId,
     meetingDecision:'ROUTINE_CONTINUE_RESCHEDULED',followUp:{type:'SALES_MEETING',
-      scheduledAt:date(20),assignedTo:pair.worker.id,followUpInstructions:'Ürün setini inceleyin.'},
-    delivery:{assignedTo:pair.worker.id,scheduledAt:date(25),items}};
+      scheduledAt:date(20),assignedTo:replacementUserId,followUpInstructions:'Ürün setini inceleyin.'},
+    delivery:{assignedTo:replacementUserId,scheduledAt:date(25),items}};
+  const personName = async id => (await rows('SELECT name FROM users WHERE id=$1',[id]))[0].name;
+  const originalName = await personName(pair.worker.id);
+  const currentName = await personName(replacementUserId);
+  assert.notEqual(originalName,currentName);
+  assert.equal(reviewPair.currentProposal.proposedAt,preferred.preference.selectedAt);
+  async function fillLocal(input,instant) {
+    const local = await input.evaluate((_,iso)=>{
+      const at = new Date(iso);
+      return new Date(at.getTime()-at.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    },instant);
+    await input.fill(local);
+  }
+  async function previewChange(panel,name,instant) {
+    await panel.getByRole('radio',{name:'Farklı tarihle onayla',exact:true}).check();
+    const input = panel.locator('#manager-visit');
+    await fillLocal(input,instant);
+    await panel.getByRole('status').getByText('Bir takip ziyareti açılacak · '+name+' · '+shownAt(instant),{exact:true}).waitFor();
+  }
+  for (const actor of [manager,other]) {
+    await actor.page.setViewportSize({width:1440,height:1800});
+    const decision = await openReview(actor.page,pair,'Farklı tarihle onayla');
+    for (const label of ['Gönderilen öneri','Güncel plan','Gönderimden sonra sorumlu değişti.']) {
+      await decision.getByText(label,{exact:true}).waitFor();
+    }
+    // Scope each name and time to its own heading. A page-wide text match
+    // would also pass if the two assignees were displayed in reverse.
+    for (const [heading,position,name,instant] of [
+      ['Gönderilen öneri',1,originalName,reviewPair.submission.aProposedAt],
+      ['Güncel plan',2,currentName,reviewPair.currentProposal.proposedAt],
+    ]) {
+      const line = decision.getByRole('heading',{name:heading,exact:true})
+        .locator('xpath=following-sibling::p['+position+']');
+      await line.waitFor();
+      assert.equal(await line.innerText(),name+' · '+shownAt(instant));
+    }
+    await previewChange(decision,currentName,approval.followUp.scheduledAt);
+    await decision.screenshot({path:join(env.ENG_UI_OUTPUT,actor===manager?'manager-abc.png':'other-abc.png')});
+    await decision.getByText(preferred.preference.explanation,{exact:true}).waitFor();
+    assert(!(await decision.innerText()).includes('Bu saat müşteriyle kesinleşti.'));
+    const linked = actor.page.locator('section[data-sale-pair="approve"]');
+    assert.equal(await linked.locator('a[href="/jobs/'+sale.jobCardId+'"]').innerText(),'Ürün seti');
+    assert((await linked.innerText()).includes('Bu onay bağlı satış kaydını da tamamlar'));
+  }
+  console.log('AK-06 both managers verified A and B names and times, linked sale, no preselection and C preview');
+  assert.deepEqual(reviewPair.submission,beforeTransfer.submission);
+  const acceptPair = () => action(visitVersion,{expectedSaleVersion:saleVersion,
+    meetingSubmissionId:secondSubmit.meetingSubmissionId,meetingDecision:'ROUTINE_CONTINUE',delivery:approval.delivery});
+  // Only this ID uses the advanced reservation clock in eng-accept-runtime.mjs.
+  const lateApproval = {...acceptPair(),clientActionId:'00000000-0000-4000-8000-000000000009'};
+  const clockBefore = (await rows('SELECT clock_timestamp() AS now'))[0].now;
+  const lateResult = await send(other,'post',pair.path+'approve'+v2,lateApproval,400);
+  assert.equal(lateResult.code,'FOLLOW_UP_PROPOSAL_INVALID');
+  assert.equal(lateResult.error,'Takip işi planı için gelecek bir tarih zorunludur.');
+  const samples = await rows(`SELECT reserved_at,clock_timestamp() AS now FROM job_card_lifecycle_intents
+    WHERE client_action_id=$1 AND state='FAILED' AND failure_code=$2`,[lateApproval.clientActionId,lateResult.code]);
+  assert.equal(samples.length,2);
+  for (const sample of samples) {
+    const realTime = sample.reserved_at.getTime()-18*86400000;
+    assert(realTime>=clockBefore.getTime() && realTime<=sample.now.getTime());
+    assert(sample.reserved_at.getTime()>Date.parse(preferred.preference.selectedAt));
+  }
+  assert.deepEqual(await children(pair.id),[]);
+  console.log('FP-09 both failed reservations matched +18 days and the specific past-time rejection');
+  await rows(`INSERT INTO job_cards
+    (organization_id,type,title,customer_id,assigned_to,created_by,engagement_kind,scheduled_at,scheduled_ends_at)
+    VALUES ($1,'SALES_MEETING','Takvim çakışması',$2,$3,$4,'CUSTOMER_VISIT',$5::timestamptz,$5::timestamptz+interval '1 hour')`,
+    [org,endRoot.customerId,replacementUserId,manager.id,preferred.preference.selectedAt]);
+  const conflict = await send(manager,'post',pair.path+'approve'+v2,acceptPair(),409);
+  assert.equal(conflict.code,'CALENDAR_CONFLICT');
+  assert.deepEqual((await get(manager,pair.details+v2)).managerReview,reviewPair);
+  assert.deepEqual(await children(pair.id),[]);
+  console.log('FP-09 occupied human time rejected, original review unchanged');
   const stale = await snapshot();
   const staleData = action(visitVersion,{...approval,expectedSaleVersion:saleVersion,
     meetingSubmissionId:first.meetingSubmissionId});
@@ -863,7 +1063,31 @@ async function run() {
   assert(!deniedAgain.deliveryJobCardId && !deniedAgain.followUpJobCardId);
   assert.deepEqual(await snapshot(),afterRejection);
   console.log('Stale paired approval left only two failed 049 intents, no business effects on rejection or retry');
-  const approved = await transition(manager,'approve',approval,'COMPLETED');
+  const browserDialog = manager.page.getByRole('dialog');
+  await browserDialog.getByLabel('Teslim işi aç',{exact:true}).check();
+  await browserDialog.getByLabel('Teslim sorumlusu',{exact:true}).selectOption(replacementUserId);
+  await fillLocal(browserDialog.locator('[data-sale-delivery] input[type=datetime-local]'),approval.delivery.scheduledAt);
+  await manager.page.screenshot({path:join(env.ENG_UI_OUTPUT,'pair-approval.png')});
+  const [accepted] = await Promise.all([
+    manager.page.waitForResponse(r=>new URL(r.url()).pathname===pair.path+'approve' && r.request().method()==='POST'),
+    browserDialog.getByRole('button',{name:'Farklı tarihle onayla',exact:true}).click(),
+  ]);
+  assert.equal(accepted.status(),200);
+  assert.equal(new URL(accepted.url()).searchParams.get('meetingContractVersion'),'2');
+  const submitted = accepted.request().postDataJSON();
+  assert.equal(submitted.meetingSubmissionId,secondSubmit.meetingSubmissionId);
+  assert.equal(submitted.meetingDecision,approval.meetingDecision);
+  assert.equal(submitted.expectedSaleVersion,saleVersion);
+  assert.equal(submitted.followUp.assignedTo,replacementUserId);
+  assert.equal(submitted.followUp.scheduledAt,approval.followUp.scheduledAt);
+  assert.equal(submitted.delivery.scheduledAt,approval.delivery.scheduledAt);
+  const approved = await accepted.json();
+  assert.equal(approved.linkedSaleJobCardId,sale.jobCardId);
+  assert.equal(approved.status,'COMPLETED');
+  assert.equal(approved.version,visitVersion+1);
+  assert.deepEqual(await rows('SELECT status,version FROM job_cards WHERE id=$1',[sale.jobCardId]),
+    [{status:'COMPLETED',version:saleVersion+1}]);
+  await replay(()=>send(manager,'post',accepted.url(),submitted),approved);
   assert(approved.deliveryJobCardId && approved.followUpJobCardId);
   assert.notEqual(approved.deliveryJobCardId,approved.followUpJobCardId);
   assert.deepEqual(await rows(`SELECT id,type FROM job_cards WHERE source_job_card_id=$1
@@ -873,9 +1097,93 @@ async function run() {
   const final = await get(manager,paused+pair.details+v2);
   assert.equal(final.approvedPlan.scheduledAt,approval.followUp.scheduledAt);
   assert.equal(final.approvedPlan.managerAdjusted,true);
+  assert.equal(final.approvedPlan.preapprovalOperationalChange,true);
+  assert.equal(final.approvedPlan.proposedAt,preferred.preference.selectedAt);
+  assert.equal(final.approvedPlan.assignedTo,replacementUserId);
+  assert.equal(final.approvedPlan.systemRescheduled,false);
+  assert.deepEqual(await rows(`SELECT time_preference,customer_confirmed_at FROM job_card_meeting_submissions WHERE id=$1`,
+    [secondSubmit.meetingSubmissionId]),[{time_preference:beforeTransfer.submission.timePreference,customer_confirmed_at:null}]);
+  const staffResult = await get(unrelated,pair.details+v2);
+  assert.deepEqual(staffResult.approvedPlan,final.approvedPlan);
+  const finalLine = 'Planlanan ziyaret · '+currentName+' · '+shownAt(approval.followUp.scheduledAt);
+  for (const actor of [manager,other]) {
+    assert.deepEqual((await get(actor,pair.details+v2)).approvedPlan,final.approvedPlan);
+    const readback = await actor.page.context().newPage();
+    await readback.goto('/jobs/'+pair.id);
+    const recordedPlan = readback.locator('.meeting-result-preview').filter({hasText:'Yönetici kararı'});
+    await recordedPlan.getByText(finalLine,{exact:true}).waitFor();
+    await recordedPlan.screenshot({path:join(env.ENG_UI_OUTPUT,actor===manager?'manager-c.png':'other-c.png')});
+    await readback.close();
+  }
+  console.log('AK-06 both managers re-opened the committed C assignee and time');
+  await editor.goto('/jobs/'+pair.id);
+  const resultPanel = editor.locator('.meeting-result-preview').filter({hasText:'Yönetici kararı'});
+  for (const label of ['Gönderilen öneri','Onay öncesinde personel değişti.','Yönetici planı değiştirdi.',
+    'Planlanan ziyaret',shownAt(final.approvedPlan.proposedAt),shownAt(final.approvedPlan.scheduledAt)]) {
+    await resultPanel.getByText(label).waitFor();
+  }
+  await resultPanel.getByText(finalLine,{exact:true}).waitFor();
+  await resultPanel.scrollIntoViewIfNeeded();
+  console.log('FP-09 staff saw proposed and final times, unchanged preference and no new confirmation');
+  await editor.screenshot({path:join(env.ENG_UI_OUTPUT,'pair-staff-result.png')});
+  // A and B differ by assignee, C also differs by time.
   assert.equal(final.approvedPlan.proposedAt,final.approvedPlan.reviewedAt);
   assert.notEqual(final.approvedPlan.scheduledAt,final.approvedPlan.proposedAt);
   console.log('AK-05/06 paired revision, stale review refused, one sale delivery and one rescheduled follow-up');
+  // A separate fixed promise complements the paired preference-only case.
+  await writing(true);
+  const bookedBy = await syntheticWorker('Appointment Staff');
+  const booked = await start(bookedBy,'Kesin randevu');
+  const promised = date(12), replacement = date(13);
+  const fixedDraft = await send(bookedBy,'patch',booked.details+patch,action(booked.version,{
+    meetingAt:new Date().toISOString(),meetingSummary:'Klinik randevuyu teyit etti.',
+    draft:{occurrence:'HELD',typedOutcome:'DECISION_PENDING',requestedChannel:'ON_SITE',
+      followUpIntent:'REQUEST_FOLLOW_UP',customerConfirmedAt:promised}}));
+  assert.equal(fixedDraft.draftReadiness.preview.plan.fixedAt,promised);
+  const fixedReady = await send(bookedBy,'patch',booked.details+patch,action(fixedDraft.jobCardVersion,{
+    draft:{confirmEffect:fixedDraft.draftReadiness.preview.confirmation}}));
+  const fixedSubmission = await send(bookedBy,'post',booked.path+'submit-for-approval'+v2,
+    action(fixedReady.jobCardVersion,{note:'Kesinleşen randevu.'}));
+  const pendingFixed = (await get(manager,booked.details+v2)).managerReview;
+  assert.equal(pendingFixed.submission.customerConfirmedAt,promised);
+  assert.equal(pendingFixed.submission.aProposedAt,promised);
+  assert.equal(pendingFixed.currentProposal.proposedAt,promised);
+  const fixedPanel = await openReview(manager.page,booked,'Farklı tarihle onayla');
+  const bookedName = await personName(bookedBy.id);
+  await fixedPanel.getByText(bookedName+' · '+shownAt(promised),{exact:true}).waitFor();
+  await fixedPanel.getByText('Bu saat müşteriyle kesinleşti.',{exact:true}).waitFor();
+  await previewChange(fixedPanel,bookedName,replacement);
+  await fixedPanel.getByText('Saat değişti. Yeni saat müşteriyle teyit edilmedi.',{exact:true}).waitFor();
+  await fixedPanel.screenshot({path:join(env.ENG_UI_OUTPUT,'appointment-manager.png')});
+  const [fixedResponse] = await Promise.all([
+    manager.page.waitForResponse(r=>new URL(r.url()).pathname===booked.path+'approve' && r.request().method()==='POST'),
+    manager.page.getByRole('dialog').getByRole('button',{name:'Farklı tarihle onayla',exact:true}).click(),
+  ]);
+  assert.equal(fixedResponse.status(),200);
+  assert.equal(new URL(fixedResponse.url()).searchParams.get('meetingContractVersion'),'2');
+  const fixedReceipt = await fixedResponse.json();
+  assert.deepEqual(await children(booked.id),[{id:fixedReceipt.followUpJobCardId,scheduled_at:new Date(replacement)}]);
+  await writing(false);
+  for (const actor of [manager,bookedBy]) {
+    const detail = await get(actor,booked.details+v2);
+    assert.equal(detail.declaration.customerConfirmedAt,promised);
+    assert.equal(detail.approvedPlan.proposedAt,promised);
+    assert.equal(detail.approvedPlan.reviewedAt,promised);
+    assert.equal(detail.approvedPlan.scheduledAt,replacement);
+    assert.equal(detail.approvedPlan.managerAdjusted,true);
+  }
+  assert.deepEqual(await rows('SELECT customer_confirmed_at FROM job_card_meeting_submissions WHERE id=$1',
+    [fixedSubmission.meetingSubmissionId]),[{customer_confirmed_at:new Date(promised)}]);
+  await bookedBy.page.goto('/jobs/'+booked.id);
+  const outcome = bookedBy.page.locator('.meeting-result-preview').filter({hasText:'Yönetici kararı'});
+  for (const text of ['Gönderilen öneri · '+shownAt(promised),'Planlanan ziyaret · '+bookedName+' · '+shownAt(replacement),
+    'Planlanan saat müşteriyle teyit edilmedi.']) await outcome.getByText(text,{exact:true}).waitFor();
+  const confirmedTime = bookedBy.page.getByText('Kesinleşen zaman',{exact:true}).locator('xpath=following-sibling::dd[1]');
+  await confirmedTime.waitFor();
+  assert.equal(await confirmedTime.innerText(),shownAt(promised));
+  await outcome.scrollIntoViewIfNeeded();
+  await bookedBy.page.screenshot({path:join(env.ENG_UI_OUTPUT,'appointment-staff.png')});
+  console.log('AK-06 fixed promise T preserved after manager moved to U, both screens warned U was unconfirmed');
 }
 
 async function verifyRestore() {

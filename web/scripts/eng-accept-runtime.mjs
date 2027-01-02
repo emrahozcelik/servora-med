@@ -47,4 +47,24 @@ const release = resolveRelease({
 mock.module(new URL('../../server/dist/db/eng-host.js', import.meta.url), {
   namedExports: { installedRelease: () => release },
 });
+// Advance only the reservation sample for one synthetic late approval.
+// Keep the SQL locks, authorisation, stored proposal and service unchanged.
+// Forget the marker on every transaction boundary, including rollback.
+if (env.PORT === '55414') {
+  const late = new WeakSet();
+  const query = Client.prototype.query;
+  Client.prototype.query = function (...args) {
+    const [sql,values] = args;
+    if (typeof sql === 'string') {
+      if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)) late.delete(this);
+      if (sql.includes('FROM job_card_lifecycle_intents') && sql.includes('FOR UPDATE')
+          && values?.[2] === '00000000-0000-4000-8000-000000000009') late.add(this);
+      if (late.has(this) && sql === "SELECT date_trunc('milliseconds', clock_timestamp()) AS reserved_at") {
+        late.delete(this);
+        args[0] = "SELECT date_trunc('milliseconds', clock_timestamp() + interval '18 days') AS reserved_at";
+      }
+    }
+    return query.apply(this,args);
+  };
+}
 await import('../../server/dist/index.js');
